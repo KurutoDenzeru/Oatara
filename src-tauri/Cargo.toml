@@ -32,7 +32,7 @@ fastembed = "7.8"
 hf-hub = { version = "0.5", default-features = false }
 usearch = "2.26"
 hound = "3.5"
-reqwest = { version = "0.12", features = ["json", "stream"] }
+reqwest = { version = "0.13", features = ["json", "stream"] }
 agent-client-protocol = { version = "5.6.1", features = ["process"] }
 tokio = { version = "1", features = ["time", "rt", "macros"] }
 futures-util = "0.3"
