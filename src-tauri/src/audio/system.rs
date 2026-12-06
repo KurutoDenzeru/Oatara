@@ -148,14 +148,21 @@ mod tests {
     }
 }
 
-/// Every other platform: system audio capture needs a backend of its own.
-/// The recorder falls back to the microphone instead of failing.
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+#[path = "system_windows.rs"]
+mod windows;
+#[cfg(windows)]
+pub use windows::{start, SystemCapture};
+
+/// Linux has no single loopback API: PulseAudio and PipeWire each need a
+/// different client. Until one is written the microphone carries the meeting.
+#[cfg(all(not(target_os = "macos"), not(windows)))]
 pub struct SystemCapture;
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(not(target_os = "macos"), not(windows)))]
 pub fn start(_tx: SyncSender<Chunk>, _levels: Arc<Levels>) -> Result<SystemCapture> {
     Err(Error::Audio(
-        "System audio capture is macOS only; the microphone still records".into(),
+        "System audio capture is not available on this platform yet; the microphone still records"
+            .into(),
     ))
 }

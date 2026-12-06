@@ -56,6 +56,10 @@ lto = true
 opt-level = "s"
 strip = true
 
+[target.'cfg(windows)'.dependencies]
+# A render endpoint opened for capture is the Windows system-audio loopback.
+wasapi = "0.19"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 # ScreenCaptureKit carries system audio; every other platform records the mic.
 screencapturekit = { version = "12", features = ["macos_13_0"] }

@@ -197,9 +197,11 @@ docs/                         README banner
 
 ## ⚖️ Known limits
 
-- System audio uses ScreenCaptureKit, which ships on macOS only. A Windows or
-  Linux build records the microphone, and the system-audio switch stays off.
-  Those capture backends are not written yet, and the port is untested here.
+- System audio has a backend for macOS (ScreenCaptureKit) and for Windows (the
+  audio-session loopback). Linux still records the microphone only, because
+  PulseAudio and PipeWire each need their own client.
+- The Windows and Linux builds are not shipped or tested on hardware here.
+  The Windows loopback compiles for its target; the microphone path is cpal.
 - Diarization clusters the microphone and the system audio separately. Two people
   talking at once inside one source can share a label, and a line that mixes both
   takes the voice covering most of it.

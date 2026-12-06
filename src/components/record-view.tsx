@@ -102,9 +102,12 @@ export function RecordView({
   const { t, i18n } = useTranslation()
   const permissions = useQuery(api.permissions, [])
   const platform = useQuery(api.platform, [])
-  // System audio needs ScreenCaptureKit. Elsewhere the mic carries the meeting.
+  // System audio has a backend on macOS (ScreenCaptureKit) and Windows (the
+  // audio-session loopback). Linux still records the microphone alone.
   const systemAudioAvailable =
-    platform.data === undefined || platform.data === "macos"
+    platform.data === undefined ||
+    platform.data === "macos" ||
+    platform.data === "windows"
   const microphones = useQuery(api.microphones, [])
   const calendar = useQuery(api.calendarStatus, [])
   const recent = useQuery(() => api.listMeetings(""), [])
@@ -152,8 +155,12 @@ export function RecordView({
   )
 
   const noSource = !mic && !systemActive
+  // Screen Recording is a macOS gate. Off macOS the check reads false, so the
+  // banner must not paint there or it would offer a setting that does not exist.
   const screenBlocked =
-    systemActive && permissions.data?.screenRecording === false
+    platform.data === "macos" &&
+    systemActive &&
+    permissions.data?.screenRecording === false
   const micMissing = permissions.data?.microphoneDevice === false
   const hour = now.getHours()
   const greeting = t(

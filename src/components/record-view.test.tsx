@@ -354,6 +354,15 @@ describe("RecordView", () => {
     ).toBeNull()
   })
 
+  it("keeps system audio available on Windows", async () => {
+    mocks.platform.mockResolvedValue("windows")
+    setup({ settings: { consentSeen: true } })
+    const toggle = await screen.findByRole("switch", { name: /system audio/i })
+    await waitFor(() => expect(toggle).toBeEnabled())
+    // No Screen Recording gate on Windows, so no banner.
+    expect(screen.queryByText(/permissions needed/i)).toBeNull()
+  })
+
   it("disables system audio on a platform without a backend", async () => {
     mocks.platform.mockResolvedValue("linux")
     mocks.permissions.mockResolvedValue({
