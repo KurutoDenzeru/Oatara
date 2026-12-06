@@ -20,6 +20,7 @@ import { useQuery } from "@/hooks/use-query"
 import { useRecording } from "@/hooks/use-recording"
 import { setUiLanguage } from "@/i18n"
 import { api } from "@/lib/api"
+import { suppressWebviewMenu } from "@/lib/native-menu"
 import { isDesktopShell } from "@/lib/runtime"
 import type { Settings } from "@/lib/types"
 
@@ -96,6 +97,14 @@ function DesktopApp() {
   useEffect(() => {
     document.documentElement.dataset.material = materialApplied ? "on" : "off"
   }, [materialApplied])
+
+  useEffect(() => {
+    if (!isDesktopShell()) {
+      return
+    }
+    // The webview's own Reload and Inspect Element menu is leftover chrome.
+    return suppressWebviewMenu()
+  }, [])
 
   useEffect(() => {
     if (!isDesktopShell()) {
