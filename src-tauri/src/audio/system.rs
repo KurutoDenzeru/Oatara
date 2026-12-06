@@ -154,12 +154,18 @@ mod windows;
 #[cfg(windows)]
 pub use windows::{start, SystemCapture};
 
-/// Linux has no single loopback API: PulseAudio and PipeWire each need a
-/// different client. Until one is written the microphone carries the meeting.
-#[cfg(all(not(target_os = "macos"), not(windows)))]
+#[cfg(target_os = "linux")]
+#[path = "system_linux.rs"]
+mod linux;
+#[cfg(target_os = "linux")]
+pub use linux::{start, SystemCapture};
+
+/// Any other platform: there is no loopback client yet, so the microphone
+/// carries the meeting.
+#[cfg(all(not(target_os = "macos"), not(windows), not(target_os = "linux")))]
 pub struct SystemCapture;
 
-#[cfg(all(not(target_os = "macos"), not(windows)))]
+#[cfg(all(not(target_os = "macos"), not(windows), not(target_os = "linux")))]
 pub fn start(_tx: SyncSender<Chunk>, _levels: Arc<Levels>) -> Result<SystemCapture> {
     Err(Error::Audio(
         "System audio capture is not available on this platform yet; the microphone still records"

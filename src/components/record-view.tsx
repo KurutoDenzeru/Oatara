@@ -102,12 +102,13 @@ export function RecordView({
   const { t, i18n } = useTranslation()
   const permissions = useQuery(api.permissions, [])
   const platform = useQuery(api.platform, [])
-  // System audio has a backend on macOS (ScreenCaptureKit) and Windows (the
-  // audio-session loopback). Linux still records the microphone alone.
+  // Every desktop has a backend: ScreenCaptureKit, the Windows session
+  // loopback, and the PulseAudio monitor source on Linux.
   const systemAudioAvailable =
     platform.data === undefined ||
     platform.data === "macos" ||
-    platform.data === "windows"
+    platform.data === "windows" ||
+    platform.data === "linux"
   const microphones = useQuery(api.microphones, [])
   const calendar = useQuery(api.calendarStatus, [])
   const recent = useQuery(() => api.listMeetings(""), [])

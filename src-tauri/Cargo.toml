@@ -56,6 +56,12 @@ lto = true
 opt-level = "s"
 strip = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+# Pure-Rust PulseAudio client; PipeWire answers the same protocol. Monitor
+# sources carry the sounds the machine plays, so no system headers are needed.
+oxisound-pulse = "0.2"
+oxisound-core = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 # A render endpoint opened for capture is the Windows system-audio loopback.
 wasapi = "0.19"

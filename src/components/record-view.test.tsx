@@ -363,8 +363,15 @@ describe("RecordView", () => {
     expect(screen.queryByText(/permissions needed/i)).toBeNull()
   })
 
-  it("disables system audio on a platform without a backend", async () => {
+  it("keeps system audio available on Linux", async () => {
     mocks.platform.mockResolvedValue("linux")
+    setup({ settings: { consentSeen: true } })
+    const toggle = await screen.findByRole("switch", { name: /system audio/i })
+    await waitFor(() => expect(toggle).toBeEnabled())
+  })
+
+  it("falls back to the microphone when the platform is unknown", async () => {
+    mocks.platform.mockResolvedValue("freebsd")
     mocks.permissions.mockResolvedValue({
       screenRecording: false,
       microphoneDevice: true,
