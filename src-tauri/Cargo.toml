@@ -40,7 +40,7 @@ chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
 thiserror = "2"
 tauri-plugin-single-instance = "2.4.5"
-zip = { version = "5.0.1", default-features = false, features = ["deflate"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 hmac = "0.12.1"
 sha2 = "0.10.9"
 hex = "0.4.3"
