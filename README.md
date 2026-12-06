@@ -7,16 +7,18 @@
 [![Bun](https://shieldcn.dev/badge/Bun-1.2%2B-fbf0df.svg?variant=branded&size=xs&logo=bun)](https://bun.sh)
 [![Apache-2.0](https://shieldcn.dev/badge/license-Apache--2.0-2563eb.svg?variant=branded&size=xs&logo=opensourceinitiative)](./LICENSE)
 
-A local-first meeting recorder for macOS. It captures the microphone and system
-audio, runs automatic speech recognition (ASR) on this Mac with sherpa-onnx,
-and writes AI notes through Agent Client Protocol (ACP) agents or a model that
-runs locally. No bot joins the call, no audio leaves the Mac, and nothing is
-uploaded unless you point it at a host.
+A local-first macOS meeting recorder and a Granola alternative. It captures the
+microphone and system audio, transcribes with ASR on this Mac, and writes AI
+notes through ACP agents or a local model. No bot joins, no audio leaves the
+Mac, and nothing uploads unless you point it at a host.
 
 ## 🎯 What this is, and why you would use it
 
 Meeting recorders usually ask you to invite a bot, upload the audio, or trust a
 vendor's retention policy. Muesli does none of that:
+
+- **A Granola alternative that keeps the data.** Recordings, transcripts, and
+  AI notes stay on this Mac instead of a vendor's servers.
 
 - **No bot joins.** Audio comes from your own devices, so the app works with
   Zoom, Meet, Teams, Webex, Slack, Discord, FaceTime, and anything else that
@@ -88,73 +90,6 @@ it. Signing and notarization need an Apple Developer account.
 Tauri starts its own Vite server through `beforeDevCommand`. Do not run
 `bun run dev` at the same time, or the second server fails with `EADDRINUSE`.
 
-## 🪄 First launch
-
-A one second intro draws the mark and the name, then hands off to the app. Any
-click or key skips it, and it never runs again in the same launch.
-
-The setup wizard runs once:
-
-1. **Welcome** explains what stays on this Mac, and asks for the interface
-   language and the meeting language.
-2. **Audio access** asks for Microphone and Screen Recording, one button each.
-   System audio capture needs Screen Recording. The macOS prompt appears once;
-   after that the button opens the right System Settings pane.
-3. **Speech model** downloads the model for the meeting language and shows the
-   size, the progress, and the disk usage. Settings installs the rest later.
-4. **Notes** picks the provider — local Ollama or LM Studio, a custom endpoint,
-   or an ACP agent — and the model, from the same popout the app uses
-   everywhere. A Test button reports the answer through a toast.
-5. **Calendar** turns upcoming meetings on or off and asks for access. Home
-   shows an empty card with the reason when the calendar is off, so the column
-   never reads as broken.
-6. **Ready** repeats what the earlier steps found, and records consent.
-
-In the sidebar, **New recording** starts a meeting, **Meetings** opens the
-library, **Scratchpad** holds standalone notes, **Chat** answers across every
-meeting, and **Settings** holds every remaining switch. `⌘K` opens the command
-palette from anywhere.
-
-## 🎨 Settings
-
-Settings is a stack of cards behind a sticky category rail: General, Models,
-Calendar, Templates, Backup, Appearance, and About.
-
-- **Models** owns the speech models and every AI provider. Providers are grouped
-  under Local, API, and Agent tabs; Local covers Ollama and LM Studio, API
-  covers chat completions, responses, Anthropic, and Gemini, and Agent is ACP.
-- Each provider keeps its own base URL, model, and API key. Ollama and LM
-  Studio stay local, and an ACP agent reports its own model list.
-- The model is chosen from one popout — the same one Chat and the Ask bar use —
-  with a searchable list and a Thinking Effort slider. Catalogs cache for five minutes, so an agent is not relaunched on every open. There is no second picker
-  inside the provider form.
-- **Appearance** holds the accent palette (Sage is the default), text size, chat width (narrow by default),
-  dyslexia font, high contrast, reduced motion, and the window surface: Glass
-  uses the macOS material, Classic is opaque.
-- **About** holds the version, an update check, the setup restart, and links to
-  GitHub, LinkedIn, and Instagram.
-
-Saves report through a toast. A failed save also keeps an inline message, so the
-reason stays visible while you fix it.
-
-## 🔐 Permissions and consent
-
-| Permission       | Used for                                                                |
-| ---------------- | ----------------------------------------------------------------------- |
-| Microphone       | Your voice, labelled Speaker 1                                          |
-| Screen Recording | System audio, labelled Speaker 2. Window-title detection also needs it. |
-
-Recording laws differ by country and by app. Some regions require consent from
-every participant. Muesli shows a consent reminder before the first recording
-and keeps an indicator visible while it runs.
-
-**Muesli never starts recording on its own.** Capture starts only after you
-press Start. Window detection and the calendar only show suggestions, and both
-need a click. Nothing is captured while the app sits idle.
-
-If system audio still fails after granting Screen Recording, restart the app so
-a new capture stream picks up the permission.
-
 ## 🎙️ Speech models
 
 Models come from the official sherpa-onnx releases and live in
@@ -171,58 +106,6 @@ Each language uses its dedicated model when one exists, and Whisper otherwise.
 Settings can force a family, and `Auto` lets Whisper detect the language. Quality
 labels are planning estimates; measure each language with your own audio before
 you rely on it.
-
-## 📅 Calendar
-
-Settings > Calendar has a switch for the upcoming list on Home. Access is
-read-only, and the app reads nothing before you answer the macOS prompt.
-
-Google, Microsoft 365, Exchange, and iCloud calendars arrive through macOS
-itself: add the account under System Settings > Internet Accounts and it appears
-in the app. One permission, no cloud credentials in the app.
-
-## ⌨️ Keyboard
-
-| Keys               | Action                                              |
-| ------------------ | --------------------------------------------------- |
-| `⌘K`               | Command palette: sections, recent meetings, actions |
-| `⌘1`               | Record                                              |
-| `⌘2`               | Meetings                                            |
-| `⌘3`               | Settings                                            |
-| `⌘N`               | New recording                                       |
-| `⌘.`               | Stop recording                                      |
-| `⌘F`               | Focus the search field on Meetings                  |
-| `⌘\`               | Collapse or expand the sidebar                      |
-| `⌘/`               | Show the shortcut list                              |
-| `J` / `K`          | Move through the list or transcript; `Enter` opens  |
-| `⌘B` / `⌘I` / `⌘U` | Bold, italic, underline in a note or meeting note   |
-| `⌘K` in a note     | Add a link                                          |
-
-The sidebar, the palette, the native menu, and the tray panel all run the same
-actions.
-
-## 🖥️ Menu bar
-
-The macOS menu bar carries App, File, Edit, View, Window, and Help. Every item
-runs the same action as the palette and the keyboard.
-
-A tray icon stays after the window closes:
-
-- **Left click** opens the popover panel: live status and elapsed time, a start
-  or stop button, the three most recent meetings, and the palette and settings
-  commands.
-- **Right click** opens the native menu: open the app, start or stop a recording,
-  open Settings, quit.
-- **Closing the window** hides it. The tray or the Dock brings it back.
-
-The panel is a real window, so it carries state a native menu cannot: a running
-timer, mic level, and recent meetings. It closes on Escape and when it loses
-focus, and it clamps itself to the monitor work area, opening above the tray icon
-when there is no room below.
-
-Windows and Linux build from the same code. Tauri draws the menu inside the
-window there, and the tray panel needs the `linux-ksni` feature on Linux for
-click events. That port is not built or tested yet.
 
 ## 🔌 MCP
 
@@ -327,6 +210,8 @@ docs/                         README banner
 
 ## 🤝 Contributing
 
+Security reports go through [SECURITY.md](./SECURITY.md), not public issues.
+
 Issues and pull requests are welcome. Run `bun run lint`, `bun run test`, and
 `cargo test` before you open one.
 
@@ -335,6 +220,3 @@ Issues and pull requests are welcome. Run `bun run lint`, `bun run test`, and
 This project is released under the Apache-2.0 License, giving you the freedom to use, modify, and distribute the code with minimal restrictions.
 
 For the full legal text, see the LICENSE file.
-
-Redistributions must keep the [NOTICE](./NOTICE) file, and modified files must
-state that they changed them.
