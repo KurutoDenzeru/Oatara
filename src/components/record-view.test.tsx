@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   calendarStatus: vi.fn(),
   upcomingEvents: vi.fn(),
   listMeetings: vi.fn(),
+  platform: vi.fn(),
 }))
 
 vi.mock("@/lib/api", () => ({
@@ -29,7 +30,9 @@ vi.mock("@/lib/api", () => ({
     setMeetingNotes: mocks.setMeetingNotes,
     calendarStatus: mocks.calendarStatus,
     upcomingEvents: mocks.upcomingEvents,
+    createCalendarEvent: vi.fn(async () => ({})),
     listMeetings: mocks.listMeetings,
+    platform: mocks.platform,
     stats: vi.fn(async () => ({
       meetings: 2,
       totalMs: 120000,
@@ -183,6 +186,7 @@ describe("RecordView", () => {
     })
     mocks.calendarStatus.mockResolvedValue({ state: "notDetermined" })
     mocks.upcomingEvents.mockResolvedValue([])
+    mocks.platform.mockResolvedValue("macos")
     mocks.getMeeting.mockResolvedValue(meeting("m1"))
     mocks.listMeetings.mockResolvedValue([])
     mocks.setMeetingNotes.mockResolvedValue(undefined)
@@ -292,6 +296,40 @@ describe("RecordView", () => {
     expect(onOpenMeeting).toHaveBeenCalledWith("m9")
   })
 
+  it("disables system audio on a platform without a backend", async () => {
+    mocks.platform.mockResolvedValue("linux")
+    mocks.permissions.mockResolvedValue({
+      screenRecording: false,
+      microphoneDevice: true,
+    })
+    const { recording } = setup({ settings: { consentSeen: true } })
+    const toggle = await screen.findByRole("switch", { name: /system audio/i })
+    await waitFor(() => expect(toggle).toBeDisabled())
+    expect(toggle).not.toBeChecked()
+    // Without a backend there is nothing to grant, so no banner and no block.
+    expect(screen.queryByText(/permissions needed/i)).toBeNull()
+    const start = await screen.findByRole("button", {
+      name: /start recording/i,
+    })
+    await userEvent.click(start)
+    // The payload must not ask for a backend that does not exist.
+    await waitFor(() =>
+      expect(recording.start).toHaveBeenCalledWith(
+        expect.objectContaining({ mic: true, system: false })
+      )
+    )
+  })
+
+  it("keeps the Screen Recording banner on macOS until it is granted", async () => {
+    mocks.platform.mockResolvedValue("macos")
+    mocks.permissions.mockResolvedValue({
+      screenRecording: false,
+      microphoneDevice: true,
+    })
+    setup({ settings: { consentSeen: true } })
+    expect(await screen.findByText(/permissions needed/i)).toBeInTheDocument()
+  })
+
   it("hides the calendar when the integration is off", async () => {
     mocks.calendarStatus.mockResolvedValue({ state: "granted" })
     mocks.upcomingEvents.mockResolvedValue([
@@ -302,6 +340,7 @@ describe("RecordView", () => {
         endsAtMs: Date.now() + 1_200_000,
         allDay: false,
         calendar: "Work",
+        attendees: [],
       },
     ])
     setup({ settings: { calendarEnabled: false } })
@@ -322,6 +361,7 @@ describe("RecordView", () => {
         endsAtMs: Date.now() + 1_200_000,
         allDay: false,
         calendar: "Work",
+        attendees: [],
       },
     ])
     const { recording } = setup({ settings: { consentSeen: true } })
@@ -346,6 +386,7 @@ describe("RecordView", () => {
         endsAtMs: Date.now() + 1_200_000,
         allDay: false,
         calendar: "Work",
+        attendees: [],
       },
     ])
     const { recording } = setup()

@@ -9,6 +9,7 @@ import type {
   BackupFolder,
   BackupResult,
   CalendarStatus,
+  NewCalendarEvent,
   ChatAnswer,
   ChatTurn,
   StoredTurn,
@@ -23,6 +24,7 @@ import type {
   MeetingDetail,
   MeetingListItem,
   ModelProgress,
+  SemanticProgress,
   Note,
   OllamaStatus,
   Permissions,
@@ -53,6 +55,8 @@ export const api = {
   upcomingEvents: (limit = 4) =>
     invoke<CalendarEvent[]>("upcoming_events", { limit }),
   calendarCalendars: () => invoke<CalendarInfo[]>("calendar_calendars"),
+  createCalendarEvent: (event: NewCalendarEvent) =>
+    invoke<CalendarEvent>("create_calendar_event", { event }),
   detectMeeting: () => invoke<DetectedMeeting | null>("detect_meeting"),
   languages: () => invoke<Language[]>("languages"),
   appVersion: () => invoke<string>("app_version"),
@@ -64,8 +68,10 @@ export const api = {
       folder: folder ?? null,
     }),
   folders: () => invoke<Folder[]>("list_folders"),
-  createFolder: (name: string, color = "") =>
-    invoke<Folder>("create_folder", { name, color }),
+  createFolder: (name: string, color = "", parent: string | null = null) =>
+    invoke<Folder>("create_folder", { name, color, parent }),
+  setFolderParent: (id: string, parent: string | null) =>
+    invoke<void>("set_folder_parent", { id, parent }),
   setFolderColor: (id: string, color: string) =>
     invoke<void>("set_folder_color", { id, color }),
   moveFolder: (id: string, up: boolean) =>
@@ -78,6 +84,8 @@ export const api = {
     invoke<MeetingDetail>("set_meeting_folder", { id, folder }),
   getMeeting: (id: string) => invoke<MeetingDetail>("get_meeting", { id }),
   stats: () => invoke<DashboardStats>("dashboard_stats"),
+  indexSemantics: () => invoke<void>("index_semantics"),
+  semanticProgress: () => invoke<SemanticProgress>("semantic_progress"),
   recordingStatus: () => invoke<RecordingStatus>("recording_status"),
   hidePanel: () => invoke<void>("hide_panel"),
   panelCommand: (command: string) => invoke<void>("panel_command", { command }),
@@ -211,6 +219,10 @@ export const events = {
     ),
   transcriptionProgress: (handler: (payload: TranscriptionProgress) => void) =>
     listen<TranscriptionProgress>("transcription:progress", (event) =>
+      handler(event.payload)
+    ),
+  semanticProgress: (handler: (payload: SemanticProgress) => void) =>
+    listen<SemanticProgress>("semantic:progress", (event) =>
       handler(event.payload)
     ),
   modelProgress: (handler: (payload: ModelProgress) => void) =>

@@ -18,6 +18,9 @@ use crate::error::{Error, Result};
 use super::registry::{self, Family};
 
 const CHUNK_SECONDS: usize = 30;
+/// Chunks overlap so a word split at a seam is heard twice instead of lost.
+/// The duplicate text is removed after decoding.
+const OVERLAP_SECONDS: usize = 2;
 /// A pause longer than this starts a new transcript segment.
 const SEGMENT_GAP_MS: u64 = 700;
 /// Hard cap so one speaker turn does not swallow the meeting.
@@ -221,14 +224,26 @@ pub fn transcribe(
     })?;
 
     let chunk_len = TARGET_RATE as usize * CHUNK_SECONDS;
-    let total = samples.len().div_ceil(chunk_len).max(1) as u32;
+    let stride = chunk_len - TARGET_RATE as usize * OVERLAP_SECONDS;
+    let mut starts: Vec<usize> = Vec::new();
+    let mut start = 0usize;
+    while start < samples.len() {
+        starts.push(start);
+        if start + chunk_len >= samples.len() {
+            break;
+        }
+        start += stride;
+    }
+    let total = starts.len().max(1) as u32;
     let mut segments = Vec::new();
 
-    for (index, chunk) in samples.chunks(chunk_len).enumerate() {
+    for (index, start) in starts.iter().enumerate() {
+        let end = (start + chunk_len).min(samples.len());
+        let chunk = &samples[*start..end];
         let stream = recognizer.create_stream();
         stream.accept_waveform(TARGET_RATE as i32, chunk);
         recognizer.decode(&stream);
-        let offset_ms = (index * chunk_len * 1000 / TARGET_RATE as usize) as u64;
+        let offset_ms = (*start * 1000 / TARGET_RATE as usize) as u64;
         let chunk_ms = (chunk.len() * 1000 / TARGET_RATE as usize) as u64;
 
         if let Some(result) = stream.get_result() {
@@ -238,7 +253,7 @@ pub fn transcribe(
         progress(index as u32 + 1, total);
     }
 
-    Ok(segments)
+    Ok(dedupe_seams(segments))
 }
 
 /// One long-lived recognizer for the live panel. Building it takes seconds, so
@@ -359,6 +374,81 @@ pub fn group_tokens(tokens: &[Token], total_ms: u64) -> Vec<RawSegment> {
     segments
 }
 
+fn normalize_word(word: &str) -> String {
+    word.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect()
+}
+
+fn words(text: &str) -> Vec<String> {
+    text.split_whitespace()
+        .map(normalize_word)
+        .filter(|word| !word.is_empty())
+        .collect()
+}
+
+/// Words at the start of `next` that repeat the end of `previous`.
+fn leading_overlap(previous: &str, next: &str) -> usize {
+    let prev = words(previous);
+    let next = words(next);
+    let limit = prev.len().min(next.len()).min(12);
+    let mut overlap = 0;
+    for count in 1..=limit {
+        if prev[prev.len() - count..] == next[..count] {
+            overlap = count;
+        }
+    }
+    overlap
+}
+
+/// Drop the duplicated words and keep the punctuation of the original text.
+pub(crate) fn trim_leading_overlap(previous: &str, next: &str) -> String {
+    let overlap = leading_overlap(previous, next);
+    if overlap == 0 {
+        return next.trim().to_string();
+    }
+    let mut skipped = 0;
+    let mut kept: Vec<&str> = Vec::new();
+    for raw in next.split_whitespace() {
+        if skipped < overlap && !normalize_word(raw).is_empty() {
+            skipped += 1;
+            continue;
+        }
+        kept.push(raw);
+    }
+    kept.join(" ")
+}
+
+/// Chunks overlap, so the model hears the seam twice. Remove the second copy.
+fn dedupe_seams(segments: Vec<RawSegment>) -> Vec<RawSegment> {
+    let mut out: Vec<RawSegment> = Vec::with_capacity(segments.len());
+    for segment in segments {
+        if segment.text.trim().is_empty() {
+            continue;
+        }
+        let Some(last) = out.last() else {
+            out.push(segment);
+            continue;
+        };
+        if segment.start_ms >= last.end_ms {
+            out.push(segment);
+            continue;
+        }
+        let trimmed = trim_leading_overlap(&last.text, &segment.text);
+        if trimmed.is_empty() {
+            continue;
+        }
+        let start = last.end_ms;
+        out.push(RawSegment {
+            start_ms: start,
+            end_ms: segment.end_ms.max(start),
+            text: trimmed,
+        });
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -367,6 +457,14 @@ mod tests {
         Token {
             start_ms,
             end_ms: start_ms + 80,
+            text: text.to_string(),
+        }
+    }
+
+    fn segment(start_ms: u64, end_ms: u64, text: &str) -> RawSegment {
+        RawSegment {
+            start_ms,
+            end_ms,
             text: text.to_string(),
         }
     }
@@ -466,5 +564,36 @@ mod tests {
         let tokens = vec![token(0, "你好。"), token(500, "再见。")];
         let segments = group_tokens(&tokens, 1000);
         assert_eq!(segments.len(), 2);
+    }
+
+    #[test]
+    fn seam_dedupe_drops_repeated_words() {
+        let segments = dedupe_seams(vec![
+            segment(0, 5_000, "We ship on Friday and keep the notes"),
+            segment(4_800, 7_000, "keep the notes documented for legal"),
+        ]);
+        assert_eq!(segments.len(), 2);
+        assert_eq!(segments[1].text, "documented for legal");
+        assert_eq!(segments[1].start_ms, 5_000);
+    }
+
+    #[test]
+    fn seam_dedupe_drops_a_repeated_segment() {
+        let segments = dedupe_seams(vec![
+            segment(0, 5_000, "Legal needs a review."),
+            segment(4_900, 5_000, "Legal needs a review."),
+        ]);
+        assert_eq!(segments.len(), 1);
+    }
+
+    #[test]
+    fn seam_dedupe_keeps_new_speech() {
+        let segments = dedupe_seams(vec![
+            segment(0, 5_000, "Scope is ready."),
+            segment(4_900, 6_000, "Legal needs a review."),
+        ]);
+        assert_eq!(segments.len(), 2);
+        assert_eq!(segments[1].start_ms, 5_000);
+        assert_eq!(segments[1].text, "Legal needs a review.");
     }
 }

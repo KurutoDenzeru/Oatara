@@ -216,23 +216,23 @@ export function MeetingsView({
           value={filter}
           onValueChange={(value) => value && setFilter(value as Filter)}
           size="sm"
-          className="ml-auto rounded-lg bg-muted p-0.5"
+          className="ml-auto rounded-xl bg-muted/40 p-1"
         >
           <ToggleGroupItem
             value="all"
-            className="h-7 px-2.5 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
+            className="h-9 px-4 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
           >
             {t("meetings.filterAll")}
           </ToggleGroupItem>
           <ToggleGroupItem
             value="needs"
-            className="h-7 px-2.5 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
+            className="h-9 px-4 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
           >
             {t("meetings.filterNeeds")}
           </ToggleGroupItem>
           <ToggleGroupItem
             value="ready"
-            className="h-7 px-2.5 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
+            className="h-9 px-4 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
           >
             {t("meetings.filterReady")}
           </ToggleGroupItem>

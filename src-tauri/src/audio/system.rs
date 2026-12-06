@@ -7,21 +7,27 @@
 use std::sync::mpsc::SyncSender;
 use std::sync::Arc;
 
+#[cfg(target_os = "macos")]
 use screencapturekit::cm::{AudioBufferList, CMSampleBuffer};
+#[cfg(target_os = "macos")]
 use screencapturekit::prelude::*;
 
 use crate::error::{Error, Result};
 
-use super::{rms, Chunk, Levels, Source};
+#[cfg(target_os = "macos")]
+use super::{rms, Source};
+use super::{Chunk, Levels};
 
 pub const SYSTEM_SAMPLE_RATE: u32 = 48_000;
 const CHANNELS: usize = 2;
 
 /// Running stream. Dropping this stops capture.
+#[cfg(target_os = "macos")]
 pub struct SystemCapture {
     _stream: SCStream,
 }
 
+#[cfg(target_os = "macos")]
 pub fn start(tx: SyncSender<Chunk>, levels: Arc<Levels>) -> Result<SystemCapture> {
     let content = SCShareableContent::get().map_err(|e| {
         Error::Permission(format!(
@@ -84,6 +90,7 @@ pub fn start(tx: SyncSender<Chunk>, levels: Arc<Levels>) -> Result<SystemCapture
 
 /// ScreenCaptureKit delivers planar float32 for stereo, and interleaved
 /// float32 when the framework collapses the planes.
+#[cfg(target_os = "macos")]
 pub fn downmix(buffers: &AudioBufferList) -> Vec<f32> {
     match buffers.num_buffers() {
         0 => Vec::new(),
@@ -111,6 +118,7 @@ pub fn downmix(buffers: &AudioBufferList) -> Vec<f32> {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn bytes_to_f32(bytes: &[u8]) -> Vec<f32> {
     bytes
         .chunks_exact(4)
@@ -118,7 +126,7 @@ fn bytes_to_f32(bytes: &[u8]) -> Vec<f32> {
         .collect()
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
 
@@ -138,4 +146,16 @@ mod tests {
         bytes.push(0);
         assert_eq!(bytes_to_f32(&bytes).len(), 1);
     }
+}
+
+/// Every other platform: system audio capture needs a backend of its own.
+/// The recorder falls back to the microphone instead of failing.
+#[cfg(not(target_os = "macos"))]
+pub struct SystemCapture;
+
+#[cfg(not(target_os = "macos"))]
+pub fn start(_tx: SyncSender<Chunk>, _levels: Arc<Levels>) -> Result<SystemCapture> {
+    Err(Error::Audio(
+        "System audio capture is macOS only; the microphone still records".into(),
+    ))
 }

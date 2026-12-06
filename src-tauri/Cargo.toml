@@ -25,8 +25,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.43", features = ["bundled"] }
 cpal = "0.18"
-screencapturekit = { version = "12", features = ["macos_13_0"] }
 sherpa-onnx = "2.0.3"
+fastembed = "7.8"
+usearch = "2.26"
 hound = "3.5"
 reqwest = { version = "0.12", features = ["json", "stream"] }
 agent-client-protocol = { version = "5.6.1", features = ["process"] }
@@ -34,7 +35,6 @@ tokio = { version = "1", features = ["time", "rt", "macros"] }
 futures-util = "0.3"
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
-core-foundation-sys = "0.8"
 thiserror = "2"
 tauri-plugin-single-instance = "2.4.5"
 zip = { version = "5.0.1", default-features = false, features = ["deflate"] }
@@ -54,6 +54,9 @@ opt-level = "s"
 strip = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# ScreenCaptureKit carries system audio; every other platform records the mic.
+screencapturekit = { version = "12", features = ["macos_13_0"] }
+core-foundation-sys = "0.8"
 block2 = "0.6.2"
 objc2 = "0.6.5"
 objc2-event-kit = { version = "0.3.2", default-features = false, features = [
@@ -64,6 +67,7 @@ objc2-event-kit = { version = "0.3.2", default-features = false, features = [
   "EKCalendar",
   "EKSource",
   "EKObject",
+  "EKParticipant",
   "EKTypes",
   "block2",
 ] }

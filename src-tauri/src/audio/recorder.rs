@@ -191,6 +191,11 @@ fn run(options: RecordingOptions, stop: Arc<AtomicBool>, levels: Arc<Levels>) ->
         match system::start(tx.clone(), levels.clone()) {
             Ok(capture) => system_capture = Some(capture),
             Err(error) => {
+                // Windows and Linux have no system audio backend yet. The
+                // microphone alone still makes a usable meeting.
+                if !options.mic || mic_capture.is_none() {
+                    return Err(error);
+                }
                 warnings.push(error.to_string());
             }
         }

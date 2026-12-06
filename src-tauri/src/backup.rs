@@ -637,6 +637,7 @@ mod tests {
                 name: "Customers".into(),
                 color: "#8aa891".into(),
                 sort_order: 0,
+                parent_id: None,
             }],
             meetings: vec![BackupMeeting {
                 id: "6f6a0b1e-0000-4000-8000-000000000002".into(),
@@ -716,7 +717,7 @@ mod tests {
             )
             .unwrap();
         store.set_summary(ID, "We shipped.").unwrap();
-        let folder = store.create_folder("Customers", "").unwrap();
+        let folder = store.create_folder("Customers", "", None).unwrap();
         store.set_folder(ID, Some(&folder.id)).unwrap();
 
         let data = store.export_backup().unwrap();

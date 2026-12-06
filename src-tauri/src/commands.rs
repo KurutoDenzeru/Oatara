@@ -22,10 +22,11 @@ use crate::error::{Error, Result};
 use crate::export;
 use crate::permissions::{self, Permissions};
 use crate::recipes;
+use crate::semantic::{self, Semantic};
 use crate::settings::{self, Recipe, Settings};
 use crate::store::{
     DashboardStats, ImportOutcome, MeetingDetail, MeetingListItem, NewItem, NewMeeting, Note,
-    Store, TranscriptSegment, STATUS_FAILED, STATUS_RECORDING, STATUS_SUMMARIZING,
+    SegmentHit, Store, TranscriptSegment, STATUS_FAILED, STATUS_RECORDING, STATUS_SUMMARIZING,
     STATUS_TRANSCRIBING,
 };
 use crate::stt::engine;
@@ -45,6 +46,7 @@ pub struct AppState {
     pub settings_path: PathBuf,
     pub models_root: PathBuf,
     pub meetings_root: PathBuf,
+    pub semantic: Semantic,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -149,9 +151,10 @@ pub fn create_folder(
     state: State<'_, AppState>,
     name: String,
     color: Option<String>,
+    parent: Option<String>,
 ) -> Result<crate::store::Folder> {
     let store = state.store.lock().expect("store lock");
-    let folder = store.create_folder(&name, color.as_deref().unwrap_or(""))?;
+    let folder = store.create_folder(&name, color.as_deref().unwrap_or(""), parent.as_deref())?;
     drop(store);
     let _ = app.emit("meetings:changed", ());
     Ok(folder)
@@ -198,6 +201,20 @@ pub fn rename_folder(
 ) -> Result<()> {
     let store = state.store.lock().expect("store lock");
     store.rename_folder(&id, &name)?;
+    drop(store);
+    let _ = app.emit("meetings:changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_folder_parent(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    parent: Option<String>,
+) -> Result<()> {
+    let store = state.store.lock().expect("store lock");
+    store.set_folder_parent(&id, parent.as_deref())?;
     drop(store);
     let _ = app.emit("meetings:changed", ());
     Ok(())
@@ -640,6 +657,9 @@ async fn run_transcription(
         return Err(Error::NotFound("This meeting has no audio file".into()));
     }
 
+    // A one-time download; a failure leaves the source labels in place.
+    let diarize_models = crate::diarize::ensure_models(&model_root).await.ok();
+
     let handle = app.clone();
     let meeting_id = id.to_string();
     let lang = language.clone();
@@ -653,24 +673,37 @@ async fn run_transcription(
         })?;
 
         let timeline = speaker_timeline(&base);
-        Ok::<Vec<TranscriptSegment>, Error>(
-            raw.iter()
-                .filter(|segment| is_speech_like(&segment.text))
-                .enumerate()
-                .map(|(index, segment)| TranscriptSegment {
-                    index: index as i64,
-                    start_ms: segment.start_ms as i64,
-                    end_ms: segment.end_ms as i64,
-                    speaker: analytics::speaker_in_window(
-                        &timeline,
-                        segment.start_ms,
-                        segment.end_ms,
-                    )
+        let mut segments: Vec<TranscriptSegment> = raw
+            .iter()
+            .filter(|segment| is_speech_like(&segment.text))
+            .enumerate()
+            .map(|(index, segment)| TranscriptSegment {
+                index: index as i64,
+                start_ms: segment.start_ms as i64,
+                end_ms: segment.end_ms as i64,
+                speaker: analytics::speaker_in_window(&timeline, segment.start_ms, segment.end_ms)
                     .unwrap_or_else(|| analytics::SPEAKER_MIC.to_string()),
-                    text: segment.text.clone(),
-                })
-                .collect(),
-        )
+                text: segment.text.clone(),
+            })
+            .collect();
+
+        if let Some(models) = &diarize_models {
+            let mic = base.join("mic.wav");
+            let system = base.join("system.wav");
+            let mic_turns = if mic.is_file() {
+                crate::diarize::run(&mic, models).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let system_turns = if system.is_file() {
+                crate::diarize::run(&system, models).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            segments = crate::diarize::assign(segments, &mic_turns, &system_turns);
+        }
+
+        Ok::<Vec<TranscriptSegment>, Error>(segments)
     })
     .await
     .map_err(|e| Error::Invalid(format!("Transcription task failed: {e}")))??;
@@ -685,6 +718,8 @@ async fn run_transcription(
         }
         store.detail(id)?
     };
+
+    refresh_semantics(&state, &id);
 
     // Granola's rule: the transcript is the record, the audio is scratch.
     // Deleting it here frees the disk unless the user asked to keep it.
@@ -883,6 +918,7 @@ async fn enhance_for(
         store.set_enhanced_summary(id, &enhanced)?;
         store.detail(id)?
     };
+    refresh_semantics(&state, &id);
     let _ = app.emit("summary:done", serde_json::json!({ "meetingId": id }));
     Ok(detail)
 }
@@ -948,6 +984,7 @@ async fn run_summary(
         store.detail(id)?
     };
 
+    refresh_semantics(&state, &id);
     let _ = app.emit("summary:done", serde_json::json!({ "meetingId": id }));
     Ok(detail)
 }
@@ -976,8 +1013,12 @@ pub fn display_speaker(detail: &MeetingDetail, label: &str) -> String {
 
 #[tauri::command]
 pub fn set_meeting_notes(state: State<'_, AppState>, id: String, notes: String) -> Result<()> {
-    let store = state.store.lock().expect("store lock");
-    store.set_user_notes(&id, &notes)
+    {
+        let store = state.store.lock().expect("store lock");
+        store.set_user_notes(&id, &notes)?;
+    }
+    refresh_semantics(&state, &id);
+    Ok(())
 }
 
 #[tauri::command]
@@ -986,9 +1027,13 @@ pub fn set_speakers(
     id: String,
     speakers: BTreeMap<String, String>,
 ) -> Result<MeetingDetail> {
-    let store = state.store.lock().expect("store lock");
-    store.set_speakers(&id, &speakers)?;
-    store.detail(&id)
+    let detail = {
+        let store = state.store.lock().expect("store lock");
+        store.set_speakers(&id, &speakers)?;
+        store.detail(&id)?
+    };
+    refresh_semantics(&state, &id);
+    Ok(detail)
 }
 
 #[tauri::command]
@@ -1014,12 +1059,17 @@ pub async fn upcoming_events(
     if !enabled {
         return Ok(Vec::new());
     }
-    Ok(calendar::upcoming(limit.unwrap_or(4).clamp(1, 20), ids).await)
+    Ok(calendar::upcoming(limit.unwrap_or(4).clamp(1, 50), ids).await)
 }
 
 #[tauri::command]
 pub async fn calendar_calendars() -> Vec<calendar::CalendarInfo> {
     calendar::calendars().await
+}
+
+#[tauri::command]
+pub async fn create_calendar_event(event: calendar::NewEvent) -> Result<calendar::CalendarEvent> {
+    calendar::create(event).await
 }
 
 #[tauri::command]
@@ -1108,6 +1158,11 @@ pub async fn chat_stream(
     folder_id: Option<String>,
     conversation: Option<String>,
 ) -> Result<ChatAnswer> {
+    // A question is when the index matters, so start the catch-up pass now. It
+    // answers from keyword hits while the vectors build.
+    if meeting_id.is_none() {
+        spawn_index(app.clone());
+    }
     chat_impl(
         &state,
         meeting_id,
@@ -1118,6 +1173,174 @@ pub async fn chat_stream(
         Some(app),
     )
     .await
+}
+
+/// Kick off a background index pass. The page keeps answering with keyword hits
+/// until the vectors are ready, and `semantic_progress` reports how far it got.
+fn spawn_index(app: AppHandle) {
+    if app.state::<AppState>().semantic.progress().running {
+        return;
+    }
+    std::thread::spawn(move || {
+        let state = app.state::<AppState>();
+        let result = ensure_semantic(Some(&app), &state);
+        let progress = state.semantic.progress();
+        let _ = app.emit(
+            "semantic:progress",
+            serde_json::json!({
+                "running": progress.running,
+                "done": progress.done,
+                "total": progress.total,
+                "detail": progress.detail,
+                "error": result.err().map(|error| error.to_string()),
+            }),
+        );
+    });
+}
+
+/// Write the progress and tell the page at once. A pass over a large library
+/// takes minutes, so a value read only at the end would look stuck.
+fn set_semantic_progress(
+    app: Option<&AppHandle>,
+    state: &AppState,
+    running: bool,
+    done: usize,
+    total: usize,
+    detail: &str,
+) {
+    state.semantic.set_progress(running, done, total, detail);
+    if let Some(app) = app {
+        let _ = app.emit(
+            "semantic:progress",
+            serde_json::json!({
+                "running": running,
+                "done": done,
+                "total": total,
+                "detail": detail,
+                "error": null,
+            }),
+        );
+    }
+}
+
+#[tauri::command]
+pub fn index_semantics(app: AppHandle) -> Result<()> {
+    spawn_index(app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn semantic_progress(state: State<'_, AppState>) -> semantic::Progress {
+    state.semantic.progress()
+}
+
+fn store_detail(state: &AppState, id: &str) -> Result<MeetingDetail> {
+    let store = state.store.lock().expect("store lock");
+    store.detail(id)
+}
+
+/// Build the local index for meetings that changed since the last question.
+/// The embedding model downloads once, then stays in the app data folder.
+pub(crate) fn ensure_semantic(app: Option<&AppHandle>, state: &AppState) -> Result<()> {
+    let embedded = {
+        let store = state.store.lock().expect("store lock");
+        store.embedded_chunk_count()?
+    };
+    if embedded > 0 && state.semantic.size().unwrap_or(0) == 0 {
+        let store = state.store.lock().expect("store lock");
+        store.reset_embedded()?;
+    }
+
+    let pending = {
+        let store = state.store.lock().expect("store lock");
+        store.meetings_needing_chunks()?
+    };
+    if pending.is_empty() {
+        set_semantic_progress(app, state, false, 0, 0, "");
+        return Ok(());
+    }
+
+    let total = pending.len();
+    set_semantic_progress(app, state, true, 0, total, "Loading the embedding model");
+    for (index, id) in pending.iter().enumerate() {
+        let (chunks, ids) = {
+            let store = state.store.lock().expect("store lock");
+            let detail = store.detail(id)?;
+            let chunks = semantic::meeting_chunks(&detail);
+            let ids = store.replace_chunks(id, &chunks)?;
+            (chunks, ids)
+        };
+        if chunks.is_empty() {
+            continue;
+        }
+        set_semantic_progress(app, state, true, index, total, "Embedding meetings");
+        let items: Vec<(i64, semantic::Chunk)> = ids.into_iter().zip(chunks).collect();
+        state.semantic.add(&items)?;
+        let ids: Vec<i64> = items.iter().map(|(chunk_id, _)| *chunk_id).collect();
+        let store = state.store.lock().expect("store lock");
+        store.mark_chunks_embedded(&ids)?;
+        set_semantic_progress(app, state, true, index + 1, total, "Embedding meetings");
+    }
+    set_semantic_progress(app, state, false, total, total, "Ready");
+    Ok(())
+}
+
+/// Vector neighbors as transcript hits. Failures fall back to keyword search.
+fn semantic_hits(
+    state: &AppState,
+    question: &str,
+    folder: Option<&str>,
+    limit: usize,
+) -> Vec<SegmentHit> {
+    // The index builds in the background; until it has vectors, keyword hits
+    // alone answer and the page shows the progress.
+    if state.semantic.size().unwrap_or(0) == 0 {
+        return Vec::new();
+    }
+    let neighbors = match state.semantic.search(question, limit) {
+        Ok(rows) => rows,
+        Err(error) => {
+            eprintln!("semantic search failed: {error}");
+            return Vec::new();
+        }
+    };
+    if neighbors.is_empty() {
+        return Vec::new();
+    }
+    let ids: Vec<i64> = neighbors.iter().map(|(id, _)| *id).collect();
+    let rows = match state
+        .store
+        .lock()
+        .expect("store lock")
+        .chunk_rows(&ids, folder)
+    {
+        Ok(rows) => rows,
+        Err(_) => return Vec::new(),
+    };
+    let by_id: std::collections::HashMap<i64, crate::store::ChunkRow> =
+        rows.into_iter().map(|row| (row.id, row)).collect();
+    ids.iter()
+        .filter_map(|id| by_id.get(id))
+        .map(|row| SegmentHit {
+            meeting_id: row.meeting_id.clone(),
+            title: row.title.clone(),
+            start_ms: row.start_ms.unwrap_or(0),
+            text: row.text.clone(),
+        })
+        .collect()
+}
+
+/// A meeting changed; drop its chunks now and rebuild on the next question.
+fn refresh_semantics(state: &AppState, meeting_id: &str) {
+    let ids = state
+        .store
+        .lock()
+        .ok()
+        .and_then(|store| store.invalidate_chunks(meeting_id).ok())
+        .unwrap_or_default();
+    if !ids.is_empty() {
+        let _ = state.semantic.remove(&ids);
+    }
 }
 
 async fn chat_impl(
@@ -1142,7 +1365,7 @@ async fn chat_impl(
         Some(id) if !id.trim().is_empty() => id.to_string(),
         _ => {
             let store = state.store.lock().expect("store lock");
-            let created = store.create_conversation(&scope, &question)?;
+            let created = store.create_conversation(&scope, &chat::title(&question))?;
             drop(store);
             created.id
         }
@@ -1152,17 +1375,19 @@ async fn chat_impl(
         let _ = store.touch_conversation(&thread);
     }
 
-    let context = {
-        let store = state.store.lock().expect("store lock");
-        match meeting_id.as_deref() {
-            Some(id) => chat::meeting_context(&store.detail(id)?),
-            None => {
-                let words = chat::keywords(&question);
-                let folder = folder_id.as_deref();
-                let summaries = store.recent_summaries(20, folder)?;
-                let hits = store.segment_matches(&words, 12, folder)?;
-                chat::library_context(&summaries, &hits)
-            }
+    let context = match meeting_id.as_deref() {
+        Some(id) => chat::meeting_context(&store_detail(state, id)?),
+        None => {
+            let folder = folder_id.as_deref();
+            let (summaries, lexical) = {
+                let store = state.store.lock().expect("store lock");
+                (
+                    store.recent_summaries(20, folder)?,
+                    store.segment_matches(&chat::keywords(&question), 12, folder)?,
+                )
+            };
+            let semantic = semantic_hits(state, &question, folder, 12);
+            chat::library_context(&summaries, &chat::merge_hits(lexical, semantic, 12))
         }
     };
 
@@ -1171,24 +1396,33 @@ async fn chat_impl(
         context.system,
         summary::effort_note(&settings.thinking_effort)
     );
-    let answer = match app {
-        Some(app) => {
-            let sink: crate::acp::DeltaSink = {
-                let app = app.clone();
-                std::sync::Arc::new(move |text: &str| {
-                    let _ = app.emit("chat:delta", text.to_string());
-                })
-            };
-            let trace: crate::acp::TraceSink = {
-                let app = app.clone();
-                std::sync::Arc::new(move |event: serde_json::Value| {
-                    let _ = app.emit("chat:trace", event);
-                })
-            };
-            summary::ask_stream(&settings, &system, &history, &question, sink, Some(trace)).await?
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(300), async {
+        match app {
+            Some(app) => {
+                let sink: crate::acp::DeltaSink = {
+                    let app = app.clone();
+                    std::sync::Arc::new(move |text: &str| {
+                        let _ = app.emit("chat:delta", text.to_string());
+                    })
+                };
+                let trace: crate::acp::TraceSink = {
+                    let app = app.clone();
+                    std::sync::Arc::new(move |event: serde_json::Value| {
+                        let _ = app.emit("chat:trace", event);
+                    })
+                };
+                summary::ask_stream(&settings, &system, &history, &question, sink, Some(trace))
+                    .await
+            }
+            None => summary::ask(&settings, &system, &history, &question).await,
         }
-        None => summary::ask(&settings, &system, &history, &question).await?,
-    };
+    })
+    .await
+    .map_err(|_| {
+        Error::Invalid(
+            "The model did not answer in five minutes. Try another model or agent.".into(),
+        )
+    })??;
 
     // The thread is the page's memory: both sides land in SQLite so a restart
     // replays it. A write failure must not lose an answer already shown.
@@ -1296,9 +1530,13 @@ pub fn rename_meeting(
     id: String,
     title: String,
 ) -> Result<MeetingDetail> {
-    let store = state.store.lock().expect("store lock");
-    store.rename_meeting(&id, &title)?;
-    store.detail(&id)
+    let detail = {
+        let store = state.store.lock().expect("store lock");
+        store.rename_meeting(&id, &title)?;
+        store.detail(&id)?
+    };
+    refresh_semantics(&state, &id);
+    Ok(detail)
 }
 
 #[tauri::command]
@@ -1355,12 +1593,16 @@ pub fn panel_command(app: AppHandle, command: String) {
 
 #[tauri::command]
 pub fn delete_meeting(state: State<'_, AppState>, id: String) -> Result<()> {
-    let dir = {
+    let (dir, stale) = {
         let store = state.store.lock().expect("store lock");
         let dir = store.meeting_dir(&id)?;
+        let stale = store.invalidate_chunks(&id)?;
         store.delete_meeting(&id)?;
-        dir
+        (dir, stale)
     };
+    if !stale.is_empty() {
+        let _ = state.semantic.remove(&stale);
+    }
     if let Some(dir) = dir {
         backup::remove_meeting_dir(&state.meetings_root, std::path::Path::new(&dir))?;
     }

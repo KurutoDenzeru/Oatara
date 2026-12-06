@@ -76,7 +76,7 @@ import { api, events } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { paceSeries, talkTime, topWords } from "@/lib/analytics"
 import { formatDate, formatLongDuration } from "@/lib/format"
-import type { Language, TranscriptionProgress } from "@/lib/types"
+import type { Folder, Language, TranscriptionProgress } from "@/lib/types"
 
 interface MeetingViewProps {
   meetingId: string
@@ -419,7 +419,7 @@ export function MeetingView({
                 value={language ?? detail.language}
                 onChange={setLanguage}
                 aria-label={t("meeting.transcriptionLanguage")}
-                className="h-6 w-auto max-w-40 justify-start gap-1 border-0 bg-transparent px-0.5 text-xs text-muted-foreground hover:bg-accent/50"
+                className="h-8 w-auto max-w-40 justify-start gap-1 border-0 bg-transparent px-2.5 text-sm text-muted-foreground hover:bg-accent/50"
                 options={[
                   { value: "auto", label: t("meeting.languageAuto") },
                   ...languages.map((entry) => ({
@@ -433,13 +433,10 @@ export function MeetingView({
                 value={detail.folderId ?? "none"}
                 onChange={(value) => void moveToFolder(value)}
                 aria-label={t("folders.title")}
-                className="h-6 w-auto max-w-40 justify-start gap-1 border-0 bg-transparent px-0.5 text-xs text-muted-foreground hover:bg-accent/50"
+                className="h-8 w-auto max-w-40 justify-start gap-1 border-0 bg-transparent px-2.5 text-sm text-muted-foreground hover:bg-accent/50"
                 options={[
                   { value: "none", label: t("folders.none") },
-                  ...(folders.data ?? []).map((folder) => ({
-                    value: folder.id,
-                    label: folder.name,
-                  })),
+                  ...tagOptions(folders.data ?? []),
                 ]}
               />
               <StatusBadge status={detail.status} />
@@ -479,6 +476,30 @@ export function MeetingView({
                   : t("meeting.writeNotes")}
               </Button>
             )}
+            {detail.segments.length > 0 ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title={t(
+                  transcriptOpen
+                    ? "meeting.hideTranscript"
+                    : "meeting.showTranscript"
+                )}
+                aria-label={t(
+                  transcriptOpen
+                    ? "meeting.hideTranscript"
+                    : "meeting.showTranscript"
+                )}
+                aria-expanded={transcriptOpen}
+                onClick={() => setTranscriptOpen((open) => !open)}
+              >
+                {transcriptOpen ? (
+                  <PanelRightClose className="size-3.5" strokeWidth={1.75} />
+                ) : (
+                  <PanelRightOpen className="size-3.5" strokeWidth={1.75} />
+                )}
+              </Button>
+            ) : null}
             <ShareMenu target={{ kind: "meeting", id: meetingId }} />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -593,14 +614,32 @@ export function MeetingView({
       <div
         className={cn(
           "grid gap-10",
-          // A closed transcript gives the note the full width; the panel keeps
-          // only its slim header so the toggle stays reachable.
-          transcriptOpen || detail.segments.length === 0
+          // A closed transcript gives the notes the full width.
+          transcriptOpen && detail.segments.length > 0
             ? "xl:grid-cols-[minmax(0,1fr)_400px]"
-            : "xl:grid-cols-[minmax(0,1fr)_180px]"
+            : ""
         )}
       >
         <div className="space-y-8">
+          {!transcriptOpen && detail.segments.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <AudioPlayer
+                  meetingId={meetingId}
+                  seekMs={display.segments[selected]?.startMs ?? 0}
+                  seekKey={selected}
+                />
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setSpeakersOpen(true)}
+              >
+                <Users className="size-3.5" strokeWidth={1.75} />
+                {t("meeting.speakers")}
+              </Button>
+            </div>
+          ) : null}
           <Section
             title={t("meeting.userNotes")}
             actions={
@@ -612,7 +651,12 @@ export function MeetingView({
               ) : null
             }
           >
-            <div className="max-w-[72ch] rounded-xl border border-border/70 bg-card/30">
+            <div
+              className={cn(
+                "rounded-xl border border-border/70 bg-card/30",
+                transcriptOpen ? "max-w-[72ch]" : "max-w-none"
+              )}
+            >
               <RichNoteEditor
                 value={notesDraft ?? detail.userNotes}
                 onChange={(markdown) => {
@@ -817,59 +861,35 @@ export function MeetingView({
           )}
         </div>
 
-        <aside
-          id="meeting-pane"
-          className="rounded-2xl border border-border/70 bg-card/40 p-4 xl:sticky xl:top-6 xl:self-start"
-        >
-          <div className="flex items-center justify-between gap-3 border-b border-border/70 pb-2">
-            <p className="flex items-center gap-2 text-sm font-medium">
-              {t("meeting.transcript")}
-              {detail.segments.length > 0 ? (
-                <Badge variant="outline" className="text-2xs tabular-nums">
-                  {detail.segments.length}
-                </Badge>
-              ) : null}
-            </p>
-            <div className="flex items-center gap-1">
-              {detail.segments.length > 0 ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7"
-                  onClick={() => setSpeakersOpen(true)}
-                >
-                  <Users className="size-3.5" strokeWidth={1.75} />
-                  {t("meeting.speakers")}
-                </Button>
-              ) : null}
-              {detail.segments.length > 0 ? (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title={t(
-                    transcriptOpen
-                      ? "meeting.hideTranscript"
-                      : "meeting.showTranscript"
-                  )}
-                  aria-label={t(
-                    transcriptOpen
-                      ? "meeting.hideTranscript"
-                      : "meeting.showTranscript"
-                  )}
-                  aria-expanded={transcriptOpen}
-                  onClick={() => setTranscriptOpen((open) => !open)}
-                >
-                  {transcriptOpen ? (
-                    <PanelRightClose className="size-3.5" strokeWidth={1.75} />
-                  ) : (
-                    <PanelRightOpen className="size-3.5" strokeWidth={1.75} />
-                  )}
-                </Button>
-              ) : null}
+        {transcriptOpen && detail.segments.length > 0 ? (
+          <aside
+            id="meeting-pane"
+            className="rounded-2xl border border-border/70 bg-card/40 p-4 xl:sticky xl:top-6 xl:self-start"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-border/70 pb-2">
+              <p className="flex items-center gap-2 text-sm font-medium">
+                {t("meeting.transcript")}
+                {detail.segments.length > 0 ? (
+                  <Badge variant="outline" className="text-2xs tabular-nums">
+                    {detail.segments.length}
+                  </Badge>
+                ) : null}
+              </p>
+              <div className="flex items-center gap-1">
+                {detail.segments.length > 0 ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7"
+                    onClick={() => setSpeakersOpen(true)}
+                  >
+                    <Users className="size-3.5" strokeWidth={1.75} />
+                    {t("meeting.speakers")}
+                  </Button>
+                ) : null}
+              </div>
             </div>
-          </div>
 
-          {transcriptOpen ? (
             <>
               {detail.segments.length > 0 ? (
                 <div className="mt-3 flex items-center gap-2">
@@ -922,16 +942,8 @@ export function MeetingView({
                 />
               </div>
             </>
-          ) : detail.segments.length === 0 ? (
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              {t("meeting.emptyTitle")}
-            </p>
-          ) : (
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              {t("meeting.transcriptHidden")}
-            </p>
-          )}
-        </aside>
+          </aside>
+        ) : null}
       </div>
 
       <section className="mt-12 space-y-8 border-t border-border/70 pt-8">
@@ -1171,4 +1183,19 @@ function EditableTitle({
       {error ? <p className="text-xs text-destructive">{error}</p> : null}
     </div>
   )
+}
+
+/** Flat picker labels, with a nested tag shown under its parent. */
+function tagOptions(folders: Folder[]): { value: string; label: string }[] {
+  const parents = folders.filter((folder) => !folder.parentId)
+  const out: { value: string; label: string }[] = []
+  for (const parent of parents) {
+    out.push({ value: parent.id, label: parent.name })
+    for (const child of folders.filter(
+      (folder) => folder.parentId === parent.id
+    )) {
+      out.push({ value: child.id, label: `${parent.name} / ${child.name}` })
+    }
+  }
+  return out
 }

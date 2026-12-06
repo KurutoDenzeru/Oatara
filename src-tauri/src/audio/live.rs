@@ -1,9 +1,9 @@
 //! Live transcript: read the growing source files in windows, mix them, and
 //! decode each window while the meeting still runs.
 //!
-//! The preview is best-effort. A slow model can fall behind and the window
-//! boundaries cut words, so the final transcript after the meeting stays the
-//! source of truth.
+//! The preview is best-effort. Windows overlap and the seam text is deduped, so
+//! the preview does not repeat itself; a slow model can still fall behind, so
+//! the final transcript after the meeting stays the source of truth.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -23,8 +23,11 @@ use crate::stt::registry::Family;
 use super::TARGET_RATE;
 
 const WINDOW_SECONDS: u64 = 8;
+const OVERLAP_SECONDS: u64 = 2;
 const MIN_TAIL_SECONDS: u64 = 2;
-const MAX_BACKLOG_WINDOWS: u64 = 3;
+/// A slow model must not fall minutes behind the room. One window of slack
+/// keeps the preview near live; anything older is skipped and marked.
+const MAX_BACKLOG_WINDOWS: u64 = 1;
 const POLL: Duration = Duration::from_millis(500);
 
 pub struct LiveOptions {
@@ -39,6 +42,8 @@ pub struct LiveSegment {
     pub start_ms: u64,
     pub end_ms: u64,
     pub text: String,
+    /// Audio skipped before this window because the model fell behind.
+    pub skipped_ms: u64,
 }
 
 /// Run on its own thread. `emit` receives finished windows in order.
@@ -51,10 +56,13 @@ pub fn run(
     emit: Arc<dyn Fn(LiveSegment) + Send + Sync>,
 ) -> Result<()> {
     let window = WINDOW_SECONDS * TARGET_RATE as u64;
+    let step = window - OVERLAP_SECONDS * TARGET_RATE as u64;
     let minimum = MIN_TAIL_SECONDS * TARGET_RATE as u64;
     let mut next = 0u64;
+    let mut previous = String::new();
     let mut session: Option<LiveSession> = None;
     let mut failures = 0;
+    let mut skipped_ms = 0u64;
 
     loop {
         // The writer buffers its header, so the first probes can fail while the
@@ -97,17 +105,29 @@ pub fn run(
                 )?);
             }
             if let Some(text) = session.as_mut().and_then(|live| live.decode(&mixed)) {
-                emit(LiveSegment {
-                    start_ms: next * 1000 / TARGET_RATE as u64,
-                    end_ms: (next + take as u64) * 1000 / TARGET_RATE as u64,
-                    text,
-                });
+                let text = crate::stt::engine::trim_leading_overlap(&previous, &text);
+                if !text.trim().is_empty() {
+                    previous = text.clone();
+                    emit(LiveSegment {
+                        start_ms: next * 1000 / TARGET_RATE as u64,
+                        end_ms: (next + take as u64) * 1000 / TARGET_RATE as u64,
+                        text,
+                        skipped_ms: std::mem::take(&mut skipped_ms),
+                    });
+                }
             }
-            next += take as u64;
+            next += if take as u64 >= window {
+                step
+            } else {
+                take as u64
+            };
 
-            let backlog = available.saturating_sub(next);
-            if backlog > MAX_BACKLOG_WINDOWS * window {
-                next = available.saturating_sub(2 * window);
+            if let Some(target) = skip_target(next, available, window) {
+                // The final transcript still covers this audio; the preview
+                // records the gap instead of riding the backlog forever.
+                skipped_ms += (target - next) * 1000 / TARGET_RATE as u64;
+                next = target;
+                previous.clear();
             }
             continue;
         }
@@ -119,6 +139,18 @@ pub fn run(
     }
 
     Ok(())
+}
+
+/// Where the preview resumes when the model fell behind. `Some` jumps to the
+/// newest full window; `None` means the backlog is short enough to keep reading
+/// in order.
+fn skip_target(next: u64, available: u64, window: u64) -> Option<u64> {
+    let backlog = available.saturating_sub(next);
+    if backlog <= MAX_BACKLOG_WINDOWS * window {
+        return None;
+    }
+    let target = available.saturating_sub(window);
+    (target > next).then_some(target)
 }
 
 /// Number of samples in a WAV being written. The header's size field is only
@@ -191,6 +223,23 @@ mod tests {
     fn missing_source_reads_as_silence() {
         let window = read_window(None, 0, 4).unwrap();
         assert_eq!(window, vec![0.0; 4]);
+    }
+
+    #[test]
+    fn a_short_backlog_keeps_reading_in_order() {
+        let window = 1_000;
+        // One window of slack: a single buffered window stays in order.
+        assert_eq!(skip_target(0, 1_000, window), None);
+        assert_eq!(skip_target(500, 1_000, window), None);
+    }
+
+    #[test]
+    fn a_long_backlog_jumps_to_the_newest_window() {
+        let window = 1_000;
+        // 5 windows behind: resume one window before the write head.
+        assert_eq!(skip_target(0, 5_000, window), Some(4_000));
+        // Already at the head: nothing to skip.
+        assert_eq!(skip_target(4_000, 5_000, window), None);
     }
 
     #[test]

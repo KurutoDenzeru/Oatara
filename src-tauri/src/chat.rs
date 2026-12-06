@@ -165,6 +165,65 @@ pub fn keywords(question: &str) -> Vec<String> {
     words
 }
 
+/// Fuse keyword and semantic hits with reciprocal rank fusion. A chunk that
+/// both retrievers found outranks one that only a single retriever found.
+pub fn merge_hits(
+    lexical: Vec<SegmentHit>,
+    semantic: Vec<SegmentHit>,
+    limit: usize,
+) -> Vec<SegmentHit> {
+    use std::collections::HashMap;
+    const K: f32 = 60.0;
+
+    fn fuse(scored: &mut HashMap<String, (f32, SegmentHit)>, hits: Vec<SegmentHit>) {
+        for (rank, hit) in hits.into_iter().enumerate() {
+            let key = format!(
+                "{}:{}:{}",
+                hit.meeting_id,
+                hit.start_ms,
+                hit.text.chars().take(48).collect::<String>()
+            );
+            let entry = scored.entry(key).or_insert_with(|| (0.0, hit.clone()));
+            entry.0 += 1.0 / (K + rank as f32 + 1.0);
+        }
+    }
+
+    let mut scored: HashMap<String, (f32, SegmentHit)> = HashMap::new();
+    fuse(&mut scored, lexical);
+    fuse(&mut scored, semantic);
+
+    let mut merged: Vec<(f32, SegmentHit)> = scored.into_values().collect();
+    merged.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+    merged.into_iter().take(limit).map(|(_, hit)| hit).collect()
+}
+
+/// A short, stable title for a conversation from its first question.
+pub fn title(question: &str) -> String {
+    const FILLER: &[&str] = &["show", "some", "please", "give", "tell"];
+    let mut words = keywords(question);
+    words.retain(|word| !FILLER.contains(&word.as_str()));
+    let text = if words.len() >= 2 {
+        words.join(" ")
+    } else {
+        question
+            .split_whitespace()
+            .take(6)
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let mut text = text
+        .trim_matches(|c: char| c.is_ascii_punctuation())
+        .to_string();
+    if text.chars().count() > 48 {
+        text = text.chars().take(48).collect();
+    }
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => "New chat".into(),
+    }
+}
+
 fn push_source(sources: &mut Vec<ChatSource>, source: ChatSource) {
     let exists = sources
         .iter()
@@ -244,6 +303,57 @@ mod tests {
                 done: false,
             }],
         }
+    }
+
+    #[test]
+    fn merge_prefers_a_hit_found_by_both() {
+        let lexical = vec![
+            SegmentHit {
+                meeting_id: "m1".into(),
+                title: "Budget".into(),
+                start_ms: 0,
+                text: "We agreed on the budget.".into(),
+            },
+            SegmentHit {
+                meeting_id: "m2".into(),
+                title: "Hiring".into(),
+                start_ms: 0,
+                text: "Two open roles.".into(),
+            },
+        ];
+        let semantic = vec![
+            SegmentHit {
+                meeting_id: "m2".into(),
+                title: "Hiring".into(),
+                start_ms: 30_000,
+                text: "The budget covers one hire.".into(),
+            },
+            SegmentHit {
+                meeting_id: "m1".into(),
+                title: "Budget".into(),
+                start_ms: 0,
+                text: "We agreed on the budget.".into(),
+            },
+        ];
+        let merged = merge_hits(lexical, semantic, 3);
+        assert_eq!(merged.len(), 3);
+        assert_eq!(merged[0].meeting_id, "m1");
+    }
+
+    #[test]
+    fn titles_stay_short() {
+        assert_eq!(title("Yea"), "Yea");
+        assert_eq!(
+            title("Can you show us a recent topic here and show some graphs about it"),
+            "Recent topic"
+        );
+        assert_eq!(title("   "), "New chat");
+        assert!(
+            title("What did we decide about the launch?")
+                .chars()
+                .count()
+                <= 48
+        );
     }
 
     #[test]

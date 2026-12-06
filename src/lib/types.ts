@@ -125,6 +125,8 @@ export interface LiveSegment {
   startMs: number
   endMs: number
   text: string
+  /** Audio the preview skipped because the model fell behind. */
+  skippedMs?: number
 }
 
 /** A user-created collection of meetings. */
@@ -135,6 +137,8 @@ export interface Folder {
   color: string
   sortOrder: number
   count: number
+  /** Parent tag for one level of nesting. */
+  parentId: string | null
 }
 
 export interface MeetingDetail {
@@ -318,6 +322,14 @@ export interface CalendarInfo {
     | "other"
 }
 
+export interface NewCalendarEvent {
+  title: string
+  startsAtMs: number
+  endsAtMs: number
+  calendarId: string | null
+  notes: string | null
+}
+
 export interface CalendarEvent {
   id: string
   title: string
@@ -325,6 +337,7 @@ export interface CalendarEvent {
   endsAtMs: number
   allDay: boolean
   calendar: string | null
+  attendees: string[]
 }
 
 export interface DetectedMeeting {
@@ -363,6 +376,15 @@ export interface TranscriptionProgress {
   meetingId: string
   done: number
   total: number
+}
+
+export interface SemanticProgress {
+  running: boolean
+  done: number
+  total: number
+  detail: string
+  /** Set when the pass stopped early; the keyword path still answers. */
+  error?: string | null
 }
 
 export interface ModelProgress {

@@ -8,7 +8,6 @@ import {
   Plus,
   RotateCcw,
   Send,
-  Sparkles,
   Wrench,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
@@ -482,290 +481,292 @@ export function ChatPanel({
         </div>
       </header>
 
-      <MessageScrollerProvider autoScroll defaultScrollPosition="last-anchor">
-        <ScrollerSync revision={revision} send={sends} />
-        <MessageScroller
-          className={fill ? "min-h-0 flex-1" : "h-[420px] min-h-[160px]"}
+      {thread.length === 0 ? (
+        <div
+          className={cn(
+            "flex flex-col items-center justify-center gap-6 px-1 text-center",
+            fill ? "min-h-0 flex-1" : "h-[420px]"
+          )}
         >
-          <MessageScrollerViewport>
-            <MessageScrollerContent className="gap-1 pb-2">
-              {thread.length === 0 ? (
-                <div className="flex min-h-full flex-col items-center justify-center gap-6 px-1 py-10 text-center">
-                  <div className="space-y-2">
-                    <p className="flex items-center justify-center gap-2 font-serif text-2xl leading-none">
-                      <Sparkles
-                        className="size-4 text-primary"
-                        strokeWidth={1.75}
-                      />
-                      {t("chat.emptyTitle")}
-                    </p>
-                    <p className="mx-auto max-w-[46ch] text-xs leading-relaxed text-muted-foreground">
-                      {t("meeting.askEmptyAll")}
-                    </p>
-                  </div>
-                  <div className="grid w-full max-w-xl gap-2 text-left sm:grid-cols-2">
-                    {[
-                      t("meeting.askSuggest1"),
-                      t("meeting.askSuggest2"),
-                      t("meeting.askSuggest3"),
-                      t("chat.suggest4"),
-                    ].map((suggestion) => (
-                      <button
-                        key={suggestion}
-                        type="button"
-                        onClick={() => void ask(suggestion)}
-                        className="group flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-card/30 px-3.5 py-3 text-left text-xs transition-colors hover:border-border hover:bg-card/60"
-                      >
-                        <span className="min-w-0">{suggestion}</span>
-                        <ArrowUpRight
-                          className="size-3.5 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-foreground"
-                          strokeWidth={1.75}
-                        />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
+          <div className="space-y-2">
+            <p className="flex items-center justify-center gap-2 font-serif text-2xl leading-none">
+              <MuesliMark className="size-4 text-primary" />
+              {t("chat.emptyTitle")}
+            </p>
+            <p className="mx-auto max-w-[46ch] text-xs leading-relaxed text-muted-foreground">
+              {t("meeting.askEmptyAll")}
+            </p>
+          </div>
+          <div className="grid w-full max-w-xl gap-2 text-left sm:grid-cols-2">
+            {[
+              t("meeting.askSuggest1"),
+              t("meeting.askSuggest2"),
+              t("meeting.askSuggest3"),
+              t("chat.suggest4"),
+            ].map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                onClick={() => void ask(suggestion)}
+                className="group flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-card/30 px-3.5 py-3 text-left text-xs transition-colors hover:border-border hover:bg-card/60"
+              >
+                <span className="min-w-0">{suggestion}</span>
+                <ArrowUpRight
+                  className="size-3.5 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-foreground"
+                  strokeWidth={1.75}
+                />
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <MessageScrollerProvider autoScroll defaultScrollPosition="last-anchor">
+          <ScrollerSync revision={revision} send={sends} />
+          <MessageScroller
+            className={fill ? "min-h-0 flex-1" : "h-[420px] min-h-[160px]"}
+          >
+            <MessageScrollerViewport>
+              <MessageScrollerContent className="gap-1 pb-2">
+                {thread.map((message, index) => {
+                  const isUser = message.role === "user"
+                  const isLast = index === thread.length - 1
+                  const isEditing = editing?.index === index
+                  return (
+                    <MessageScrollerItem
+                      key={index}
+                      messageId={String(index)}
+                      scrollAnchor={isLast}
+                    >
+                      <ContextMenu>
+                        <ContextMenuTrigger asChild>
+                          <Message align={isUser ? "end" : "start"}>
+                            <MessageContent
+                              className={isUser ? "items-end" : undefined}
+                            >
+                              {!isUser && isLast && trace.length > 0 ? (
+                                <TraceSummary steps={trace} pending={busy} />
+                              ) : null}
 
-              {thread.map((message, index) => {
-                const isUser = message.role === "user"
-                const isLast = index === thread.length - 1
-                const isEditing = editing?.index === index
-                return (
-                  <MessageScrollerItem
-                    key={index}
-                    messageId={String(index)}
-                    scrollAnchor={isLast}
-                  >
-                    <ContextMenu>
-                      <ContextMenuTrigger asChild>
-                        <Message align={isUser ? "end" : "start"}>
-                          <MessageContent
-                            className={isUser ? "items-end" : undefined}
-                          >
-                            {!isUser && isLast && trace.length > 0 ? (
-                              <TraceSummary steps={trace} pending={busy} />
-                            ) : null}
-
-                            {isEditing ? (
-                              <div className="w-full rounded-2xl border border-ring bg-background p-3">
-                                <textarea
-                                  autoFocus
-                                  aria-label={t("chat.edit")}
-                                  value={editing.text}
-                                  onChange={(event) =>
-                                    setEditing({
-                                      index,
-                                      text: event.target.value,
-                                    })
-                                  }
-                                  onKeyDown={(event) => {
-                                    if (
-                                      event.key === "Enter" &&
-                                      (event.metaKey || event.ctrlKey)
-                                    ) {
-                                      void saveEdit()
+                              {isEditing ? (
+                                <div className="w-full rounded-2xl border border-ring bg-background p-3">
+                                  <textarea
+                                    autoFocus
+                                    aria-label={t("chat.edit")}
+                                    value={editing.text}
+                                    onChange={(event) =>
+                                      setEditing({
+                                        index,
+                                        text: event.target.value,
+                                      })
                                     }
-                                    if (event.key === "Escape") {
-                                      setEditing(null)
-                                    }
-                                  }}
-                                  rows={Math.min(
-                                    10,
-                                    Math.max(
-                                      2,
-                                      editing.text.split("\n").length + 1
-                                    )
-                                  )}
-                                  className="w-full resize-none bg-transparent text-sm leading-relaxed outline-none"
-                                />
-                                <div className="mt-2 flex items-center justify-end gap-2">
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    onClick={() => setEditing(null)}
-                                  >
-                                    {t("common.cancel")}
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    disabled={!editing.text.trim() || busy}
-                                    onClick={() => void saveEdit()}
-                                  >
-                                    {t("chat.saveNow")}
-                                  </Button>
-                                </div>
-                              </div>
-                            ) : message.role === "assistant" ? (
-                              message.pending && message.content === "" ? (
-                                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                  <MuesliMark className="thinking-mark size-4 text-primary" />
-                                  <span className="shimmer">
-                                    {t("meeting.askThinking")}
-                                  </span>
-                                </div>
-                              ) : (
-                                <div data-selectable>
-                                  <NoteBody
-                                    source={message.content}
-                                    className="text-sm"
-                                    streaming={message.pending === true}
+                                    onKeyDown={(event) => {
+                                      if (
+                                        event.key === "Enter" &&
+                                        (event.metaKey || event.ctrlKey)
+                                      ) {
+                                        void saveEdit()
+                                      }
+                                      if (event.key === "Escape") {
+                                        setEditing(null)
+                                      }
+                                    }}
+                                    rows={Math.min(
+                                      10,
+                                      Math.max(
+                                        2,
+                                        editing.text.split("\n").length + 1
+                                      )
+                                    )}
+                                    className="w-full resize-none bg-transparent text-sm leading-relaxed outline-none"
                                   />
-                                  {message.pending ? (
-                                    <span
-                                      aria-hidden
-                                      className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse rounded-[1px] bg-primary align-middle"
-                                    />
-                                  ) : null}
-                                </div>
-                              )
-                            ) : (
-                              <div
-                                data-selectable
-                                className="max-w-[80%] rounded-2xl bg-secondary px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
-                              >
-                                {message.content}
-                              </div>
-                            )}
-
-                            {message.sources && message.sources.length > 0 ? (
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                <span className="text-2xs text-muted-foreground">
-                                  {t("meeting.askSources")}
-                                </span>
-                                {message.sources.map((source, index) => (
-                                  <span
-                                    key={`${source.meetingId}-${source.startMs ?? 0}`}
-                                    className="flex items-center gap-3 font-mono text-2xs text-muted-foreground tabular-nums"
-                                  >
-                                    {index > 0 ? <span>·</span> : null}
-                                    {source.title}
-                                    {source.startMs !== null
-                                      ? ` ${formatSeconds(source.startMs)}`
-                                      : ""}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : null}
-
-                            {message.pending || isEditing ? null : (
-                              <MessageFooter className="gap-0.5 opacity-50 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100">
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
+                                  <div className="mt-2 flex items-center justify-end gap-2">
                                     <Button
                                       variant="ghost"
-                                      size="icon-sm"
-                                      className="size-7 text-muted-foreground"
-                                      aria-label={t("chat.copy")}
-                                      onClick={() =>
-                                        copyMessage(message.content)
-                                      }
+                                      size="sm"
+                                      onClick={() => setEditing(null)}
                                     >
-                                      <Copy
-                                        className="size-3.5"
-                                        strokeWidth={1.75}
-                                      />
+                                      {t("common.cancel")}
                                     </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent>
-                                    {t("chat.copy")}
-                                  </TooltipContent>
-                                </Tooltip>
-                                {isUser ? (
+                                    <Button
+                                      size="sm"
+                                      disabled={!editing.text.trim() || busy}
+                                      onClick={() => void saveEdit()}
+                                    >
+                                      {t("chat.saveNow")}
+                                    </Button>
+                                  </div>
+                                </div>
+                              ) : message.role === "assistant" ? (
+                                message.pending && message.content === "" ? (
+                                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                                    <MuesliMark className="thinking-mark size-4 text-primary" />
+                                    <span className="shimmer">
+                                      {t("meeting.askThinking")}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div data-selectable>
+                                    <NoteBody
+                                      source={message.content}
+                                      className="text-sm"
+                                      streaming={message.pending === true}
+                                    />
+                                    {message.pending ? (
+                                      <span
+                                        aria-hidden
+                                        className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse rounded-[1px] bg-primary align-middle"
+                                      />
+                                    ) : null}
+                                  </div>
+                                )
+                              ) : (
+                                <div
+                                  data-selectable
+                                  className="max-w-[80%] rounded-2xl bg-secondary px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap"
+                                >
+                                  {message.content}
+                                </div>
+                              )}
+
+                              {message.sources && message.sources.length > 0 ? (
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                  <span className="text-2xs text-muted-foreground">
+                                    {t("meeting.askSources")}
+                                  </span>
+                                  {message.sources.map((source, index) => (
+                                    <span
+                                      key={`${source.meetingId}-${source.startMs ?? 0}`}
+                                      className="flex items-center gap-3 font-mono text-2xs text-muted-foreground tabular-nums"
+                                    >
+                                      {index > 0 ? <span>·</span> : null}
+                                      {source.title}
+                                      {source.startMs !== null
+                                        ? ` ${formatSeconds(source.startMs)}`
+                                        : ""}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : null}
+
+                              {message.pending || isEditing ? null : (
+                                <MessageFooter className="gap-0.5 opacity-50 transition-opacity group-hover/message:opacity-100 focus-within:opacity-100">
                                   <Tooltip>
                                     <TooltipTrigger asChild>
                                       <Button
                                         variant="ghost"
                                         size="icon-sm"
                                         className="size-7 text-muted-foreground"
-                                        aria-label={t("chat.edit")}
-                                        onClick={() => {
-                                          setEditing({
-                                            index,
-                                            text: message.content,
-                                          })
-                                        }}
+                                        aria-label={t("chat.copy")}
+                                        onClick={() =>
+                                          copyMessage(message.content)
+                                        }
                                       >
-                                        <Pencil
+                                        <Copy
                                           className="size-3.5"
                                           strokeWidth={1.75}
                                         />
                                       </Button>
                                     </TooltipTrigger>
                                     <TooltipContent>
-                                      {t("chat.edit")}
+                                      {t("chat.copy")}
                                     </TooltipContent>
                                   </Tooltip>
-                                ) : null}
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon-sm"
-                                      className="size-7 text-muted-foreground"
-                                      aria-label={t("chat.retry")}
-                                      onClick={() =>
-                                        void regenerate(
-                                          isUser ? index : index - 1
-                                        )
-                                      }
-                                    >
-                                      <RotateCcw
-                                        className="size-3.5"
-                                        strokeWidth={1.75}
-                                      />
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent>
-                                    {t("chat.retry")}
-                                  </TooltipContent>
-                                </Tooltip>
-                              </MessageFooter>
-                            )}
-                          </MessageContent>
-                        </Message>
-                      </ContextMenuTrigger>
-                      <ContextMenuContent>
-                        <ContextMenuItem
-                          onSelect={() => copyMessage(message.content)}
-                        >
-                          {t("chat.copy")}
-                        </ContextMenuItem>
-                        {isUser ? (
+                                  {isUser ? (
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <Button
+                                          variant="ghost"
+                                          size="icon-sm"
+                                          className="size-7 text-muted-foreground"
+                                          aria-label={t("chat.edit")}
+                                          onClick={() => {
+                                            setEditing({
+                                              index,
+                                              text: message.content,
+                                            })
+                                          }}
+                                        >
+                                          <Pencil
+                                            className="size-3.5"
+                                            strokeWidth={1.75}
+                                          />
+                                        </Button>
+                                      </TooltipTrigger>
+                                      <TooltipContent>
+                                        {t("chat.edit")}
+                                      </TooltipContent>
+                                    </Tooltip>
+                                  ) : null}
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Button
+                                        variant="ghost"
+                                        size="icon-sm"
+                                        className="size-7 text-muted-foreground"
+                                        aria-label={t("chat.retry")}
+                                        onClick={() =>
+                                          void regenerate(
+                                            isUser ? index : index - 1
+                                          )
+                                        }
+                                      >
+                                        <RotateCcw
+                                          className="size-3.5"
+                                          strokeWidth={1.75}
+                                        />
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                      {t("chat.retry")}
+                                    </TooltipContent>
+                                  </Tooltip>
+                                </MessageFooter>
+                              )}
+                            </MessageContent>
+                          </Message>
+                        </ContextMenuTrigger>
+                        <ContextMenuContent>
+                          <ContextMenuItem
+                            onSelect={() => copyMessage(message.content)}
+                          >
+                            {t("chat.copy")}
+                          </ContextMenuItem>
+                          {isUser ? (
+                            <ContextMenuItem
+                              onSelect={() =>
+                                setEditing({ index, text: message.content })
+                              }
+                            >
+                              {t("chat.edit")}
+                            </ContextMenuItem>
+                          ) : null}
                           <ContextMenuItem
                             onSelect={() =>
-                              setEditing({ index, text: message.content })
+                              void regenerate(isUser ? index : index - 1)
                             }
                           >
-                            {t("chat.edit")}
+                            {t("chat.retry")}
                           </ContextMenuItem>
-                        ) : null}
-                        <ContextMenuItem
-                          onSelect={() =>
-                            void regenerate(isUser ? index : index - 1)
-                          }
-                        >
-                          {t("chat.retry")}
-                        </ContextMenuItem>
-                        {message.sources && message.sources.length > 0 ? (
-                          <>
-                            <ContextMenuSeparator />
-                            <ContextMenuItem disabled>
-                              {t("meeting.askSources")}
-                            </ContextMenuItem>
-                          </>
-                        ) : null}
-                      </ContextMenuContent>
-                    </ContextMenu>
-                  </MessageScrollerItem>
-                )
-              })}
-              <MessageScrollerItem scrollAnchor />
-            </MessageScrollerContent>
-          </MessageScrollerViewport>
-          <MessageScrollerButton behavior="smooth" />
-        </MessageScroller>
-      </MessageScrollerProvider>
+                          {message.sources && message.sources.length > 0 ? (
+                            <>
+                              <ContextMenuSeparator />
+                              <ContextMenuItem disabled>
+                                {t("meeting.askSources")}
+                              </ContextMenuItem>
+                            </>
+                          ) : null}
+                        </ContextMenuContent>
+                      </ContextMenu>
+                    </MessageScrollerItem>
+                  )
+                })}
+                <MessageScrollerItem scrollAnchor />
+              </MessageScrollerContent>
+            </MessageScrollerViewport>
+            <MessageScrollerButton behavior="smooth" />
+          </MessageScroller>
+        </MessageScrollerProvider>
+      )}
 
       {error ? (
         <Alert variant="destructive">

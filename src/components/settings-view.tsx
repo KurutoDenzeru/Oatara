@@ -13,6 +13,7 @@ import {
   Cloud,
   Computer,
   Loader2,
+  RefreshCw,
   CheckCircle2,
   CloudUpload,
   Cpu,
@@ -99,6 +100,7 @@ import type {
   Language,
   Recipe,
   RestoreOutcome,
+  SemanticProgress,
   Settings,
   UpdateCheck,
 } from "@/lib/types"
@@ -211,6 +213,7 @@ export function SettingsView({
   const [restoreOutcome, setRestoreOutcome] = useState<RestoreOutcome | null>(
     null
   )
+  const [semantic, setSemantic] = useState<SemanticProgress | null>(null)
   const [tab, setTab] = useState<SettingsTab>(() => {
     const stored = window.localStorage.getItem(TAB_STORAGE_KEY)
     return SETTINGS_TABS.includes(stored as SettingsTab)
@@ -232,6 +235,29 @@ export function SettingsView({
       })
     })
     return () => {
+      void unlisten.then((stop) => stop())
+    }
+  }, [])
+
+  // Opening Settings is a good moment to catch up; the pass is idempotent.
+  useEffect(() => {
+    api.indexSemantics().catch(() => {})
+  }, [])
+
+  // The vector index builds in the background; the page mirrors its progress.
+  useEffect(() => {
+    let alive = true
+    api.semanticProgress().then(
+      (value) => {
+        if (alive) {
+          setSemantic(value)
+        }
+      },
+      () => {}
+    )
+    const unlisten = events.semanticProgress((payload) => setSemantic(payload))
+    return () => {
+      alive = false
       void unlisten.then((stop) => stop())
     }
   }, [])
@@ -323,7 +349,7 @@ export function SettingsView({
     } finally {
       setRecipeBusy(false)
     }
-  }, [draft, persist, recipeDraft])
+  }, [draft, persist, recipeDraft, t])
 
   const removeRecipe = useCallback(
     async (id: string) => {
@@ -615,7 +641,7 @@ export function SettingsView({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="shrink-0 border-b border-border/60 bg-background">
-        <div className="mx-auto w-full max-w-5xl px-6 py-4">
+        <div className="mx-auto w-full max-w-6xl px-6 py-5">
           <div className="space-y-2">
             <h1 className="font-serif text-3xl leading-[1.05] font-normal tracking-[-0.01em]">
               {t("settings.title")}
@@ -628,14 +654,14 @@ export function SettingsView({
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="animate-rise mx-auto w-full max-w-5xl px-6 py-6">
+        <div className="animate-rise mx-auto w-full max-w-6xl px-6 py-6">
           <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[216px_minmax(0,1fr)]">
             <nav
               role="tablist"
               aria-orientation="vertical"
               aria-label={t("settings.title")}
               onKeyDown={handleTabKeyDown}
-              className="flex gap-1 overflow-x-auto pb-1 lg:sticky lg:top-0 lg:z-10 lg:-mt-6 lg:flex-col lg:self-start lg:overflow-visible lg:pb-0"
+              className="flex gap-1 overflow-x-auto pb-1 lg:sticky lg:top-6 lg:z-10 lg:flex-col lg:self-start lg:overflow-visible lg:pb-0"
             >
               {SETTINGS_TABS.map((id, index) => {
                 const Icon = TAB_ICONS[id]
@@ -1006,6 +1032,62 @@ export function SettingsView({
                         </span>
                       </p>
                     ) : null}
+                  </Group>
+
+                  <Group
+                    title={t("settings.semanticTitle")}
+                    description={t("settings.semanticHint")}
+                    action={
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={semantic?.running === true}
+                        onClick={() => {
+                          api.indexSemantics().catch((failure) => {
+                            toast.error(t("settings.saveFailed"), {
+                              description: String(failure),
+                            })
+                          })
+                        }}
+                      >
+                        <RefreshCw
+                          className={cn(
+                            "size-3.5",
+                            semantic?.running === true && "animate-spin"
+                          )}
+                          strokeWidth={1.75}
+                        />
+                        {t("settings.semanticBuild")}
+                      </Button>
+                    }
+                  >
+                    {semantic?.running ? (
+                      <div className="space-y-1.5">
+                        <Progress
+                          value={
+                            semantic.total > 0
+                              ? Math.round((semantic.done / semantic.total) * 100)
+                              : 0
+                          }
+                        />
+                        <p className="text-2xs text-muted-foreground tabular-nums">
+                          {t("settings.semanticProgress", {
+                            done: semantic.done,
+                            total: semantic.total,
+                          })}
+                        </p>
+                      </div>
+                    ) : semantic?.error ? (
+                      <p className="text-xs text-destructive" role="alert">
+                        {semantic.error}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        {semantic?.detail
+                          ? t("settings.semanticReady")
+                          : t("settings.semanticIdle")}
+                      </p>
+                    )}
                   </Group>
 
                   <Group
@@ -1785,7 +1867,7 @@ export function SettingsView({
                     title={t("settings.theme")}
                     description={t("settings.themeHint")}
                   >
-                    <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted/40 p-1">
+                    <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted/40 p-1">
                       {themeOptions.map((option) => {
                         const Icon = option.icon
                         const active = theme === option.value
@@ -1796,7 +1878,7 @@ export function SettingsView({
                             aria-pressed={active}
                             onClick={() => setTheme(option.value)}
                             className={cn(
-                              "flex h-8 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors",
+                              "flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors",
                               active
                                 ? "bg-primary text-primary-foreground shadow-sm"
                                 : "text-muted-foreground hover:text-foreground"
@@ -1925,7 +2007,7 @@ export function SettingsView({
                               void saveImmediate({ chatWidth: option.id })
                             }
                             className={cn(
-                              "flex h-8 items-center justify-center gap-1.5 rounded-md text-xs font-medium transition-colors",
+                              "flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors",
                               active
                                 ? "bg-primary text-primary-foreground shadow-sm"
                                 : "text-muted-foreground hover:text-foreground"

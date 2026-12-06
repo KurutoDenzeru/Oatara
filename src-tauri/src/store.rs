@@ -29,6 +29,8 @@ pub struct Folder {
     pub sort_order: i64,
     /// Meetings filed here.
     pub count: i64,
+    /// Parent tag for one level of nesting; `None` is a top-level tag.
+    pub parent_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -172,6 +174,9 @@ pub struct BackupFolder {
     /// Sidebar position. Absent archives fall back to the backup's own order.
     #[serde(default)]
     pub sort_order: i64,
+    /// Parent tag. Absent archives are flat.
+    #[serde(default)]
+    pub parent_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -221,6 +226,15 @@ pub struct SegmentHit {
     pub meeting_id: String,
     pub title: String,
     pub start_ms: i64,
+    pub text: String,
+}
+
+/// A chunk of one meeting that the semantic index points at.
+pub struct ChunkRow {
+    pub id: i64,
+    pub meeting_id: String,
+    pub title: String,
+    pub start_ms: Option<i64>,
     pub text: String,
 }
 
@@ -316,6 +330,16 @@ impl Store {
                 done       INTEGER NOT NULL DEFAULT 0
             );
             CREATE INDEX IF NOT EXISTS items_meeting ON items(meeting_id);
+            CREATE TABLE IF NOT EXISTS chunks (
+                id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                meeting_id TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+                idx        INTEGER NOT NULL,
+                start_ms   INTEGER,
+                end_ms     INTEGER,
+                text       TEXT NOT NULL,
+                embedded   INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS chunks_meeting ON chunks(meeting_id);
             CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
                 text,
                 meeting_id UNINDEXED,
@@ -331,6 +355,10 @@ impl Store {
                 "ALTER TABLE items ADD COLUMN done INTEGER NOT NULL DEFAULT 0",
                 [],
             )?;
+        }
+        if !self.has_column("folders", "parent_id")? {
+            self.conn
+                .execute("ALTER TABLE folders ADD COLUMN parent_id TEXT", [])?;
         }
         if !self.has_column("meetings", "user_notes")? {
             self.conn.execute(
@@ -571,6 +599,140 @@ impl Store {
         Ok(())
     }
 
+    /// Meetings that have content but no embedded chunks yet.
+    pub fn meetings_needing_chunks(&self) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT m.id FROM meetings m
+             WHERE m.status != ?1
+               AND (m.summary IS NOT NULL
+                    OR m.user_notes != ''
+                    OR EXISTS (SELECT 1 FROM segments s WHERE s.meeting_id = m.id))
+               AND NOT EXISTS (
+                 SELECT 1 FROM chunks c
+                 WHERE c.meeting_id = m.id AND c.embedded = 1
+               )
+             ORDER BY m.started_at DESC",
+        )?;
+        let rows = stmt.query_map(params![STATUS_RECORDING], |row| row.get::<_, String>(0))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    /// Replace the chunks of one meeting and return the new row ids.
+    pub fn replace_chunks(
+        &self,
+        meeting_id: &str,
+        chunks: &[crate::semantic::Chunk],
+    ) -> Result<Vec<i64>> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "DELETE FROM chunks WHERE meeting_id = ?1",
+            params![meeting_id],
+        )?;
+        let mut ids = Vec::with_capacity(chunks.len());
+        {
+            let mut stmt = tx.prepare(
+                "INSERT INTO chunks (meeting_id, idx, start_ms, end_ms, text, embedded)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 0)",
+            )?;
+            for (index, chunk) in chunks.iter().enumerate() {
+                stmt.execute(params![
+                    meeting_id,
+                    index as i64,
+                    chunk.start_ms,
+                    chunk.end_ms,
+                    chunk.text
+                ])?;
+                ids.push(tx.last_insert_rowid());
+            }
+        }
+        tx.commit()?;
+        Ok(ids)
+    }
+
+    pub fn mark_chunks_embedded(&self, ids: &[i64]) -> Result<()> {
+        for id in ids {
+            self.conn
+                .execute("UPDATE chunks SET embedded = 1 WHERE id = ?1", params![id])?;
+        }
+        Ok(())
+    }
+
+    pub fn embedded_chunk_count(&self) -> Result<usize> {
+        let count: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM chunks WHERE embedded = 1",
+            [],
+            |row| row.get(0),
+        )?;
+        Ok(count as usize)
+    }
+
+    /// The graph is gone but the rows still say embedded; rebuild next time.
+    pub fn reset_embedded(&self) -> Result<()> {
+        self.conn.execute("UPDATE chunks SET embedded = 0", [])?;
+        Ok(())
+    }
+
+    /// Remove the chunks of one meeting and return the ids to drop from the graph.
+    pub fn invalidate_chunks(&self, meeting_id: &str) -> Result<Vec<i64>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id FROM chunks WHERE meeting_id = ?1")?;
+        let rows = stmt.query_map(params![meeting_id], |row| row.get::<_, i64>(0))?;
+        let mut ids = Vec::new();
+        for row in rows {
+            ids.push(row?);
+        }
+        self.conn.execute(
+            "DELETE FROM chunks WHERE meeting_id = ?1",
+            params![meeting_id],
+        )?;
+        Ok(ids)
+    }
+
+    pub fn chunk_rows(&self, ids: &[i64], folder: Option<&str>) -> Result<Vec<ChunkRow>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let placeholders = (1..=ids.len())
+            .map(|index| format!("?{index}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let folder_index = ids.len() + 1;
+        let sql = format!(
+            "SELECT c.id, c.meeting_id, m.title, c.start_ms, c.text
+             FROM chunks c JOIN meetings m ON m.id = c.meeting_id
+             WHERE c.id IN ({placeholders})
+               AND (?{folder_index} IS NULL OR m.folder_id = ?{folder_index})"
+        );
+        let mut values: Vec<rusqlite::types::Value> = ids
+            .iter()
+            .map(|id| rusqlite::types::Value::Integer(*id))
+            .collect();
+        values.push(match folder {
+            Some(folder) => rusqlite::types::Value::Text(folder.to_string()),
+            None => rusqlite::types::Value::Null,
+        });
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(rusqlite::params_from_iter(values.iter()), |row| {
+            Ok(ChunkRow {
+                id: row.get(0)?,
+                meeting_id: row.get(1)?,
+                title: row.get(2)?,
+                start_ms: row.get(3)?,
+                text: row.get(4)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
     pub fn replace_items(&self, id: &str, items: &[NewItem]) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
         tx.execute("DELETE FROM items WHERE meeting_id = ?1", params![id])?;
@@ -694,7 +856,8 @@ impl Store {
     pub fn list_folders(&self) -> Result<Vec<Folder>> {
         let mut stmt = self.conn.prepare(
             "SELECT f.id, f.name, f.color, f.sort_order,
-                    (SELECT COUNT(*) FROM meetings m WHERE m.folder_id = f.id)
+                    (SELECT COUNT(*) FROM meetings m WHERE m.folder_id = f.id),
+                    f.parent_id
              FROM folders f ORDER BY f.sort_order, f.name COLLATE NOCASE",
         )?;
         let rows = stmt.query_map([], |row| {
@@ -704,6 +867,7 @@ impl Store {
                 color: row.get(2)?,
                 sort_order: row.get(3)?,
                 count: row.get(4)?,
+                parent_id: row.get(5)?,
             })
         })?;
         let mut out = Vec::new();
@@ -713,7 +877,7 @@ impl Store {
         Ok(out)
     }
 
-    pub fn create_folder(&self, name: &str, color: &str) -> Result<Folder> {
+    pub fn create_folder(&self, name: &str, color: &str, parent: Option<&str>) -> Result<Folder> {
         let name = name.trim();
         if name.is_empty() {
             return Err(Error::Invalid("Give the tag a name".into()));
@@ -726,10 +890,25 @@ impl Store {
             [],
             |row| row.get(0),
         )?;
+        if let Some(parent) = parent {
+            let depth: Option<Option<String>> = self
+                .conn
+                .query_row(
+                    "SELECT parent_id FROM folders WHERE id = ?1",
+                    params![parent],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            match depth {
+                None => return Err(Error::NotFound("That parent tag is gone".into())),
+                Some(Some(_)) => return Err(Error::Invalid("Tags nest one level deep".into())),
+                Some(None) => {}
+            }
+        }
         self.conn.execute(
-            "INSERT INTO folders (id, name, color, sort_order, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![id, name, safe_color(color), next, created],
+            "INSERT INTO folders (id, name, color, sort_order, created_at, parent_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![id, name, safe_color(color), next, created, parent],
         )?;
         Ok(Folder {
             id,
@@ -737,6 +916,7 @@ impl Store {
             color: safe_color(color).to_string(),
             sort_order: next,
             count: 0,
+            parent_id: parent.map(str::to_string),
         })
     }
 
@@ -840,12 +1020,48 @@ impl Store {
 
     /// Remove the folder. Its meetings stay in the library, unfiled.
     pub fn delete_folder(&self, id: &str) -> Result<()> {
-        self.conn.execute(
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
             "UPDATE meetings SET folder_id = NULL WHERE folder_id = ?1",
             params![id],
         )?;
-        self.conn
-            .execute("DELETE FROM folders WHERE id = ?1", params![id])?;
+        tx.execute(
+            "UPDATE folders SET parent_id = NULL WHERE parent_id = ?1",
+            params![id],
+        )?;
+        tx.execute("DELETE FROM folders WHERE id = ?1", params![id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Move a tag under another, or back to the top level.
+    pub fn set_folder_parent(&self, id: &str, parent: Option<&str>) -> Result<()> {
+        if let Some(parent) = parent {
+            if parent == id {
+                return Err(Error::Invalid("A tag cannot contain itself".into()));
+            }
+            // A parent with its own parent would make a second level.
+            let parent_depth: Option<Option<String>> = self
+                .conn
+                .query_row(
+                    "SELECT parent_id FROM folders WHERE id = ?1",
+                    params![parent],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            match parent_depth {
+                None => return Err(Error::NotFound("That parent tag is gone".into())),
+                Some(Some(_)) => return Err(Error::Invalid("Tags nest one level deep".into())),
+                Some(None) => {}
+            }
+        }
+        let changed = self.conn.execute(
+            "UPDATE folders SET parent_id = ?2 WHERE id = ?1",
+            params![id, parent],
+        )?;
+        if changed == 0 {
+            return Err(Error::NotFound(format!("Tag {id} does not exist")));
+        }
         Ok(())
     }
 
@@ -1097,6 +1313,7 @@ impl Store {
                 name: folder.name,
                 color: folder.color,
                 sort_order: folder.sort_order,
+                parent_id: folder.parent_id,
             })
             .collect();
 
@@ -1140,14 +1357,15 @@ impl Store {
                 folder.sort_order
             };
             tx.execute(
-                "INSERT OR IGNORE INTO folders (id, name, color, sort_order, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT OR IGNORE INTO folders (id, name, color, sort_order, created_at, parent_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     folder.id,
                     folder.name,
                     safe_color(&folder.color),
                     order,
-                    created
+                    created,
+                    folder.parent_id
                 ],
             )?;
         }
@@ -1974,6 +2192,49 @@ mod tests {
     }
 
     #[test]
+    fn chunks_round_trip_and_invalidate() {
+        let store = Store::in_memory().unwrap();
+        store.insert_meeting(&sample_meeting("m1")).unwrap();
+        store.set_summary("m1", "Ship on Friday.").unwrap();
+
+        let chunks = vec![
+            crate::semantic::Chunk {
+                start_ms: None,
+                end_ms: None,
+                text: "Design review\nShip on Friday.".into(),
+            },
+            crate::semantic::Chunk {
+                start_ms: Some(65_000),
+                end_ms: Some(70_000),
+                text: "[1:05] Speaker 1: I will send the spec.".into(),
+            },
+        ];
+        let ids = store.replace_chunks("m1", &chunks).unwrap();
+        assert_eq!(ids.len(), 2);
+        assert_eq!(store.embedded_chunk_count().unwrap(), 0);
+        assert_eq!(
+            store.meetings_needing_chunks().unwrap(),
+            vec!["m1".to_string()]
+        );
+
+        store.mark_chunks_embedded(&ids).unwrap();
+        assert_eq!(store.embedded_chunk_count().unwrap(), 2);
+        assert!(store.meetings_needing_chunks().unwrap().is_empty());
+
+        let rows = store.chunk_rows(&ids, None).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].start_ms, Some(65_000));
+        assert_eq!(rows[1].title, "Design review");
+
+        store.reset_embedded().unwrap();
+        assert_eq!(store.embedded_chunk_count().unwrap(), 0);
+
+        let stale = store.invalidate_chunks("m1").unwrap();
+        assert_eq!(stale, ids);
+        assert!(store.chunk_rows(&ids, None).unwrap().is_empty());
+    }
+
+    #[test]
     fn keeps_the_meeting_language_after_a_recovery() {
         let store = Store::in_memory().unwrap();
         store
@@ -2187,8 +2448,8 @@ mod tests {
     fn tags_keep_their_color_and_order_through_a_backup() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::in_memory().unwrap();
-        let design = store.create_folder("Design", "#8aa891").unwrap();
-        let ops = store.create_folder("Ops", "#b8807a").unwrap();
+        let design = store.create_folder("Design", "#8aa891", None).unwrap();
+        let ops = store.create_folder("Ops", "#b8807a", None).unwrap();
         assert!(design.sort_order < ops.sort_order);
         store.move_folder(&ops.id, true).unwrap();
         let ordered: Vec<String> = store
@@ -2209,11 +2470,39 @@ mod tests {
     }
 
     #[test]
+    fn tags_nest_one_level_and_delete_keeps_children() {
+        let store = Store::in_memory().unwrap();
+        let parent = store.create_folder("Work", "", None).unwrap();
+        let child = store
+            .create_folder("Clients", "", Some(&parent.id))
+            .unwrap();
+        assert_eq!(child.parent_id.as_deref(), Some(parent.id.as_str()));
+
+        let second = store.create_folder("Deep", "", Some(&child.id));
+        assert!(second.is_err());
+        assert!(store
+            .set_folder_parent(&parent.id, Some(&parent.id))
+            .is_err());
+
+        store.set_folder_parent(&child.id, None).unwrap();
+        let flat = store.list_folders().unwrap();
+        assert!(flat.iter().all(|folder| folder.parent_id.is_none()));
+
+        store
+            .set_folder_parent(&child.id, Some(&parent.id))
+            .unwrap();
+        store.delete_folder(&parent.id).unwrap();
+        let remaining = store.list_folders().unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert!(remaining[0].parent_id.is_none());
+    }
+
+    #[test]
     fn a_drag_rewrites_the_whole_tag_order() {
         let store = Store::in_memory().unwrap();
-        let a = store.create_folder("A", "").unwrap();
-        let b = store.create_folder("B", "").unwrap();
-        let c = store.create_folder("C", "").unwrap();
+        let a = store.create_folder("A", "", None).unwrap();
+        let b = store.create_folder("B", "", None).unwrap();
+        let c = store.create_folder("C", "", None).unwrap();
 
         store
             .reorder_folders(&[c.id.clone(), a.id.clone(), b.id.clone()])
@@ -2269,7 +2558,7 @@ mod tests {
             })
             .unwrap();
 
-        let folder = store.create_folder("Customers", "").unwrap();
+        let folder = store.create_folder("Customers", "", None).unwrap();
         assert_eq!(store.list_folders().unwrap()[0].count, 0);
 
         store.set_folder("m1", Some(&folder.id)).unwrap();

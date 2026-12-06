@@ -140,12 +140,32 @@ export function AppShell({
     id?: string
     name: string
     color: string
+    parentId?: string | null
   } | null>(null)
   const [folderDelete, setFolderDelete] = useState<Folder | null>(null)
   const [dragged, setDragged] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const folderList = folders.data ?? []
   const total = folderList.length
+
+  // One level of nesting: top-level tags, each followed by its children.
+  const tagTree: { folder: Folder; depth: number }[] = []
+  for (const folder of folderList.filter((entry) => !entry.parentId)) {
+    tagTree.push({ folder, depth: 0 })
+    for (const child of folderList.filter(
+      (entry) => entry.parentId === folder.id
+    )) {
+      tagTree.push({ folder: child, depth: 1 })
+    }
+  }
+  for (const orphan of folderList.filter(
+    (entry) =>
+      entry.parentId &&
+      !folderList.some((parent) => parent.id === entry.parentId)
+  )) {
+    tagTree.push({ folder: orphan, depth: 1 })
+  }
+
   // Pointer reorder, not HTML5 drag: WKWebView will not start a native drag
   // from a button, and every sidebar row is a button.
   const dragOrigin = useRef<string | null>(null)
@@ -217,10 +237,19 @@ export function AppShell({
       return
     }
     if (folderDialog.mode === "create") {
-      await api.createFolder(folderDialog.name.trim(), folderDialog.color)
+      const created = await api.createFolder(
+        folderDialog.name.trim(),
+        folderDialog.color,
+        folderDialog.parentId ?? null
+      )
+      if (folderDialog.parentId) {
+        // A new child sits under its parent; the list reloads sorted.
+        void created
+      }
     } else if (folderDialog.id) {
       await api.renameFolder(folderDialog.id, folderDialog.name.trim())
       await api.setFolderColor(folderDialog.id, folderDialog.color)
+      await api.setFolderParent(folderDialog.id, folderDialog.parentId ?? null)
     }
     folders.reload()
     setFolderDialog(null)
@@ -458,7 +487,7 @@ export function AppShell({
                   </Tooltip>
                 )}
               </div>
-              {(folders.data ?? []).map((folder, index) => {
+              {tagTree.map(({ folder, depth }, index) => {
                 const tint = tagTint(folder.color)
                 const row = (
                   <ContextMenu key={folder.id}>
@@ -467,6 +496,7 @@ export function AppShell({
                         data-folder-id={folder.id}
                         className={cn(
                           "group/folder flex h-9 w-full items-center rounded-lg text-sidebar-foreground transition-colors",
+                          depth > 0 && "ml-3 w-[calc(100%-0.75rem)]",
                           dragged === folder.id && "opacity-40",
                           Boolean(dragged) &&
                             dropTarget === folder.id &&
@@ -566,6 +596,24 @@ export function AppShell({
                                   strokeWidth={1.75}
                                 />
                                 {t("folders.edit")}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                className="whitespace-nowrap"
+                                disabled={Boolean(folder.parentId)}
+                                onSelect={() =>
+                                  setFolderDialog({
+                                    mode: "create",
+                                    name: "",
+                                    color: "",
+                                    parentId: folder.id,
+                                  })
+                                }
+                              >
+                                <Plus
+                                  className="size-3.5"
+                                  strokeWidth={1.75}
+                                />
+                                {t("folders.addChild")}
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 className="whitespace-nowrap"

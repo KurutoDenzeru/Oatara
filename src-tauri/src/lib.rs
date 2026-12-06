@@ -6,12 +6,14 @@ mod calendar;
 mod chat;
 mod commands;
 mod detect;
+mod diarize;
 mod error;
 mod export;
 pub mod mcp;
 mod menu;
 mod permissions;
 mod recipes;
+mod semantic;
 mod settings;
 mod store;
 mod stt;
@@ -39,6 +41,7 @@ pub fn run() {
             migrate_data_dir(&data_dir);
 
             let store = Store::open(&data_dir.join("muesli.db"))?;
+            let semantic = semantic::Semantic::new(&data_dir);
 
             let settings_path = data_dir.join("settings.json");
             let settings = settings::load(&settings_path);
@@ -60,6 +63,7 @@ pub fn run() {
                 recorder: Mutex::new(None),
                 active: Mutex::new(None),
                 settings: Mutex::new(settings),
+                semantic,
                 settings_path,
                 models_root,
                 meetings_root,
@@ -140,6 +144,7 @@ pub fn run() {
             commands::move_folder,
             commands::reorder_folders,
             commands::rename_folder,
+            commands::set_folder_parent,
             commands::delete_folder,
             commands::set_meeting_folder,
             commands::get_meeting,
@@ -159,6 +164,8 @@ pub fn run() {
             commands::delete_recipe,
             commands::chat,
             commands::chat_stream,
+            commands::index_semantics,
+            commands::semantic_progress,
             commands::chat_history,
             commands::chat_truncate,
             commands::chat_conversations,
@@ -166,6 +173,7 @@ pub fn run() {
             commands::pin_chat_conversation,
             commands::set_chat_folder,
             commands::delete_chat_conversation,
+            commands::create_calendar_event,
             commands::calendar_status,
             commands::request_calendar_access,
             commands::upcoming_events,

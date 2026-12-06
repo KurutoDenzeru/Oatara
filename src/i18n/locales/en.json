@@ -74,7 +74,17 @@
     "calendarOff": "Calendar is off. Turn it on in Settings to start recordings from an event.",
     "calendarEmpty": "No upcoming events today.",
     "calendarHint": "Connect your calendar to start a recording with the event title.",
-    "upcomingAction": "Open calendar settings"
+    "upcomingAction": "Open calendar settings",
+    "attendees": "{{count}} attending",
+    "newEvent": "New event",
+    "newEventHint": "Write the event to your system calendar. Starts in five minutes.",
+    "eventTitle": "Title",
+    "eventLength": "Length in minutes",
+    "eventNotes": "Notes",
+    "createEvent": "Create event",
+    "eventCreated": "Event added to your calendar",
+    "liveSkipped": "{{seconds}}s skipped ·",
+    "systemUnsupported": "Not available on this OS yet. The microphone still records."
   },
   "meetings": {
     "title": "Meetings",
@@ -190,7 +200,8 @@
     "diagram": "Diagram",
     "diagramDrawing": "Drawing diagram…",
     "diagramFailed": "The diagram could not be drawn. Its source is below.",
-    "downloadDiagram": "Download diagram"
+    "downloadDiagram": "Download diagram",
+    "codeBlock": "Code"
   },
   "charts": {
     "talkTime": "Talk time per speaker",
@@ -437,7 +448,13 @@
     "chatLayout": "Chat layout",
     "chatLayoutHint": "Narrow keeps the transcript readable. Wide uses the full page.",
     "chatNarrow": "Narrow",
-    "chatWide": "Wide"
+    "chatWide": "Wide",
+    "semanticTitle": "Semantic search",
+    "semanticHint": "Chat blends keyword matches with a local vector index. The embedding model runs on this Mac.",
+    "semanticBuild": "Build index",
+    "semanticProgress": "{{done}} of {{total}} meetings",
+    "semanticReady": "The index is ready.",
+    "semanticIdle": "Build the index to add vector search to chat."
   },
   "common": {
     "cancel": "Cancel",
@@ -664,7 +681,8 @@
     "moveDown": "Move down",
     "edit": "Edit",
     "drag": "Drag {{name}} to reorder",
-    "rename": "Rename"
+    "rename": "Rename",
+    "addChild": "Add nested tag"
   },
   "chat": {
     "emptyTitle": "Ask anything",

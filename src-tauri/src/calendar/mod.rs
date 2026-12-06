@@ -15,6 +15,20 @@ pub struct CalendarEvent {
     pub ends_at_ms: i64,
     pub all_day: bool,
     pub calendar: Option<String>,
+    /// Display names of the invitees, in the order EventKit returns them.
+    pub attendees: Vec<String>,
+}
+
+/// A new event, created from the upcoming list or the meeting page.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewEvent {
+    pub title: String,
+    pub starts_at_ms: i64,
+    pub ends_at_ms: i64,
+    /// Calendar id from `CalendarInfo`; `None` uses the default calendar.
+    pub calendar_id: Option<String>,
+    pub notes: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -61,6 +75,12 @@ mod other {
     pub async fn calendars() -> Vec<super::CalendarInfo> {
         Vec::new()
     }
+
+    pub async fn create(_event: NewEvent) -> Result<CalendarEvent> {
+        Err(crate::error::Error::Invalid(
+            "Calendar events need macOS".into(),
+        ))
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -83,6 +103,11 @@ pub async fn upcoming(limit: usize, allowed: Option<Vec<String>>) -> Vec<Calenda
 /// Calendars the system exposes, including Google and Exchange accounts.
 pub async fn calendars() -> Vec<CalendarInfo> {
     imp::calendars().await
+}
+
+/// Write one event to the system calendar.
+pub async fn create(event: NewEvent) -> crate::error::Result<CalendarEvent> {
+    imp::create(event).await
 }
 
 #[cfg(all(test, target_os = "macos"))]

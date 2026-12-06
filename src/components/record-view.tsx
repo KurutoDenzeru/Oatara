@@ -1,5 +1,13 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
-import { CalendarDays, Mic, Radio, ShieldAlert, Square } from "lucide-react"
+import {
+  CalendarDays,
+  Mic,
+  Plus,
+  Radio,
+  ShieldAlert,
+  Square,
+} from "lucide-react"
+import { toast } from "sonner"
 import { useTranslation } from "react-i18next"
 
 import { MeetingAppMark } from "@/components/brand-icon"
@@ -16,7 +24,16 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
+import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -75,6 +92,10 @@ export function RecordView({
 }: RecordViewProps) {
   const { t, i18n } = useTranslation()
   const permissions = useQuery(api.permissions, [])
+  const platform = useQuery(api.platform, [])
+  // System audio needs ScreenCaptureKit. Elsewhere the mic carries the meeting.
+  const systemAudioAvailable =
+    platform.data === undefined || platform.data === "macos"
   const microphones = useQuery(api.microphones, [])
   const calendar = useQuery(api.calendarStatus, [])
   const recent = useQuery(() => api.listMeetings(""), [])
@@ -90,6 +111,7 @@ export function RecordView({
   } | null>(null)
   const [permissionBusy, setPermissionBusy] = useState(false)
   const [upcoming, setUpcoming] = useState<CalendarEvent[]>([])
+  const [eventDialogOpen, setEventDialogOpen] = useState(false)
   const [pendingTitle, setPendingTitle] = useState<string | null>(null)
   const [live, setLive] = useState<LiveSegment[]>([])
   const [notes, setNotes] = useState("")
@@ -100,6 +122,14 @@ export function RecordView({
   const meetingId = recording.status.meetingId
   // Read the clock once per mount; a render must not depend on the time.
   const [now] = useState(() => new Date())
+
+  // Off macOS the system-audio backend does not exist, so the switch is off and
+  // the Screen Recording banner must not paint there.
+  const systemActive = system && systemAudioAvailable
+  const noSource = !mic && !systemActive
+  const screenBlocked =
+    systemActive && permissions.data?.screenRecording === false
+  const micMissing = permissions.data?.microphoneDevice === false
   const hour = now.getHours()
   const greeting = t(
     hour < 12
@@ -225,7 +255,7 @@ export function RecordView({
       const started = await recording.start({
         title: (titleOverride ?? title).trim() || null,
         mic,
-        system,
+        system: systemActive,
         app: detected?.app ?? null,
       })
       if (started) {
@@ -234,7 +264,7 @@ export function RecordView({
         setNotes("")
       }
     },
-    [detected?.app, mic, recording, system, title]
+    [detected?.app, mic, recording, systemActive, title]
   )
 
   const startEvent = useCallback(
@@ -281,10 +311,6 @@ export function RecordView({
     }
     onSaved(result.meeting.id)
   }, [notes, onSaved, recording])
-
-  const noSource = !mic && !system
-  const screenBlocked = system && permissions.data?.screenRecording === false
-  const micMissing = permissions.data?.microphoneDevice === false
 
   return (
     <div className="animate-rise mx-auto flex w-full max-w-5xl flex-col gap-2 px-6 py-8 pb-28">
@@ -463,6 +489,13 @@ export function RecordView({
                           {formatTimestamp(segment.startMs)}
                         </span>
                         <span className="text-sm leading-snug">
+                          {segment.skippedMs ? (
+                            <span className="mr-2 text-2xs text-muted-foreground italic">
+                              {t("record.liveSkipped", {
+                                seconds: Math.round(segment.skippedMs / 1000),
+                              })}
+                            </span>
+                          ) : null}
                           {segment.text}
                         </span>
                       </li>
@@ -579,9 +612,14 @@ export function RecordView({
                   <SourceRow
                     icon={<Radio className="size-4" strokeWidth={1.75} />}
                     label={t("record.system")}
-                    hint={t("record.systemHint")}
-                    checked={system}
+                    hint={
+                      systemAudioAvailable
+                        ? t("record.systemHint")
+                        : t("record.systemUnsupported")
+                    }
+                    checked={systemActive}
                     onChange={setSystem}
+                    disabled={!systemAudioAvailable}
                   />
                 </div>
               </div>
@@ -654,9 +692,18 @@ export function RecordView({
                         </span>
                         <div className="min-w-0">
                           <p className="truncate text-sm">{event.title}</p>
-                          {event.calendar ? (
+                          {event.calendar || event.attendees.length > 0 ? (
                             <p className="truncate text-2xs text-muted-foreground">
-                              {event.calendar}
+                              {[
+                                event.calendar,
+                                event.attendees.length > 0
+                                  ? t("record.attendees", {
+                                      count: event.attendees.length,
+                                    })
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
                             </p>
                           ) : null}
                         </div>
@@ -693,14 +740,27 @@ export function RecordView({
                       ? t("record.calendarEmpty")
                       : t("record.calendarHint")}
                 </p>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="mt-2 -ml-2 h-7 text-xs"
-                  onClick={onMeetings}
-                >
-                  {t("record.upcomingAction")}
-                </Button>
+                <div className="mt-2 flex flex-wrap items-center gap-1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="-ml-2 h-7 text-xs"
+                    onClick={onMeetings}
+                  >
+                    {t("record.upcomingAction")}
+                  </Button>
+                  {calendar.data?.state === "granted" ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 text-xs"
+                      onClick={() => setEventDialogOpen(true)}
+                    >
+                      <Plus className="size-3.5" strokeWidth={1.75} />
+                      {t("record.newEvent")}
+                    </Button>
+                  ) : null}
+                </div>
               </section>
             )}
           </aside>
@@ -786,6 +846,16 @@ export function RecordView({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <EventDialog
+        open={eventDialogOpen}
+        onOpenChange={setEventDialogOpen}
+        onCreated={() => {
+          setEventDialogOpen(false)
+          void api.upcomingEvents(6).then(setUpcoming, () => {})
+          toast.success(t("record.eventCreated"))
+        }}
+      />
     </div>
   )
 }
@@ -796,15 +866,22 @@ function SourceRow({
   hint,
   checked,
   onChange,
+  disabled = false,
 }: {
   icon: React.ReactNode
   label: string
   hint: string
   checked: boolean
   onChange: (value: boolean) => void
+  disabled?: boolean
 }) {
   return (
-    <label className="flex cursor-pointer items-center justify-between gap-3 px-4 py-3">
+    <label
+      className={cn(
+        "flex items-center justify-between gap-3 px-4 py-3",
+        disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+      )}
+    >
       <div className="flex min-w-0 items-start gap-3">
         <span className="mt-0.5 text-muted-foreground">{icon}</span>
         <span className="min-w-0">
@@ -812,7 +889,11 @@ function SourceRow({
           <span className="block text-xs text-muted-foreground">{hint}</span>
         </span>
       </div>
-      <Switch checked={checked} onCheckedChange={onChange} />
+      <Switch
+        checked={checked}
+        onCheckedChange={onChange}
+        disabled={disabled}
+      />
     </label>
   )
 }
@@ -851,5 +932,109 @@ function LevelMeter({ label, value }: { label: string; value: number }) {
         ))}
       </div>
     </div>
+  )
+}
+
+function EventDialog({
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onCreated: () => void
+}) {
+  // The preview line must not read the clock during render.
+  const [previewAt] = useState(() => Date.now() + 5 * 60_000)
+  const { t, i18n } = useTranslation()
+  const [title, setTitle] = useState("")
+  const [minutes, setMinutes] = useState("30")
+  const [notes, setNotes] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async () => {
+    const name = title.trim()
+    if (!name) {
+      return
+    }
+    const length = Math.max(5, Number(minutes) || 30) * 60_000
+    const start = Date.now() + 5 * 60_000
+    setBusy(true)
+    setError(null)
+    try {
+      await api.createCalendarEvent({
+        title: name,
+        startsAtMs: start,
+        endsAtMs: start + length,
+        calendarId: null,
+        notes: notes.trim() || null,
+      })
+      setTitle("")
+      setNotes("")
+      onCreated()
+    } catch (failure) {
+      setError(String(failure))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("record.newEvent")}</DialogTitle>
+          <DialogDescription>{t("record.newEventHint")}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="event-title">{t("record.eventTitle")}</Label>
+            <Input
+              id="event-title"
+              value={title}
+              autoFocus
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder={t("record.upcoming")}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="event-length">{t("record.eventLength")}</Label>
+            <Input
+              id="event-length"
+              type="number"
+              min={5}
+              step={5}
+              value={minutes}
+              onChange={(event) => setMinutes(event.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="event-notes">{t("record.eventNotes")}</Label>
+            <Textarea
+              id="event-notes"
+              value={notes}
+              rows={3}
+              onChange={(event) => setNotes(event.target.value)}
+            />
+          </div>
+          {error ? <p className="text-xs text-destructive">{error}</p> : null}
+          <p className="text-2xs text-muted-foreground">
+            {new Date(previewAt).toLocaleString(i18n.language, {
+              dateStyle: "medium",
+              timeStyle: "short",
+            })}
+          </p>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            {t("common.cancel")}
+          </Button>
+          <Button disabled={busy || !title.trim()} onClick={() => void submit()}>
+            {t("record.createEvent")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

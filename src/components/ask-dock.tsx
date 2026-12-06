@@ -157,10 +157,10 @@ export function AskDock({
   }
 
   return (
-    <div className="pointer-events-none sticky bottom-0 z-20 -mx-6 mt-8 px-6 pb-4">
+    <div className="pointer-events-none sticky bottom-0 z-20 -mx-6 px-6 pb-3">
       <div className="pointer-events-auto mx-auto w-full max-w-3xl">
-        {open ? (
-          <div className="mb-2 rounded-xl border border-border/70 bg-popover p-4 shadow-sm">
+        {open && (answer || busy || error) ? (
+          <div className="mb-2 px-1">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 space-y-2">
                 {answer ? (

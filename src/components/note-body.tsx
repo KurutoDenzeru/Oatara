@@ -2,6 +2,14 @@ import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 import { MermaidDiagram } from "@/components/mermaid-diagram"
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockTitle,
+} from "@/components/ui/code-block"
 
 import { inlineToHtml, parseBlocks } from "@/lib/markdown"
 import { cn } from "@/lib/utils"
@@ -108,12 +116,17 @@ export function NoteBody({
               return <MermaidDiagram key={index} code={block.text} />
             }
             return (
-              <pre
-                key={index}
-                className="mb-4 overflow-x-auto rounded-lg bg-muted px-4 py-3 font-mono text-xs leading-relaxed"
-              >
-                <code>{block.text}</code>
-              </pre>
+              <CodeBlock key={index} className="mb-4">
+                <CodeBlockHeader>
+                  <CodeBlockTitle>
+                    {block.lang ? block.lang : t("meeting.codeBlock")}
+                  </CodeBlockTitle>
+                  <CodeBlockActions>
+                    <CodeBlockCopyButton value={block.text} />
+                  </CodeBlockActions>
+                </CodeBlockHeader>
+                <CodeBlockContent>{block.text.replace(/\n$/, "")}</CodeBlockContent>
+              </CodeBlock>
             )
           case "table":
             // Tables keep their columns at every width; the wrapper scrolls

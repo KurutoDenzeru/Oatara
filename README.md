@@ -7,6 +7,13 @@
 [![Bun](https://shieldcn.dev/badge/Bun-1.2%2B-fbf0df.svg?variant=branded&size=xs&logo=bun)](https://bun.sh)
 [![Apache-2.0](https://shieldcn.dev/badge/license-Apache--2.0-2563eb.svg?variant=branded&size=xs&logo=opensourceinitiative)](./LICENSE)
 
+[![Rust](https://shieldcn.dev/badge/Rust-1.82%2B-000000.svg?variant=branded&size=xs&logo=rust)](https://www.rust-lang.org)
+[![React](https://shieldcn.dev/badge/React-19-61dafb.svg?variant=branded&size=xs&logo=react)](https://react.dev)
+[![TypeScript](https://shieldcn.dev/badge/TypeScript-6-3178c6.svg?variant=branded&size=xs&logo=typescript)](https://www.typescriptlang.org)
+[![SQLite](https://shieldcn.dev/badge/SQLite-local-003b57.svg?variant=branded&size=xs&logo=sqlite)](https://sqlite.org)
+[![sherpa-onnx](https://shieldcn.dev/badge/sherpa--onnx-ASR-2f6f4f.svg?variant=branded&size=xs)](https://github.com/k2-fsa/sherpa-onnx)
+[![ACP](https://shieldcn.dev/badge/ACP-agents-2f6f4f.svg?variant=branded&size=xs)](https://agentclientprotocol.com)
+
 A local-first macOS meeting recorder and a Granola alternative. It captures the
 microphone and system audio, transcribes with ASR on this Mac, and writes AI
 notes through ACP agents or a local model. No bot joins, no audio leaves the
@@ -40,13 +47,14 @@ vendor's retention policy. Muesli does none of that:
 | 🧠 **Notes**         | Summary, action items, and decisions from an ACP agent or a local model, plus an Enhanced variant: the same meeting rewritten as a formatted document. Both variants stay side by side.                                                                                       |
 | ✍️ **Scratchpad**    | A full-width editor with a note dialog for search, pin, rename, tag, and delete.                                                                                                                                                                                              |
 | ✍️ **Rich text**     | Notes render as a document, not markup. Bold, italic, lists, quotes, and links with ⌘B, ⌘I, ⌘U, and ⌘K.                                                                                                                                                                       |
-| 🔍 **Library**       | SQLite storage, colored tags you can drag to reorder, search across titles and transcripts, rename, delete, and per-meeting notes.                                                                                                                                            |
+| 🔍 **Library**       | SQLite storage, colored tags you can drag to reorder and nest one level deep, search across titles and transcripts, rename, delete, and per-meeting notes.                                                                                                    |
 | 📊 **Charts**        | Talk time per speaker, a clickable timeline that jumps to transcript text, speaking pace, and top words.                                                                                                                                                                      |
 | 🕸️ **Flow**          | An interactive React Flow diagram of decisions and the actions that follow them.                                                                                                                                                                                              |
-| 👥 **Speakers**      | Name the speakers once; transcript, charts, flow, and exports all use the names.                                                                                                                                                                                              |
+| 👥 **Speakers**      | Local diarization clusters the mic and the system audio separately, and each line takes the voice that covers most of it. Rename any speaker once.                                                                                                              |
 | 💬 **Chat**          | A page of its own, with saved conversations in a dialog you can search, pin, rename, tag, or delete. Every turn has copy, edit, and retry, and a jump-to-latest control appears when you scroll up. Answers stream in, render tables, and draw diagrams that download as SVG. |
+| 🧭 **Search**        | Chat fuses keyword hits with local embeddings over a usearch HNSW graph. The multilingual E5 model runs on this Mac; the first library question downloads it once.                                                                                                            |
 | 🤖 **Providers**     | Local Ollama or LM Studio, a custom OpenAI, Anthropic, or Gemini endpoint, or an ACP agent (OpenCode, Claude Code, Codex, omp, DeepSeek). One model popout everywhere.                                                                                                        |
-| 📅 **Calendar**      | Upcoming events from macOS, and a recording started with the event title.                                                                                                                                                                                                     |
+| 📅 **Calendar**      | The next 30 days of events with attendees, and a new event written to the system calendar.                                                                                                                                                                             |
 | 🌍 **Languages**     | 20 meeting languages, and an English or Spanish interface.                                                                                                                                                                                                                    |
 | 📦 **Models**        | Download size, disk usage, progress, and uninstall per speech model.                                                                                                                                                                                                          |
 | 🔌 **MCP**           | The meeting library served to Claude Desktop, Cursor, and any MCP client.                                                                                                                                                                                                     |
@@ -81,7 +89,7 @@ it. Signing and notarization need an Apple Developer account.
 
 | Need     | Detail                                                                |
 | -------- | --------------------------------------------------------------------- |
-| OS       | macOS 13 (Ventura) or later. ScreenCaptureKit sets the floor.         |
+| OS       | macOS 13 (Ventura) or later. Built and verified on macOS only.       |
 | Rust     | 1.82 or later, through [rustup](https://rustup.rs).                   |
 | Bun      | 1.2 or later, through [bun.sh](https://bun.sh).                       |
 | Ollama   | Optional. Notes and chat need it; recording and transcription do not. |
@@ -106,6 +114,9 @@ Each language uses its dedicated model when one exists, and Whisper otherwise.
 Settings can force a family, and `Auto` lets Whisper detect the language. Quality
 labels are planning estimates; measure each language with your own audio before
 you rely on it.
+
+Diarization uses pyannote segmentation 3.0 (MIT) and the NVIDIA NeMo TitaNet
+small embedding model. The first transcription downloads both, about 45 MB.
 
 ## 🔌 MCP
 
@@ -174,6 +185,8 @@ src-tauri/src/
   menu.rs                     Native menu, tray menu, and the popover panel
   store.rs                    SQLite schema and queries
   summary.rs                  Provider prompts, SSE streaming, JSON parsing
+  semantic.rs                 Local embeddings, chunking, and the usearch index
+  diarize.rs                  Per-source speaker clustering
   chat.rs                     Transcript and library context for questions
   acp.rs                      ACP agent client: models, effort, prompts
   detect.rs                   Window list and meeting classification
@@ -184,29 +197,28 @@ docs/                         README banner
 
 ## ⚖️ Known limits
 
-- macOS only. Audio code sits behind `src-tauri/src/audio` for later ports.
-- Speaker labels follow the audio source: Speaker 1 is the microphone, Speaker 2
-  is system audio. There is no diarization inside one source.
-- Audio is transcribed in 30 second chunks, so a word split across a boundary can
-  be lost. The live transcript repeats that window, so it lags and cuts words;
-  the final transcript stays the reference.
-- The summary prompt sends at most 48,000 characters of transcript.
-- The calendar is read-only and lists the next two days. Creating events and
-  attendee details are out of scope.
-- Tags are local and single-level. Deleting a tag leaves its meetings in the
-  library.
-- Chat grounds answers on keyword matches over transcripts plus recent
-  summaries, not a vector index.
-- Chat streams fragments as they arrive from Ollama, LM Studio, an
-  OpenAI-compatible endpoint, Anthropic, Gemini, and an ACP agent. The OpenAI
-  Responses API arrives as one block. An agent that answers without chunking
-  also sends one fragment.
-- Mermaid diagrams render from a mermaid code fence. Other diagram languages
-  fall back to a code block.
+- System audio uses ScreenCaptureKit, so only the macOS build captures it. On
+  Windows and Linux the microphone records alone and the system-audio switch
+  stays off, because those backends are not written yet.
+- Diarization clusters the microphone and the system audio separately. Two people
+  talking at once inside one source can share a label, and a line that mixes both
+  takes the voice that covers most of it.
+- The live transcript is a preview with one window of slack. When the model falls
+  behind, the preview skips ahead and marks the skipped seconds. The final
+  transcript, produced after the meeting, remains the reference.
+- The calendar reads the next 30 days, shows attendees, and creates an event.
+  Editing or deleting an event, and inviting people, are out of scope.
+- Tags nest one level. Deleting a parent tag keeps its children and its meetings.
+- Semantic search downloads the E5 embedding model, about 480 MB, on the first
+  library question. Settings shows per-meeting index progress, and the chat page
+  answers with keyword hits until the vectors are ready.
+- Chat streams from every provider. An answer that arrives as one block is
+  revealed in pieces, so it fills like a stream; the text itself is unchanged.
+- Mermaid fences draw diagrams. Every other language, including diagram
+  languages such as Graphviz, renders as a code block with a copy button.
 - The share action copies Markdown, rich text, or an HTML file. There is no
   hosted share link, because that needs a server.
-- There is no team space, cloud sync, mobile app, or Windows or Linux build in
-  version 1. Everything is local to one Mac.
+- There is no team space, cloud sync, or mobile app.
 
 ## 🤝 Contributing
 

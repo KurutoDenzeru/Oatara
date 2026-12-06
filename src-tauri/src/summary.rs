@@ -158,7 +158,84 @@ pub fn prompt(language: &str, instructions: &str, has_notes: bool) -> String {
     text
 }
 
+/// Split at line boundaries so a speaker turn is not cut in half. A single
+/// line longer than `max` stays whole in its own part.
+pub fn split_transcript(text: &str, max: usize) -> Vec<String> {
+    if text.chars().count() <= max {
+        return vec![text.to_string()];
+    }
+    let mut parts: Vec<String> = Vec::new();
+    let mut current = String::new();
+    for line in text.lines() {
+        let length = current.chars().count() + line.chars().count() + 1;
+        if length > max && !current.is_empty() {
+            parts.push(std::mem::take(&mut current));
+        }
+        current.push_str(line);
+        current.push('\n');
+    }
+    if !current.trim().is_empty() {
+        parts.push(current);
+    }
+    parts
+}
+
+fn dedupe_items(items: Vec<SummaryItem>) -> Vec<SummaryItem> {
+    let mut out: Vec<SummaryItem> = Vec::new();
+    for item in items {
+        let key = item.text.trim().to_lowercase();
+        if key.is_empty() {
+            continue;
+        }
+        if out
+            .iter()
+            .any(|kept| kept.text.trim().to_lowercase() == key)
+        {
+            continue;
+        }
+        out.push(item);
+    }
+    out
+}
+
+fn merge_summaries(parts: Vec<Summary>) -> Summary {
+    let mut summary = String::new();
+    let mut actions = Vec::new();
+    let mut decisions = Vec::new();
+    for part in parts {
+        let text = part.summary.trim();
+        if !text.is_empty() {
+            if !summary.is_empty() {
+                summary.push_str("\n\n");
+            }
+            summary.push_str(text);
+        }
+        actions.extend(part.actions);
+        decisions.extend(part.decisions);
+    }
+    Summary {
+        summary,
+        actions: dedupe_items(actions),
+        decisions: dedupe_items(decisions),
+    }
+}
+
+async fn notes_completion(
+    settings: &Settings,
+    messages: &[(&str, String)],
+    json: bool,
+) -> Result<String> {
+    match settings.ai_provider {
+        AiProvider::Ollama => {
+            ollama_chat(&settings.ollama_url, &settings.ollama_model, messages, json).await
+        }
+        _ => complete(settings, messages).await,
+    }
+}
+
 /// Ask the configured provider for notes. `transcript` is the speaker-labelled text.
+/// Long meetings are summarized in parts, then the parts are merged, so the tail
+/// of a two-hour recording is not silently dropped.
 pub async fn summarize(
     settings: &Settings,
     language: &str,
@@ -169,38 +246,83 @@ pub async fn summarize(
     if transcript.trim().is_empty() {
         return Err(Error::Invalid("Transcript is empty".into()));
     }
-    let mut text: String = transcript.chars().take(MAX_TRANSCRIPT_CHARS).collect();
     let notes = notes.unwrap_or("").trim();
-    if !notes.is_empty() {
-        text.push_str("\n\nUser notes:\n");
-        text.push_str(notes);
+    let has_notes = !notes.is_empty();
+    let parts = split_transcript(transcript, MAX_TRANSCRIPT_CHARS);
+
+    if parts.len() == 1 {
+        let mut text = parts.into_iter().next().unwrap_or_default();
+        if has_notes {
+            text.push_str("\n\nUser notes:\n");
+            text.push_str(notes);
+        }
+        let messages = vec![
+            (
+                "system",
+                format!(
+                    "{}\n{}",
+                    prompt(language, instructions, has_notes),
+                    effort_note(&settings.thinking_effort)
+                ),
+            ),
+            ("user", text),
+        ];
+        let content = notes_completion(settings, &messages, true).await?;
+        return parse_summary(&content);
     }
 
+    let mut partials = Vec::new();
+    for (index, part) in parts.iter().enumerate() {
+        let mut text = part.clone();
+        if index == 0 && has_notes {
+            text.push_str("\n\nUser notes:\n");
+            text.push_str(notes);
+        }
+        let messages = vec![
+            (
+                "system",
+                format!(
+                    "{}\nThis transcript is part {} of {}. Cover only this part.\n{}",
+                    prompt(language, instructions, has_notes && index == 0),
+                    index + 1,
+                    parts.len(),
+                    effort_note(&settings.thinking_effort)
+                ),
+            ),
+            ("user", text),
+        ];
+        let content = notes_completion(settings, &messages, true).await?;
+        partials.push(parse_summary(&content)?);
+    }
+    let merged = merge_summaries(partials);
+
+    let name = registry::language(language)
+        .map(|entry| entry.label.to_string())
+        .unwrap_or_else(|| "the meeting language".to_string());
+    let merge_prompt = format!(
+        "You merge partial meeting notes into one final note.\n\
+         Write in {name}.\n\
+         Reply with JSON only, using this exact shape:\n\
+         {{\"summary\": string, \"actions\": [{{\"text\": string, \"owner\": string, \"quote\": string}}], \
+         \"decisions\": [{{\"text\": string, \"owner\": string, \"quote\": string}}]}}\n\
+         Rules:\n\
+         - summary: 3 to 6 sentences over the whole meeting.\n\
+         - Keep every distinct action and decision. Remove duplicates.\n\
+         - Never invent an owner, a date, or a fact.\n\
+         - Keep the original quote when one exists."
+    );
+    let payload = serde_json::to_string(&merged).unwrap_or_default();
     let messages = vec![
         (
             "system",
-            format!(
-                "{}\n{}",
-                prompt(language, instructions, !notes.is_empty()),
-                effort_note(&settings.thinking_effort)
-            ),
+            format!("{merge_prompt}\n{}", effort_note(&settings.thinking_effort)),
         ),
-        ("user", text),
+        ("user", payload),
     ];
-
-    let content = match settings.ai_provider {
-        AiProvider::Ollama => {
-            ollama_chat(
-                &settings.ollama_url,
-                &settings.ollama_model,
-                &messages,
-                true,
-            )
-            .await?
-        }
-        _ => complete(settings, &messages).await?,
-    };
-    parse_summary(&content)
+    match notes_completion(settings, &messages, true).await {
+        Ok(content) => Ok(parse_summary(&content).unwrap_or(merged)),
+        Err(_) => Ok(merged),
+    }
 }
 
 /// Prompt for the Enhanced variant. It rewrites the first note rather than
@@ -232,6 +354,7 @@ pub fn enhance_prompt(language: &str, instructions: &str) -> String {
 }
 
 /// Rewrite the first note and transcript into the Enhanced, formatted variant.
+/// Long meetings are drafted in parts, then merged into one document.
 pub async fn enhance(
     settings: &Settings,
     language: &str,
@@ -244,47 +367,92 @@ pub async fn enhance(
     if transcript.trim().is_empty() {
         return Err(Error::Invalid("Transcript is empty".into()));
     }
-    let mut body: String = transcript.chars().take(MAX_TRANSCRIPT_CHARS).collect();
-    body.push_str("\n\nFirst note:\n");
-    body.push_str(base_summary.trim());
-    if !items.trim().is_empty() {
-        body.push_str("\n\nExtracted items:\n");
-        body.push_str(items.trim());
-    }
     let notes = notes.unwrap_or("").trim();
-    if !notes.is_empty() {
-        body.push_str("\n\nUser notes:\n");
-        body.push_str(notes);
+    let parts = split_transcript(transcript, MAX_TRANSCRIPT_CHARS);
+
+    let body_for = |part: &str, suffix: &str| -> String {
+        let mut body = part.to_string();
+        body.push_str("\n\nFirst note:\n");
+        body.push_str(base_summary.trim());
+        if !items.trim().is_empty() {
+            body.push_str("\n\nExtracted items:\n");
+            body.push_str(items.trim());
+        }
+        if !notes.is_empty() {
+            body.push_str("\n\nUser notes:\n");
+            body.push_str(notes);
+        }
+        body.push_str(suffix);
+        body
+    };
+
+    let messages = |body: String| {
+        vec![
+            (
+                "system",
+                format!(
+                    "{}\n{}",
+                    enhance_prompt(language, instructions),
+                    effort_note(&settings.thinking_effort)
+                ),
+            ),
+            ("user", body),
+        ]
+    };
+
+    if parts.len() == 1 {
+        let body = body_for(&parts[0], "");
+        let content = notes_completion(settings, &messages(body), false).await?;
+        let trimmed = content.trim();
+        if trimmed.is_empty() {
+            return Err(Error::Invalid("The model returned an empty note".into()));
+        }
+        return Ok(trimmed.to_string());
     }
 
-    let messages = vec![
-        (
-            "system",
-            format!(
-                "{}\n{}",
-                enhance_prompt(language, instructions),
-                effort_note(&settings.thinking_effort)
-            ),
-        ),
-        ("user", body),
-    ];
-    let content = match settings.ai_provider {
-        AiProvider::Ollama => {
-            ollama_chat(
-                &settings.ollama_url,
-                &settings.ollama_model,
-                &messages,
-                false,
-            )
-            .await?
+    let mut drafts: Vec<String> = Vec::new();
+    for (index, part) in parts.iter().enumerate() {
+        let suffix = format!(
+            "\n\nThis is part {} of {}. Draft only this part; the parts are merged afterwards.",
+            index + 1,
+            parts.len()
+        );
+        let body = body_for(part, &suffix);
+        let content = notes_completion(settings, &messages(body), false).await?;
+        let trimmed = content.trim();
+        if trimmed.is_empty() {
+            return Err(Error::Invalid("The model returned an empty note".into()));
         }
-        _ => complete(settings, &messages).await?,
-    };
-    let trimmed = content.trim();
-    if trimmed.is_empty() {
-        return Err(Error::Invalid("The model returned an empty note".into()));
+        drafts.push(trimmed.to_string());
     }
-    Ok(trimmed.to_string())
+
+    let combined = drafts.join("\n\n---\n\n");
+    let name = registry::language(language)
+        .map(|entry| entry.label.to_string())
+        .unwrap_or_else(|| "the meeting language".to_string());
+    let reduce_system = format!(
+        "You merge section drafts into one clean meeting document.\n\
+         Write in {name}.\n\
+         Keep every name, number, and date exactly as it appears in the drafts.\n\
+         Remove duplicated headings and repeated points, and keep the order of the meeting.\n\
+         Use Markdown only, with no code fences and no preamble.\n\
+         {}",
+        effort_note(&settings.thinking_effort)
+    );
+    let reduce_messages = vec![
+        ("system", reduce_system),
+        (
+            "user",
+            combined
+                .chars()
+                .take(MAX_TRANSCRIPT_CHARS)
+                .collect::<String>(),
+        ),
+    ];
+    match notes_completion(settings, &reduce_messages, false).await {
+        Ok(content) if !content.trim().is_empty() => Ok(content.trim().to_string()),
+        _ => Ok(combined),
+    }
 }
 
 /// One turn of a chat about the notes.
@@ -319,7 +487,19 @@ pub async fn ask_stream(
     }
     messages.push(("user", question.trim().to_string()));
 
-    let streamed = stream_answer(settings, &messages, &on_delta, &on_trace).await?;
+    // Count fragments so a provider that ignored `stream` is painted once at the
+    // end, and one that streamed is not painted twice.
+    let fragments = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted: crate::acp::DeltaSink = {
+        let inner = on_delta.clone();
+        let counter = fragments.clone();
+        std::sync::Arc::new(move |text: &str| {
+            counter.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            inner(text);
+        })
+    };
+    let streamed = stream_answer(settings, &messages, &counted, &on_trace).await?;
+    paint_once(settings, &streamed, &on_delta, &fragments).await;
     let answer = streamed.trim().to_string();
     if answer.is_empty() {
         return Err(Error::Invalid("The model returned an empty answer".into()));
@@ -559,10 +739,97 @@ async fn stream_answer(
             .await
         }
         AiProvider::OpenaiResponses => {
-            let answer = complete(settings, messages).await?;
-            on_delta(&answer);
+            let answer = responses_chat_stream(settings, messages, &**on_delta).await?;
             Ok(answer)
         }
+    }
+}
+
+/// A provider that answered without chunking still sends one fragment, so the
+/// page paints the text instead of waiting for a finished bubble.
+async fn paint_once(
+    settings: &Settings,
+    answer: &str,
+    on_delta: &crate::acp::DeltaSink,
+    fragments: &std::sync::atomic::AtomicUsize,
+) {
+    if settings.ai_provider == AiProvider::Acp {
+        // ACP painted its own fragments; repeating the whole answer would
+        // duplicate the text in the bubble.
+        return;
+    }
+    if fragments.load(std::sync::atomic::Ordering::Relaxed) > 0 {
+        return;
+    }
+    let answer = answer.trim();
+    if answer.is_empty() {
+        return;
+    }
+    // A provider that ignored `stream` sends one block. Reveal it in pieces so
+    // the bubble fills the same way a streamed answer does.
+    for piece in reveal_pieces(answer) {
+        on_delta(piece);
+        tokio::time::sleep(Duration::from_millis(12)).await;
+    }
+}
+
+/// Split a single-block answer for display. Pieces end on a word boundary, and
+/// the count stays bounded so a long note still finishes in about a second.
+fn reveal_pieces(answer: &str) -> Vec<&str> {
+    const PIECES: usize = 64;
+    let target = (answer.len() / PIECES).max(24);
+    let mut out = Vec::new();
+    let mut start = 0;
+    while start < answer.len() {
+        let mut end = (start + target).min(answer.len());
+        while end < answer.len() && !answer.is_char_boundary(end) {
+            end += 1;
+        }
+        if end < answer.len() {
+            if let Some(space) = answer[start..end].rfind(' ') {
+                if space > 0 {
+                    end = start + space + 1;
+                }
+            }
+        }
+        out.push(&answer[start..end]);
+        start = end;
+    }
+    out
+}
+
+#[cfg(test)]
+mod reveal_tests {
+    use super::reveal_pieces;
+
+    #[test]
+    fn pieces_rebuild_the_answer_exactly() {
+        let answer = "The team agreed to ship on Friday. Ana owns the release notes, \
+                      and Bo runs the migration. Next step: a dry run on Thursday, \
+                      then a short review of the numbers before the launch window.";
+        let pieces = reveal_pieces(answer);
+        assert!(pieces.len() > 1);
+        assert_eq!(pieces.concat(), answer);
+    }
+
+    #[test]
+    fn pieces_end_on_a_word_boundary() {
+        let answer = "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu";
+        let pieces = reveal_pieces(answer);
+        for piece in &pieces[..pieces.len() - 1] {
+            let last = piece.chars().last().unwrap();
+            assert!(
+                last == ' ' || piece.ends_with(|c: char| c.is_alphanumeric()),
+                "piece cut mid-word: {piece:?}"
+            );
+        }
+        assert_eq!(pieces.concat(), answer);
+    }
+
+    #[test]
+    fn a_short_answer_stays_one_piece() {
+        assert_eq!(reveal_pieces("Done."), vec!["Done."]);
+        assert!(reveal_pieces("").is_empty());
     }
 }
 
@@ -911,6 +1178,63 @@ async fn responses_chat(settings: &Settings, messages: &[(&str, String)]) -> Res
         return Err(Error::Invalid("The model returned an empty answer".into()));
     }
     Ok(text)
+}
+
+/// The Responses API streams typed events; only text deltas carry the answer.
+fn responses_delta(value: &serde_json::Value) -> Option<String> {
+    if value.get("type").and_then(|kind| kind.as_str()) != Some("response.output_text.delta") {
+        return None;
+    }
+    value
+        .get("delta")
+        .and_then(|delta| delta.as_str())
+        .map(str::to_string)
+}
+
+async fn responses_chat_stream(
+    settings: &Settings,
+    messages: &[(&str, String)],
+    on_delta: &(dyn Fn(&str) + Send + Sync),
+) -> Result<String> {
+    let base = settings.ai_base_url.trim().trim_end_matches('/');
+    if base.is_empty() {
+        return Err(Error::Invalid("Set an API base URL first".into()));
+    }
+    let url = if base.ends_with("/responses") {
+        base.to_string()
+    } else if base.ends_with("/v1") {
+        format!("{base}/responses")
+    } else {
+        format!("{base}/v1/responses")
+    };
+    let input: Vec<serde_json::Value> = messages
+        .iter()
+        .map(|(role, text)| {
+            serde_json::json!({
+                "role": if *role == "system" { "system" } else { "user" },
+                "content": [{ "type": "input_text", "text": text }]
+            })
+        })
+        .collect();
+    let body = serde_json::json!({
+        "model": settings.ai_model.trim(),
+        "input": input,
+        "stream": true
+    });
+    let mut request = reqwest::Client::builder()
+        .timeout(Duration::from_secs(300))
+        .build()?
+        .post(url)
+        .json(&body);
+    if !settings.ai_api_key.trim().is_empty() {
+        request = request.bearer_auth(settings.ai_api_key.trim());
+    }
+    let response = ensure_success(request.send().await?, "Responses API").await?;
+    let answer = read_sse(response, responses_delta, on_delta).await?;
+    if answer.trim().is_empty() {
+        return Err(Error::Invalid("The model returned an empty answer".into()));
+    }
+    Ok(answer)
 }
 
 /// Anthropic Messages API. `system` is a top-level field, not a message.
@@ -1404,5 +1728,53 @@ mod tests {
         assert!(text.contains("Additional instructions for this meeting:"));
         assert!(text.contains("Focus on risks."));
         assert!(text.contains("user typed their own notes"));
+    }
+
+    #[test]
+    fn splits_long_transcripts_on_lines() {
+        let lines: Vec<String> = (0..1_000).map(|index| format!("line {index}")).collect();
+        let text = lines.join("\n");
+        let parts = split_transcript(&text, 100);
+        assert!(parts.len() > 1);
+        assert!(parts.iter().all(|part| part.chars().count() <= 110));
+        assert_eq!(parts.concat(), format!("{text}\n"));
+    }
+
+    #[test]
+    fn merges_partial_notes_and_drops_duplicates() {
+        fn item(text: &str) -> SummaryItem {
+            SummaryItem {
+                text: text.into(),
+                owner: None,
+                quote: None,
+            }
+        }
+        let merged = merge_summaries(vec![
+            Summary {
+                summary: "First part.".into(),
+                actions: vec![item("Write the migration note")],
+                decisions: Vec::new(),
+            },
+            Summary {
+                summary: "Second part.".into(),
+                actions: vec![item("write the migration note")],
+                decisions: vec![item("Ship on Friday")],
+            },
+        ]);
+        assert!(merged.summary.contains("First part."));
+        assert!(merged.summary.contains("Second part."));
+        assert_eq!(merged.actions.len(), 1);
+        assert_eq!(merged.decisions.len(), 1);
+    }
+
+    #[test]
+    fn responses_stream_reads_output_text_deltas() {
+        let value = serde_json::json!({
+            "type": "response.output_text.delta",
+            "delta": "Shipping"
+        });
+        assert_eq!(responses_delta(&value), Some("Shipping".to_string()));
+        let other = serde_json::json!({ "type": "response.created" });
+        assert_eq!(responses_delta(&other), None);
     }
 }

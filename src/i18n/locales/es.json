@@ -74,7 +74,17 @@
     "calendarOff": "El calendario está apagado. Actívalo en Ajustes para empezar desde un evento.",
     "calendarEmpty": "No hay eventos próximos hoy.",
     "calendarHint": "Conecta tu calendario para empezar una grabación con el título del evento.",
-    "upcomingAction": "Abrir ajustes del calendario"
+    "upcomingAction": "Abrir ajustes del calendario",
+    "attendees": "{{count}} invitados",
+    "newEvent": "Nuevo evento",
+    "newEventHint": "Escribe el evento en tu calendario del sistema. Empieza en cinco minutos.",
+    "eventTitle": "Título",
+    "eventLength": "Duración en minutos",
+    "eventNotes": "Notas",
+    "createEvent": "Crear evento",
+    "eventCreated": "Evento añadido a tu calendario",
+    "liveSkipped": "{{seconds}}s omitidos ·",
+    "systemUnsupported": "Aún no está disponible en este sistema. El micrófono sigue grabando."
   },
   "meetings": {
     "title": "Reuniones",
@@ -190,7 +200,8 @@
     "diagram": "Diagrama",
     "diagramDrawing": "Dibujando el diagrama…",
     "diagramFailed": "No se pudo dibujar el diagrama. Su código está abajo.",
-    "downloadDiagram": "Descargar diagrama"
+    "downloadDiagram": "Descargar diagrama",
+    "codeBlock": "Código"
   },
   "charts": {
     "talkTime": "Tiempo de habla por participante",
@@ -437,7 +448,13 @@
     "chatLayout": "Ancho del chat",
     "chatLayoutHint": "Estrecho mantiene la lectura cómoda. Ancho usa toda la página.",
     "chatNarrow": "Estrecho",
-    "chatWide": "Ancho"
+    "chatWide": "Ancho",
+    "semanticTitle": "Búsqueda semántica",
+    "semanticHint": "El chat combina coincidencias de palabras con un índice vectorial local. El modelo se ejecuta en este Mac.",
+    "semanticBuild": "Crear índice",
+    "semanticProgress": "{{done}} de {{total}} reuniones",
+    "semanticReady": "El índice está listo.",
+    "semanticIdle": "Crea el índice para añadir búsqueda vectorial al chat."
   },
   "common": {
     "cancel": "Cancelar",
@@ -664,7 +681,8 @@
     "moveDown": "Bajar",
     "edit": "Editar",
     "drag": "Arrastra {{name}} para reordenar",
-    "rename": "Renombrar"
+    "rename": "Renombrar",
+    "addChild": "Añadir etiqueta anidada"
   },
   "chat": {
     "emptyTitle": "Pregunta lo que quieras",

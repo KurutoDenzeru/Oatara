@@ -6,12 +6,14 @@ use std::time::Duration;
 use block2::{DynBlock, RcBlock};
 use objc2::runtime::{Bool, NSObjectProtocol};
 use objc2_event_kit::{
-    EKAuthorizationStatus, EKEntityType, EKEventStore, EKEventStoreRequestAccessCompletionHandler,
-    EKSourceType,
+    EKAuthorizationStatus, EKCalendar, EKEntityType, EKEvent, EKEventStore,
+    EKEventStoreRequestAccessCompletionHandler, EKSourceType, EKSpan,
 };
-use objc2_foundation::NSDate;
+use objc2_foundation::{NSDate, NSString};
 
-use super::{CalendarEvent, CalendarInfo, CalendarStatus};
+use crate::error::{Error, Result};
+
+use super::{CalendarEvent, CalendarInfo, CalendarStatus, NewEvent};
 
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(180);
 
@@ -151,7 +153,7 @@ fn collect(limit: usize, allowed: Option<Vec<String>>) -> Vec<CalendarEvent> {
     }
     let store = unsafe { EKEventStore::new() };
     let start = NSDate::now();
-    let end = NSDate::dateWithTimeIntervalSinceNow(2.0 * 86_400.0);
+    let end = NSDate::dateWithTimeIntervalSinceNow(30.0 * 86_400.0);
     let events = unsafe {
         let predicate = store.predicateForEventsWithStartDate_endDate_calendars(&start, &end, None);
         store.eventsMatchingPredicate(&predicate)
@@ -196,6 +198,22 @@ fn collect(limit: usize, allowed: Option<Vec<String>>) -> Vec<CalendarEvent> {
                 continue;
             }
         }
+        let attendees = unsafe {
+            event
+                .attendees()
+                .map(|list| {
+                    list.iter()
+                        .filter_map(|attendee| {
+                            attendee
+                                .name()
+                                .map(|name| name.to_string())
+                                .filter(|name| !name.trim().is_empty())
+                        })
+                        .collect::<Vec<String>>()
+                })
+                .unwrap_or_default()
+        };
+
         out.push(CalendarEvent {
             id: if id.is_empty() {
                 format!("{starts_at_ms}-{title}")
@@ -207,10 +225,80 @@ fn collect(limit: usize, allowed: Option<Vec<String>>) -> Vec<CalendarEvent> {
             ends_at_ms,
             all_day,
             calendar,
+            attendees,
         });
     }
 
     out.sort_by_key(|event| event.starts_at_ms);
     out.truncate(limit);
     out
+}
+
+/// Write one event through EventKit. The store and the strings stay inside the
+/// blocking closure because none of them are `Send`.
+pub async fn create(event: NewEvent) -> Result<CalendarEvent> {
+    if state() != "granted" {
+        return Err(Error::Permission(
+            "Calendar access is not granted. Open System Settings > Privacy & Security > Calendars."
+                .into(),
+        ));
+    }
+    if event.title.trim().is_empty() {
+        return Err(Error::Invalid("Give the event a title".into()));
+    }
+    if event.ends_at_ms <= event.starts_at_ms {
+        return Err(Error::Invalid("The end must be after the start".into()));
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = unsafe { EKEventStore::new() };
+        let calendar: Option<objc2::rc::Retained<EKCalendar>> = match &event.calendar_id {
+            Some(id) => unsafe {
+                store
+                    .calendarsForEntityType(EKEntityType::Event)
+                    .iter()
+                    .find(|calendar| calendar.calendarIdentifier().to_string() == *id)
+            },
+            None => unsafe { store.defaultCalendarForNewEvents() },
+        };
+        let Some(calendar) = calendar else {
+            return Err(Error::NotFound("That calendar no longer exists".into()));
+        };
+
+        let start = NSDate::dateWithTimeIntervalSince1970(event.starts_at_ms as f64 / 1000.0);
+        let end = NSDate::dateWithTimeIntervalSince1970(event.ends_at_ms as f64 / 1000.0);
+        let draft = unsafe { EKEvent::eventWithEventStore(&store) };
+        let title = NSString::from_str(event.title.trim());
+        unsafe {
+            draft.setCalendar(Some(&calendar));
+            draft.setTitle(Some(&title));
+            draft.setStartDate(Some(&start));
+            draft.setEndDate(Some(&end));
+            if let Some(notes) = event.notes.as_deref().map(str::trim) {
+                if !notes.is_empty() {
+                    draft.setNotes(Some(&NSString::from_str(notes)));
+                }
+            }
+        }
+
+        unsafe {
+            store
+                .saveEvent_span_commit_error(&draft, EKSpan::ThisEvent, true)
+                .map_err(|error| Error::Invalid(format!("Calendar refused the event: {error}")))?
+        };
+
+        Ok(CalendarEvent {
+            id: unsafe { draft.eventIdentifier().map(|id| id.to_string()) }
+                .filter(|id| !id.is_empty())
+                .unwrap_or_else(|| format!("{}-{}", event.starts_at_ms, event.title)),
+            title: event.title.trim().to_string(),
+            starts_at_ms: event.starts_at_ms,
+            ends_at_ms: event.ends_at_ms,
+            all_day: false,
+            calendar: Some(unsafe { calendar.title().to_string() }),
+            attendees: Vec::new(),
+        })
+    })
+    .await
+    .map_err(|error| Error::Invalid(format!("Calendar task failed: {error}")))?
 }

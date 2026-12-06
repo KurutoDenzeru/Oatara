@@ -38,6 +38,13 @@ vi.mock("@/lib/api", () => ({
     openCalendarSettings: mocks.openCalendarSettings,
     calendarCalendars: mocks.calendarCalendars,
     openInternetAccounts: mocks.openInternetAccounts,
+    indexSemantics: vi.fn(async () => {}),
+    semanticProgress: vi.fn(async () => ({
+      running: false,
+      done: 0,
+      total: 0,
+      detail: "",
+    })),
     saveRecipe: vi.fn(async () => []),
     deleteRecipe: vi.fn(async () => []),
     ollamaStatus: mocks.ollamaStatus,
@@ -58,6 +65,7 @@ vi.mock("@/lib/api", () => ({
   events: {
     transcriptionProgress: vi.fn(async () => () => {}),
     modelProgress: vi.fn(async () => () => {}),
+    semanticProgress: vi.fn(async () => () => {}),
   },
 }))
 
