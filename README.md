@@ -40,29 +40,29 @@ vendor's retention policy. Muesli does none of that:
 
 ## ✨ Features
 
-| Area                 | What you get                                                                                                                                                                                                                                                                  |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 📝 **Recording**     | Microphone and system audio mixed into one 16 kHz file, with a live level meter and elapsed timer.                                                                                                                                                                            |
-| 🗣️ **Transcription** | sherpa-onnx per-language models, run automatically after a recording when a model is installed, or streamed live as a preview.                                                                                                                                                |
-| 🧠 **Notes**         | Summary, action items, and decisions from an ACP agent or a local model, plus an Enhanced variant: the same meeting rewritten as a formatted document. Both variants stay side by side.                                                                                       |
-| ✍️ **Scratchpad**    | A full-width editor with a note dialog for search, pin, rename, tag, and delete.                                                                                                                                                                                              |
-| ✍️ **Rich text**     | Notes render as a document, not markup. Bold, italic, lists, quotes, and links with ⌘B, ⌘I, ⌘U, and ⌘K.                                                                                                                                                                       |
-| 🔍 **Library**       | SQLite storage, colored tags you can drag, reorder, and nest to any depth, search across titles and transcripts, rename, delete, and per-meeting notes.                                                            |
-| 📊 **Charts**        | Talk time per speaker, a clickable timeline that jumps to transcript text, speaking pace, and top words.                                                                                                                                                                      |
-| 🕸️ **Flow**          | An interactive React Flow diagram of decisions and the actions that follow them.                                                                                                                                                                                              |
-| 👥 **Speakers**      | Local diarization clusters the mic and the system audio separately, and each line takes the voice that covers most of it. Rename any speaker once.                                                                                                              |
-| 💬 **Chat**          | A page of its own, with saved conversations in a dialog you can search, pin, rename, tag, or delete. Every turn has copy, edit, and retry, and a jump-to-latest control appears when you scroll up. Answers stream in, render tables, and draw diagrams that download as SVG. |
-| 🧭 **Search**        | Chat fuses keyword hits with local embeddings over a usearch HNSW graph. The first question downloads the E5 model with a byte progress bar.                                        |
-| 🤖 **Providers**     | Local Ollama or LM Studio, a custom OpenAI, Anthropic, or Gemini endpoint, or an ACP agent (OpenCode, Claude Code, Codex, omp, DeepSeek). One model popout everywhere.                                                                                                        |
-| 📅 **Calendar**      | The next 30 days with attendees. Create, edit, and delete an event; subscribed rows stay read-only.                                                            |
-| 🌍 **Languages**     | 20 meeting languages, and an English or Spanish interface.                                                                                                                                                                                                                    |
-| 📦 **Models**        | Download size, disk usage, progress, and uninstall per speech model.                                                                                                                                                                                                          |
-| 🔌 **MCP**           | The meeting library served to Claude Desktop, Cursor, and any MCP client.                                                                                                                                                                                                     |
-| 🖥️ **Menu bar**      | A native macOS menu, a tray icon, and a popover panel with live status and recent meetings.                                                                                                                                                                                   |
-| ⌨️ **Keyboard**      | Command palette, ⌘F transcript search, per-view shortcuts, and a collapsible sidebar.                                                                                                                                                                                         |
-| 🔔 **Notifications** | A system notification when a recording starts, when it is saved, and when the notes finish or fail. Desktop needs no permission prompt.                                                                                                                                       |
-| 🎨 **Appearance**    | Sage, ink, ocean, amber, or plum accent, four text sizes, dyslexia font, high contrast, and Glass or Classic window surfaces.                                                                                                                                                 |
-| 🌗 **Ask dock**      | One Ask bar that follows the page, with meeting, folder, and library scope.                                                                                                                                                                                                   |
+| Area                 | What you get                                                                                                                                                                                                                                                                                 |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 📝 **Recording**      | Microphone and system audio mixed into one 16 kHz file, with a live level meter and elapsed timer. System audio comes from ScreenCaptureKit on macOS, the session loopback on Windows, and the PulseAudio monitor on Linux. Recording starts only from a click, never on its own.            |
+| 🗣️ **Transcription** | sherpa-onnx per-language models, run automatically after a recording when a model is installed. The live transcript is a preview with one window of slack: when the model falls behind it skips ahead and marks the skipped seconds, and the final transcript stays the reference.     |
+| 🧠 **Notes**          | Summary, action items, and decisions from an ACP agent or a local model, plus an Enhanced variant: the same meeting rewritten as a formatted document. Both variants stay side by side.                                                                                                      |
+| ✍️ **Scratchpad**    | A full-width editor with a note dialog for search, pin, rename, tag, and delete.                                                                                                                                                                                                             |
+| ✍️ **Rich text**     | Notes render as a document, not markup. Bold, italic, lists, quotes, and links with ⌘B, ⌘I, ⌘U, and ⌘K.                                                                                                                                                                                      |
+| 🔍 **Library**        | SQLite storage, colored tags you can drag, reorder, and nest to any depth, search across titles and transcripts, rename, delete, and per-meeting notes.                                                                                                                                      |
+| 📊 **Charts**         | Talk time per speaker, a clickable timeline that jumps to transcript text, speaking pace, and top words.                                                                                                                                                                                     |
+| 🕸️ **Flow**          | An interactive React Flow diagram of decisions and the actions that follow them.                                                                                                                                                                                                             |
+| 👥 **Speakers**       | Local diarization clusters the microphone and the system audio separately, and each line takes the voice covering most of it. Two people talking at once inside one source share a label. Rename any speaker once.                                                                           |
+| 💬 **Chat**           | A page of its own, with saved conversations you can search, pin, rename, tag, or delete. Every answer streams; a provider that answers in one block is revealed in pieces. Tables render, mermaid fences draw diagrams, and other fences get a syntax-colored code block with a copy button. |
+| 🧭 **Search**         | Chat fuses keyword hits with local embeddings over a usearch HNSW graph. The first question downloads the E5 model with a byte progress bar.                                                                                                                                                 |
+| 🤖 **Providers**      | Local Ollama or LM Studio, a custom OpenAI, Anthropic, or Gemini endpoint, or an ACP agent (OpenCode, Claude Code, Codex, omp, DeepSeek). One model popout everywhere.                                                                                                                       |
+| 📅 **Calendar**       | The next 30 days with attendees. Create, edit, and delete an event. Subscribed and birthday rows stay read-only, and invites go out from your system calendar.                                                                                                                               |
+| 🌍 **Languages**      | 20 meeting languages, and an English or Spanish interface.                                                                                                                                                                                                                                   |
+| 📦 **Models**         | Download size, disk usage, progress, and uninstall per speech model.                                                                                                                                                                                                                         |
+| 🔌 **MCP**            | The meeting library served to Claude Desktop, Cursor, and any MCP client.                                                                                                                                                                                                                    |
+| 🖥️ **Menu bar**      | A native macOS menu, a tray icon, and a popover panel with live status and recent meetings.                                                                                                                                                                                                  |
+| ⌨️ **Keyboard**      | Command palette, ⌘F transcript search, per-view shortcuts, and a collapsible sidebar.                                                                                                                                                                                                        |
+| 🔔 **Notifications**  | A system notification when a recording starts, when it is saved, and when the notes finish or fail. Desktop needs no permission prompt.                                                                                                                                                      |
+| 🎨 **Appearance**     | Sage, ink, ocean, amber, or plum accent, four text sizes, dyslexia font, high contrast, and Glass or Classic window surfaces.                                                                                                                                                                |
+| 🌗 **Ask dock**       | One Ask bar that follows the page, with meeting, folder, and library scope.                                                                                                                                                                                                                  |
 
 ## ⚡ Getting Started
 
@@ -89,8 +89,8 @@ it. Signing and notarization need an Apple Developer account.
 
 | Need     | Detail                                                                |
 | -------- | --------------------------------------------------------------------- |
-| OS       | macOS 13 (Ventura) or later. Built and verified on macOS only.       |
-| Rust     | 1.82 or later, through [rustup](https://rustup.rs).                   |
+| OS       | macOS 13 (Ventura) or later. Built and run on macOS.                  |
+| Rust     | 1.89 or later, through [rustup](https://rustup.rs).                   |
 | Bun      | 1.2 or later, through [bun.sh](https://bun.sh).                       |
 | Ollama   | Optional. Notes and chat need it; recording and transcription do not. |
 | Xcode 26 | Optional. Only the macOS 26 Liquid Glass icon compile needs `actool`. |
@@ -158,6 +158,10 @@ The frontend tests mock the Tauri commands, so they run without the Rust backend
 The Rust tests cover resampling, mixing, silence detection, storage, model
 resolution, summary parsing, and the JSON contract the webview reads.
 
+The app is built and run on macOS. The Windows and Linux audio backends are
+type-checked for their own targets; record a meeting there before you trust
+them.
+
 ## 🗂️ Files
 
 | What               | Path                                                         |
@@ -194,36 +198,6 @@ src-tauri/src/
 scripts/build-icons.sh        Rebuilds every icon from the layered bundle
 docs/                         README banner
 ```
-
-## ⚖️ Known limits
-
-- System audio has a backend on every desktop: ScreenCaptureKit on macOS,
-  the audio-session loopback on Windows, and a PulseAudio monitor source on
-  Linux. PipeWire answers the same protocol through pipewire-pulse. Linux
-  needs a running sound server; without one the microphone records alone.
-- The Windows and Linux builds are type-checked for their targets, not run on
-  hardware. Record a meeting on those platforms before you trust them.
-- Diarization clusters the microphone and the system audio separately. Two people
-  talking at once inside one source can share a label, and a line that mixes both
-  takes the voice covering most of it.
-- The live transcript is a preview with one window of slack. When the model falls
-  behind, the preview skips ahead and marks the skipped seconds. The final
-  transcript, produced after the meeting, stays the reference.
-- The calendar reads 30 days, shows attendees, and creates, edits, and deletes
-  events. Subscribed and birthday calendars report no identifier, so those rows
-  stay read-only. Inviting people needs the system calendar, not this app.
-- Tags nest to any depth and refuse a cycle. Deleting a tag keeps its meetings and
-  lifts its children to the top level.
-- Semantic search downloads the E5 embedding model, about 480 MB, on the first
-  library question. Settings shows the download bytes, then per-meeting index
-  progress; chat answers with keyword hits until the vectors are ready.
-- Chat streams from every provider. An answer that arrives as one block is
-  revealed in pieces, so it fills like a stream; the text itself is unchanged.
-- Mermaid fences draw diagrams. Other languages, Graphviz included, render as a
-  syntax-colored code block with a copy button. Only the bundled grammars get
-  colors; anything else stays plain monospace.
-- The share action copies Markdown, rich text, or an HTML file. No hosted link.
-- No team space, cloud sync, or mobile app.
 
 ## 🤝 Contributing
 

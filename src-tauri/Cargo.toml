@@ -5,7 +5,7 @@ description = "Record meetings from device audio, transcribe locally, and write 
 authors = ["KurutoDenzeru"]
 license = "Apache-2.0"
 edition = "2021"
-rust-version = "1.82"
+rust-version = "1.89"
 
 [lib]
 name = "muesli_lib"
