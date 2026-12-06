@@ -70,7 +70,9 @@ export function AudioPlayer({
       return
     }
     if (element.paused) {
-      void element.play().catch(() => setError(t("meeting.audioBlocked")))
+      // jsdom returns undefined from play(); a browser returns a promise.
+      const attempt = element.play() as Promise<void> | undefined
+      void attempt?.catch(() => setError(t("meeting.audioBlocked")))
     } else {
       element.pause()
     }
