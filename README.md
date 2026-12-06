@@ -5,7 +5,7 @@
 [![macOS](https://shieldcn.dev/badge/macOS-13%2B-111111.svg?variant=branded&size=xs&logo=apple)](https://www.apple.com/macos)
 [![Tauri](https://shieldcn.dev/badge/Tauri-2-24c8db.svg?variant=branded&size=xs&logo=tauri)](https://tauri.app)
 [![Bun](https://shieldcn.dev/badge/Bun-1.2%2B-fbf0df.svg?variant=branded&size=xs&logo=bun)](https://bun.sh)
-[![MIT](https://shieldcn.dev/badge/license-MIT-2563eb.svg?variant=branded&size=xs&logo=opensourceinitiative)](./LICENSE)
+[![Apache-2.0](https://shieldcn.dev/badge/license-Apache--2.0-2563eb.svg?variant=branded&size=xs&logo=opensourceinitiative)](./LICENSE)
 
 Records the microphone and the system audio, transcribes locally with
 sherpa-onnx, and writes notes with Ollama. No bot joins the call, no audio
@@ -368,4 +368,7 @@ Issues and pull requests are welcome. Run `bun run lint`, `bun run test`, and
 
 ## ⚖️ License
 
-MIT. See [LICENSE](./LICENSE).
+Apache-2.0. See [LICENSE](./LICENSE) and [NOTICE](./NOTICE).
+
+Redistributions must keep the NOTICE file. Modified files must carry a notice
+that you changed them, as section 4 of the license requires.
