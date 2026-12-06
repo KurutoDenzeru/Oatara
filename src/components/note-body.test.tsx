@@ -25,6 +25,13 @@ describe("NoteBody code fences", () => {
     expect(document.querySelector("svg.diagram, .mermaid")).toBeNull()
   })
 
+  it("colors a language the list did not always carry", async () => {
+    // A bad shiki import path fails here, not as a silent plain block.
+    render(<NoteBody source={"```rust\nfn main() {}\n```"} />)
+    expect(screen.getByText("rust")).toBeInTheDocument()
+    expect(await screen.findByText(/fn/)).toBeInTheDocument()
+  })
+
   it("labels a fence with no language", async () => {
     render(<NoteBody source={"```\nplain text\n```"} />)
     expect(screen.getByText("Code")).toBeInTheDocument()
