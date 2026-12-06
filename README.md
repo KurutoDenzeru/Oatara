@@ -7,9 +7,11 @@
 [![Bun](https://shieldcn.dev/badge/Bun-1.2%2B-fbf0df.svg?variant=branded&size=xs&logo=bun)](https://bun.sh)
 [![Apache-2.0](https://shieldcn.dev/badge/license-Apache--2.0-2563eb.svg?variant=branded&size=xs&logo=opensourceinitiative)](./LICENSE)
 
-Records the microphone and the system audio, transcribes locally with
-sherpa-onnx, and writes notes with Ollama. No bot joins the call, no audio
-leaves the Mac, and nothing is uploaded unless you point it at a host.
+A local-first meeting recorder for macOS. It captures the microphone and system
+audio, runs automatic speech recognition (ASR) on this Mac with sherpa-onnx,
+and writes AI notes through Agent Client Protocol (ACP) agents or a model that
+runs locally. No bot joins the call, no audio leaves the Mac, and nothing is
+uploaded unless you point it at a host.
 
 ## 🎯 What this is, and why you would use it
 
@@ -20,7 +22,7 @@ vendor's retention policy. Muesli does none of that:
   Zoom, Meet, Teams, Webex, Slack, Discord, FaceTime, and anything else that
   plays sound.
 - **Nothing leaves the machine.** Speech models run in-process, the database is
-  SQLite in your Application Support folder, and Ollama runs on localhost.
+  SQLite in your Application Support folder, and local models stay on localhost.
 - **The recording is the source.** Source audio is kept, transcripts are
   rebuildable, and a crash mid-meeting leaves a recoverable file.
 - **You get notes, not a wall of text.** A summary, action items, decisions, a
@@ -33,7 +35,7 @@ vendor's retention policy. Muesli does none of that:
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 📝 **Recording**     | Microphone and system audio mixed into one 16 kHz file, with a live level meter and elapsed timer.                                                                                                                                                                            |
 | 🗣️ **Transcription** | sherpa-onnx per-language models, run automatically after a recording when a model is installed, or streamed live as a preview.                                                                                                                                                |
-| 🧠 **Notes**         | Summary, action items, and decisions from Ollama, plus an Enhanced variant: the same meeting rewritten as a formatted document. Both variants stay side by side.                                                                                                              |
+| 🧠 **Notes**         | Summary, action items, and decisions from an ACP agent or a local model, plus an Enhanced variant: the same meeting rewritten as a formatted document. Both variants stay side by side.                                                                                                              |
 | ✍️ **Scratchpad**    | A full-width editor with a note dialog for search, pin, rename, tag, and delete.                                                                                                                                                                                              |
 | ✍️ **Rich text**     | Notes render as a document, not markup. Bold, italic, lists, quotes, and links with ⌘B, ⌘I, ⌘U, and ⌘K.                                                                                                                                                                       |
 | 🔍 **Library**       | SQLite storage, colored tags you can drag to reorder, search across titles and transcripts, rename, delete, and per-meeting notes.                                                                                                                                            |
@@ -247,25 +249,6 @@ default is `~/Library/Application Support/com.muesli.app/muesli.db`.
 
 The server only reads. It does not record, transcribe, or change meetings.
 
-## 🎨 Icon
-
-The icon is one layered document, `src-tauri/icons/AppIcon.icon`: a sage paper fill, a
-bowl group, and an M group, both with specular on. The mark is a narrow capital
-M over a bowl, so it reads as the first letter and as the object.
-
-macOS 26 reads the layers and renders Liquid Glass with real depth. Tauri
-compiles the bundle with `actool` at build time and falls back to `icon.icns` on
-macOS 13 to 15.
-
-```bash
-./scripts/build-icons.sh
-```
-
-That rebuilds the bundle, the flattened PNG, `icon.icns`, `icon.ico`, the Windows
-tiles, the Android mipmaps, and the menu bar template. Each layer stays an SVG,
-so no size needs hand editing. Windows and Linux take the flattened artwork
-because neither reads a `.icon` bundle.
-
 ## 🧪 Testing
 
 ```bash
@@ -280,25 +263,6 @@ cargo test --manifest-path src-tauri/Cargo.toml
 The frontend tests mock the Tauri commands, so they run without the Rust backend.
 The Rust tests cover resampling, mixing, silence detection, storage, model
 resolution, summary parsing, and the JSON contract the webview reads.
-
-## 🛠️ Troubleshooting
-
-**`EADDRINUSE` on port 1420.** Another Vite server is running. Stop it, or use
-`bun tauri dev` alone, which starts its own.
-
-**System audio is silent.** Confirm Screen Recording is on for Muesli in System
-Settings > Privacy & Security, then restart the app. The permission is read when
-the capture stream is created.
-
-**Notes are empty.** Confirm Ollama runs (`ollama serve`) and the model named in
-Settings exists (`ollama list`). Transcription works without it, so a meeting can
-be transcribed and not yet summarized.
-
-**A recording ended badly.** The source audio stays on disk. Open the meeting and
-choose Recover to rebuild it.
-
-**The window will not close.** That is the tray. The red button hides the
-window; right click the tray icon to quit.
 
 ## 🗂️ Files
 
@@ -368,7 +332,9 @@ Issues and pull requests are welcome. Run `bun run lint`, `bun run test`, and
 
 ## ⚖️ License
 
-Apache-2.0. See [LICENSE](./LICENSE) and [NOTICE](./NOTICE).
+This project is released under the Apache-2.0 License, giving you the freedom to use, modify, and distribute the code with minimal restrictions.
 
-Redistributions must keep the NOTICE file. Modified files must carry a notice
-that you changed them, as section 4 of the license requires.
+For the full legal text, see the LICENSE file.
+
+Redistributions must keep the [NOTICE](./NOTICE) file, and modified files must
+state that they changed them.
