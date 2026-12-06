@@ -1067,11 +1067,14 @@ export function SettingsView({
                           value={
                             semantic.downloadTotal > 0
                               ? Math.round(
-                                  (semantic.downloadDone / semantic.downloadTotal) *
+                                  (semantic.downloadDone /
+                                    semantic.downloadTotal) *
                                     100
                                 )
                               : semantic.total > 0
-                                ? Math.round((semantic.done / semantic.total) * 100)
+                                ? Math.round(
+                                    (semantic.done / semantic.total) * 100
+                                  )
                                 : 0
                           }
                         />

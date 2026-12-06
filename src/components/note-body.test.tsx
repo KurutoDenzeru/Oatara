@@ -10,9 +10,7 @@ describe("NoteBody code fences", () => {
     render(<NoteBody source={"```python\nprint('hi')\n```"} />)
     expect(screen.getByText("python")).toBeInTheDocument()
     await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: /copy/i })
-      ).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: /copy/i })).toBeInTheDocument()
     )
     expect(screen.getByText(/print/)).toBeInTheDocument()
   })
@@ -46,8 +44,6 @@ describe("NoteBody code fences", () => {
     )
     // The diagram component owns its own failure UI; the fence must not become
     // a plain code block with a "mermaid" title.
-    await waitFor(() =>
-      expect(screen.queryByText("mermaid")).toBeNull()
-    )
+    await waitFor(() => expect(screen.queryByText("mermaid")).toBeNull())
   })
 })

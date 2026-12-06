@@ -310,9 +310,9 @@ describe("SettingsView", () => {
       })
     })
     // 50% of 10 MB reads on the row, so a silent pause is now impossible.
-    expect(
-      await screen.findByText(/downloading the model/i)
-    ).toHaveTextContent("50%")
+    expect(await screen.findByText(/downloading the model/i)).toHaveTextContent(
+      "50%"
+    )
   })
 
   it("toggles the calendar integration", async () => {

@@ -623,10 +623,7 @@ export function AppShell({
                                   })
                                 }
                               >
-                                <Plus
-                                  className="size-3.5"
-                                  strokeWidth={1.75}
-                                />
+                                <Plus className="size-3.5" strokeWidth={1.75} />
                                 {t("folders.addChild")}
                               </DropdownMenuItem>
                               <DropdownMenuItem

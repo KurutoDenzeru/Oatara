@@ -32,7 +32,7 @@ fastembed = "7.8"
 hf-hub = { version = "0.5", default-features = false }
 usearch = "2.26"
 hound = "3.5"
-reqwest = { version = "0.12", features = ["json", "stream"] }
+reqwest = { version = "0.13", features = ["json", "query", "stream"] }
 agent-client-protocol = { version = "5.6.1", features = ["process"] }
 tokio = { version = "1", features = ["time", "rt", "macros"] }
 futures-util = "0.3"
@@ -40,9 +40,9 @@ chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
 thiserror = "2"
 tauri-plugin-single-instance = "2.4.5"
-zip = { version = "5.0.1", default-features = false, features = ["deflate"] }
-hmac = "0.12.1"
-sha2 = "0.10.9"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+hmac = "0.13"
+sha2 = "0.11"
 hex = "0.4.3"
 base64 = "0.23.1"
 tauri-plugin-notification = "2.4.0"

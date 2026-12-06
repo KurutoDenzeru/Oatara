@@ -42,4 +42,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
+      # A cancelled run can leave a half-extracted sherpa-onnx archive, and the
+      # build script trusts an existing lib directory. Clear it when the library
+      # the linker asks for is missing.
+      - name: Repair a partial sherpa-onnx cache
+        run: |
+          root=src-tauri/target/sherpa-onnx-prebuilt
+          if [ -d "$root" ] && ! find "$root" -name 'libsherpa-onnx-c-api.a' -print -quit | grep -q .; then
+            echo "Removing an incomplete prebuilt cache"
+            rm -rf "$root"
+          fi
       - run: cargo test --manifest-path src-tauri/Cargo.toml

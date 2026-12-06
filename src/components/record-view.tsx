@@ -1032,7 +1032,11 @@ function EventDialog({
   const { t, i18n } = useTranslation()
   const [title, setTitle] = useState(event?.title ?? "")
   const [minutes, setMinutes] = useState(
-    event ? String(Math.max(5, Math.round((event.endsAtMs - event.startsAtMs) / 60_000))) : "30"
+    event
+      ? String(
+          Math.max(5, Math.round((event.endsAtMs - event.startsAtMs) / 60_000))
+        )
+      : "30"
   )
   const [notes, setNotes] = useState("")
   const [busy, setBusy] = useState(false)
@@ -1130,7 +1134,10 @@ function EventDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             {t("common.cancel")}
           </Button>
-          <Button disabled={busy || !title.trim()} onClick={() => void submit()}>
+          <Button
+            disabled={busy || !title.trim()}
+            onClick={() => void submit()}
+          >
             {event ? t("common.save") : t("record.createEvent")}
           </Button>
         </DialogFooter>
