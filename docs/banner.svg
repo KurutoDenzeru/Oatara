@@ -22,7 +22,7 @@
 
   <text x="272" y="216" font-family="New York, Georgia, serif" font-size="88" fill="#f7f2e8" letter-spacing="-1">Muesli</text>
   <text x="274" y="268" font-family="SF Pro Text, Helvetica, sans-serif" font-size="23" fill="#b9b1a3">Local meeting notes. No bot, no cloud, no upload.</text>
-  <text x="274" y="318" font-family="SF Mono, Menlo, monospace" font-size="16" fill="#8b8377">mic + system audio · sherpa-onnx · Ollama · SQLite · Tauri 2</text>
+  <text x="274" y="318" font-family="SF Mono, Menlo, monospace" font-size="16" fill="#8b8377">mic + system audio · sherpa-onnx ASR · ACP agents · SQLite · Tauri 2</text>
 
   <g opacity="0.5">
     <rect x="274" y="352" width="168" height="30" rx="15" fill="none" stroke="#4a443a"/>
@@ -30,6 +30,6 @@
     <rect x="456" y="352" width="150" height="30" rx="15" fill="none" stroke="#4a443a"/>
     <text x="531" y="372" text-anchor="middle" font-family="SF Pro Text, Helvetica, sans-serif" font-size="14" fill="#b9b1a3">macOS 13+</text>
     <rect x="620" y="352" width="128" height="30" rx="15" fill="none" stroke="#4a443a"/>
-    <text x="684" y="372" text-anchor="middle" font-family="SF Pro Text, Helvetica, sans-serif" font-size="14" fill="#b9b1a3">MIT</text>
+    <text x="684" y="372" text-anchor="middle" font-family="SF Pro Text, Helvetica, sans-serif" font-size="14" fill="#b9b1a3">Apache-2.0</text>
   </g>
 </svg>
