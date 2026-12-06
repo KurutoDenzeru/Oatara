@@ -65,6 +65,7 @@ you take, and goes only to the destination you configure:
 | Write notes or chat    | The provider base URL you set: a cloud API, or `localhost` for Ollama and LM Studio       |
 | Use an ACP agent       | A local subprocess over stdio; the agent may contact its own service under its own policy |
 | Back up                | The WebDAV, S3, or GitHub endpoint you configure                                          |
+| Check for updates      | `api.github.com` (release metadata), only when you press the button                       |
 | Open a link            | Your default browser                                                                      |
 
 Muesli never listens on a network port. The MCP server speaks JSON-RPC over
