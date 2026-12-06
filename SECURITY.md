@@ -20,6 +20,10 @@ Use GitHub private vulnerability reporting:
 
 <https://github.com/KurutoDenzeru/muesli/security/advisories/new>
 
+That button appears only on public repositories. Muesli is private today, so if
+the link returns 404, email **calacdaykurt@gmail.com** instead. Private
+vulnerability reporting is enabled when the repository becomes public.
+
 Do not open a public issue. Do not include meeting audio, transcripts, or API
 keys in a report.
 
