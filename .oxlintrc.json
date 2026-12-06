@@ -1,0 +1,21 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "react-hooks", "typescript", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "react-hooks/exhaustive-deps": "warn",
+    "react/react-in-jsx-scope": "off",
+    "react/immutability": "off",
+    "unicorn/no-thenable": "off"
+  },
+  "ignorePatterns": [
+    "dist",
+    "src-tauri/target",
+    "node_modules",
+    "src/components/ui/**",
+    "src/hooks/use-mobile.ts"
+  ]
+}

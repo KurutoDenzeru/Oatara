@@ -1,0 +1,422 @@
+//! User settings, stored as JSON in the app data folder.
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::Result;
+use crate::stt::registry::Family;
+
+/// A named prompt shape for the notes step. Builtin recipes live in code;
+/// custom ones are saved with the other settings.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Recipe {
+    pub id: String,
+    pub name: String,
+    pub instructions: String,
+    pub builtin: bool,
+}
+
+impl Default for Recipe {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            instructions: String::new(),
+            builtin: false,
+        }
+    }
+}
+
+/// Which AI backend writes notes and answers chat questions.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AiProvider {
+    /// Local Ollama server.
+    #[default]
+    Ollama,
+    /// Any OpenAI-compatible chat completions endpoint.
+    Openai,
+    /// OpenAI's newer Responses API.
+    #[serde(rename = "openaiResponses")]
+    OpenaiResponses,
+    /// Anthropic's Messages API.
+    Anthropic,
+    /// Google Gemini's generateContent API.
+    Gemini,
+    /// LM Studio's local OpenAI-compatible server.
+    LmStudio,
+    /// A command-line agent that speaks the Agent Client Protocol.
+    Acp,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum BackupDestination {
+    /// A local folder, including iCloud Drive or a cloud sync folder.
+    #[default]
+    Folder,
+    Webdav,
+    S3,
+    Github,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct BackupSettings {
+    pub destination: BackupDestination,
+    /// Destination folder for the folder provider.
+    pub folder: String,
+    /// Include meeting recordings in the archive.
+    pub include_audio: bool,
+    pub webdav_url: String,
+    pub webdav_username: String,
+    pub webdav_password: String,
+    pub webdav_path: String,
+    pub s3_endpoint: String,
+    pub s3_region: String,
+    pub s3_bucket: String,
+    pub s3_access_key: String,
+    pub s3_secret: String,
+    pub s3_prefix: String,
+    pub s3_path_style: bool,
+    pub github_owner: String,
+    pub github_repo: String,
+    pub github_branch: String,
+    pub github_token: String,
+    pub github_path: String,
+    /// Filled after a successful manual backup.
+    pub last_backup_at: Option<String>,
+    pub last_backup_detail: Option<String>,
+}
+
+impl Default for BackupSettings {
+    fn default() -> Self {
+        Self {
+            destination: BackupDestination::Folder,
+            folder: String::new(),
+            include_audio: false,
+            webdav_url: String::new(),
+            webdav_username: String::new(),
+            webdav_password: String::new(),
+            webdav_path: "muesli".into(),
+            s3_endpoint: "https://s3.amazonaws.com".into(),
+            s3_region: "us-east-1".into(),
+            s3_bucket: String::new(),
+            s3_access_key: String::new(),
+            s3_secret: String::new(),
+            s3_prefix: "muesli".into(),
+            s3_path_style: false,
+            github_owner: String::new(),
+            github_repo: String::new(),
+            github_branch: "main".into(),
+            github_token: String::new(),
+            github_path: "muesli/backups".into(),
+            last_backup_at: None,
+            last_backup_detail: None,
+        }
+    }
+}
+
+/// A starred model. `source` is `p:<provider>` or `a:<command>`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FavoriteModel {
+    pub source: String,
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Settings {
+    /// Language of the interface. English and Spanish ship in version 1.
+    pub ui_language: String,
+    /// Meeting language code, or `auto` to let Whisper detect it.
+    pub meeting_language: String,
+    /// Forces one model family instead of the per-language default.
+    pub force_family: Option<Family>,
+    pub ollama_url: String,
+    pub ollama_model: String,
+    /// Backend for summaries and chat.
+    pub ai_provider: AiProvider,
+    /// OpenAI-compatible API root, for example `https://api.openai.com/v1`.
+    pub ai_base_url: String,
+    /// Local OpenAI-compatible server, no API key.
+    pub lm_studio_url: String,
+    /// Bearer token for the custom endpoint. Stored as plain text.
+    pub ai_api_key: String,
+    pub ai_model: String,
+    /// Binary and arguments of a CLI agent. The prompt is appended as one argument.
+    /// Command that launches an ACP agent over stdio.
+    pub ai_acp_command: String,
+    /// Agent ids the model picker offers. Empty with `agents_configured` set
+    /// means the user turned them all off.
+    pub enabled_agents: Vec<String>,
+    /// Set once the user touches the agent toggles. Before that the list is
+    /// just the shipped top nominees and a later build may replace it.
+    pub agents_configured: bool,
+    /// Models starred in the picker, kept across restarts.
+    pub favorite_models: Vec<FavoriteModel>,
+    /// How much reasoning to ask for: `low`, `medium`, or `high`.
+    pub thinking_effort: String,
+    pub record_mic: bool,
+    pub record_system: bool,
+    /// Input device name. `None` uses the system default.
+    pub mic_device: Option<String>,
+    /// Set after the user accepts the consent reminder once.
+    pub consent_seen: bool,
+    /// Set when the first-run wizard finishes or is skipped.
+    pub onboarded: bool,
+    /// Transcribe small windows while recording, for a live panel.
+    pub live_transcript: bool,
+    /// Custom note recipes. Builtin ones come from the code.
+    pub recipes: Vec<Recipe>,
+    /// Window surface: `glass` for the OS material, `classic` for opaque.
+    pub window_style: String,
+    /// Accent palette: ink, sage, ocean, amber, or plum.
+    pub accent: String,
+    /// Interface scale: small, default, large, or xlarge.
+    pub font_size: String,
+    /// Chat transcript width: `narrow` for readable lines, `wide` for the page.
+    pub chat_width: String,
+    pub dyslexic_font: bool,
+    pub high_contrast: bool,
+    pub reduce_motion: bool,
+    /// Manual backup configuration.
+    pub backup: BackupSettings,
+    /// Delete the recording after the transcript is saved.
+    pub keep_audio: bool,
+    /// Show calendar events on Home.
+    pub calendar_enabled: bool,
+    /// Calendar ids to read. `None` means every calendar.
+    pub calendar_ids: Option<Vec<String>>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            ui_language: "en".into(),
+            meeting_language: "en".into(),
+            force_family: None,
+            ollama_url: "http://127.0.0.1:11434".into(),
+            ollama_model: "llama3.2".into(),
+            ai_provider: AiProvider::Ollama,
+            ai_base_url: "https://api.openai.com/v1".into(),
+            ai_api_key: String::new(),
+            ai_model: "gpt-4o-mini".into(),
+            lm_studio_url: "http://127.0.0.1:1234/v1".into(),
+            ai_acp_command: "npx -y @agentclientprotocol/claude-agent-acp".into(),
+            // Top nominees, so a fresh install has a usable picker. An empty
+            // list is a real choice: the picker then shows no agents.
+            enabled_agents: ["pi", "codex", "claude", "omp", "deepseek"]
+                .iter()
+                .map(|id| id.to_string())
+                .collect(),
+            agents_configured: false,
+            favorite_models: Vec::new(),
+            thinking_effort: "medium".into(),
+            record_mic: true,
+            record_system: true,
+            mic_device: None,
+            consent_seen: false,
+            onboarded: false,
+            live_transcript: true,
+            recipes: Vec::new(),
+            window_style: "glass".into(),
+            accent: "sage".into(),
+            font_size: "default".into(),
+            chat_width: "narrow".into(),
+            dyslexic_font: false,
+            high_contrast: false,
+            reduce_motion: false,
+            backup: BackupSettings::default(),
+            keep_audio: false,
+            calendar_enabled: true,
+            calendar_ids: None,
+        }
+    }
+}
+
+pub fn load(path: &Path) -> Settings {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return Settings::default();
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return Settings::default();
+    };
+    // The CLI provider is gone. Rewrite the value first: an unknown enum
+    // variant would fail the whole parse and reset every setting.
+    let mut value = value;
+    if value.get("aiProvider").and_then(|entry| entry.as_str()) == Some("cli") {
+        value["aiProvider"] = serde_json::json!("acp");
+    }
+    let mut settings: Settings = serde_json::from_value(value.clone()).unwrap_or_default();
+    // A list the user built is kept, flag or not. An empty list without the
+    // flag is the old default, so it becomes the top nominees instead of "none".
+    if !settings.agents_configured && settings.enabled_agents.is_empty() {
+        settings.enabled_agents = ["pi", "codex", "claude", "omp", "deepseek"]
+            .iter()
+            .map(|id| id.to_string())
+            .collect();
+    }
+    // Files written before the wizard existed have no `onboarded` key. Anyone
+    // who already accepted the consent reminder is treated as set up.
+    if value.get("onboarded").is_none() && settings.consent_seen {
+        settings.onboarded = true;
+    }
+    settings
+}
+
+pub fn save(path: &Path, settings: &Settings) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let text = serde_json::to_string_pretty(settings)?;
+    std::fs::write(path, text)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_old_cli_setting_loads_as_acp() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{"aiProvider":"cli","aiCliCommand":"claude -p","meetingLanguage":"es"}"#,
+        )
+        .unwrap();
+
+        let settings = load(&path);
+        assert_eq!(settings.ai_provider, AiProvider::Acp);
+        // The rest of the file still applies; an unknown enum must not reset it.
+        assert_eq!(settings.meeting_language, "es");
+        assert_eq!(settings.enabled_agents.len(), 5);
+        assert!(settings.favorite_models.is_empty());
+    }
+
+    #[test]
+    fn defaults_are_usable() {
+        let settings = Settings::default();
+        assert_eq!(settings.meeting_language, "en");
+        assert_eq!(settings.ai_provider, AiProvider::Ollama);
+        assert!(settings.ai_acp_command.contains("agent-acp"));
+        assert!(settings.record_mic);
+        assert!(settings.calendar_enabled);
+        assert_eq!(settings.window_style, "glass");
+        assert_eq!(settings.accent, "sage");
+        assert_eq!(settings.font_size, "default");
+        assert!(!settings.dyslexic_font);
+        assert!(!settings.high_contrast);
+        assert!(!settings.reduce_motion);
+        assert_eq!(settings.backup.destination, BackupDestination::Folder);
+        assert_eq!(settings.backup.s3_region, "us-east-1");
+        assert!(settings.calendar_ids.is_none());
+        assert_eq!(settings.enabled_agents.len(), 5);
+        assert!(settings.favorite_models.is_empty());
+    }
+
+    #[test]
+    fn absent_agent_list_defaults_and_saved_empty_list_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, r#"{"meetingLanguage":"en"}"#).unwrap();
+        assert_eq!(load(&path).enabled_agents.len(), 5);
+
+        std::fs::write(&path, r#"{"enabledAgents":[]}"#).unwrap();
+        assert_eq!(load(&path).enabled_agents.len(), 5);
+
+        std::fs::write(&path, r#"{"enabledAgents":["pi","omp"]}"#).unwrap();
+        assert_eq!(load(&path).enabled_agents, vec!["pi", "omp"]);
+
+        std::fs::write(&path, r#"{"enabledAgents":[],"agentsConfigured":true}"#).unwrap();
+        assert!(load(&path).enabled_agents.is_empty());
+
+        std::fs::write(
+            &path,
+            r#"{"enabledAgents":["omp"],"agentsConfigured":true}"#,
+        )
+        .unwrap();
+        assert_eq!(load(&path).enabled_agents, vec!["omp"]);
+    }
+
+    #[test]
+    fn favorites_and_enabled_agents_round_trip() {
+        let settings = Settings {
+            enabled_agents: vec!["omp".into(), "pi".into()],
+            favorite_models: vec![FavoriteModel {
+                source: "a:omp acp".into(),
+                id: "qwen3.8-max".into(),
+                name: "Qwen 3.8 Max".into(),
+            }],
+            ..Settings::default()
+        };
+        let json = serde_json::to_string(&settings).unwrap();
+        let back: Settings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.enabled_agents, vec!["omp", "pi"]);
+        assert_eq!(back.favorite_models[0].source, "a:omp acp");
+        assert_eq!(back.favorite_models[0].name, "Qwen 3.8 Max");
+    }
+
+    #[test]
+    fn round_trip_through_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let settings = Settings {
+            meeting_language: "ja".into(),
+            ollama_model: "qwen2.5".into(),
+            ..Settings::default()
+        };
+        save(&path, &settings).unwrap();
+
+        let loaded = load(&path);
+        assert_eq!(loaded.meeting_language, "ja");
+        assert_eq!(loaded.ollama_model, "qwen2.5");
+    }
+
+    #[test]
+    fn missing_file_gives_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = load(&dir.path().join("absent.json"));
+        assert_eq!(settings.ollama_url, "http://127.0.0.1:11434");
+    }
+
+    #[test]
+    fn corrupt_file_gives_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, "{not json").unwrap();
+        assert_eq!(load(&path).ui_language, "en");
+    }
+
+    #[test]
+    fn old_settings_skip_the_wizard_when_consent_was_given() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+
+        std::fs::write(&path, r#"{"consentSeen":true}"#).unwrap();
+        assert!(load(&path).onboarded);
+
+        std::fs::write(&path, r#"{"consentSeen":false}"#).unwrap();
+        assert!(!load(&path).onboarded);
+
+        // An explicit false survives, so "run setup again" sticks across restarts.
+        std::fs::write(&path, r#"{"consentSeen":true,"onboarded":false}"#).unwrap();
+        assert!(!load(&path).onboarded);
+    }
+
+    #[test]
+    fn partial_file_keeps_defaults_for_missing_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, r#"{"uiLanguage":"es"}"#).unwrap();
+        let settings = load(&path);
+        assert_eq!(settings.ui_language, "es");
+        assert!(settings.record_system);
+    }
+}

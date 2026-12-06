@@ -11,4 +11,18 @@ export default defineConfig({
       "@": resolve(import.meta.dirname, "./src"),
     },
   },
+  // Tauri owns the terminal output and needs a fixed port.
+  clearScreen: false,
+  server: {
+    port: 1420,
+    strictPort: true,
+    watch: {
+      ignored: ["**/src-tauri/**"],
+    },
+  },
+  build: {
+    // The macOS webview is Safari 13+; keep the bundle compatible.
+    target: "safari13",
+    sourcemap: false,
+  },
 })

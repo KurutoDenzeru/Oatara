@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Back layer: the bowl. The m rests above it with a clear gap, because a
+       smaller gap closes up and the mark reads as one blob. -->
+  <g transform="translate(512 660) scale(1.5) translate(-522 -690)">
+    <path
+      d="M232 650 H812 C812 762 722 826 522 826 C322 826 232 762 232 650 Z"
+      fill="#22301f"
+    />
+  </g>
+</svg>

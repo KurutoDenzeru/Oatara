@@ -22,3 +22,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Tool artifacts
+coverage
+.playwright-cli
+# Generated from the SVGs beside them by scripts/build-icons.sh
+src-tauri/icons/AppIcon.icon/Assets/*.png
+
+# CodeGraph index
+.codegraph

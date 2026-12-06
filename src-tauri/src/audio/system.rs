@@ -1,0 +1,141 @@
+//! System audio capture through ScreenCaptureKit (macOS 13+).
+//!
+//! Audio only: the video configuration is a 2x2 placeholder because
+//! ScreenCaptureKit requires one, and the handler drops every frame that is not
+//! audio. Screen Recording permission covers this capture.
+
+use std::sync::mpsc::SyncSender;
+use std::sync::Arc;
+
+use screencapturekit::cm::{AudioBufferList, CMSampleBuffer};
+use screencapturekit::prelude::*;
+
+use crate::error::{Error, Result};
+
+use super::{rms, Chunk, Levels, Source};
+
+pub const SYSTEM_SAMPLE_RATE: u32 = 48_000;
+const CHANNELS: usize = 2;
+
+/// Running stream. Dropping this stops capture.
+pub struct SystemCapture {
+    _stream: SCStream,
+}
+
+pub fn start(tx: SyncSender<Chunk>, levels: Arc<Levels>) -> Result<SystemCapture> {
+    let content = SCShareableContent::get().map_err(|e| {
+        Error::Permission(format!(
+            "Screen Recording permission is required for system audio ({e})"
+        ))
+    })?;
+    let display = content
+        .displays()
+        .into_iter()
+        .next()
+        .ok_or_else(|| Error::Audio("No display available for audio capture".into()))?;
+
+    let filter = SCContentFilter::create()
+        .with_display(&display)
+        .with_excluding_windows(&[])
+        .build()
+        .map_err(|e| Error::Audio(format!("Cannot build audio filter: {e}")))?;
+
+    let config = SCStreamConfiguration::new()
+        .with_captures_audio(true)
+        .with_excludes_current_process_audio(true)
+        .with_sample_rate(SYSTEM_SAMPLE_RATE as i32)
+        .with_channel_count(CHANNELS as i32)
+        .with_width(2)
+        .with_height(2);
+
+    let mut stream = SCStream::new(&filter, &config)
+        .map_err(|e| Error::Audio(format!("Cannot create audio stream: {e}")))?;
+
+    stream
+        .add_output_handler(
+            move |sample: CMSampleBuffer, output: SCStreamOutputType| {
+                if output != SCStreamOutputType::Audio {
+                    return;
+                }
+                let Ok(buffers) = sample.audio_buffer_list() else {
+                    return;
+                };
+                let mono = downmix(&buffers);
+                if mono.is_empty() {
+                    return;
+                }
+                levels.set(Source::System, rms(&mono));
+                let _ = tx.try_send(Chunk {
+                    source: Source::System,
+                    sample_rate: SYSTEM_SAMPLE_RATE,
+                    samples: mono,
+                });
+            },
+            SCStreamOutputType::Audio,
+        )
+        .map_err(|e| Error::Audio(format!("Cannot attach audio handler: {e}")))?;
+
+    stream
+        .start_capture()
+        .map_err(|e| Error::Permission(format!("Cannot start system audio capture: {e}")))?;
+
+    Ok(SystemCapture { _stream: stream })
+}
+
+/// ScreenCaptureKit delivers planar float32 for stereo, and interleaved
+/// float32 when the framework collapses the planes.
+pub fn downmix(buffers: &AudioBufferList) -> Vec<f32> {
+    match buffers.num_buffers() {
+        0 => Vec::new(),
+        1 => {
+            let bytes = match buffers.get(0) {
+                Some(buffer) => buffer.data(),
+                None => return Vec::new(),
+            };
+            let samples = bytes_to_f32(bytes);
+            samples
+                .chunks(CHANNELS)
+                .map(|frame| frame.iter().sum::<f32>() / frame.len() as f32)
+                .collect()
+        }
+        count => {
+            let planes: Vec<Vec<f32>> = (0..count)
+                .filter_map(|i| buffers.get(i))
+                .map(|buffer| bytes_to_f32(buffer.data()))
+                .collect();
+            let len = planes.iter().map(|p| p.len()).min().unwrap_or(0);
+            (0..len)
+                .map(|i| planes.iter().map(|p| p[i]).sum::<f32>() / planes.len() as f32)
+                .collect()
+        }
+    }
+}
+
+fn bytes_to_f32(bytes: &[u8]) -> Vec<f32> {
+    bytes
+        .chunks_exact(4)
+        .map(|chunk| f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn converts_little_endian_floats() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&0.5f32.to_le_bytes());
+        bytes.extend_from_slice(&(-0.25f32).to_le_bytes());
+        assert_eq!(bytes_to_f32(&bytes), vec![0.5, -0.25]);
+    }
+
+    #[test]
+    fn ignores_partial_samples() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(&0.5f32.to_le_bytes());
+        bytes.push(0);
+        bytes.push(0);
+        assert_eq!(bytes_to_f32(&bytes).len(), 1);
+    }
+}

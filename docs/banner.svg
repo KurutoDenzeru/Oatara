@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="462" viewBox="0 0 1280 462">
+  <defs>
+    <radialGradient id="wash" cx="0.5" cy="-0.15" r="0.95">
+      <stop offset="0" stop-color="#3a342b"/>
+      <stop offset="1" stop-color="#171513"/>
+    </radialGradient>
+    <linearGradient id="ink" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0" stop-color="#f7f2e8"/>
+      <stop offset="1" stop-color="#d9cfbc"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="462" fill="url(#wash)"/>
+
+  <!-- The mark: m over a bowl, the same geometry as the app icon. -->
+  <g transform="translate(146 300) scale(0.175) translate(-512 -500)">
+    <g fill="none" stroke="url(#ink)" stroke-width="88" stroke-linecap="round">
+      <path d="M338 566 V500 A112 112 0 0 1 522 500 V566"/>
+      <path d="M522 500 A112 112 0 0 1 706 500 V566"/>
+    </g>
+    <path d="M232 650 H812 C812 762 722 826 522 826 C322 826 232 762 232 650 Z" fill="url(#ink)"/>
+  </g>
+
+  <text x="272" y="216" font-family="New York, Georgia, serif" font-size="88" fill="#f7f2e8" letter-spacing="-1">Muesli</text>
+  <text x="274" y="268" font-family="SF Pro Text, Helvetica, sans-serif" font-size="23" fill="#b9b1a3">Local meeting notes. No bot, no cloud, no upload.</text>
+  <text x="274" y="318" font-family="SF Mono, Menlo, monospace" font-size="16" fill="#8b8377">mic + system audio · sherpa-onnx · Ollama · SQLite · Tauri 2</text>
+
+  <g opacity="0.5">
+    <rect x="274" y="352" width="168" height="30" rx="15" fill="none" stroke="#4a443a"/>
+    <text x="358" y="372" text-anchor="middle" font-family="SF Pro Text, Helvetica, sans-serif" font-size="14" fill="#b9b1a3">20 languages</text>
+    <rect x="456" y="352" width="150" height="30" rx="15" fill="none" stroke="#4a443a"/>
+    <text x="531" y="372" text-anchor="middle" font-family="SF Pro Text, Helvetica, sans-serif" font-size="14" fill="#b9b1a3">macOS 13+</text>
+    <rect x="620" y="352" width="128" height="30" rx="15" fill="none" stroke="#4a443a"/>
+    <text x="684" y="372" text-anchor="middle" font-family="SF Pro Text, Helvetica, sans-serif" font-size="14" fill="#b9b1a3">MIT</text>
+  </g>
+</svg>

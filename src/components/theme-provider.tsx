@@ -138,6 +138,20 @@ export function ThemeProvider({
     }
   }, [theme, applyTheme])
 
+  // The tray panel is a second webview. A theme change in the main window has
+  // to reach it, or the popover keeps the old colors until the app restarts.
+  React.useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== storageKey || !isTheme(event.newValue)) {
+        return
+      }
+      setThemeState(event.newValue)
+    }
+
+    window.addEventListener("storage", handleStorage)
+    return () => window.removeEventListener("storage", handleStorage)
+  }, [storageKey])
+
   React.useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.repeat) {
