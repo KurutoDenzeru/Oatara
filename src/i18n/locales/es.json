@@ -84,7 +84,15 @@
     "createEvent": "Crear evento",
     "eventCreated": "Evento añadido a tu calendario",
     "liveSkipped": "{{seconds}}s omitidos ·",
-    "systemUnsupported": "Aún no está disponible en este sistema. El micrófono sigue grabando."
+    "systemUnsupported": "Aún no está disponible en este sistema. El micrófono sigue grabando.",
+    "eventOptions": "Opciones para {{title}}",
+    "eventEdit": "Editar evento",
+    "eventDelete": "Eliminar evento",
+    "eventDeleted": "Evento eliminado",
+    "eventDeleteFailed": "No se pudo eliminar el evento",
+    "eventUpdated": "Evento actualizado",
+    "eventEditTitle": "Editar evento",
+    "eventEditHint": "Los cambios van a tu calendario del sistema. Los invitados no cambian."
   },
   "meetings": {
     "title": "Reuniones",
@@ -454,7 +462,8 @@
     "semanticBuild": "Crear índice",
     "semanticProgress": "{{done}} de {{total}} reuniones",
     "semanticReady": "El índice está listo.",
-    "semanticIdle": "Crea el índice para añadir búsqueda vectorial al chat."
+    "semanticIdle": "Crea el índice para añadir búsqueda vectorial al chat.",
+    "semanticDownload": "Descargando el modelo · {{percent}}% de {{size}}"
   },
   "common": {
     "cancel": "Cancelar",

@@ -891,18 +891,17 @@ impl Store {
             |row| row.get(0),
         )?;
         if let Some(parent) = parent {
-            let depth: Option<Option<String>> = self
+            let exists: bool = self
                 .conn
                 .query_row(
-                    "SELECT parent_id FROM folders WHERE id = ?1",
+                    "SELECT 1 FROM folders WHERE id = ?1",
                     params![parent],
-                    |row| row.get(0),
+                    |_| Ok(true),
                 )
-                .optional()?;
-            match depth {
-                None => return Err(Error::NotFound("That parent tag is gone".into())),
-                Some(Some(_)) => return Err(Error::Invalid("Tags nest one level deep".into())),
-                Some(None) => {}
+                .optional()?
+                .unwrap_or(false);
+            if !exists {
+                return Err(Error::NotFound("That parent tag is gone".into()));
             }
         }
         self.conn.execute(
@@ -1020,39 +1019,56 @@ impl Store {
 
     /// Remove the folder. Its meetings stay in the library, unfiled.
     pub fn delete_folder(&self, id: &str) -> Result<()> {
+        // Every descendant loses its parent, not only the direct children, so a
+        // deep chain never keeps a dangling parent.
+        let mut descendants = vec![id.to_string()];
+        let mut cursor = 0;
+        while cursor < descendants.len() {
+            let current = descendants[cursor].clone();
+            cursor += 1;
+            let mut stmt = self
+                .conn
+                .prepare("SELECT id FROM folders WHERE parent_id = ?1")?;
+            let rows = stmt.query_map(params![current], |row| row.get::<_, String>(0))?;
+            for row in rows {
+                let child = row?;
+                if !descendants.contains(&child) {
+                    descendants.push(child);
+                }
+            }
+        }
+        descendants.remove(0);
+
         let tx = self.conn.unchecked_transaction()?;
         tx.execute(
             "UPDATE meetings SET folder_id = NULL WHERE folder_id = ?1",
             params![id],
         )?;
-        tx.execute(
-            "UPDATE folders SET parent_id = NULL WHERE parent_id = ?1",
-            params![id],
-        )?;
+        for child in &descendants {
+            tx.execute(
+                "UPDATE folders SET parent_id = NULL WHERE id = ?1",
+                params![child],
+            )?;
+        }
         tx.execute("DELETE FROM folders WHERE id = ?1", params![id])?;
         tx.commit()?;
         Ok(())
     }
 
-    /// Move a tag under another, or back to the top level.
+    /// Move a tag under another, or back to the top level. Any depth is
+    /// allowed; a cycle is not.
     pub fn set_folder_parent(&self, id: &str, parent: Option<&str>) -> Result<()> {
         if let Some(parent) = parent {
             if parent == id {
                 return Err(Error::Invalid("A tag cannot contain itself".into()));
             }
-            // A parent with its own parent would make a second level.
-            let parent_depth: Option<Option<String>> = self
-                .conn
-                .query_row(
-                    "SELECT parent_id FROM folders WHERE id = ?1",
-                    params![parent],
-                    |row| row.get(0),
-                )
-                .optional()?;
-            match parent_depth {
-                None => return Err(Error::NotFound("That parent tag is gone".into())),
-                Some(Some(_)) => return Err(Error::Invalid("Tags nest one level deep".into())),
-                Some(None) => {}
+            if !self.folder_exists(parent)? {
+                return Err(Error::NotFound("That parent tag is gone".into()));
+            }
+            if self.folder_descends_from(parent, id)? {
+                return Err(Error::Invalid(
+                    "A tag cannot move under its own child".into(),
+                ));
             }
         }
         let changed = self.conn.execute(
@@ -1063,6 +1079,48 @@ impl Store {
             return Err(Error::NotFound(format!("Tag {id} does not exist")));
         }
         Ok(())
+    }
+
+    fn folder_exists(&self, id: &str) -> Result<bool> {
+        Ok(self
+            .conn
+            .query_row("SELECT 1 FROM folders WHERE id = ?1", params![id], |_| {
+                Ok(true)
+            })
+            .optional()?
+            .unwrap_or(false))
+    }
+
+    /// True when `child` sits anywhere under `ancestor`. The walk is bounded by
+    /// the number of tags, so a corrupt cycle cannot loop forever.
+    fn folder_descends_from(&self, child: &str, ancestor: &str) -> Result<bool> {
+        let total: i64 = self
+            .conn
+            .query_row("SELECT COUNT(*) FROM folders", [], |row| row.get(0))?;
+        let mut cursor = Some(child.to_string());
+        for _ in 0..=total {
+            let Some(current) = cursor else {
+                return Ok(false);
+            };
+            let next: Option<Option<String>> = self
+                .conn
+                .query_row(
+                    "SELECT parent_id FROM folders WHERE id = ?1",
+                    params![current],
+                    |row| row.get(0),
+                )
+                .optional()?;
+            match next {
+                None => return Ok(false),
+                Some(next) => {
+                    if next.as_deref() == Some(ancestor) {
+                        return Ok(true);
+                    }
+                    cursor = next;
+                }
+            }
+        }
+        Ok(true)
     }
 
     pub fn set_folder(&self, meeting_id: &str, folder: Option<&str>) -> Result<()> {
@@ -2470,31 +2528,43 @@ mod tests {
     }
 
     #[test]
-    fn tags_nest_one_level_and_delete_keeps_children() {
+    fn tags_nest_to_any_depth_and_refuse_a_cycle() {
         let store = Store::in_memory().unwrap();
-        let parent = store.create_folder("Work", "", None).unwrap();
-        let child = store
-            .create_folder("Clients", "", Some(&parent.id))
+        let work = store.create_folder("Work", "", None).unwrap();
+        let clients = store.create_folder("Clients", "", Some(&work.id)).unwrap();
+        let acme = store.create_folder("Acme", "", Some(&clients.id)).unwrap();
+        assert_eq!(acme.parent_id.as_deref(), Some(clients.id.as_str()));
+
+        // A tag cannot move under itself or under its own descendant.
+        assert!(store.set_folder_parent(&work.id, Some(&work.id)).is_err());
+        assert!(store.set_folder_parent(&work.id, Some(&acme.id)).is_err());
+        let work_after = store
+            .list_folders()
+            .unwrap()
+            .into_iter()
+            .find(|folder| folder.id == work.id)
             .unwrap();
-        assert_eq!(child.parent_id.as_deref(), Some(parent.id.as_str()));
+        assert!(work_after.parent_id.is_none());
 
-        let second = store.create_folder("Deep", "", Some(&child.id));
-        assert!(second.is_err());
-        assert!(store
-            .set_folder_parent(&parent.id, Some(&parent.id))
-            .is_err());
+        // A sibling can move under a deeper tag.
+        let other = store.create_folder("Other", "", None).unwrap();
+        store.set_folder_parent(&other.id, Some(&acme.id)).unwrap();
 
-        store.set_folder_parent(&child.id, None).unwrap();
-        let flat = store.list_folders().unwrap();
-        assert!(flat.iter().all(|folder| folder.parent_id.is_none()));
-
-        store
-            .set_folder_parent(&child.id, Some(&parent.id))
-            .unwrap();
-        store.delete_folder(&parent.id).unwrap();
-        let remaining = store.list_folders().unwrap();
-        assert_eq!(remaining.len(), 1);
-        assert!(remaining[0].parent_id.is_none());
+        // Moving back to the top level works from any depth.
+        store.set_folder_parent(&acme.id, None).unwrap();
+        store.delete_folder(&work.id).unwrap();
+        let after = store.list_folders().unwrap();
+        assert_eq!(after.len(), 3);
+        let parent_of = |id: &str| {
+            after
+                .iter()
+                .find(|folder| folder.id == id)
+                .and_then(|folder| folder.parent_id.clone())
+        };
+        // Deleting Work orphans the whole subtree below it.
+        assert_eq!(parent_of(&clients.id), None);
+        // `other` moved under Acme, which is untouched by that delete.
+        assert_eq!(parent_of(&other.id).as_deref(), Some(acme.id.as_str()));
     }
 
     #[test]

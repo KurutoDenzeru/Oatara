@@ -26,11 +26,44 @@ const CONNECTIVITY: usize = 16;
 const EXPANSION_ADD: usize = 128;
 const EXPANSION_SEARCH: usize = 96;
 
+/// The multilingual E5 small files fastembed reads, plus the ONNX external
+/// weights it expects beside the graph.
+const MODEL_REPO: &str = "intfloat/multilingual-e5-small";
+const MODEL_FILES: [&str; 5] = [
+    "onnx/model.onnx",
+    "tokenizer.json",
+    "config.json",
+    "special_tokens_map.json",
+    "tokenizer_config.json",
+];
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Chunk {
     pub start_ms: Option<i64>,
     pub end_ms: Option<i64>,
     pub text: String,
+}
+
+/// Bytes flowing into the progress struct. `total` resets per file, and the
+/// meeting counter is untouched.
+struct HubProgress<'a> {
+    semantic: &'a Semantic,
+    total: u64,
+}
+
+impl hf_hub::api::Progress for HubProgress<'_> {
+    fn init(&mut self, size: usize, _filename: &str) {
+        self.total += size as u64;
+        let current = self.semantic.progress().download_done;
+        self.semantic.report_download(current, self.total);
+    }
+
+    fn update(&mut self, size: usize) {
+        let done = self.semantic.progress().download_done + size as u64;
+        self.semantic.report_download(done, self.total);
+    }
+
+    fn finish(&mut self) {}
 }
 
 pub struct Semantic {
@@ -39,6 +72,9 @@ pub struct Semantic {
     embedder: Mutex<Option<TextEmbedding>>,
     /// Meetings still waiting to be embedded, and the total in this pass.
     progress: Mutex<Progress>,
+    /// Byte notices during the model download, drained by the caller that owns
+    /// the app handle.
+    download_events: Mutex<Option<std::sync::mpsc::Sender<(u64, u64)>>>,
 }
 
 /// What the settings page shows while the index catches up.
@@ -49,6 +85,9 @@ pub struct Progress {
     pub done: usize,
     pub total: usize,
     pub detail: String,
+    /// Bytes fetched for the embedding model on the first run.
+    pub download_done: u64,
+    pub download_total: u64,
 }
 
 impl Semantic {
@@ -58,6 +97,23 @@ impl Semantic {
             index: Mutex::new(None),
             embedder: Mutex::new(None),
             progress: Mutex::new(Progress::default()),
+            download_events: Mutex::new(None),
+        }
+    }
+
+    /// Send byte counts to `sink` while the model downloads.
+    pub fn watch_download(&self, sink: Option<std::sync::mpsc::Sender<(u64, u64)>>) {
+        if let Ok(mut slot) = self.download_events.lock() {
+            *slot = sink;
+        }
+    }
+
+    fn report_download(&self, done: u64, total: u64) {
+        self.set_download(done, total);
+        if let Ok(slot) = self.download_events.lock() {
+            if let Some(sink) = slot.as_ref() {
+                let _ = sink.send((done, total));
+            }
         }
     }
 
@@ -74,6 +130,15 @@ impl Semantic {
             value.done = done;
             value.total = total;
             value.detail = detail.to_string();
+        }
+    }
+
+    /// Byte counts while the embedding model downloads. Reported separately so
+    /// the meeting counter never jumps backwards.
+    pub fn set_download(&self, done: u64, total: u64) {
+        if let Ok(mut value) = self.progress.lock() {
+            value.download_done = done;
+            value.download_total = total;
         }
     }
 
@@ -121,6 +186,10 @@ impl Semantic {
             .lock()
             .map_err(|_| Error::Invalid("The embedding lock was poisoned".into()))?;
         if guard.is_none() {
+            // fastembed's own downloader prints to stdout and reports nothing to
+            // the UI, so the files come down here first with byte counts.
+            self.download_model()?;
+            self.set_download(0, 0);
             let options = TextInitOptions::new(EmbeddingModel::MultilingualE5Small)
                 .with_cache_dir(self.dir.join("embedding-model"))
                 .with_show_download_progress(false)
@@ -130,6 +199,30 @@ impl Semantic {
             *guard = Some(model);
         }
         run(guard.as_mut().expect("embedder just opened"))
+    }
+
+    /// Fetch the model files into the folder fastembed reads. A file already on
+    /// disk is skipped, so this is a no-op after the first run.
+    fn download_model(&self) -> Result<()> {
+        let cache = self.dir.join("embedding-model");
+        std::fs::create_dir_all(&cache)?;
+        // fastembed reads from `Cache::new(dir/embedding-model)`, so the files
+        // must land in that same hub layout or fastembed downloads them again.
+        let api = hf_hub::api::sync::ApiBuilder::new()
+            .with_cache_dir(cache)
+            .with_progress(false)
+            .build()
+            .map_err(|error| Error::Model(format!("Model download: {error}")))?;
+        let repo = api.model(MODEL_REPO.to_string());
+        for file in MODEL_FILES {
+            let progress = HubProgress {
+                semantic: self,
+                total: 0,
+            };
+            repo.download_with_progress(file, progress)
+                .map_err(|error| Error::Model(format!("Model download {file}: {error}")))?;
+        }
+        Ok(())
     }
 
     pub fn embed(&self, texts: Vec<String>) -> Result<Vec<Vec<f32>>> {
@@ -297,6 +390,32 @@ pub fn meeting_chunks(detail: &MeetingDetail) -> Vec<Chunk> {
 
     out.retain(|chunk| !chunk.text.trim().is_empty());
     out
+}
+
+#[cfg(test)]
+mod download_tests {
+    use super::{MODEL_FILES, MODEL_REPO};
+
+    /// Manual check against the live hub. Run with:
+    /// cargo test semantic::download_tests -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn every_listed_file_exists_in_the_repo() {
+        let url = format!("https://huggingface.co/api/models/{MODEL_REPO}");
+        // A tiny blocking fetch keeps the test out of the async runtime.
+        let output = std::process::Command::new("curl")
+            .args(["-fsSL", &url])
+            .output()
+            .expect("curl");
+        assert!(output.status.success(), "curl failed: {url}");
+        let body = String::from_utf8_lossy(&output.stdout).to_string();
+        for file in MODEL_FILES {
+            assert!(
+                body.contains(&format!("\"{file}\"")),
+                "{MODEL_REPO} has no {file}"
+            );
+        }
+    }
 }
 
 #[cfg(test)]

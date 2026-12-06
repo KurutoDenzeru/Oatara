@@ -1068,6 +1068,19 @@ pub async fn calendar_calendars() -> Vec<calendar::CalendarInfo> {
 }
 
 #[tauri::command]
+pub async fn update_calendar_event(
+    id: String,
+    edit: calendar::EventEdit,
+) -> Result<calendar::CalendarEvent> {
+    calendar::update(&id, edit).await
+}
+
+#[tauri::command]
+pub async fn delete_calendar_event(id: String) -> Result<()> {
+    calendar::remove(&id).await
+}
+
+#[tauri::command]
 pub async fn create_calendar_event(event: calendar::NewEvent) -> Result<calendar::CalendarEvent> {
     calendar::create(event).await
 }
@@ -1183,7 +1196,36 @@ fn spawn_index(app: AppHandle) {
     }
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
+        // Bytes arrive many times per second; the UI only needs a few updates
+        // per second, so coalesce them here.
+        let (tx, rx) = std::sync::mpsc::channel::<(u64, u64)>();
+        state.semantic.watch_download(Some(tx));
+        let drain_app = app.clone();
+        let drain = std::thread::spawn(move || {
+            let mut last = std::time::Instant::now();
+            for (done, total) in rx {
+                if last.elapsed() < std::time::Duration::from_millis(200) {
+                    continue;
+                }
+                last = std::time::Instant::now();
+                let _ = drain_app.emit(
+                    "semantic:progress",
+                    serde_json::json!({
+                        "running": true,
+                        "done": 0,
+                        "total": 0,
+                        "detail": "Downloading the embedding model",
+                        "downloadDone": done,
+                        "downloadTotal": total,
+                        "error": null,
+                    }),
+                );
+            }
+        });
         let result = ensure_semantic(Some(&app), &state);
+        // Dropping the sender ends the drain loop.
+        state.semantic.watch_download(None);
+        let _ = drain.join();
         let progress = state.semantic.progress();
         let _ = app.emit(
             "semantic:progress",
@@ -1192,6 +1234,8 @@ fn spawn_index(app: AppHandle) {
                 "done": progress.done,
                 "total": progress.total,
                 "detail": progress.detail,
+                "downloadDone": progress.download_done,
+                "downloadTotal": progress.download_total,
                 "error": result.err().map(|error| error.to_string()),
             }),
         );
@@ -1210,6 +1254,7 @@ fn set_semantic_progress(
 ) {
     state.semantic.set_progress(running, done, total, detail);
     if let Some(app) = app {
+        let progress = state.semantic.progress();
         let _ = app.emit(
             "semantic:progress",
             serde_json::json!({
@@ -1217,6 +1262,8 @@ fn set_semantic_progress(
                 "done": done,
                 "total": total,
                 "detail": detail,
+                "downloadDone": progress.download_done,
+                "downloadTotal": progress.download_total,
                 "error": null,
             }),
         );

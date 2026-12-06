@@ -11,6 +11,7 @@ import {
   CodeBlockTitle,
 } from "@/components/ui/code-block"
 
+import { useHighlightedCode } from "@/hooks/use-highlighted-code"
 import { inlineToHtml, parseBlocks } from "@/lib/markdown"
 import { cn } from "@/lib/utils"
 
@@ -116,17 +117,12 @@ export function NoteBody({
               return <MermaidDiagram key={index} code={block.text} />
             }
             return (
-              <CodeBlock key={index} className="mb-4">
-                <CodeBlockHeader>
-                  <CodeBlockTitle>
-                    {block.lang ? block.lang : t("meeting.codeBlock")}
-                  </CodeBlockTitle>
-                  <CodeBlockActions>
-                    <CodeBlockCopyButton value={block.text} />
-                  </CodeBlockActions>
-                </CodeBlockHeader>
-                <CodeBlockContent>{block.text.replace(/\n$/, "")}</CodeBlockContent>
-              </CodeBlock>
+              <HighlightedCode
+                key={index}
+                code={block.text}
+                language={block.lang ?? ""}
+                label={block.lang ? block.lang : t("meeting.codeBlock")}
+              />
             )
           case "table":
             // Tables keep their columns at every width; the wrapper scrolls
@@ -192,6 +188,37 @@ const TOKEN = /(<\/?(?:strong|em|code|s|a)\b[^>]*>)/
  * Rebuild the allowlisted inline tags as elements. Text outside the tokens is
  * already escaped, so it renders verbatim.
  */
+/**
+ * A fenced block with syntax colors. The grammar loads on first sight, so a
+ * note with no code blocks never pays for the highlighter.
+ */
+function HighlightedCode({
+  code,
+  language,
+  label,
+}: {
+  code: string
+  language: string
+  label: string
+}) {
+  const lines = useHighlightedCode(code, language)
+  return (
+    <CodeBlock className="mb-4">
+      <CodeBlockHeader>
+        <CodeBlockTitle>{label}</CodeBlockTitle>
+        <CodeBlockActions>
+          <CodeBlockCopyButton value={code} />
+        </CodeBlockActions>
+      </CodeBlockHeader>
+      <CodeBlockContent>
+        {lines.map((line, index) => (
+          <span key={index}>{line}</span>
+        ))}
+      </CodeBlockContent>
+    </CodeBlock>
+  )
+}
+
 function Inline({
   text,
   streaming = false,

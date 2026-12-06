@@ -9,6 +9,7 @@ import type {
   BackupFolder,
   BackupResult,
   CalendarStatus,
+  EventEdit,
   NewCalendarEvent,
   ChatAnswer,
   ChatTurn,
@@ -57,6 +58,10 @@ export const api = {
   calendarCalendars: () => invoke<CalendarInfo[]>("calendar_calendars"),
   createCalendarEvent: (event: NewCalendarEvent) =>
     invoke<CalendarEvent>("create_calendar_event", { event }),
+  updateCalendarEvent: (id: string, edit: EventEdit) =>
+    invoke<CalendarEvent>("update_calendar_event", { id, edit }),
+  deleteCalendarEvent: (id: string) =>
+    invoke<void>("delete_calendar_event", { id }),
   detectMeeting: () => invoke<DetectedMeeting | null>("detect_meeting"),
   languages: () => invoke<Language[]>("languages"),
   appVersion: () => invoke<string>("app_version"),

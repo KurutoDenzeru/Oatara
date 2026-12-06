@@ -18,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   upcomingEvents: vi.fn(),
   listMeetings: vi.fn(),
   platform: vi.fn(),
+  updateCalendarEvent: vi.fn(),
+  deleteCalendarEvent: vi.fn(),
 }))
 
 vi.mock("@/lib/api", () => ({
@@ -31,6 +33,8 @@ vi.mock("@/lib/api", () => ({
     calendarStatus: mocks.calendarStatus,
     upcomingEvents: mocks.upcomingEvents,
     createCalendarEvent: vi.fn(async () => ({})),
+    updateCalendarEvent: mocks.updateCalendarEvent,
+    deleteCalendarEvent: mocks.deleteCalendarEvent,
     listMeetings: mocks.listMeetings,
     platform: mocks.platform,
     stats: vi.fn(async () => ({
@@ -294,6 +298,60 @@ describe("RecordView", () => {
     expect(await screen.findByText("Beta scope")).toBeInTheDocument()
     await userEvent.click(screen.getByText("Beta scope"))
     expect(onOpenMeeting).toHaveBeenCalledWith("m9")
+  })
+
+  it("edits an upcoming event in place", async () => {
+    mocks.calendarStatus.mockResolvedValue({ state: "granted" })
+    mocks.upcomingEvents.mockResolvedValue([
+      {
+        id: "evt-1",
+        title: "Design review",
+        startsAtMs: Date.now() + 600_000,
+        endsAtMs: Date.now() + 1_200_000,
+        allDay: false,
+        calendar: "Work",
+        attendees: [],
+      },
+    ])
+    mocks.updateCalendarEvent.mockResolvedValue({})
+    setup({ settings: { consentSeen: true, calendarEnabled: true } })
+    const menu = await screen.findByRole("button", {
+      name: /options for design review/i,
+    })
+    await userEvent.click(menu)
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: /edit event/i })
+    )
+    const title = await screen.findByLabelText(/^title$/i)
+    await userEvent.clear(title)
+    await userEvent.type(title, "Design review v2")
+    await userEvent.click(screen.getByRole("button", { name: /^save$/i }))
+    await waitFor(() =>
+      expect(mocks.updateCalendarEvent).toHaveBeenCalledWith(
+        "evt-1",
+        expect.objectContaining({ title: "Design review v2" })
+      )
+    )
+  })
+
+  it("hides the menu on an event the calendar will not edit", async () => {
+    mocks.calendarStatus.mockResolvedValue({ state: "granted" })
+    mocks.upcomingEvents.mockResolvedValue([
+      {
+        id: "readonly:123-Holiday",
+        title: "Holiday",
+        startsAtMs: Date.now() + 600_000,
+        endsAtMs: Date.now() + 1_200_000,
+        allDay: true,
+        calendar: "Subscribed",
+        attendees: [],
+      },
+    ])
+    setup({ settings: { consentSeen: true, calendarEnabled: true } })
+    expect(await screen.findByText("Holiday")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: /options for holiday/i })
+    ).toBeNull()
   })
 
   it("disables system audio on a platform without a backend", async () => {

@@ -13,9 +13,22 @@ use objc2_foundation::{NSDate, NSString};
 
 use crate::error::{Error, Result};
 
-use super::{CalendarEvent, CalendarInfo, CalendarStatus, NewEvent};
+use super::{CalendarEvent, CalendarInfo, CalendarStatus, EventEdit, NewEvent};
 
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(180);
+
+/// Ids this app made up because the calendar hides the real one.
+pub const READ_ONLY_ID_PREFIX: &str = "readonly:";
+
+/// Subscribed and birthday calendars have no editable events.
+fn ensure_editable(id: &str) -> Result<()> {
+    if id.starts_with(READ_ONLY_ID_PREFIX) {
+        return Err(Error::Invalid(
+            "This calendar is read-only; its events come from a subscription".into(),
+        ));
+    }
+    Ok(())
+}
 
 fn state() -> &'static str {
     let status = unsafe { EKEventStore::authorizationStatusForEntityType(EKEntityType::Event) };
@@ -215,8 +228,10 @@ fn collect(limit: usize, allowed: Option<Vec<String>>) -> Vec<CalendarEvent> {
         };
 
         out.push(CalendarEvent {
+            // A subscribed or birthday calendar reports no identifier. The
+            // prefix marks the row read-only instead of a broken edit button.
             id: if id.is_empty() {
-                format!("{starts_at_ms}-{title}")
+                format!("{READ_ONLY_ID_PREFIX}{starts_at_ms}-{title}")
             } else {
                 id
             },
@@ -301,4 +316,127 @@ pub async fn create(event: NewEvent) -> Result<CalendarEvent> {
     })
     .await
     .map_err(|error| Error::Invalid(format!("Calendar task failed: {error}")))?
+}
+
+/// Edit the fields an event form can change. The calendar and the invitee list
+/// stay as the system has them.
+pub async fn update(id: &str, edit: EventEdit) -> Result<CalendarEvent> {
+    ensure_editable(id)?;
+    if state() != "granted" {
+        return Err(Error::Permission(
+            "Calendar access is not granted. Open System Settings > Privacy & Security > Calendars."
+                .into(),
+        ));
+    }
+    if edit.title.trim().is_empty() {
+        return Err(Error::Invalid("Give the event a title".into()));
+    }
+    if edit.ends_at_ms <= edit.starts_at_ms {
+        return Err(Error::Invalid("The end must be after the start".into()));
+    }
+    let id = id.to_string();
+
+    tauri::async_runtime::spawn_blocking(move || -> Result<CalendarEvent> {
+        let store = unsafe { EKEventStore::new() };
+        let event = unsafe { store.eventWithIdentifier(&NSString::from_str(&id)) }
+            .ok_or_else(|| Error::NotFound("That event is gone".into()))?;
+        let start = NSDate::dateWithTimeIntervalSince1970(edit.starts_at_ms as f64 / 1000.0);
+        let end = NSDate::dateWithTimeIntervalSince1970(edit.ends_at_ms as f64 / 1000.0);
+        unsafe {
+            event.setTitle(Some(&NSString::from_str(edit.title.trim())));
+            event.setStartDate(Some(&start));
+            event.setEndDate(Some(&end));
+            match edit.notes.as_deref().map(str::trim) {
+                Some(notes) if !notes.is_empty() => {
+                    event.setNotes(Some(&NSString::from_str(notes)));
+                }
+                _ => event.setNotes(None),
+            }
+            store
+                .saveEvent_span_commit_error(&event, EKSpan::ThisEvent, true)
+                .map_err(|error| Error::Invalid(format!("Calendar refused the edit: {error}")))?;
+        }
+        Ok(to_event(&event, Some(&id)))
+    })
+    .await
+    .map_err(|error| Error::Invalid(format!("Calendar task failed: {error}")))?
+}
+
+/// Delete one event through EventKit. A recurring event removes this
+/// occurrence only.
+pub async fn remove(id: &str) -> Result<()> {
+    ensure_editable(id)?;
+    if state() != "granted" {
+        return Err(Error::Permission(
+            "Calendar access is not granted. Open System Settings > Privacy & Security > Calendars."
+                .into(),
+        ));
+    }
+    let id = id.to_string();
+    tauri::async_runtime::spawn_blocking(move || -> Result<()> {
+        let store = unsafe { EKEventStore::new() };
+        let event = unsafe { store.eventWithIdentifier(&NSString::from_str(&id)) }
+            .ok_or_else(|| Error::NotFound("That event is gone".into()))?;
+        unsafe {
+            store
+                .removeEvent_span_commit_error(&event, EKSpan::ThisEvent, true)
+                .map_err(|error| Error::Invalid(format!("Calendar refused the delete: {error}")))?
+        };
+        Ok(())
+    })
+    .await
+    .map_err(|error| Error::Invalid(format!("Calendar task failed: {error}")))?
+}
+
+/// One event's fields, shared by create, update, and the list.
+fn to_event(event: &EKEvent, fallback_id: Option<&str>) -> CalendarEvent {
+    let title = unsafe { event.title().to_string() };
+    let start = unsafe { event.startDate() }.timeIntervalSince1970() * 1000.0;
+    let end = unsafe { event.endDate() }.timeIntervalSince1970() * 1000.0;
+    let calendar = unsafe { event.calendar() };
+    let id = unsafe { event.eventIdentifier().map(|id| id.to_string()) }
+        .filter(|id| !id.is_empty())
+        .or_else(|| fallback_id.map(str::to_string))
+        .unwrap_or_else(|| format!("{READ_ONLY_ID_PREFIX}{}-{}", start as i64, title));
+    let attendees = unsafe {
+        event
+            .attendees()
+            .map(|list| {
+                list.iter()
+                    .filter_map(|attendee| {
+                        attendee
+                            .name()
+                            .map(|name| name.to_string())
+                            .filter(|name| !name.trim().is_empty())
+                    })
+                    .collect::<Vec<String>>()
+            })
+            .unwrap_or_default()
+    };
+    CalendarEvent {
+        id,
+        title,
+        starts_at_ms: start as i64,
+        ends_at_ms: end as i64,
+        all_day: unsafe { event.isAllDay() },
+        calendar: calendar.map(|entry| unsafe { entry.title().to_string() }),
+        attendees,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_synthetic_id_is_refused_before_eventkit() {
+        let id = format!("{READ_ONLY_ID_PREFIX}1764990000000-Standup");
+        let error = ensure_editable(&id).unwrap_err().to_string();
+        assert!(error.contains("read-only"), "{error}");
+    }
+
+    #[test]
+    fn a_real_identifier_is_allowed() {
+        assert!(ensure_editable("6D2A1F4C-0000-4000-8000-000000000000").is_ok());
+    }
 }

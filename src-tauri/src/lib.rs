@@ -174,6 +174,8 @@ pub fn run() {
             commands::set_chat_folder,
             commands::delete_chat_conversation,
             commands::create_calendar_event,
+            commands::update_calendar_event,
+            commands::delete_calendar_event,
             commands::calendar_status,
             commands::request_calendar_access,
             commands::upcoming_events,

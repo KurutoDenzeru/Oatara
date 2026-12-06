@@ -31,6 +31,16 @@ pub struct NewEvent {
     pub notes: Option<String>,
 }
 
+/// Fields an edit can replace on an event that already exists.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventEdit {
+    pub title: String,
+    pub starts_at_ms: i64,
+    pub ends_at_ms: i64,
+    pub notes: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CalendarInfo {
@@ -81,6 +91,18 @@ mod other {
             "Calendar events need macOS".into(),
         ))
     }
+
+    pub async fn update(_id: &str, _edit: EventEdit) -> Result<CalendarEvent> {
+        Err(crate::error::Error::Invalid(
+            "Calendar events need macOS".into(),
+        ))
+    }
+
+    pub async fn remove(_id: &str) -> Result<()> {
+        Err(crate::error::Error::Invalid(
+            "Calendar events need macOS".into(),
+        ))
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -108,6 +130,16 @@ pub async fn calendars() -> Vec<CalendarInfo> {
 /// Write one event to the system calendar.
 pub async fn create(event: NewEvent) -> crate::error::Result<CalendarEvent> {
     imp::create(event).await
+}
+
+/// Replace the fields an edit can change on an existing event.
+pub async fn update(id: &str, edit: EventEdit) -> crate::error::Result<CalendarEvent> {
+    imp::update(id, edit).await
+}
+
+/// Delete an event through the system calendar.
+pub async fn remove(id: &str) -> crate::error::Result<()> {
+    imp::remove(id).await
 }
 
 #[cfg(all(test, target_os = "macos"))]

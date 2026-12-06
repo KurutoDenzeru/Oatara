@@ -2,10 +2,13 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
 import {
   CalendarDays,
   Mic,
+  MoreHorizontal,
+  Pencil,
   Plus,
   Radio,
   ShieldAlert,
   Square,
+  Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useTranslation } from "react-i18next"
@@ -24,6 +27,12 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
   Dialog,
   DialogContent,
@@ -112,6 +121,7 @@ export function RecordView({
   const [permissionBusy, setPermissionBusy] = useState(false)
   const [upcoming, setUpcoming] = useState<CalendarEvent[]>([])
   const [eventDialogOpen, setEventDialogOpen] = useState(false)
+  const [editing, setEditing] = useState<CalendarEvent | null>(null)
   const [pendingTitle, setPendingTitle] = useState<string | null>(null)
   const [live, setLive] = useState<LiveSegment[]>([])
   const [notes, setNotes] = useState("")
@@ -126,6 +136,21 @@ export function RecordView({
   // Off macOS the system-audio backend does not exist, so the switch is off and
   // the Screen Recording banner must not paint there.
   const systemActive = system && systemAudioAvailable
+  const deleteEvent = useCallback(
+    async (event: CalendarEvent) => {
+      try {
+        await api.deleteCalendarEvent(event.id)
+        setUpcoming((list) => list.filter((entry) => entry.id !== event.id))
+        toast.success(t("record.eventDeleted"))
+      } catch (failure) {
+        toast.error(t("record.eventDeleteFailed"), {
+          description: String(failure),
+        })
+      }
+    },
+    [t]
+  )
+
   const noSource = !mic && !systemActive
   const screenBlocked =
     systemActive && permissions.data?.screenRecording === false
@@ -708,13 +733,54 @@ export function RecordView({
                           ) : null}
                         </div>
                       </div>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void startEvent(event)}
-                      >
-                        {t("record.recordEvent")}
-                      </Button>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void startEvent(event)}
+                        >
+                          {t("record.recordEvent")}
+                        </Button>
+                        {event.id.startsWith("readonly:") ? null : (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label={t("record.eventOptions", {
+                                  title: event.title,
+                                })}
+                              >
+                                <MoreHorizontal
+                                  className="size-4"
+                                  strokeWidth={1.75}
+                                />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem
+                                onSelect={() => setEditing(event)}
+                              >
+                                <Pencil
+                                  className="size-3.5"
+                                  strokeWidth={1.75}
+                                />
+                                {t("record.eventEdit")}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onSelect={() => void deleteEvent(event)}
+                              >
+                                <Trash2
+                                  className="size-3.5"
+                                  strokeWidth={1.75}
+                                />
+                                {t("record.eventDelete")}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -848,8 +914,14 @@ export function RecordView({
       </AlertDialog>
 
       <EventDialog
-        open={eventDialogOpen}
-        onOpenChange={setEventDialogOpen}
+        open={eventDialogOpen || editing !== null}
+        event={editing}
+        onOpenChange={(open) => {
+          setEventDialogOpen(open)
+          if (!open) {
+            setEditing(null)
+          }
+        }}
         onCreated={() => {
           setEventDialogOpen(false)
           void api.upcomingEvents(6).then(setUpcoming, () => {})
@@ -937,18 +1009,23 @@ function LevelMeter({ label, value }: { label: string; value: number }) {
 
 function EventDialog({
   open,
+  event,
   onOpenChange,
   onCreated,
 }: {
   open: boolean
+  /** An existing event to edit. Absent creates a new one. */
+  event: CalendarEvent | null
   onOpenChange: (open: boolean) => void
   onCreated: () => void
 }) {
   // The preview line must not read the clock during render.
   const [previewAt] = useState(() => Date.now() + 5 * 60_000)
   const { t, i18n } = useTranslation()
-  const [title, setTitle] = useState("")
-  const [minutes, setMinutes] = useState("30")
+  const [title, setTitle] = useState(event?.title ?? "")
+  const [minutes, setMinutes] = useState(
+    event ? String(Math.max(5, Math.round((event.endsAtMs - event.startsAtMs) / 60_000))) : "30"
+  )
   const [notes, setNotes] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -959,17 +1036,28 @@ function EventDialog({
       return
     }
     const length = Math.max(5, Number(minutes) || 30) * 60_000
-    const start = Date.now() + 5 * 60_000
+    // An edit keeps the event's own start; a new event starts in five minutes.
+    const start = event ? event.startsAtMs : Date.now() + 5 * 60_000
     setBusy(true)
     setError(null)
     try {
-      await api.createCalendarEvent({
-        title: name,
-        startsAtMs: start,
-        endsAtMs: start + length,
-        calendarId: null,
-        notes: notes.trim() || null,
-      })
+      if (event) {
+        await api.updateCalendarEvent(event.id, {
+          title: name,
+          startsAtMs: start,
+          endsAtMs: start + length,
+          notes: notes.trim() || null,
+        })
+        toast.success(t("record.eventUpdated"))
+      } else {
+        await api.createCalendarEvent({
+          title: name,
+          startsAtMs: start,
+          endsAtMs: start + length,
+          calendarId: null,
+          notes: notes.trim() || null,
+        })
+      }
       setTitle("")
       setNotes("")
       onCreated()
@@ -984,8 +1072,12 @@ function EventDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{t("record.newEvent")}</DialogTitle>
-          <DialogDescription>{t("record.newEventHint")}</DialogDescription>
+          <DialogTitle>
+            {event ? t("record.eventEditTitle") : t("record.newEvent")}
+          </DialogTitle>
+          <DialogDescription>
+            {event ? t("record.eventEditHint") : t("record.newEventHint")}
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
@@ -1031,7 +1123,7 @@ function EventDialog({
             {t("common.cancel")}
           </Button>
           <Button disabled={busy || !title.trim()} onClick={() => void submit()}>
-            {t("record.createEvent")}
+            {event ? t("common.save") : t("record.createEvent")}
           </Button>
         </DialogFooter>
       </DialogContent>

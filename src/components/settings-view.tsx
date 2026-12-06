@@ -1065,16 +1065,30 @@ export function SettingsView({
                       <div className="space-y-1.5">
                         <Progress
                           value={
-                            semantic.total > 0
-                              ? Math.round((semantic.done / semantic.total) * 100)
-                              : 0
+                            semantic.downloadTotal > 0
+                              ? Math.round(
+                                  (semantic.downloadDone / semantic.downloadTotal) *
+                                    100
+                                )
+                              : semantic.total > 0
+                                ? Math.round((semantic.done / semantic.total) * 100)
+                                : 0
                           }
                         />
                         <p className="text-2xs text-muted-foreground tabular-nums">
-                          {t("settings.semanticProgress", {
-                            done: semantic.done,
-                            total: semantic.total,
-                          })}
+                          {semantic.downloadTotal > 0 && semantic.total === 0
+                            ? t("settings.semanticDownload", {
+                                percent: Math.round(
+                                  (semantic.downloadDone /
+                                    semantic.downloadTotal) *
+                                    100
+                                ),
+                                size: formatBytes(semantic.downloadTotal),
+                              })
+                            : t("settings.semanticProgress", {
+                                done: semantic.done,
+                                total: semantic.total,
+                              })}
                         </p>
                       </div>
                     ) : semantic?.error ? (

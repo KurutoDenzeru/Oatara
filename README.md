@@ -47,14 +47,14 @@ vendor's retention policy. Muesli does none of that:
 | 🧠 **Notes**         | Summary, action items, and decisions from an ACP agent or a local model, plus an Enhanced variant: the same meeting rewritten as a formatted document. Both variants stay side by side.                                                                                       |
 | ✍️ **Scratchpad**    | A full-width editor with a note dialog for search, pin, rename, tag, and delete.                                                                                                                                                                                              |
 | ✍️ **Rich text**     | Notes render as a document, not markup. Bold, italic, lists, quotes, and links with ⌘B, ⌘I, ⌘U, and ⌘K.                                                                                                                                                                       |
-| 🔍 **Library**       | SQLite storage, colored tags you can drag to reorder and nest one level deep, search across titles and transcripts, rename, delete, and per-meeting notes.                                                                                                    |
+| 🔍 **Library**       | SQLite storage, colored tags you can drag, reorder, and nest to any depth, search across titles and transcripts, rename, delete, and per-meeting notes.                                                            |
 | 📊 **Charts**        | Talk time per speaker, a clickable timeline that jumps to transcript text, speaking pace, and top words.                                                                                                                                                                      |
 | 🕸️ **Flow**          | An interactive React Flow diagram of decisions and the actions that follow them.                                                                                                                                                                                              |
 | 👥 **Speakers**      | Local diarization clusters the mic and the system audio separately, and each line takes the voice that covers most of it. Rename any speaker once.                                                                                                              |
 | 💬 **Chat**          | A page of its own, with saved conversations in a dialog you can search, pin, rename, tag, or delete. Every turn has copy, edit, and retry, and a jump-to-latest control appears when you scroll up. Answers stream in, render tables, and draw diagrams that download as SVG. |
-| 🧭 **Search**        | Chat fuses keyword hits with local embeddings over a usearch HNSW graph. The multilingual E5 model runs on this Mac; the first library question downloads it once.                                                                                                            |
+| 🧭 **Search**        | Chat fuses keyword hits with local embeddings over a usearch HNSW graph. The first question downloads the E5 model with a byte progress bar.                                        |
 | 🤖 **Providers**     | Local Ollama or LM Studio, a custom OpenAI, Anthropic, or Gemini endpoint, or an ACP agent (OpenCode, Claude Code, Codex, omp, DeepSeek). One model popout everywhere.                                                                                                        |
-| 📅 **Calendar**      | The next 30 days of events with attendees, and a new event written to the system calendar.                                                                                                                                                                             |
+| 📅 **Calendar**      | The next 30 days with attendees. Create, edit, and delete an event; subscribed rows stay read-only.                                                            |
 | 🌍 **Languages**     | 20 meeting languages, and an English or Spanish interface.                                                                                                                                                                                                                    |
 | 📦 **Models**        | Download size, disk usage, progress, and uninstall per speech model.                                                                                                                                                                                                          |
 | 🔌 **MCP**           | The meeting library served to Claude Desktop, Cursor, and any MCP client.                                                                                                                                                                                                     |
@@ -197,28 +197,30 @@ docs/                         README banner
 
 ## ⚖️ Known limits
 
-- System audio uses ScreenCaptureKit, so only the macOS build captures it. On
-  Windows and Linux the microphone records alone and the system-audio switch
-  stays off, because those backends are not written yet.
+- System audio uses ScreenCaptureKit, which ships on macOS only. A Windows or
+  Linux build records the microphone, and the system-audio switch stays off.
+  Those capture backends are not written yet, and the port is untested here.
 - Diarization clusters the microphone and the system audio separately. Two people
   talking at once inside one source can share a label, and a line that mixes both
-  takes the voice that covers most of it.
+  takes the voice covering most of it.
 - The live transcript is a preview with one window of slack. When the model falls
   behind, the preview skips ahead and marks the skipped seconds. The final
-  transcript, produced after the meeting, remains the reference.
-- The calendar reads the next 30 days, shows attendees, and creates an event.
-  Editing or deleting an event, and inviting people, are out of scope.
-- Tags nest one level. Deleting a parent tag keeps its children and its meetings.
+  transcript, produced after the meeting, stays the reference.
+- The calendar reads 30 days, shows attendees, and creates, edits, and deletes
+  events. Subscribed and birthday calendars report no identifier, so those rows
+  stay read-only. Inviting people needs the system calendar, not this app.
+- Tags nest to any depth and refuse a cycle. Deleting a tag keeps its meetings and
+  lifts its children to the top level.
 - Semantic search downloads the E5 embedding model, about 480 MB, on the first
-  library question. Settings shows per-meeting index progress, and the chat page
-  answers with keyword hits until the vectors are ready.
+  library question. Settings shows the download bytes, then per-meeting index
+  progress; chat answers with keyword hits until the vectors are ready.
 - Chat streams from every provider. An answer that arrives as one block is
   revealed in pieces, so it fills like a stream; the text itself is unchanged.
-- Mermaid fences draw diagrams. Every other language, including diagram
-  languages such as Graphviz, renders as a code block with a copy button.
-- The share action copies Markdown, rich text, or an HTML file. There is no
-  hosted share link, because that needs a server.
-- There is no team space, cloud sync, or mobile app.
+- Mermaid fences draw diagrams. Other languages, Graphviz included, render as a
+  syntax-colored code block with a copy button. Only the bundled grammars get
+  colors; anything else stays plain monospace.
+- The share action copies Markdown, rich text, or an HTML file. No hosted link.
+- No team space, cloud sync, or mobile app.
 
 ## 🤝 Contributing
 

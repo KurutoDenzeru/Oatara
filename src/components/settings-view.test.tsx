@@ -1,10 +1,15 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SettingsView } from "@/components/settings-view"
 import { ThemeProvider } from "@/components/theme-provider"
-import type { FamilyStatus, Language, Settings } from "@/lib/types"
+import type {
+  FamilyStatus,
+  Language,
+  Settings,
+  SemanticProgress,
+} from "@/lib/types"
 
 const mocks = vi.hoisted(() => ({
   aiModelsFor: vi.fn(),
@@ -17,6 +22,9 @@ const mocks = vi.hoisted(() => ({
   openCalendarSettings: vi.fn(),
   calendarCalendars: vi.fn(),
   openInternetAccounts: vi.fn(),
+  semanticProgress: vi.fn(
+    async (_handler: (payload: SemanticProgress) => void) => () => {}
+  ),
   ollamaStatus: vi.fn(),
   testAi: vi.fn(),
   backupFolders: vi.fn(),
@@ -44,6 +52,8 @@ vi.mock("@/lib/api", () => ({
       done: 0,
       total: 0,
       detail: "",
+      downloadDone: 0,
+      downloadTotal: 0,
     })),
     saveRecipe: vi.fn(async () => []),
     deleteRecipe: vi.fn(async () => []),
@@ -65,7 +75,7 @@ vi.mock("@/lib/api", () => ({
   events: {
     transcriptionProgress: vi.fn(async () => () => {}),
     modelProgress: vi.fn(async () => () => {}),
-    semanticProgress: vi.fn(async () => () => {}),
+    semanticProgress: mocks.semanticProgress,
   },
 }))
 
@@ -240,6 +250,69 @@ describe("SettingsView", () => {
     expect(screen.getByText(/MIT \(OpenAI Whisper\)/)).toBeInTheDocument()
     expect(screen.getByText("Installed")).toBeInTheDocument()
     expect(screen.getByText("Not installed")).toBeInTheDocument()
+  })
+
+  it("moves the semantic progress as events arrive", async () => {
+    let fire: ((payload: SemanticProgress) => void) | null = null
+    mocks.semanticProgress.mockImplementation(
+      (handler: (payload: SemanticProgress) => void) => {
+        fire = handler
+        return Promise.resolve(() => {})
+      }
+    )
+    setup()
+    // The index row sits on the Models tab, not the landing tab.
+    await userEvent.click(await screen.findByRole("tab", { name: /models/i }))
+    await screen.findByRole("button", { name: /build index/i })
+    act(() => {
+      fire?.({
+        running: true,
+        done: 2,
+        total: 5,
+        detail: "Embedding meetings",
+        downloadDone: 0,
+        downloadTotal: 0,
+      })
+    })
+    expect(await screen.findByText("2 of 5 meetings")).toBeInTheDocument()
+    act(() => {
+      fire?.({
+        running: false,
+        done: 5,
+        total: 5,
+        detail: "Ready",
+        downloadDone: 0,
+        downloadTotal: 0,
+        error: "Disk is full",
+      })
+    })
+    expect(await screen.findByText("Disk is full")).toBeInTheDocument()
+  })
+
+  it("shows the model download bytes before the meeting counter moves", async () => {
+    let fire: ((payload: SemanticProgress) => void) | null = null
+    mocks.semanticProgress.mockImplementation(
+      (handler: (payload: SemanticProgress) => void) => {
+        fire = handler
+        return Promise.resolve(() => {})
+      }
+    )
+    setup()
+    await userEvent.click(await screen.findByRole("tab", { name: /models/i }))
+    act(() => {
+      fire?.({
+        running: true,
+        done: 0,
+        total: 0,
+        detail: "Downloading the embedding model",
+        downloadDone: 5_000_000,
+        downloadTotal: 10_000_000,
+      })
+    })
+    // 50% of 10 MB reads on the row, so a silent pause is now impossible.
+    expect(
+      await screen.findByText(/downloading the model/i)
+    ).toHaveTextContent("50%")
   })
 
   it("toggles the calendar integration", async () => {

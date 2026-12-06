@@ -148,22 +148,35 @@ export function AppShell({
   const folderList = folders.data ?? []
   const total = folderList.length
 
-  // One level of nesting: top-level tags, each followed by its children.
+  // Any depth. A visited set stops a stored cycle from hanging the sidebar.
   const tagTree: { folder: Folder; depth: number }[] = []
-  for (const folder of folderList.filter((entry) => !entry.parentId)) {
-    tagTree.push({ folder, depth: 0 })
-    for (const child of folderList.filter(
-      (entry) => entry.parentId === folder.id
-    )) {
-      tagTree.push({ folder: child, depth: 1 })
+  {
+    const seen = new Set<string>()
+    const byParent = new Map<string | null, Folder[]>()
+    for (const folder of folderList) {
+      const key = folder.parentId ?? null
+      const list = byParent.get(key) ?? []
+      list.push(folder)
+      byParent.set(key, list)
     }
-  }
-  for (const orphan of folderList.filter(
-    (entry) =>
-      entry.parentId &&
-      !folderList.some((parent) => parent.id === entry.parentId)
-  )) {
-    tagTree.push({ folder: orphan, depth: 1 })
+    const walk = (parentId: string | null, depth: number) => {
+      for (const folder of byParent.get(parentId) ?? []) {
+        if (seen.has(folder.id)) {
+          continue
+        }
+        seen.add(folder.id)
+        tagTree.push({ folder, depth })
+        walk(folder.id, depth + 1)
+      }
+    }
+    walk(null, 0)
+    // A tag whose parent is gone still shows, at the top level.
+    for (const folder of folderList) {
+      if (!seen.has(folder.id)) {
+        seen.add(folder.id)
+        tagTree.push({ folder, depth: 0 })
+      }
+    }
   }
 
   // Pointer reorder, not HTML5 drag: WKWebView will not start a native drag
@@ -496,7 +509,9 @@ export function AppShell({
                         data-folder-id={folder.id}
                         className={cn(
                           "group/folder flex h-9 w-full items-center rounded-lg text-sidebar-foreground transition-colors",
-                          depth > 0 && "ml-3 w-[calc(100%-0.75rem)]",
+                          depth > 0 && "w-[calc(100%-0.75rem)]",
+                          depth === 1 && "ml-3",
+                          depth >= 2 && "ml-6",
                           dragged === folder.id && "opacity-40",
                           Boolean(dragged) &&
                             dropTarget === folder.id &&
@@ -599,7 +614,6 @@ export function AppShell({
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 className="whitespace-nowrap"
-                                disabled={Boolean(folder.parentId)}
                                 onSelect={() =>
                                   setFolderDialog({
                                     mode: "create",

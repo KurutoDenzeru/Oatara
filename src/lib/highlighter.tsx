@@ -53,10 +53,6 @@ function getHighlighter() {
 function getLanguage(language: string) {
   const name = language.toLowerCase()
 
-  if (name === "ansi") {
-    return name
-  }
-
   if (name in languages) {
     return name as keyof typeof languages
   }
@@ -75,7 +71,7 @@ export async function loadHighlighter(language: string) {
 
   const shiki = await getHighlighter()
 
-  if (lang !== "ansi" && !shiki.getLoadedLanguages().includes(lang)) {
+  if (!shiki.getLoadedLanguages().includes(lang)) {
     await shiki.loadLanguage(languages[lang])
   }
 
@@ -91,12 +87,7 @@ export async function loadHighlighter(language: string) {
           grammarState: state,
         }).tokens
 
-      // ANSI has no grammar state, so each line is tokenized on its own and
-      // gets the same colors whether it arrives in one piece or streams.
-      const tokens =
-        lang === "ansi"
-          ? code.split("\n").flatMap((line) => tokenize(line))
-          : tokenize(code)
+      const tokens = tokenize(code)
 
       return {
         lines: tokens.map((line) =>

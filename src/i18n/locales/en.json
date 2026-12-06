@@ -84,7 +84,15 @@
     "createEvent": "Create event",
     "eventCreated": "Event added to your calendar",
     "liveSkipped": "{{seconds}}s skipped ·",
-    "systemUnsupported": "Not available on this OS yet. The microphone still records."
+    "systemUnsupported": "Not available on this OS yet. The microphone still records.",
+    "eventOptions": "Options for {{title}}",
+    "eventEdit": "Edit event",
+    "eventDelete": "Delete event",
+    "eventDeleted": "Event deleted",
+    "eventDeleteFailed": "Could not delete the event",
+    "eventUpdated": "Event updated",
+    "eventEditTitle": "Edit event",
+    "eventEditHint": "Changes go to your system calendar. Invitees stay as they are."
   },
   "meetings": {
     "title": "Meetings",
@@ -454,7 +462,8 @@
     "semanticBuild": "Build index",
     "semanticProgress": "{{done}} of {{total}} meetings",
     "semanticReady": "The index is ready.",
-    "semanticIdle": "Build the index to add vector search to chat."
+    "semanticIdle": "Build the index to add vector search to chat.",
+    "semanticDownload": "Downloading the model · {{percent}}% of {{size}}"
   },
   "common": {
     "cancel": "Cancel",

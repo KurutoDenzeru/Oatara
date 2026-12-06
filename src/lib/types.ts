@@ -330,6 +330,13 @@ export interface NewCalendarEvent {
   notes: string | null
 }
 
+export interface EventEdit {
+  title: string
+  startsAtMs: number
+  endsAtMs: number
+  notes: string | null
+}
+
 export interface CalendarEvent {
   id: string
   title: string
@@ -383,6 +390,9 @@ export interface SemanticProgress {
   done: number
   total: number
   detail: string
+  /** Bytes fetched for the embedding model on the first run. */
+  downloadDone: number
+  downloadTotal: number
   /** Set when the pass stopped early; the keyword path still answers. */
   error?: string | null
 }
