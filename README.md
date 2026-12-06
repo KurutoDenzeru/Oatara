@@ -167,6 +167,8 @@ them.
 | What               | Path                                                         |
 | ------------------ | ------------------------------------------------------------ |
 | Database           | `~/Library/Application Support/com.muesli.app/muesli.db`     |
+| Scratchpad notes   | `notes` table in the same database                           |
+| Chat threads       | `chat_conversations` and `chat_turns` in the same database   |
 | Settings           | `~/Library/Application Support/com.muesli.app/settings.json` |
 | Meetings and audio | `~/Library/Application Support/com.muesli.app/meetings/`     |
 | Speech models      | `~/Library/Application Support/com.muesli.app/models/`       |
@@ -177,14 +179,23 @@ An older install under `com.meetscribe.app` is moved into place on first launch.
 
 ```
 src/                          React UI
-  components/                 Views, charts, the flow diagram, the tray panel
+  components/
+    chat-panel.tsx            Chat page: threads, streaming answers, model popout
+    notes-view.tsx            Scratchpad page: rich text editor and note dialog
+    meeting-view.tsx          One meeting: transcript, notes, charts, flow
+    meetings-view.tsx         Library list, search, tags, filters
+    record-view.tsx           Recording, live transcript, calendar events
+    settings-view.tsx         Settings sections and the model popout
+    ask-dock.tsx              Sticky Ask bar on every page
+  components/ui/              shadcn primitives, code block, context menu
   hooks/                      Recording controller, async query helper, hotkeys
   lib/api.ts                  Typed wrappers for every Tauri command
   lib/analytics.ts            Chart and flow derivation, unit tested
   i18n/                       English and Spanish strings
 src-tauri/src/
-  audio/                      cpal microphone, ScreenCaptureKit system audio,
-                              streaming resampler, WAV writer, and the recorder
+  audio/                      cpal microphone, system audio per OS
+                              (ScreenCaptureKit, WASAPI loopback, PulseAudio
+                              monitor), resampler, WAV writer, recorder
   stt/                        Model catalog, sherpa-onnx engine, model installer
   menu.rs                     Native menu, tray menu, and the popover panel
   store.rs                    SQLite schema and queries

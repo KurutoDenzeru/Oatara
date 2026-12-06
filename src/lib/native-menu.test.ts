@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest"
 
-import { isEditableTarget, suppressWebviewMenu } from "@/lib/native-menu"
+import {
+  hasSelection,
+  isEditableTarget,
+  suppressWebviewMenu,
+} from "@/lib/native-menu"
 
 describe("native menu suppression", () => {
   it("treats text fields as editable", () => {
@@ -47,6 +51,38 @@ describe("native menu suppression", () => {
 
     div.remove()
     area.remove()
+    stop()
+  })
+
+  it("leaves the menu alone when text is selected", () => {
+    const stop = suppressWebviewMenu()
+    const div = document.createElement("div")
+    document.body.append(div)
+    const text = document.createTextNode("copy this quote")
+    div.append(text)
+    const range = document.createRange()
+    range.selectNodeContents(text)
+    const selection = window.getSelection()!
+    selection.removeAllRanges()
+    selection.addRange(range)
+    expect(hasSelection()).toBe(true)
+
+    const event = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+    })
+    div.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+
+    selection.removeAllRanges()
+    const empty = new MouseEvent("contextmenu", {
+      bubbles: true,
+      cancelable: true,
+    })
+    div.dispatchEvent(empty)
+    expect(empty.defaultPrevented).toBe(true)
+
+    div.remove()
     stop()
   })
 
