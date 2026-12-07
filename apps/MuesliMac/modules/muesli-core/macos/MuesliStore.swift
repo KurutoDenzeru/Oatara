@@ -1,0 +1,82 @@
+import Foundation
+import React
+
+/// JS-facing wrapper around the SQLite store. Every method mirrors a query the
+/// Rust command layer used to expose.
+@objc(MuesliStore)
+final class MuesliStore: NSObject {
+  @objc static func requiresMainQueueSetup() -> Bool { false }
+
+  @objc func listMeetings(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      resolve(try Store.shared.listMeetings())
+    } catch {
+      reject("store_list_meetings", error.localizedDescription, error)
+    }
+  }
+
+  @objc func getMeeting(
+    _ id: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      resolve(try Store.shared.getMeeting(id))
+    } catch {
+      reject("store_get_meeting", error.localizedDescription, error)
+    }
+  }
+
+  @objc func listNotes(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      resolve(try Store.shared.listNotes())
+    } catch {
+      reject("store_list_notes", error.localizedDescription, error)
+    }
+  }
+
+  @objc func saveNote(
+    _ id: String,
+    title: String,
+    body: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      try Store.shared.saveNote(id, title: title, body: body)
+      resolve(nil)
+    } catch {
+      reject("store_save_note", error.localizedDescription, error)
+    }
+  }
+
+  @objc func deleteNote(
+    _ id: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      try Store.shared.deleteNote(id)
+      resolve(nil)
+    } catch {
+      reject("store_delete_note", error.localizedDescription, error)
+    }
+  }
+
+  @objc func listFolders(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      resolve(try Store.shared.listFolders())
+    } catch {
+      reject("store_list_folders", error.localizedDescription, error)
+    }
+  }
+}

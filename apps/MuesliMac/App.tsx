@@ -2,7 +2,11 @@ import { useEffect, useState } from "react"
 import { Pressable, StyleSheet, Text, View } from "react-native"
 
 import { core, coreAvailable } from "./src/native/core"
+import { ChatScreen } from "./src/screens/ChatScreen"
+import { MeetingsScreen } from "./src/screens/MeetingsScreen"
+import { NotesScreen } from "./src/screens/NotesScreen"
 import { RecordScreen } from "./src/screens/RecordScreen"
+import { SettingsScreen } from "./src/screens/SettingsScreen"
 import { theme } from "./src/theme"
 
 type Section = "record" | "meetings" | "notes" | "chat" | "settings"
@@ -60,6 +64,14 @@ export default function App() {
       <View style={styles.content}>
         {section === "record" ? (
           <RecordScreen />
+        ) : section === "meetings" ? (
+          <MeetingsScreen />
+        ) : section === "notes" ? (
+          <NotesScreen />
+        ) : section === "chat" ? (
+          <ChatScreen />
+        ) : section === "settings" ? (
+          <SettingsScreen />
         ) : (
           <View style={styles.placeholder}>
             <Text style={styles.placeholderTitle}>

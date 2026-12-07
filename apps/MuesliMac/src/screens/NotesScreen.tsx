@@ -1,0 +1,171 @@
+import { useCallback, useEffect, useState } from "react"
+import {
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native"
+
+import { store, storeAvailable, type Note } from "../native/store"
+import { theme } from "../theme"
+
+export function NotesScreen() {
+  const [notes, setNotes] = useState<Note[]>([])
+  const [editing, setEditing] = useState<Note | null>(null)
+  const [title, setTitle] = useState("")
+  const [body, setBody] = useState("")
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(() => {
+    if (!storeAvailable) {
+      setError("MuesliStore is not linked")
+      return
+    }
+    store.listNotes().then(
+      (list) => {
+        console.log("[store] notes", list.length)
+        setNotes(list)
+      },
+      (reason: Error) => setError(reason.message),
+    )
+  }, [])
+
+  useEffect(load, [load])
+
+  const open = useCallback((note: Note) => {
+    setEditing(note)
+    setTitle(note.title)
+    setBody(note.body)
+  }, [])
+
+  const save = useCallback(() => {
+    if (editing === null) {
+      return
+    }
+    const target = editing
+    store.saveNote(target.id, title, body).then(
+      () => {
+        setEditing(null)
+        load()
+      },
+      (reason: Error) => setError(reason.message),
+    )
+  }, [body, editing, load, title])
+
+  if (editing !== null) {
+    return (
+      <View style={styles.screen}>
+        <Pressable onPress={() => setEditing(null)} style={styles.back}>
+          <Text style={styles.backLabel}>‹ Back</Text>
+        </Pressable>
+        <TextInput
+          value={title}
+          onChangeText={setTitle}
+          placeholder="Title"
+          placeholderTextColor={theme.muted}
+          style={styles.titleInput}
+        />
+        <TextInput
+          value={body}
+          onChangeText={setBody}
+          multiline
+          placeholder="Write…"
+          placeholderTextColor={theme.muted}
+          style={styles.bodyInput}
+        />
+        <Pressable onPress={save} style={styles.button}>
+          <Text style={styles.buttonLabel}>Save</Text>
+        </Pressable>
+      </View>
+    )
+  }
+
+  return (
+    <View style={styles.screen}>
+      <Text style={styles.title}>Notes</Text>
+      {error === null ? null : <Text style={styles.error}>{error}</Text>}
+      <FlatList
+        data={notes}
+        keyExtractor={(note) => note.id}
+        renderItem={({ item }) => (
+          <Pressable onPress={() => open(item)} style={styles.row}>
+            <Text style={styles.rowTitle} numberOfLines={1}>
+              {item.title === "" ? "Untitled" : item.title}
+            </Text>
+            <Text style={styles.muted} numberOfLines={1}>
+              {item.body}
+            </Text>
+          </Pressable>
+        )}
+        ListEmptyComponent={
+          <Text style={styles.muted}>No notes yet.</Text>
+        }
+      />
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    padding: 32,
+    gap: 12,
+  },
+  title: {
+    color: theme.foreground,
+    fontSize: 24,
+    fontWeight: "600",
+  },
+  titleInput: {
+    color: theme.foreground,
+    fontSize: 20,
+    fontWeight: "600",
+    paddingVertical: 6,
+  },
+  bodyInput: {
+    color: theme.foreground,
+    fontSize: 14,
+    lineHeight: 20,
+    flex: 1,
+    textAlignVertical: "top",
+  },
+  back: {
+    alignSelf: "flex-start",
+  },
+  backLabel: {
+    color: theme.accent,
+    fontSize: 13,
+  },
+  button: {
+    alignSelf: "flex-start",
+    backgroundColor: theme.accent,
+    borderRadius: theme.radius,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+  },
+  buttonLabel: {
+    color: "#ffffff",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  row: {
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: theme.radius,
+    gap: 2,
+  },
+  rowTitle: {
+    color: theme.foreground,
+    fontSize: 14,
+  },
+  muted: {
+    color: theme.muted,
+    fontSize: 12,
+  },
+  error: {
+    color: theme.danger,
+    fontSize: 13,
+  },
+})

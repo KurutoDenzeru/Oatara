@@ -1,0 +1,142 @@
+import { useCallback, useEffect, useState } from "react"
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native"
+
+import { settings, settingsAvailable, type AppSettings } from "../native/settings"
+import { theme } from "../theme"
+
+export function SettingsScreen() {
+  const [values, setValues] = useState<AppSettings>({})
+  const [model, setModel] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    if (!settingsAvailable) {
+      setError("MuesliSettings is not linked")
+      return
+    }
+    settings.load().then(
+      (loaded) => {
+        console.log("[settings] loaded", Object.keys(loaded).length)
+        setValues(loaded)
+        setModel(String(loaded.ai_model ?? loaded.ollama_model ?? ""))
+      },
+      (reason: Error) => setError(reason.message),
+    )
+  }, [])
+
+  const save = useCallback(() => {
+    settings.save({ ai_model: model }).then(
+      () => {
+        setSaved(true)
+        setTimeout(() => setSaved(false), 1500)
+      },
+      (reason: Error) => setError(reason.message),
+    )
+  }, [model])
+
+  const rows: Array<[string, string]> = [
+    ["Interface language", String(values.ui_language ?? "en")],
+    ["Meeting language", String(values.meeting_language ?? "auto")],
+    ["AI provider", String(values.ai_provider ?? "ollama")],
+    ["Agent", String(values.ai_acp_command ?? "none")],
+    ["Ollama", String(values.ollama_url ?? "http://127.0.0.1:11434")],
+  ]
+
+  return (
+    <ScrollView contentContainerStyle={styles.screen}>
+      <Text style={styles.title}>Settings</Text>
+      {error === null ? null : <Text style={styles.error}>{error}</Text>}
+      <View style={styles.card}>
+        {rows.map(([label, value]) => (
+          <View key={label} style={styles.row}>
+            <Text style={styles.label}>{label}</Text>
+            <Text style={styles.value} numberOfLines={1}>
+              {value}
+            </Text>
+          </View>
+        ))}
+      </View>
+      <View style={styles.card}>
+        <Text style={styles.label}>AI model</Text>
+        <TextInput
+          value={model}
+          onChangeText={setModel}
+          placeholder="e.g. qwen3:8b"
+          placeholderTextColor={theme.muted}
+          style={styles.input}
+        />
+        <Pressable onPress={save} style={styles.button}>
+          <Text style={styles.buttonLabel}>{saved ? "Saved" : "Save"}</Text>
+        </Pressable>
+      </View>
+    </ScrollView>
+  )
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    padding: 32,
+    gap: 14,
+  },
+  title: {
+    color: theme.foreground,
+    fontSize: 24,
+    fontWeight: "600",
+  },
+  card: {
+    backgroundColor: theme.surface,
+    borderColor: theme.border,
+    borderWidth: 1,
+    borderRadius: theme.radius,
+    padding: 14,
+    gap: 10,
+  },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  label: {
+    color: theme.muted,
+    fontSize: 12,
+    width: 140,
+  },
+  value: {
+    color: theme.foreground,
+    fontSize: 13,
+    flex: 1,
+  },
+  input: {
+    color: theme.foreground,
+    fontSize: 13,
+    borderColor: theme.border,
+    borderWidth: 1,
+    borderRadius: theme.radius,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  button: {
+    alignSelf: "flex-start",
+    backgroundColor: theme.accent,
+    borderRadius: theme.radius,
+    paddingHorizontal: 20,
+    paddingVertical: 9,
+  },
+  buttonLabel: {
+    color: "#ffffff",
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  error: {
+    color: theme.danger,
+    fontSize: 13,
+  },
+})
