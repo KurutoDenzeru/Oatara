@@ -47,13 +47,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu"
+import { ContextMenuArea } from "@/components/context-menu-area"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
 import {
@@ -503,201 +497,189 @@ export function AppShell({
               {tagTree.map(({ folder, depth }, index) => {
                 const tint = tagTint(folder.color)
                 const row = (
-                  <ContextMenu key={folder.id}>
-                    <ContextMenuTrigger asChild>
-                      <div
-                        data-folder-id={folder.id}
-                        className={cn(
-                          "group/folder flex h-9 w-full items-center rounded-lg text-sidebar-foreground transition-colors",
-                          depth > 0 && "w-[calc(100%-0.75rem)]",
-                          depth === 1 && "ml-3",
-                          depth >= 2 && "ml-6",
-                          dragged === folder.id && "opacity-40",
-                          Boolean(dragged) &&
-                            dropTarget === folder.id &&
-                            dragged !== folder.id &&
-                            "ring-1 ring-foreground/40"
-                        )}
-                        style={
-                          activeFolder === folder.id
-                            ? { backgroundColor: tint.active }
-                            : { backgroundColor: tint.idle }
-                        }
-                      >
-                        {collapsed ? null : (
-                          <span
-                            role="button"
-                            tabIndex={-1}
-                            aria-label={t("folders.drag", {
-                              name: folder.name,
-                            })}
-                            onPointerDown={(event) =>
-                              startDrag(event, folder.id)
-                            }
-                            onPointerMove={trackDrag}
-                            onPointerUp={endDrag}
-                            onPointerCancel={endDrag}
-                            className="-mr-1 ml-1 flex h-7 w-4 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground/40 opacity-0 transition-opacity group-hover/folder:opacity-100 active:cursor-grabbing"
-                          >
-                            <GripVertical
-                              className="size-3.5"
-                              strokeWidth={2}
-                            />
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onNavigate({
-                              name: "meetings",
-                              folderId: folder.id,
-                            })
-                          }
-                          aria-label={folder.name}
-                          className={cn(
-                            "flex min-w-0 flex-1 items-center gap-2.5 text-sm font-medium",
-                            collapsed ? "justify-center" : "pl-0.5"
-                          )}
-                        >
-                          <TagIcon
-                            className="size-4 shrink-0"
-                            strokeWidth={1.75}
-                            style={{ color: folder.color || undefined }}
-                          />
-                          {collapsed ? null : (
-                            <>
-                              <span className="min-w-0 flex-1 truncate text-left">
-                                {folder.name}
-                              </span>
-                              <span className="shrink-0 text-2xs tabular-nums opacity-60">
-                                {folder.count}
-                              </span>
-                            </>
-                          )}
-                        </button>
-                        {collapsed ? null : (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <button
-                                type="button"
-                                aria-label={t("folders.options", {
-                                  name: folder.name,
-                                })}
-                                className="mr-1 flex size-6 shrink-0 items-center justify-center rounded opacity-0 transition-opacity group-hover/folder:opacity-100 focus-visible:opacity-100"
-                              >
-                                <MoreHorizontal
-                                  className="size-3.5"
-                                  strokeWidth={1.75}
-                                />
-                              </button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent
-                              align="end"
-                              className="min-w-40"
-                            >
-                              <DropdownMenuItem
-                                className="whitespace-nowrap"
-                                onSelect={() =>
-                                  setFolderDialog({
-                                    mode: "rename",
-                                    id: folder.id,
-                                    name: folder.name,
-                                    color: folder.color,
-                                  })
-                                }
-                              >
-                                <Pencil
-                                  className="size-3.5"
-                                  strokeWidth={1.75}
-                                />
-                                {t("folders.edit")}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                className="whitespace-nowrap"
-                                onSelect={() =>
-                                  setFolderDialog({
-                                    mode: "create",
-                                    name: "",
-                                    color: "",
-                                    parentId: folder.id,
-                                  })
-                                }
-                              >
-                                <Plus className="size-3.5" strokeWidth={1.75} />
-                                {t("folders.addChild")}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                className="whitespace-nowrap"
-                                disabled={index === 0}
-                                onSelect={() => void moveFolder(folder, true)}
-                              >
-                                <ChevronUp
-                                  className="size-3.5"
-                                  strokeWidth={1.75}
-                                />
-                                {t("folders.moveUp")}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                className="whitespace-nowrap"
-                                disabled={index === total - 1}
-                                onSelect={() => void moveFolder(folder, false)}
-                              >
-                                <ChevronDown
-                                  className="size-3.5"
-                                  strokeWidth={1.75}
-                                />
-                                {t("folders.moveDown")}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                className="whitespace-nowrap"
-                                variant="destructive"
-                                onSelect={() => setFolderDelete(folder)}
-                              >
-                                <Trash2
-                                  className="size-3.5"
-                                  strokeWidth={1.75}
-                                />
-                                {t("folders.delete")}
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
-                      </div>
-                    </ContextMenuTrigger>
-                    <ContextMenuContent className="min-w-40">
-                      <ContextMenuItem
-                        onSelect={() =>
-                          setFolderDialog({
-                            mode: "rename",
-                            id: folder.id,
+                  <ContextMenuArea
+                    key={folder.id}
+                    entries={[
+                      { id: "rename", label: t("folders.edit") },
+                      {
+                        id: "up",
+                        label: t("folders.moveUp"),
+                        disabled: index === 0,
+                      },
+                      {
+                        id: "down",
+                        label: t("folders.moveDown"),
+                        disabled: index === total - 1,
+                      },
+                      { id: "separator", label: "", separator: true },
+                      {
+                        id: "delete",
+                        label: t("folders.delete"),
+                        destructive: true,
+                      },
+                    ]}
+                    onPick={(id) => {
+                      if (id === "rename") {
+                        setFolderDialog({
+                          mode: "rename",
+                          id: folder.id,
+                          name: folder.name,
+                          color: folder.color,
+                        })
+                      } else if (id === "up") {
+                        void moveFolder(folder, true)
+                      } else if (id === "down") {
+                        void moveFolder(folder, false)
+                      } else if (id === "delete") {
+                        setFolderDelete(folder)
+                      }
+                    }}
+                  >
+                    <div
+                      data-folder-id={folder.id}
+                      className={cn(
+                        "group/folder flex h-9 w-full items-center rounded-lg text-sidebar-foreground transition-colors",
+                        depth > 0 && "w-[calc(100%-0.75rem)]",
+                        depth === 1 && "ml-3",
+                        depth >= 2 && "ml-6",
+                        dragged === folder.id && "opacity-40",
+                        Boolean(dragged) &&
+                          dropTarget === folder.id &&
+                          dragged !== folder.id &&
+                          "ring-1 ring-foreground/40"
+                      )}
+                      style={
+                        activeFolder === folder.id
+                          ? { backgroundColor: tint.active }
+                          : { backgroundColor: tint.idle }
+                      }
+                    >
+                      {collapsed ? null : (
+                        <span
+                          role="button"
+                          tabIndex={-1}
+                          aria-label={t("folders.drag", {
                             name: folder.name,
-                            color: folder.color,
+                          })}
+                          onPointerDown={(event) => startDrag(event, folder.id)}
+                          onPointerMove={trackDrag}
+                          onPointerUp={endDrag}
+                          onPointerCancel={endDrag}
+                          className="-mr-1 ml-1 flex h-7 w-4 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground/40 opacity-0 transition-opacity group-hover/folder:opacity-100 active:cursor-grabbing"
+                        >
+                          <GripVertical className="size-3.5" strokeWidth={2} />
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onNavigate({
+                            name: "meetings",
+                            folderId: folder.id,
                           })
                         }
+                        aria-label={folder.name}
+                        className={cn(
+                          "flex min-w-0 flex-1 items-center gap-2.5 text-sm font-medium",
+                          collapsed ? "justify-center" : "pl-0.5"
+                        )}
                       >
-                        {t("folders.edit")}
-                      </ContextMenuItem>
-                      <ContextMenuItem
-                        disabled={index === 0}
-                        onSelect={() => void moveFolder(folder, true)}
-                      >
-                        {t("folders.moveUp")}
-                      </ContextMenuItem>
-                      <ContextMenuItem
-                        disabled={index === total - 1}
-                        onSelect={() => void moveFolder(folder, false)}
-                      >
-                        {t("folders.moveDown")}
-                      </ContextMenuItem>
-                      <ContextMenuSeparator />
-                      <ContextMenuItem
-                        variant="destructive"
-                        onSelect={() => setFolderDelete(folder)}
-                      >
-                        {t("folders.delete")}
-                      </ContextMenuItem>
-                    </ContextMenuContent>
-                  </ContextMenu>
+                        <TagIcon
+                          className="size-4 shrink-0"
+                          strokeWidth={1.75}
+                          style={{ color: folder.color || undefined }}
+                        />
+                        {collapsed ? null : (
+                          <>
+                            <span className="min-w-0 flex-1 truncate text-left">
+                              {folder.name}
+                            </span>
+                            <span className="shrink-0 text-2xs tabular-nums opacity-60">
+                              {folder.count}
+                            </span>
+                          </>
+                        )}
+                      </button>
+                      {collapsed ? null : (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <button
+                              type="button"
+                              aria-label={t("folders.options", {
+                                name: folder.name,
+                              })}
+                              className="mr-1 flex size-6 shrink-0 items-center justify-center rounded opacity-0 transition-opacity group-hover/folder:opacity-100 focus-visible:opacity-100"
+                            >
+                              <MoreHorizontal
+                                className="size-3.5"
+                                strokeWidth={1.75}
+                              />
+                            </button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="min-w-40">
+                            <DropdownMenuItem
+                              className="whitespace-nowrap"
+                              onSelect={() =>
+                                setFolderDialog({
+                                  mode: "rename",
+                                  id: folder.id,
+                                  name: folder.name,
+                                  color: folder.color,
+                                })
+                              }
+                            >
+                              <Pencil className="size-3.5" strokeWidth={1.75} />
+                              {t("folders.edit")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="whitespace-nowrap"
+                              onSelect={() =>
+                                setFolderDialog({
+                                  mode: "create",
+                                  name: "",
+                                  color: "",
+                                  parentId: folder.id,
+                                })
+                              }
+                            >
+                              <Plus className="size-3.5" strokeWidth={1.75} />
+                              {t("folders.addChild")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="whitespace-nowrap"
+                              disabled={index === 0}
+                              onSelect={() => void moveFolder(folder, true)}
+                            >
+                              <ChevronUp
+                                className="size-3.5"
+                                strokeWidth={1.75}
+                              />
+                              {t("folders.moveUp")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="whitespace-nowrap"
+                              disabled={index === total - 1}
+                              onSelect={() => void moveFolder(folder, false)}
+                            >
+                              <ChevronDown
+                                className="size-3.5"
+                                strokeWidth={1.75}
+                              />
+                              {t("folders.moveDown")}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="whitespace-nowrap"
+                              variant="destructive"
+                              onSelect={() => setFolderDelete(folder)}
+                            >
+                              <Trash2 className="size-3.5" strokeWidth={1.75} />
+                              {t("folders.delete")}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </div>
+                  </ContextMenuArea>
                 )
                 return collapsed ? (
                   <RailTooltip key={folder.id} label={folder.name}>

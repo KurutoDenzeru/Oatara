@@ -54,6 +54,12 @@ pub fn run() {
             app.set_menu(menu)?;
             app.on_menu_event(|app, event| {
                 let id = event.id().as_ref().to_string();
+                // Popup context menus tag their ids with the request so the
+                // webview can match the pick to the menu still awaiting it.
+                if let Some(rest) = id.strip_prefix("ctxmenu|") {
+                    let _ = app.emit("ctxmenu-picked", rest.to_string());
+                    return;
+                }
                 let _ = app.emit("menu", id);
             });
             install_tray(app.handle())?;
@@ -215,6 +221,7 @@ pub fn run() {
             commands::restore_backup,
             commands::hide_panel,
             commands::panel_command,
+            commands::popup_context_menu,
         ])
         .run(tauri::generate_context!())
         .expect("Muesli failed to start");

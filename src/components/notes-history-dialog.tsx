@@ -14,13 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu"
+import { ContextMenuArea } from "@/components/context-menu-area"
 import {
   Dialog,
   DialogContent,
@@ -156,62 +150,178 @@ export function NotesHistoryDialog({
                 (entry) => entry.id === note.folderId
               )
               return (
-                <ContextMenu key={note.id}>
-                  <ContextMenuTrigger asChild>
-                    <li
-                      className={cn(
-                        "group flex items-center gap-2 px-3 py-2",
-                        current ? "bg-accent/50" : "hover:bg-accent/30"
-                      )}
+                <ContextMenuArea
+                  key={note.id}
+                  entries={[
+                    {
+                      id: "pin",
+                      label: note.pinned ? t("notes.unpin") : t("notes.pin"),
+                    },
+                    { id: "rename", label: t("notes.rename") },
+                    { id: "separator", label: "", separator: true },
+                    {
+                      id: "delete",
+                      label: t("common.delete"),
+                      destructive: true,
+                    },
+                  ]}
+                  onPick={(id) => {
+                    if (id === "pin") {
+                      void run(api.pinNote(note.id, !note.pinned))
+                    } else if (id === "rename") {
+                      setRenaming(note.id)
+                      setTitle(note.title)
+                    } else if (id === "delete") {
+                      setDeleting(note)
+                    }
+                  }}
+                >
+                  <li
+                    className={cn(
+                      "group flex items-center gap-2 px-3 py-2",
+                      current ? "bg-accent/50" : "hover:bg-accent/30"
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelect(note)
+                        onOpenChange(false)
+                      }}
+                      aria-current={current ? "true" : undefined}
+                      aria-label={note.title.trim() || t("notes.untitled")}
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left"
                     >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelect(note)
-                          onOpenChange(false)
-                        }}
-                        aria-current={current ? "true" : undefined}
-                        aria-label={note.title.trim() || t("notes.untitled")}
-                        className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left"
-                      >
-                        {note.pinned ? (
-                          <Pin
-                            className="size-3 shrink-0 text-primary"
-                            strokeWidth={2}
-                            aria-hidden
+                      {note.pinned ? (
+                        <Pin
+                          className="size-3 shrink-0 text-primary"
+                          strokeWidth={2}
+                          aria-hidden
+                        />
+                      ) : null}
+                      <span className="min-w-0 flex-1">
+                        {renaming === note.id ? (
+                          <input
+                            value={title}
+                            autoFocus
+                            onClick={(event) => event.stopPropagation()}
+                            onChange={(event) => setTitle(event.target.value)}
+                            onBlur={() => saveTitle(note)}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                saveTitle(note)
+                              }
+                              if (event.key === "Escape") {
+                                setRenaming(null)
+                              }
+                            }}
+                            className="w-full min-w-0 rounded border border-border bg-background px-1.5 py-0.5 text-sm outline-none"
+                            aria-label={t("notes.rename")}
                           />
-                        ) : null}
-                        <span className="min-w-0 flex-1">
-                          {renaming === note.id ? (
-                            <input
-                              value={title}
-                              autoFocus
-                              onClick={(event) => event.stopPropagation()}
-                              onChange={(event) => setTitle(event.target.value)}
-                              onBlur={() => saveTitle(note)}
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter") {
-                                  saveTitle(note)
-                                }
-                                if (event.key === "Escape") {
-                                  setRenaming(null)
-                                }
-                              }}
-                              className="w-full min-w-0 rounded border border-border bg-background px-1.5 py-0.5 text-sm outline-none"
-                              aria-label={t("notes.rename")}
-                            />
+                        ) : (
+                          <span className="block truncate text-sm">
+                            {note.title.trim() || t("notes.untitled")}
+                          </span>
+                        )}
+                        <span className="mt-0.5 flex items-center gap-2 text-2xs text-muted-foreground">
+                          <span className="truncate">
+                            {plainText(note.body) ||
+                              formatDate(note.updatedAt, i18n.language)}
+                          </span>
+                          {folder ? (
+                            <span className="inline-flex shrink-0 items-center gap-1">
+                              <span
+                                aria-hidden
+                                className="size-1.5 rounded-full"
+                                style={{
+                                  background:
+                                    folder.color || "var(--muted-foreground)",
+                                }}
+                              />
+                              {folder.name}
+                            </span>
+                          ) : null}
+                        </span>
+                      </span>
+                    </button>
+
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                          aria-label={
+                            note.pinned ? t("notes.unpin") : t("notes.pin")
+                          }
+                          onClick={() =>
+                            void run(api.pinNote(note.id, !note.pinned))
+                          }
+                        >
+                          {note.pinned ? (
+                            <PinOff className="size-3.5" strokeWidth={1.75} />
                           ) : (
-                            <span className="block truncate text-sm">
-                              {note.title.trim() || t("notes.untitled")}
-                            </span>
+                            <Pin className="size-3.5" strokeWidth={1.75} />
                           )}
-                          <span className="mt-0.5 flex items-center gap-2 text-2xs text-muted-foreground">
-                            <span className="truncate">
-                              {plainText(note.body) ||
-                                formatDate(note.updatedAt, i18n.language)}
-                            </span>
-                            {folder ? (
-                              <span className="inline-flex shrink-0 items-center gap-1">
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {note.pinned ? t("notes.unpin") : t("notes.pin")}
+                      </TooltipContent>
+                    </Tooltip>
+
+                    <DropdownMenu>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                              aria-label={t("notes.rename")}
+                            >
+                              <MoreHorizontal
+                                className="size-3.5"
+                                strokeWidth={1.75}
+                              />
+                            </Button>
+                          </DropdownMenuTrigger>
+                        </TooltipTrigger>
+                        <TooltipContent>{t("notes.rename")}</TooltipContent>
+                      </Tooltip>
+                      <DropdownMenuContent align="end" className="min-w-40">
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            setRenaming(note.id)
+                            setTitle(note.title)
+                          }}
+                        >
+                          {t("notes.rename")}
+                        </DropdownMenuItem>
+                        <DropdownMenuSub>
+                          <DropdownMenuSubTrigger>
+                            {t("notes.tag")}
+                          </DropdownMenuSubTrigger>
+                          <DropdownMenuSubContent>
+                            <DropdownMenuItem
+                              onSelect={() =>
+                                void run(api.setNoteFolder(note.id, null))
+                              }
+                            >
+                              <span className="flex-1">{t("notes.noTag")}</span>
+                              {note.folderId === null ? (
+                                <Check className="size-3.5" strokeWidth={2} />
+                              ) : null}
+                            </DropdownMenuItem>
+                            {(folders.data ?? []).map((folder: Folder) => (
+                              <DropdownMenuItem
+                                key={folder.id}
+                                onSelect={() =>
+                                  void run(
+                                    api.setNoteFolder(note.id, folder.id)
+                                  )
+                                }
+                              >
                                 <span
                                   aria-hidden
                                   className="size-1.5 rounded-full"
@@ -220,148 +330,25 @@ export function NotesHistoryDialog({
                                       folder.color || "var(--muted-foreground)",
                                   }}
                                 />
-                                {folder.name}
-                              </span>
-                            ) : null}
-                          </span>
-                        </span>
-                      </button>
-
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                            aria-label={
-                              note.pinned ? t("notes.unpin") : t("notes.pin")
-                            }
-                            onClick={() =>
-                              void run(api.pinNote(note.id, !note.pinned))
-                            }
-                          >
-                            {note.pinned ? (
-                              <PinOff className="size-3.5" strokeWidth={1.75} />
-                            ) : (
-                              <Pin className="size-3.5" strokeWidth={1.75} />
-                            )}
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          {note.pinned ? t("notes.unpin") : t("notes.pin")}
-                        </TooltipContent>
-                      </Tooltip>
-
-                      <DropdownMenu>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                                aria-label={t("notes.rename")}
-                              >
-                                <MoreHorizontal
-                                  className="size-3.5"
-                                  strokeWidth={1.75}
-                                />
-                              </Button>
-                            </DropdownMenuTrigger>
-                          </TooltipTrigger>
-                          <TooltipContent>{t("notes.rename")}</TooltipContent>
-                        </Tooltip>
-                        <DropdownMenuContent align="end" className="min-w-40">
-                          <DropdownMenuItem
-                            onSelect={() => {
-                              setRenaming(note.id)
-                              setTitle(note.title)
-                            }}
-                          >
-                            {t("notes.rename")}
-                          </DropdownMenuItem>
-                          <DropdownMenuSub>
-                            <DropdownMenuSubTrigger>
-                              {t("notes.tag")}
-                            </DropdownMenuSubTrigger>
-                            <DropdownMenuSubContent>
-                              <DropdownMenuItem
-                                onSelect={() =>
-                                  void run(api.setNoteFolder(note.id, null))
-                                }
-                              >
-                                <span className="flex-1">
-                                  {t("notes.noTag")}
-                                </span>
-                                {note.folderId === null ? (
+                                <span className="flex-1">{folder.name}</span>
+                                {note.folderId === folder.id ? (
                                   <Check className="size-3.5" strokeWidth={2} />
                                 ) : null}
                               </DropdownMenuItem>
-                              {(folders.data ?? []).map((folder: Folder) => (
-                                <DropdownMenuItem
-                                  key={folder.id}
-                                  onSelect={() =>
-                                    void run(
-                                      api.setNoteFolder(note.id, folder.id)
-                                    )
-                                  }
-                                >
-                                  <span
-                                    aria-hidden
-                                    className="size-1.5 rounded-full"
-                                    style={{
-                                      background:
-                                        folder.color ||
-                                        "var(--muted-foreground)",
-                                    }}
-                                  />
-                                  <span className="flex-1">{folder.name}</span>
-                                  {note.folderId === folder.id ? (
-                                    <Check
-                                      className="size-3.5"
-                                      strokeWidth={2}
-                                    />
-                                  ) : null}
-                                </DropdownMenuItem>
-                              ))}
-                            </DropdownMenuSubContent>
-                          </DropdownMenuSub>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() => setDeleting(note)}
-                          >
-                            {t("common.delete")}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </li>
-                  </ContextMenuTrigger>
-                  <ContextMenuContent>
-                    <ContextMenuItem
-                      onSelect={() =>
-                        void run(api.pinNote(note.id, !note.pinned))
-                      }
-                    >
-                      {note.pinned ? t("notes.unpin") : t("notes.pin")}
-                    </ContextMenuItem>
-                    <ContextMenuItem
-                      onSelect={() => {
-                        setRenaming(note.id)
-                        setTitle(note.title)
-                      }}
-                    >
-                      {t("notes.rename")}
-                    </ContextMenuItem>
-                    <ContextMenuSeparator />
-                    <ContextMenuItem
-                      variant="destructive"
-                      onSelect={() => setDeleting(note)}
-                    >
-                      {t("common.delete")}
-                    </ContextMenuItem>
-                  </ContextMenuContent>
-                </ContextMenu>
+                            ))}
+                          </DropdownMenuSubContent>
+                        </DropdownMenuSub>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => setDeleting(note)}
+                        >
+                          {t("common.delete")}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </li>
+                </ContextMenuArea>
               )
             })}
           </ul>

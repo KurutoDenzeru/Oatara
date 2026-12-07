@@ -39,6 +39,16 @@ import type {
   UpdateCheck,
 } from "./types"
 
+/** One row of a context menu; `separator` draws a rule instead of an item. */
+export interface ContextMenuEntry {
+  id: string
+  label: string
+  disabled?: boolean
+  separator?: boolean
+  /** Only the DOM fallback reads this; native menus have no destructive tint. */
+  destructive?: boolean
+}
+
 /** Every Rust command the UI can call, in one place. */
 export const api = {
   getSettings: () => invoke<Settings>("get_settings"),
@@ -94,6 +104,16 @@ export const api = {
   recordingStatus: () => invoke<RecordingStatus>("recording_status"),
   hidePanel: () => invoke<void>("hide_panel"),
   panelCommand: (command: string) => invoke<void>("panel_command", { command }),
+  popupContextMenu: (request: string, items: ContextMenuEntry[]) =>
+    invoke<void>("popup_context_menu", {
+      request,
+      items: items.map((item) => ({
+        id: item.id,
+        label: item.label,
+        enabled: item.disabled !== true,
+        separator: item.separator === true,
+      })),
+    }),
   startRecording: (options: StartOptions) =>
     invoke<RecordingStatus>("start_recording", { options }),
   stopRecording: () => invoke<StopResult>("stop_recording"),

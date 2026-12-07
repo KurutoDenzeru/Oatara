@@ -14,13 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "@/components/ui/context-menu"
+import { ContextMenuArea } from "@/components/context-menu-area"
 import {
   Dialog,
   DialogContent,
@@ -153,200 +147,195 @@ export function ChatHistoryDialog({
               const current = entry.id === activeId
               const folder = folderOf(entry.folderId)
               return (
-                <ContextMenu key={entry.id}>
-                  <ContextMenuTrigger asChild>
-                    <li
-                      className={cn(
-                        "group flex items-center gap-2 px-3 py-2",
-                        current ? "bg-accent/50" : "hover:bg-accent/30"
-                      )}
+                <ContextMenuArea
+                  key={entry.id}
+                  entries={[
+                    {
+                      id: "pin",
+                      label: entry.pinned ? t("chat.unpin") : t("chat.pin"),
+                    },
+                    { id: "rename", label: t("chat.rename") },
+                    { id: "separator", label: "", separator: true },
+                    {
+                      id: "delete",
+                      label: t("common.delete"),
+                      destructive: true,
+                    },
+                  ]}
+                  onPick={(id) => {
+                    if (id === "pin") {
+                      void run(api.pinChatConversation(entry.id, !entry.pinned))
+                    } else if (id === "rename") {
+                      setRenaming(entry.id)
+                      setTitle(entry.title)
+                    } else if (id === "delete") {
+                      setDeleting(entry)
+                    }
+                  }}
+                >
+                  <li
+                    className={cn(
+                      "group flex items-center gap-2 px-3 py-2",
+                      current ? "bg-accent/50" : "hover:bg-accent/30"
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpen(entry.id)
+                        onOpenChange(false)
+                      }}
+                      aria-current={current ? "true" : undefined}
+                      aria-label={entry.title}
+                      className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left"
                     >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onOpen(entry.id)
-                          onOpenChange(false)
-                        }}
-                        aria-current={current ? "true" : undefined}
-                        aria-label={entry.title}
-                        className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1 text-left"
-                      >
-                        {entry.pinned ? (
-                          <Pin
-                            className="size-3 shrink-0 text-primary"
-                            strokeWidth={2}
-                            aria-hidden
+                      {entry.pinned ? (
+                        <Pin
+                          className="size-3 shrink-0 text-primary"
+                          strokeWidth={2}
+                          aria-hidden
+                        />
+                      ) : null}
+                      <span className="min-w-0 flex-1">
+                        {renaming === entry.id ? (
+                          <input
+                            value={title}
+                            autoFocus
+                            onClick={(event) => event.stopPropagation()}
+                            onChange={(event) => setTitle(event.target.value)}
+                            onBlur={() => saveTitle(entry)}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                saveTitle(entry)
+                              }
+                              if (event.key === "Escape") {
+                                setRenaming(null)
+                              }
+                            }}
+                            className="w-full min-w-0 rounded border border-border bg-background px-1.5 py-0.5 text-sm outline-none"
+                            aria-label={t("chat.rename")}
                           />
-                        ) : null}
-                        <span className="min-w-0 flex-1">
-                          {renaming === entry.id ? (
-                            <input
-                              value={title}
-                              autoFocus
-                              onClick={(event) => event.stopPropagation()}
-                              onChange={(event) => setTitle(event.target.value)}
-                              onBlur={() => saveTitle(entry)}
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter") {
-                                  saveTitle(entry)
-                                }
-                                if (event.key === "Escape") {
-                                  setRenaming(null)
-                                }
-                              }}
-                              className="w-full min-w-0 rounded border border-border bg-background px-1.5 py-0.5 text-sm outline-none"
-                              aria-label={t("chat.rename")}
-                            />
-                          ) : (
-                            <span className="block truncate text-sm">
-                              {entry.title}
+                        ) : (
+                          <span className="block truncate text-sm">
+                            {entry.title}
+                          </span>
+                        )}
+                        <span className="mt-0.5 flex items-center gap-2 text-2xs text-muted-foreground">
+                          {folder ? (
+                            <span className="inline-flex items-center gap-1">
+                              <span
+                                aria-hidden
+                                className="size-1.5 rounded-full"
+                                style={{
+                                  background:
+                                    folder.color || "var(--muted-foreground)",
+                                }}
+                              />
+                              {folder.name}
                             </span>
-                          )}
-                          <span className="mt-0.5 flex items-center gap-2 text-2xs text-muted-foreground">
-                            {folder ? (
-                              <span className="inline-flex items-center gap-1">
-                                <span
-                                  aria-hidden
-                                  className="size-1.5 rounded-full"
-                                  style={{
-                                    background:
-                                      folder.color || "var(--muted-foreground)",
-                                  }}
-                                />
-                                {folder.name}
-                              </span>
-                            ) : null}
-                            <span>
-                              {formatDate(entry.updatedAt, i18n.language)}
-                            </span>
+                          ) : null}
+                          <span>
+                            {formatDate(entry.updatedAt, i18n.language)}
                           </span>
                         </span>
-                      </button>
+                      </span>
+                    </button>
 
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                          aria-label={
+                            entry.pinned ? t("chat.unpin") : t("chat.pin")
+                          }
+                          onClick={() =>
+                            void run(
+                              api.pinChatConversation(entry.id, !entry.pinned)
+                            )
+                          }
+                        >
+                          {entry.pinned ? (
+                            <PinOff className="size-3.5" strokeWidth={1.75} />
+                          ) : (
+                            <Pin className="size-3.5" strokeWidth={1.75} />
+                          )}
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {entry.pinned ? t("chat.unpin") : t("chat.pin")}
+                      </TooltipContent>
+                    </Tooltip>
+
+                    <DropdownMenu>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                            aria-label={
-                              entry.pinned ? t("chat.unpin") : t("chat.pin")
-                            }
-                            onClick={() =>
-                              void run(
-                                api.pinChatConversation(entry.id, !entry.pinned)
-                              )
-                            }
-                          >
-                            {entry.pinned ? (
-                              <PinOff className="size-3.5" strokeWidth={1.75} />
-                            ) : (
-                              <Pin className="size-3.5" strokeWidth={1.75} />
-                            )}
-                          </Button>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                              aria-label={t("chat.rename")}
+                            >
+                              <MoreHorizontal
+                                className="size-3.5"
+                                strokeWidth={1.75}
+                              />
+                            </Button>
+                          </DropdownMenuTrigger>
                         </TooltipTrigger>
-                        <TooltipContent>
-                          {entry.pinned ? t("chat.unpin") : t("chat.pin")}
-                        </TooltipContent>
+                        <TooltipContent>{t("chat.rename")}</TooltipContent>
                       </Tooltip>
-
-                      <DropdownMenu>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                className="size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                                aria-label={t("chat.rename")}
-                              >
-                                <MoreHorizontal
-                                  className="size-3.5"
-                                  strokeWidth={1.75}
-                                />
-                              </Button>
-                            </DropdownMenuTrigger>
-                          </TooltipTrigger>
-                          <TooltipContent>{t("chat.rename")}</TooltipContent>
-                        </Tooltip>
-                        <DropdownMenuContent align="end" className="min-w-40">
-                          <DropdownMenuItem
-                            onSelect={() => {
-                              setRenaming(entry.id)
-                              setTitle(entry.title)
-                            }}
-                          >
-                            {t("chat.rename")}
-                          </DropdownMenuItem>
-                          <DropdownMenuSub>
-                            <DropdownMenuSubTrigger>
-                              {t("chat.tag")}
-                            </DropdownMenuSubTrigger>
-                            <DropdownMenuSubContent>
-                              <DropdownMenuItem
+                      <DropdownMenuContent align="end" className="min-w-40">
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            setRenaming(entry.id)
+                            setTitle(entry.title)
+                          }}
+                        >
+                          {t("chat.rename")}
+                        </DropdownMenuItem>
+                        <DropdownMenuSub>
+                          <DropdownMenuSubTrigger>
+                            {t("chat.tag")}
+                          </DropdownMenuSubTrigger>
+                          <DropdownMenuSubContent>
+                            <DropdownMenuItem
+                              onSelect={() =>
+                                void run(api.setChatFolder(entry.id, null))
+                              }
+                            >
+                              <span className="flex-1">{t("chat.noTag")}</span>
+                              {entry.folderId === null ? (
+                                <Check className="size-3.5" strokeWidth={2} />
+                              ) : null}
+                            </DropdownMenuItem>
+                            {(folders.data ?? []).map((folder) => (
+                              <FolderChoice
+                                key={folder.id}
+                                folder={folder}
+                                active={entry.folderId === folder.id}
                                 onSelect={() =>
-                                  void run(api.setChatFolder(entry.id, null))
+                                  void run(
+                                    api.setChatFolder(entry.id, folder.id)
+                                  )
                                 }
-                              >
-                                <span className="flex-1">
-                                  {t("chat.noTag")}
-                                </span>
-                                {entry.folderId === null ? (
-                                  <Check className="size-3.5" strokeWidth={2} />
-                                ) : null}
-                              </DropdownMenuItem>
-                              {(folders.data ?? []).map((folder) => (
-                                <FolderChoice
-                                  key={folder.id}
-                                  folder={folder}
-                                  active={entry.folderId === folder.id}
-                                  onSelect={() =>
-                                    void run(
-                                      api.setChatFolder(entry.id, folder.id)
-                                    )
-                                  }
-                                />
-                              ))}
-                            </DropdownMenuSubContent>
-                          </DropdownMenuSub>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            variant="destructive"
-                            onSelect={() => setDeleting(entry)}
-                          >
-                            {t("common.delete")}
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </li>
-                  </ContextMenuTrigger>
-                  <ContextMenuContent>
-                    <ContextMenuItem
-                      onSelect={() =>
-                        void run(
-                          api.pinChatConversation(entry.id, !entry.pinned)
-                        )
-                      }
-                    >
-                      {entry.pinned ? t("chat.unpin") : t("chat.pin")}
-                    </ContextMenuItem>
-                    <ContextMenuItem
-                      onSelect={() => {
-                        setRenaming(entry.id)
-                        setTitle(entry.title)
-                      }}
-                    >
-                      {t("chat.rename")}
-                    </ContextMenuItem>
-                    <ContextMenuSeparator />
-                    <ContextMenuItem
-                      variant="destructive"
-                      onSelect={() => setDeleting(entry)}
-                    >
-                      {t("common.delete")}
-                    </ContextMenuItem>
-                  </ContextMenuContent>
-                </ContextMenu>
+                              />
+                            ))}
+                          </DropdownMenuSubContent>
+                        </DropdownMenuSub>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onSelect={() => setDeleting(entry)}
+                        >
+                          {t("common.delete")}
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </li>
+                </ContextMenuArea>
               )
             })}
           </ul>

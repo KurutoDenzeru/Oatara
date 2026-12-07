@@ -2350,6 +2350,49 @@ mod contract_tests {
     }
 }
 
+/// One row of a popup context menu. `separator` draws a rule, not an item.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ContextMenuEntry {
+    pub id: String,
+    pub label: String,
+    #[serde(default = "context_menu_entry_enabled")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub separator: bool,
+}
+
+fn context_menu_entry_enabled() -> bool {
+    true
+}
+
+/// Show a real NSMenu or Win32 menu at the cursor. The pick arrives as a
+/// `ctxmenu-picked` event; the invoke resolves once the menu closes, picked
+/// or dismissed.
+#[tauri::command]
+pub fn popup_context_menu(
+    app: AppHandle,
+    window: tauri::Window,
+    request: String,
+    items: Vec<ContextMenuEntry>,
+) -> Result<(), String> {
+    use tauri::menu::{ContextMenu as _, MenuBuilder, MenuItemBuilder};
+
+    let mut builder = MenuBuilder::new(&app);
+    for entry in items {
+        if entry.separator {
+            builder = builder.separator();
+            continue;
+        }
+        let item = MenuItemBuilder::with_id(format!("ctxmenu|{request}|{}", entry.id), entry.label)
+            .enabled(entry.enabled)
+            .build(&app)
+            .map_err(|error| error.to_string())?;
+        builder = builder.item(&item);
+    }
+    let menu = builder.build().map_err(|error| error.to_string())?;
+    menu.popup(window).map_err(|error| error.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
