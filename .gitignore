@@ -31,3 +31,10 @@ src-tauri/icons/AppIcon.icon/Assets/*.png
 
 # CodeGraph index
 .codegraph
+
+# React Native shells
+apps/*/macos/Pods
+apps/*/ios/Pods
+apps/*/macos/build
+apps/*/ios/build
+apps/*/macos/DerivedData

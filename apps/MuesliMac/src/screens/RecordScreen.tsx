@@ -1,0 +1,200 @@
+import { useCallback, useEffect, useState } from "react"
+import { Pressable, StyleSheet, Text, View } from "react-native"
+
+import {
+  core,
+  coreAvailable,
+  type InputDevice,
+  type Permissions,
+} from "../native/core"
+import { theme } from "../theme"
+
+type Status = "idle" | "recording" | "saving"
+
+export function RecordScreen() {
+  const [permissions, setPermissions] = useState<Permissions | null>(null)
+  const [devices, setDevices] = useState<InputDevice[]>([])
+  const [status, setStatus] = useState<Status>("idle")
+  const [result, setResult] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!coreAvailable) {
+      return
+    }
+    void core
+      .permissions()
+      .then((next) => {
+        console.log("[core] permissions", next)
+        setPermissions(next)
+      })
+      .catch((reason: Error) => setError(reason.message))
+    void core
+      .inputDevices()
+      .then((list) => {
+        console.log("[core] devices", list)
+        setDevices(list)
+      })
+      .catch((reason: Error) => setError(reason.message))
+  }, [])
+
+  const start = useCallback(() => {
+    setError(null)
+    setStatus("recording")
+    core.startSystemAudio().then(
+      (started) => console.log("[core] system audio", started),
+      (reason: Error) => {
+        setError(reason.message)
+        setStatus("idle")
+      },
+    )
+  }, [])
+
+  const stop = useCallback(() => {
+    setStatus("saving")
+    core.stopSystemAudio().then(
+      (saved) => {
+        console.log("[core] saved", saved)
+        setResult(saved ? `${saved.path} (${saved.seconds.toFixed(1)}s)` : null)
+        setStatus("idle")
+      },
+      (reason: Error) => {
+        setError(reason.message)
+        setStatus("idle")
+      },
+    )
+  }, [])
+
+  return (
+    <View style={styles.screen}>
+      <Text style={styles.title}>New recording</Text>
+      <Text style={styles.subtitle}>
+        Mic and system audio, transcribed locally.
+      </Text>
+
+      <View style={styles.card}>
+        <Row
+          label="Microphone"
+          value={permissions?.microphone ?? "checking"}
+        />
+        <Row
+          label="Screen recording"
+          value={
+            permissions === null
+              ? "checking"
+              : permissions.screen
+                ? "granted"
+                : "needed"
+          }
+        />
+        <Row label="Inputs" value={`${devices.length} available`} />
+        <Row
+          label="Native core"
+          value={coreAvailable ? "linked" : "missing"}
+        />
+      </View>
+
+      <View style={styles.actions}>
+        <Pressable
+          onPress={status === "recording" ? stop : start}
+          disabled={status === "saving" || !coreAvailable}
+          style={[
+            styles.button,
+            status === "recording" && styles.buttonDanger,
+            status === "saving" && styles.buttonDisabled,
+          ]}
+        >
+          <Text style={styles.buttonLabel}>
+            {status === "recording"
+              ? "Stop recording"
+              : status === "saving"
+                ? "Saving…"
+                : "Start recording"}
+          </Text>
+        </Pressable>
+      </View>
+
+      {error === null ? null : <Text style={styles.error}>{error}</Text>}
+      {result === null ? null : (
+        <Text style={styles.result}>Saved {result}</Text>
+      )}
+    </View>
+  )
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.row}>
+      <Text style={styles.rowLabel}>{label}</Text>
+      <Text style={styles.rowValue}>{value}</Text>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+    padding: 32,
+    gap: 16,
+  },
+  title: {
+    color: theme.foreground,
+    fontSize: 24,
+    fontWeight: "600",
+  },
+  subtitle: {
+    color: theme.muted,
+    fontSize: 13,
+  },
+  card: {
+    backgroundColor: theme.surface,
+    borderRadius: theme.radius,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    gap: 0,
+    borderWidth: 1,
+    borderColor: theme.border,
+  },
+  row: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingVertical: 10,
+  },
+  rowLabel: {
+    color: theme.muted,
+    fontSize: 13,
+  },
+  rowValue: {
+    color: theme.foreground,
+    fontSize: 13,
+  },
+  actions: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  button: {
+    backgroundColor: theme.accent,
+    borderRadius: theme.radius,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+  },
+  buttonDanger: {
+    backgroundColor: theme.danger,
+  },
+  buttonDisabled: {
+    opacity: 0.5,
+  },
+  buttonLabel: {
+    color: "#ffffff",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  error: {
+    color: theme.danger,
+    fontSize: 13,
+  },
+  result: {
+    color: theme.success,
+    fontSize: 13,
+  },
+})
