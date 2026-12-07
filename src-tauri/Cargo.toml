@@ -9,7 +9,9 @@ rust-version = "1.89"
 
 [lib]
 name = "muesli_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop links the rlib. `staticlib` and `cdylib` exist for iOS/Android and
+# each write a duplicate archive; on debug they cost about 1.1 GB.
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -50,9 +52,19 @@ tauri-plugin-notification = "2.4.0"
 [dev-dependencies]
 tempfile = "3"
 
+[profile.dev]
+# Line tables keep backtraces readable at a fraction of full debug info.
+debug = 1
+incremental = true
+
+[profile.dev.package."*"]
+# Dependencies are rebuilt often and never debugged; drop their symbols.
+debug = false
+
 [profile.release]
+# Thin LTO links much faster than fat LTO at the same size.
+lto = "thin"
 codegen-units = 1
-lto = true
 opt-level = "s"
 strip = true
 
