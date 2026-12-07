@@ -41,6 +41,12 @@ type StoreModule = {
   listNotes(): Promise<Note[]>
   saveNote(id: string, title: string, body: string): Promise<void>
   deleteNote(id: string): Promise<void>
+  createMeeting(title: string, dir: string): Promise<string>
+  finishMeeting(id: string, durationMs: number): Promise<void>
+  searchSegments(
+    term: string,
+    limit: number,
+  ): Promise<Array<{ meeting_id: string; speaker: string; text: string }>>
 }
 
 const native = NativeModules.MuesliStore as StoreModule | undefined
@@ -55,4 +61,7 @@ export const store: StoreModule = native ?? {
   listNotes: unavailable,
   saveNote: unavailable,
   deleteNote: unavailable,
+  createMeeting: unavailable,
+  finishMeeting: unavailable,
+  searchSegments: unavailable,
 }

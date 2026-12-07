@@ -7,6 +7,7 @@ import {
   type InputDevice,
   type Permissions,
 } from "../native/core"
+import { store } from "../native/store"
 import { theme } from "../theme"
 
 type Status = "idle" | "recording" | "saving"
@@ -55,8 +56,39 @@ export function RecordScreen() {
     core.stopSystemAudio().then(
       (saved) => {
         console.log("[core] saved", saved)
-        setResult(saved ? `${saved.path} (${saved.seconds.toFixed(1)}s)` : null)
-        setStatus("idle")
+        if (saved === null) {
+          setStatus("idle")
+          return
+        }
+        // The meeting row is what the library lists, so it is written here.
+        const dir = saved.path.replace(/\/[^/]+$/, "")
+        const finished = new Date()
+        const title = `Meeting ${finished.toLocaleDateString("en-GB", {
+          weekday: "short",
+          day: "2-digit",
+          month: "short",
+        })}, ${finished.toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        })}`
+        store.createMeeting(title, dir).then(
+          (id) => {
+            store.finishMeeting(id, Math.round(saved.seconds * 1000)).then(
+              () => {
+                setResult(`${title} · ${saved.seconds.toFixed(1)}s saved`)
+                setStatus("idle")
+              },
+              (reason: Error) => {
+                setError(reason.message)
+                setStatus("idle")
+              },
+            )
+          },
+          (reason: Error) => {
+            setError(reason.message)
+            setStatus("idle")
+          },
+        )
       },
       (reason: Error) => {
         setError(reason.message)

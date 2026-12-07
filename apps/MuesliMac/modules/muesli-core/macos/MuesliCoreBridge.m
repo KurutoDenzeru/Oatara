@@ -36,6 +36,18 @@ RCT_EXTERN_METHOD(deleteNote:(NSString *)id
                   reject:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(listFolders:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(createMeeting:(NSString *)title
+                  dir:(NSString *)dir
+                  resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(finishMeeting:(NSString *)id
+                  durationMs:(nonnull NSNumber *)durationMs
+                  resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(searchSegments:(NSString *)term
+                  limit:(nonnull NSNumber *)limit
+                  resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject)
 
 @end
 

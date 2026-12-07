@@ -79,4 +79,44 @@ final class MuesliStore: NSObject {
       reject("store_list_folders", error.localizedDescription, error)
     }
   }
+
+  @objc func createMeeting(
+    _ title: String,
+    dir: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      resolve(try Store.shared.createMeeting(title: title, dir: dir))
+    } catch {
+      reject("store_create_meeting", error.localizedDescription, error)
+    }
+  }
+
+  @objc func finishMeeting(
+    _ id: String,
+    durationMs: NSNumber,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      try Store.shared.finishMeeting(id, durationMs: durationMs.intValue)
+      resolve(nil)
+    } catch {
+      reject("store_finish_meeting", error.localizedDescription, error)
+    }
+  }
+
+  @objc func searchSegments(
+    _ term: String,
+    limit: NSNumber,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      resolve(try Store.shared.searchSegments(term, limit: limit.intValue))
+    } catch {
+      reject("store_search_segments", error.localizedDescription, error)
+    }
+  }
 }

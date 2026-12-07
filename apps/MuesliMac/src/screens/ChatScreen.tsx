@@ -9,6 +9,7 @@ import {
 } from "react-native"
 
 import { settings, settingsAvailable } from "../native/settings"
+import { store } from "../native/store"
 import { theme } from "../theme"
 
 type Turn = {
@@ -19,6 +20,21 @@ type Turn = {
 
 type OllamaReply = {
   message?: { content?: string }
+}
+
+/** One keyword from the question, so answers can quote the library. */
+async function ground(question: string): Promise<string> {
+  const words = question.toLowerCase().match(/[a-z]{4,}/g) ?? []
+  const term = words.sort((a, b) => b.length - a.length)[0]
+  if (term === undefined) {
+    return ""
+  }
+  try {
+    const hits = await store.searchSegments(term, 4)
+    return hits.map((hit) => `[${hit.speaker}] ${hit.text}`).join("\n")
+  } catch {
+    return ""
+  }
 }
 
 export function ChatScreen() {
@@ -63,15 +79,29 @@ export function ChatScreen() {
     setDraft("")
     setBusy(true)
     setError(null)
-    fetch(`${baseUrl.replace(/\/+$/, "")}/api/chat`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model,
-        stream: false,
-        messages: [...history, { role: "user", content: text }],
-      }),
-    })
+    ground(text)
+      .then((context) =>
+        fetch(`${baseUrl.replace(/\/+$/, "")}/api/chat`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            model,
+            stream: false,
+            messages: [
+              ...(context === ""
+                ? []
+                : [
+                    {
+                      role: "system",
+                      content: `Transcript excerpts from this library:\n${context}`,
+                    },
+                  ]),
+              ...history,
+              { role: "user", content: text },
+            ],
+          }),
+        }),
+      )
       .then(async (response) => {
         if (!response.ok) {
           throw new Error(`Ollama answered ${response.status}`)

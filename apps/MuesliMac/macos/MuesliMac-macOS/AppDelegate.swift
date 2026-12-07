@@ -22,6 +22,7 @@ struct MuesliMacApp: App {
 class AppDelegate: NSObject, NSApplicationDelegate {
   private let reactNativeDelegate: ReactNativeDelegate
   let reactNativeFactory: RCTReactNativeFactory
+  private var statusItem: NSStatusItem?
 
   override init() {
     let delegate = ReactNativeDelegate()
@@ -31,6 +32,35 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     reactNativeDelegate = delegate
     reactNativeFactory = factory
     super.init()
+  }
+
+  func applicationDidFinishLaunching(_ notification: Notification) {
+    let item = NSStatusBar.system.statusItem(
+      withLength: NSStatusItem.variableLength)
+    item.button?.image = NSImage(
+      systemSymbolName: "waveform", accessibilityDescription: "Muesli")
+
+    let menu = NSMenu()
+    let open = NSMenuItem(
+      title: "Open Muesli", action: #selector(showMainWindow), keyEquivalent: "o")
+    open.target = self
+    menu.addItem(open)
+    menu.addItem(.separator())
+    let quit = NSMenuItem(
+      title: "Quit Muesli", action: #selector(NSApplication.terminate(_:)),
+      keyEquivalent: "q")
+    quit.target = NSApp
+    menu.addItem(quit)
+
+    item.menu = menu
+    statusItem = item
+  }
+
+  @objc private func showMainWindow() {
+    NSApp.activate(ignoringOtherApps: true)
+    for window in NSApp.windows where window.canBecomeMain {
+      window.makeKeyAndOrderFront(nil)
+    }
   }
 }
 

@@ -97,6 +97,37 @@ final class Store {
       "SELECT id, name, created_at FROM folders ORDER BY created_at")
   }
 
+  /// Starts a meeting row for a recording that just finished capturing.
+  func createMeeting(title: String, dir: String) throws -> String {
+    try open()
+    let id = UUID().uuidString.lowercased()
+    let started = ISO8601DateFormatter().string(from: Date())
+    try run(
+      """
+      INSERT INTO meetings (id, title, started_at, duration_ms, language, status, dir)
+      VALUES (?, ?, ?, 0, 'en', 'recorded', ?)
+      """, [id, title, started, dir])
+    return id
+  }
+
+  func finishMeeting(_ id: String, durationMs: Int) throws {
+    try open()
+    let ended = ISO8601DateFormatter().string(from: Date())
+    try run(
+      "UPDATE meetings SET ended_at = ?, duration_ms = ? WHERE id = ?",
+      [ended, durationMs, id])
+  }
+
+  /// Keyword hits over the transcripts, used to ground chat answers.
+  func searchSegments(_ term: String, limit: Int) throws -> [[String: Any]] {
+    try open()
+    return try query(
+      """
+      SELECT meeting_id, speaker, text FROM segments
+      WHERE text LIKE ? ORDER BY idx LIMIT ?
+      """, ["%\(term)%", limit])
+  }
+
   // MARK: Plumbing
 
   private func exec(_ sql: String) throws {
