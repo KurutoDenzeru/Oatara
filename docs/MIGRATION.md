@@ -24,7 +24,6 @@ module or in plain JS.
 | `recipes.rs`                                                                  | The note recipes                                                        | `src/native/recipes.ts` in plain JS                                                                                                                                    |
 | `detect.rs`, `semantic.rs`                                                    | Embeddings and the search graph                                         | The chat grounds its answers with the FTS5 index the database already holds                                                                                            |
 | `acp.rs`, `mcp.rs`                                                            | Agent subprocess and MCP stdio                                          | Not ported. The shell talks to a local model over its HTTP API instead.                                                                                                |
-| `semantic.rs`                                                                 | Local embeddings and the usearch graph                                  | Not ported. The chat uses the full-text index.                                                                                                                         |
 
 ## What the shell covers
 
