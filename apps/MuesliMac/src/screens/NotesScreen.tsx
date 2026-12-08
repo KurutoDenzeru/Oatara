@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   buttonLabel: {
-    color: "#ffffff",
+    color: theme.onAccent,
     fontSize: 13,
     fontWeight: "600",
   },

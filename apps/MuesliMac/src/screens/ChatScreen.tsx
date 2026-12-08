@@ -224,7 +224,14 @@ export function ChatScreen() {
               item.role === "user" ? styles.userBubble : styles.assistantBubble,
             ]}
           >
-            <Text style={styles.bubbleText}>{item.text}</Text>
+            <Text
+              style={[
+                styles.bubbleText,
+                item.role === "user" && styles.userBubbleText,
+              ]}
+            >
+              {item.text}
+            </Text>
           </View>
         )}
         ListEmptyComponent={
@@ -284,7 +291,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   historyLabelActive: {
-    color: theme.background,
+    color: theme.onAccent,
     fontSize: 12,
     fontWeight: "600",
   },
@@ -309,6 +316,9 @@ const styles = StyleSheet.create({
     color: theme.foreground,
     fontSize: 13,
     lineHeight: 19,
+  },
+  userBubbleText: {
+    color: theme.onAccent,
   },
   composer: {
     flexDirection: "row",
@@ -336,7 +346,7 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   buttonLabel: {
-    color: "#ffffff",
+    color: theme.onAccent,
     fontSize: 13,
     fontWeight: "600",
   },

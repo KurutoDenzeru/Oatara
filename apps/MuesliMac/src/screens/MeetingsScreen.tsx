@@ -634,7 +634,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   tagLabelActive: {
-    color: theme.background,
+    color: theme.onAccent,
     fontSize: 12,
     fontWeight: "600",
   },
@@ -650,7 +650,7 @@ const styles = StyleSheet.create({
     backgroundColor: theme.accent,
   },
   actionLabel: {
-    color: theme.background,
+    color: theme.onAccent,
     fontSize: 13,
     fontWeight: "600",
   },

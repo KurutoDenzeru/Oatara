@@ -65,12 +65,19 @@ final class MuesliCore: NSObject, SCStreamOutput {
     _ resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
+    resolve(Self.microphones())
+  }
+
+  /// Every audio input, newest first. Shared with the native windows.
+  static func microphones() -> [[String: String]] {
     let session = AVCaptureDevice.DiscoverySession(
       deviceTypes: [.microphone, .external],
       mediaType: .audio,
       position: .unspecified
     )
-    resolve(session.devices.map { ["id": $0.uniqueID, "name": $0.localizedName] })
+    return session.devices.map {
+      ["id": $0.uniqueID, "name": $0.localizedName]
+    }
   }
 
   /// Starts both capture streams into a fresh meeting folder: the microphone

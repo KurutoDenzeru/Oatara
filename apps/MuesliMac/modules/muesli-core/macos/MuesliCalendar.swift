@@ -14,7 +14,7 @@ final class MuesliCalendar: NSObject {
 
   @objc static func requiresMainQueueSetup() -> Bool { false }
 
-  private static func state() -> String {
+  static func state() -> String {
     switch EKEventStore.authorizationStatus(for: .event) {
     case .fullAccess, .authorized:
       return "granted"
@@ -24,6 +24,20 @@ final class MuesliCalendar: NSObject {
       return "restricted"
     default:
       return "notDetermined"
+    }
+  }
+
+  /// Asks for calendar access and reports the new state, for the native panes.
+  static func requestAccess(_ done: @escaping (String) -> Void) {
+    let store = EKEventStore()
+    if #available(macOS 14.0, *) {
+      store.requestFullAccessToEvents { _, _ in
+        DispatchQueue.main.async { done(state()) }
+      }
+    } else {
+      store.requestAccess(to: .event) { _, _ in
+        DispatchQueue.main.async { done(state()) }
+      }
     }
   }
 

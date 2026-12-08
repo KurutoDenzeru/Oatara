@@ -285,7 +285,7 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   buttonLabel: {
-    color: "#ffffff",
+    color: theme.onAccent,
     fontSize: 14,
     fontWeight: "600",
   },

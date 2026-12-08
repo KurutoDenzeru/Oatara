@@ -1,126 +1,68 @@
 import { useEffect, useState } from "react"
-import { Pressable, StyleSheet, Text, View } from "react-native"
+import { StyleSheet, View } from "react-native"
 
-import { core, coreAvailable } from "./src/native/core"
+import { shell } from "./src/native/shell"
 import { ChatScreen } from "./src/screens/ChatScreen"
 import { HomeScreen } from "./src/screens/HomeScreen"
 import { MeetingsScreen } from "./src/screens/MeetingsScreen"
 import { NotesScreen } from "./src/screens/NotesScreen"
 import { RecordScreen } from "./src/screens/RecordScreen"
-import { SettingsScreen } from "./src/screens/SettingsScreen"
 import { theme } from "./src/theme"
 
-type Section = "home" | "record" | "meetings" | "notes" | "chat" | "settings"
+type Section = "home" | "record" | "meetings" | "notes" | "chat"
 
-const sections: { id: Section; label: string }[] = [
-  { id: "home", label: "Home" },
-  { id: "record", label: "Record" },
-  { id: "meetings", label: "Meetings" },
-  { id: "notes", label: "Notes" },
-  { id: "chat", label: "Chat" },
-  { id: "settings", label: "Settings" },
-]
+const isSection = (value: string): value is Section =>
+  ["home", "record", "meetings", "notes", "chat"].includes(value)
 
+/**
+ * The content pane. The window, the sidebar, the toolbar, the splash, the
+ * onboarding, and the settings window are native AppKit; this view renders the
+ * section the native sidebar selected.
+ */
 export default function App() {
-  const [section, setSection] = useState<Section>("record")
+  const [section, setSection] = useState<Section>("home")
 
   useEffect(() => {
-    console.log("[app] native core", coreAvailable ? "linked" : "missing")
-    if (!coreAvailable) {
-      return
+    let alive = true
+    shell
+      .currentSection()
+      .then((current) => {
+        if (alive && isSection(current)) {
+          setSection(current)
+        }
+      })
+      .catch(() => {})
+    const subscription = shell.listen((next) => {
+      if (isSection(next)) {
+        setSection(next)
+      }
+    })
+    return () => {
+      alive = false
+      subscription.remove()
     }
-    core
-      .permissions()
-      .then((state) => console.log("[app] permissions", state))
-      .catch((reason: Error) =>
-        console.log("[app] permissions error", reason.message)
-      )
-    core
-      .inputDevices()
-      .then((list) => console.log("[app] devices", list.length))
-      .catch((reason: Error) =>
-        console.log("[app] devices error", reason.message)
-      )
   }, [])
 
   return (
-    <View style={styles.shell}>
-      <View style={styles.sidebar}>
-        <Text style={styles.brand}>Muesli</Text>
-        {sections.map((item) => (
-          <Pressable
-            key={item.id}
-            onPress={() => setSection(item.id)}
-            style={[styles.item, item.id === section && styles.itemActive]}
-          >
-            <Text
-              style={[
-                styles.itemLabel,
-                item.id === section && styles.itemLabelActive,
-              ]}
-            >
-              {item.label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-      <View style={styles.content}>
-        {section === "home" ? (
-          <HomeScreen />
-        ) : section === "record" ? (
-          <RecordScreen />
-        ) : section === "meetings" ? (
-          <MeetingsScreen />
-        ) : section === "notes" ? (
-          <NotesScreen />
-        ) : section === "chat" ? (
-          <ChatScreen />
-        ) : (
-          <SettingsScreen />
-        )}
-      </View>
+    <View style={styles.content}>
+      {section === "home" ? (
+        <HomeScreen />
+      ) : section === "meetings" ? (
+        <MeetingsScreen />
+      ) : section === "notes" ? (
+        <NotesScreen />
+      ) : section === "chat" ? (
+        <ChatScreen />
+      ) : (
+        <RecordScreen />
+      )}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  shell: {
-    flex: 1,
-    flexDirection: "row",
-    backgroundColor: theme.background,
-  },
-  sidebar: {
-    width: 208,
-    backgroundColor: theme.sidebar,
-    borderRightWidth: 1,
-    borderRightColor: theme.border,
-    paddingTop: 18,
-    paddingHorizontal: 10,
-    gap: 2,
-  },
-  brand: {
-    color: theme.foreground,
-    fontSize: 16,
-    fontWeight: "700",
-    paddingHorizontal: 10,
-    paddingBottom: 14,
-  },
-  item: {
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-  },
-  itemActive: {
-    backgroundColor: theme.surfaceHover,
-  },
-  itemLabel: {
-    color: theme.muted,
-    fontSize: 13,
-  },
-  itemLabelActive: {
-    color: theme.foreground,
-  },
   content: {
     flex: 1,
+    backgroundColor: theme.background,
   },
 })

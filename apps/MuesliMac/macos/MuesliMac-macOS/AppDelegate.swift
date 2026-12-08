@@ -1,19 +1,26 @@
 // [macOS]
 
-import SwiftUI
 import React
 import React_RCTAppDelegate
 import ReactAppDependencyProvider
+import SwiftUI
+import muesli_core
 
 @main
 struct MuesliMacApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
   var body: some Scene {
-    Window("MuesliMac", id: "main") {
-      ReactNativeView(factory: appDelegate.reactNativeFactory)
+    Window("Muesli", id: "main") {
+      ShellView(factory: appDelegate.reactNativeFactory)
     }
-    .defaultSize(width: 1280, height: 720)
+    .defaultSize(width: 1180, height: 760)
+    .commands {
+      CommandGroup(replacing: .appSettings) {
+        Button("Settings…") { ShellHost.openSettings() }
+          .keyboardShortcut(",", modifiers: .command)
+      }
+    }
   }
 }
 
@@ -45,6 +52,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       title: "Open Muesli", action: #selector(showMainWindow), keyEquivalent: "o")
     open.target = self
     menu.addItem(open)
+    let settings = NSMenuItem(
+      title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+    settings.target = self
+    menu.addItem(settings)
     menu.addItem(.separator())
     let quit = NSMenuItem(
       title: "Quit Muesli", action: #selector(NSApplication.terminate(_:)),
@@ -61,6 +72,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     for window in NSApp.windows where window.canBecomeMain {
       window.makeKeyAndOrderFront(nil)
     }
+  }
+
+  @objc private func openSettings() {
+    ShellHost.openSettings()
   }
 }
 
@@ -80,14 +95,36 @@ class ReactNativeDelegate: RCTDefaultReactNativeFactoryDelegate {
   }
 }
 
-// MARK: - React Native SwiftUI View
+// MARK: - The native shell
 
-struct ReactNativeView: NSViewRepresentable {
+/// Hosts the split view: the AppKit sidebar, the toolbar, and the React Native
+/// content as the detail pane.
+struct ShellView: NSViewRepresentable {
   let factory: RCTReactNativeFactory
 
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
   func makeNSView(context: Context) -> NSView {
-    factory.rootViewFactory.view(withModuleName: "MuesliMac")
+    let root = factory.rootViewFactory.view(withModuleName: "MuesliMac")
+    let controller = ShellHost.makeController(rootView: root)
+    context.coordinator.controller = controller
+
+    let container = NSView()
+    let child = controller.view
+    child.translatesAutoresizingMaskIntoConstraints = false
+    container.addSubview(child)
+    NSLayoutConstraint.activate([
+      child.topAnchor.constraint(equalTo: container.topAnchor),
+      child.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+      child.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+      child.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+    ])
+    return container
   }
 
   func updateNSView(_ nsView: NSView, context: Context) {}
+
+  final class Coordinator {
+    var controller: NSViewController?
+  }
 }

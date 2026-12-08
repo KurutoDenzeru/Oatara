@@ -32,6 +32,23 @@ summary, action items, decisions, named speakers, tags, notes, chat with saved
 conversations, the dashboard numbers, settings, the calendar, the backup, and
 the export.
 
+## The window chrome
+
+The window, the sidebar, the toolbar, the splash, the onboarding sheet, and the
+settings window are AppKit, in `modules/muesli-core/macos/ui/`. The React Native
+view draws only the content pane; the native sidebar sends it the section
+through `MuesliShell`.
+
+- The sidebar is a source-list `NSTableView`, so the rows, the selection, the
+  accent, and the material come from the system.
+- Settings is a preferences window with the panes in its toolbar. Cmd+, opens it.
+- The first run is a sheet: audio access, speech model, AI notes, calendar, and
+  a summary. It asks for the permissions itself.
+- The splash covers the content until the library has loaded, then fades. A
+  click or a key ends it early.
+- The content colors are macOS colors, so the screens follow the appearance and
+  the system accent the chrome already uses.
+
 ## Notes
 
 - `react-native-macos` 0.83.1 pairs with `react-native` 0.83.10; the app pins both.

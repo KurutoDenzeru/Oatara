@@ -223,6 +223,56 @@ final class MuesliBackup: NSObject {
     }
   }
 
+  // MARK: Native windows
+
+  /// Runs a backup and reports the archive for the settings pane.
+  static func makeArchive(
+    includeAudio: Bool,
+    done: @escaping (Result<[String: Any], Error>) -> Void
+  ) {
+    MuesliBackup().createArchive(
+      includeAudio,
+      resolve: { value in
+        DispatchQueue.main.async {
+          done(.success(value as? [String: Any] ?? [:]))
+        }
+      },
+      reject: { _, message, error in
+        DispatchQueue.main.async {
+          done(.failure(error ?? Self.failure(message ?? "The backup failed.")))
+        }
+      })
+  }
+
+  /// Sends an archive to a destination and reports where it landed.
+  static func sendArchive(
+    path: String,
+    destination: String,
+    options: [String: Any],
+    done: @escaping (Result<[String: Any], Error>) -> Void
+  ) {
+    MuesliBackup().upload(
+      path,
+      destination: destination,
+      options: options as NSDictionary,
+      resolve: { value in
+        DispatchQueue.main.async {
+          done(.success(value as? [String: Any] ?? [:]))
+        }
+      },
+      reject: { _, message, error in
+        DispatchQueue.main.async {
+          done(.failure(error ?? Self.failure(message ?? "The backup failed.")))
+        }
+      })
+  }
+
+  private static func failure(_ message: String) -> NSError {
+    NSError(
+      domain: "muesli.backup", code: 1,
+      userInfo: [NSLocalizedDescriptionKey: message])
+  }
+
   // MARK: Destinations
 
   private static func putWebDAV(_ archive: URL, name: String, options: NSDictionary) throws -> String {

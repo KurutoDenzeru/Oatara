@@ -118,6 +118,32 @@ final class MuesliModels: NSObject {
     }
   }
 
+  /// Removes an installed model folder.
+  @discardableResult
+  static func uninstall(_ family: SpeechFamily) -> Bool {
+    guard let root = try? modelsDir() else { return false }
+    do {
+      try FileManager.default.removeItem(
+        at: root.appendingPathComponent(family.id, isDirectory: true))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /// True when the two speaker models are unpacked.
+  static func diarizationReady() -> Bool {
+    guard
+      let dir = try? modelsDir().appendingPathComponent(
+        "diarization", isDirectory: true)
+    else { return false }
+    let files = FileManager.default
+    return files.fileExists(
+      atPath: dir.appendingPathComponent("segmentation.onnx").path)
+      && files.fileExists(
+        atPath: dir.appendingPathComponent("embedding.onnx").path)
+  }
+
   /// Downloads one speech model and unpacks it into `models/<id>`.
   @objc func installModel(
     _ archiveUrl: String,
@@ -125,28 +151,56 @@ final class MuesliModels: NSObject {
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
-    guard let url = URL(string: archiveUrl) else {
-      reject("model_url", "The model address is not a URL", nil)
-      return
-    }
-    DispatchQueue.global(qos: .utility).async {
-      do {
-        let root = try Self.modelsDir()
-        let target = root.appendingPathComponent(id, isDirectory: true)
-        let files = FileManager.default
-        if files.fileExists(atPath: target.path) {
-          resolve(true)
-          return
-        }
-        try files.createDirectory(at: target, withIntermediateDirectories: true)
-        let archive = root.appendingPathComponent("\(id).tar.bz2")
-        try Self.download(url, to: archive)
-        try Self.extract(archive, into: root)
-        try? files.removeItem(at: archive)
+    Self.installArchive(archiveUrl: archiveUrl, id: id) { result in
+      switch result {
+      case .success:
         resolve(true)
-      } catch {
+      case .failure(let error):
         reject("model_install", error.localizedDescription, error)
       }
+    }
+  }
+
+  /// Downloads, unpacks, and reports progress. Shared by the RN screens and the
+  /// native windows.
+  static func installArchive(
+    archiveUrl: String,
+    id: String,
+    progress: ((Int64, Int64) -> Void)? = nil,
+    done: @escaping (Result<Void, Error>) -> Void
+  ) {
+    guard let url = URL(string: archiveUrl) else {
+      done(.failure(
+        NSError(
+          domain: "muesli.models", code: 1,
+          userInfo: [NSLocalizedDescriptionKey: "The model address is not a URL"])))
+      return
+    }
+    do {
+      let root = try modelsDir()
+      let target = root.appendingPathComponent(id, isDirectory: true)
+      if FileManager.default.fileExists(atPath: target.path) {
+        done(.success(()))
+        return
+      }
+      let archive = root.appendingPathComponent("\(id).tar.bz2")
+      FileDownloader(url: url, destination: archive, progress: progress) {
+        result in
+        switch result {
+        case .failure(let error):
+          done(.failure(error))
+        case .success:
+          do {
+            try Self.extract(archive, into: root)
+            try? FileManager.default.removeItem(at: archive)
+            done(.success(()))
+          } catch {
+            done(.failure(error))
+          }
+        }
+      }.start()
+    } catch {
+      done(.failure(error))
     }
   }
 
@@ -220,6 +274,92 @@ final class MuesliModels: NSObject {
       throw NSError(
         domain: "muesli.models", code: 5,
         userInfo: [NSLocalizedDescriptionKey: "Cannot unpack the model archive"])
+    }
+  }
+}
+
+/// A download that reports its bytes, for the progress bar both UIs show.
+final class FileDownloader: NSObject, URLSessionDownloadDelegate {
+  private let url: URL
+  private let destination: URL
+  private let progress: ((Int64, Int64) -> Void)?
+  private let done: (Result<Void, Error>) -> Void
+  private var session: URLSession?
+  private var finished = false
+
+  init(
+    url: URL,
+    destination: URL,
+    progress: ((Int64, Int64) -> Void)?,
+    done: @escaping (Result<Void, Error>) -> Void
+  ) {
+    self.url = url
+    self.destination = destination
+    self.progress = progress
+    self.done = done
+  }
+
+  func start() {
+    let queue = OperationQueue()
+    queue.qualityOfService = .utility
+    let session = URLSession(
+      configuration: .default, delegate: self, delegateQueue: queue)
+    self.session = session
+    session.downloadTask(with: url).resume()
+  }
+
+  private func finish(_ result: Result<Void, Error>) {
+    guard !finished else { return }
+    finished = true
+    session?.finishTasksAndInvalidate()
+    DispatchQueue.main.async { self.done(result) }
+  }
+
+  func urlSession(
+    _ session: URLSession,
+    downloadTask: URLSessionDownloadTask,
+    didWriteData bytesWritten: Int64,
+    totalBytesWritten: Int64,
+    totalBytesExpectedToWrite: Int64
+  ) {
+    guard let progress else { return }
+    DispatchQueue.main.async {
+      progress(totalBytesWritten, totalBytesExpectedToWrite)
+    }
+  }
+
+  func urlSession(
+    _ session: URLSession,
+    downloadTask: URLSessionDownloadTask,
+    didFinishDownloadingTo location: URL
+  ) {
+    if let http = downloadTask.response as? HTTPURLResponse,
+      !(200..<300).contains(http.statusCode)
+    {
+      finish(.failure(
+        NSError(
+          domain: "muesli.models", code: 4,
+          userInfo: [
+            NSLocalizedDescriptionKey: "The server answered \(http.statusCode)"
+          ])))
+      return
+    }
+    do {
+      try? FileManager.default.removeItem(at: destination)
+      try FileManager.default.moveItem(at: location, to: destination)
+      finish(.success(()))
+    } catch {
+      finish(.failure(error))
+    }
+  }
+
+  func urlSession(
+    _ session: URLSession,
+    task: URLSessionTask,
+    didCompleteWithError error: Error?
+  ) {
+    if let error {
+      finish(.failure(error))
     }
   }
 }
