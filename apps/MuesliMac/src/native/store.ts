@@ -123,6 +123,13 @@ type StoreModule = {
     items: Array<{ kind: string; text: string; owner?: string; quote?: string }>,
   ): Promise<void>
   listFolders(): Promise<Folder[]>
+  createFolder(name: string, color: string, parent: string): Promise<Folder>
+  renameFolder(id: string, name: string): Promise<void>
+  setFolderColor(id: string, color: string): Promise<void>
+  moveFolder(id: string, up: boolean): Promise<void>
+  setFolderParent(id: string, parent: string): Promise<void>
+  deleteFolder(id: string): Promise<void>
+  renameNote(id: string, title: string): Promise<void>
   exportBackup(): Promise<BackupData>
   importBackup(data: BackupData): Promise<{
     imported: number
@@ -176,6 +183,13 @@ export const store: StoreModule = native ?? {
   setEnhancedSummary: unavailable,
   replaceItems: unavailable,
   listFolders: unavailable,
+  createFolder: unavailable,
+  renameFolder: unavailable,
+  setFolderColor: unavailable,
+  moveFolder: unavailable,
+  setFolderParent: unavailable,
+  deleteFolder: unavailable,
+  renameNote: unavailable,
   exportBackup: unavailable,
   importBackup: unavailable,
   stats: unavailable,

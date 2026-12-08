@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native"
 
+import { app } from "../native/app"
 import {
   store,
   storeAvailable,
@@ -16,6 +17,9 @@ import {
   type Meeting,
   type MeetingDetail,
 } from "../native/store"
+import { meetingMarkdown } from "../native/export"
+import { listRecipes, recipeInstructions, type Recipe } from "../native/recipes"
+import { settings } from "../native/settings"
 import { summarize } from "../native/summary"
 import { theme } from "../theme"
 
@@ -51,8 +55,11 @@ export function MeetingsScreen() {
   const [notes, setNotes] = useState("")
   const [renaming, setRenaming] = useState(false)
   const [title, setTitle] = useState("")
+  const [result, setResult] = useState<string | null>(null)
+  const [recipes, setRecipes] = useState<Recipe[]>(listRecipes([]))
+  const [recipeId, setRecipeId] = useState("standard")
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!storeAvailable) {
       setError("MuesliStore is not linked")
       return
@@ -65,7 +72,16 @@ export function MeetingsScreen() {
       (list) => setFolders(list),
       () => setFolders([]),
     )
+    settings.load().then(
+      (values) => {
+        const custom = (values.recipes as Recipe[] | undefined) ?? []
+        setRecipes(listRecipes(custom))
+      },
+      () => setRecipes(listRecipes([])),
+    )
   }, [])
+
+  useEffect(load, [load])
 
   const open = useCallback((meeting: Meeting) => {
     store.getMeeting(meeting.id).then(
@@ -105,7 +121,11 @@ export function MeetingsScreen() {
     }
     setBusy(true)
     setError(null)
-    summarize(transcript, { language: detail.language, notes })
+    summarize(transcript, {
+      language: detail.language,
+      notes,
+      instructions: recipeInstructions(recipeId, recipes.filter((r) => !r.builtin)),
+    })
       .then(async (result) => {
         await store.setSummary(detail.id, result.summary)
         await store.replaceItems(detail.id, [
@@ -116,7 +136,7 @@ export function MeetingsScreen() {
       })
       .catch((reason: Error) => setError(reason.message))
       .finally(() => setBusy(false))
-  }, [busy, detail, notes, refresh])
+  }, [busy, detail, notes, recipeId, recipes, refresh])
 
   const saveNotes = useCallback(() => {
     if (detail === null) {
@@ -186,6 +206,30 @@ export function MeetingsScreen() {
     [detail, refresh],
   )
 
+  const addFolder = useCallback(() => {
+    store.createFolder("New tag", "", "").then(
+      (folder) => {
+        setFolders((current) => [...current, folder])
+        load()
+      },
+      (reason: Error) => setError(reason.message),
+    )
+  }, [load])
+
+  const exportMeeting = useCallback(() => {
+    if (detail === null) {
+      return
+    }
+    app
+      .saveText(detail.title, meetingMarkdown(detail), "md")
+      .then((path) => {
+        if (path !== null) {
+          setResult(`Saved to ${path}`)
+        }
+      })
+      .catch((reason: Error) => setError(reason.message))
+  }, [detail])
+
   if (detail !== null) {
     const names = speakerNames(detail)
     const speakers = [...new Set(detail.segments.map((segment) => segment.speaker))]
@@ -225,6 +269,23 @@ export function MeetingsScreen() {
           ) : (
             <Text style={styles.body}>{detail.summary}</Text>
           )}
+          <View style={styles.tags}>
+            {recipes.map((recipe) => (
+              <Pressable
+                key={recipe.id}
+                onPress={() => setRecipeId(recipe.id)}
+                style={styles.tag}
+              >
+                <Text
+                  style={
+                    recipeId === recipe.id ? styles.tagLabelActive : styles.tagLabel
+                  }
+                >
+                  {recipe.name}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
           <Pressable onPress={generateSummary} style={styles.action}>
             <Text style={styles.actionLabel}>
               {busy ? "Writing the summary…" : "Generate summary"}
@@ -305,6 +366,15 @@ export function MeetingsScreen() {
           </View>
         </View>
 
+        <View style={styles.row}>
+          <Pressable onPress={exportMeeting} style={styles.action}>
+            <Text style={styles.actionLabel}>Export as Markdown</Text>
+          </Pressable>
+          {result === null ? null : (
+            <Text style={styles.muted}>{result}</Text>
+          )}
+        </View>
+
         <View style={styles.card}>
           <Text style={styles.label}>Transcript</Text>
           {detail.segments.map((segment) => (
@@ -329,26 +399,27 @@ export function MeetingsScreen() {
     <View style={styles.screen}>
       <Text style={styles.title}>Meetings</Text>
       {error === null ? null : <Text style={styles.error}>{error}</Text>}
-      {folders.length === 0 ? null : (
-        <View style={styles.tags}>
-          <Pressable onPress={() => setFolderId("")} style={styles.tag}>
-            <Text style={folderId === "" ? styles.tagLabelActive : styles.tagLabel}>
-              All
+      <View style={styles.tags}>
+        <Pressable onPress={() => setFolderId("")} style={styles.tag}>
+          <Text style={folderId === "" ? styles.tagLabelActive : styles.tagLabel}>
+            All
+          </Text>
+        </Pressable>
+        {folders.map((folder) => (
+          <Pressable
+            key={folder.id}
+            onPress={() => setFolderId(folder.id)}
+            style={styles.tag}
+          >
+            <Text style={folderId === folder.id ? styles.tagLabelActive : styles.tagLabel}>
+              {folder.name} ({folder.count})
             </Text>
           </Pressable>
-          {folders.map((folder) => (
-            <Pressable
-              key={folder.id}
-              onPress={() => setFolderId(folder.id)}
-              style={styles.tag}
-            >
-              <Text style={folderId === folder.id ? styles.tagLabelActive : styles.tagLabel}>
-                {folder.name} ({folder.count})
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      )}
+        ))}
+        <Pressable onPress={addFolder} style={styles.tag}>
+          <Text style={styles.tagLabel}>+ New tag</Text>
+        </Pressable>
+      </View>
       <FlatList
         data={visible}
         keyExtractor={(meeting) => meeting.id}

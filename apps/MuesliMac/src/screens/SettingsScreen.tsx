@@ -8,6 +8,8 @@ import {
   View,
 } from "react-native"
 
+import { app } from "../native/app"
+import { backup, type BackupArchive } from "../native/backup"
 import { calendar, calendarAvailable } from "../native/calendar"
 import {
   installModel,
@@ -27,6 +29,7 @@ export function SettingsScreen() {
   const [calendarState, setCalendarState] = useState("unknown")
   const [speakerModels, setSpeakerModels] = useState<boolean | null>(null)
   const [speechModels, setSpeechModels] = useState<ModelStatus[]>([])
+  const [backupResult, setBackupResult] = useState<BackupArchive | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -114,6 +117,25 @@ export function SettingsScreen() {
     [busy],
   )
 
+  const makeBackup = useCallback(() => {
+    if (busy) {
+      return
+    }
+    setBusy(true)
+    setError(null)
+    backup
+      .createArchive(true)
+      .then((result) => setBackupResult(result))
+      .catch((reason: Error) => setError(reason.message))
+      .finally(() => setBusy(false))
+  }, [busy])
+
+  const openPane = useCallback((pane: string) => {
+    app
+      .openSettingsPane(pane)
+      .catch((reason: Error) => setError(reason.message))
+  }, [])
+
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <Text style={styles.title}>Settings</Text>
@@ -188,6 +210,34 @@ export function SettingsScreen() {
             )}
           </View>
         ))}
+      </View>
+      <View style={styles.card}>
+        <Text style={styles.label}>Backup</Text>
+        <Text style={styles.value}>
+          {backupResult === null
+            ? "No backup yet"
+            : `Last backup ${backupResult.createdAt}`}
+        </Text>
+        <Pressable onPress={makeBackup} style={styles.button}>
+          <Text style={styles.buttonLabel}>
+            {busy ? "Working…" : "Back up now"}
+          </Text>
+        </Pressable>
+      </View>
+      <View style={styles.card}>
+        <Text style={styles.label}>Permissions</Text>
+        <Pressable
+          onPress={() => openPane("screen_recording")}
+          style={styles.button}
+        >
+          <Text style={styles.buttonLabel}>Open Screen Recording settings</Text>
+        </Pressable>
+        <Pressable onPress={() => openPane("microphone")} style={styles.button}>
+          <Text style={styles.buttonLabel}>Open Microphone settings</Text>
+        </Pressable>
+        <Pressable onPress={() => openPane("calendar")} style={styles.button}>
+          <Text style={styles.buttonLabel}>Open Calendar settings</Text>
+        </Pressable>
       </View>
     </ScrollView>
   )

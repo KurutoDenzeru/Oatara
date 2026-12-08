@@ -39,13 +39,15 @@ export type BackupOptions = {
   githubToken?: string
 }
 
+export type BackupArchive = {
+  path: string
+  name: string
+  bytes: number
+  createdAt: string
+}
+
 type BackupModule = {
-  createArchive(includeAudio: boolean): Promise<{
-    path: string
-    name: string
-    bytes: number
-    createdAt: string
-  }>
+  createArchive(includeAudio: boolean): Promise<BackupArchive>
   restoreArchive(path: string): Promise<RestoreOutcome>
   storageFolders(): Promise<BackupFolder[]>
   upload(

@@ -7,6 +7,7 @@ import {
   type InputDevice,
   type Permissions,
 } from "../native/core"
+import { detect, detectAvailable, type DetectedMeeting } from "../native/detect"
 import { store } from "../native/store"
 import { transcribeMeeting } from "../native/transcription"
 import { transcriberAvailable } from "../native/transcriber"
@@ -19,6 +20,7 @@ export function RecordScreen() {
   const [devices, setDevices] = useState<InputDevice[]>([])
   const [status, setStatus] = useState<Status>("idle")
   const [recordingDir, setRecordingDir] = useState<string | null>(null)
+  const [detected, setDetected] = useState<DetectedMeeting | null>(null)
   const [result, setResult] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -40,6 +42,12 @@ export function RecordScreen() {
         setDevices(list)
       })
       .catch((reason: Error) => setError(reason.message))
+    if (detectAvailable) {
+      void detect
+        .detect()
+        .then(setDetected)
+        .catch(() => setDetected(null))
+    }
   }, [])
 
   const start = useCallback(() => {
@@ -138,6 +146,9 @@ export function RecordScreen() {
           label="Native core"
           value={coreAvailable ? "linked" : "missing"}
         />
+        {detected === null ? null : (
+          <Row label="Meeting detected" value={detected.app} />
+        )}
       </View>
 
       <View style={styles.actions}>

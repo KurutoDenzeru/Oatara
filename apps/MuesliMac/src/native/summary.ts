@@ -15,6 +15,13 @@ export type Summary = {
   decisions: SummaryItem[]
 }
 
+export type SummaryOptions = {
+  language: string
+  notes?: string
+  instructions?: string
+  effort?: string
+}
+
 type ChatMessage = { role: "system" | "user" | "assistant"; content: string }
 
 /** One line describing how much reasoning to ask for. */
@@ -176,12 +183,7 @@ async function complete(
  */
 export async function summarize(
   transcript: string,
-  options: {
-    language: string
-    notes?: string
-    instructions?: string
-    effort?: string
-  },
+  options: SummaryOptions,
 ): Promise<Summary> {
   if (transcript.trim() === "") {
     throw new Error("Transcript is empty")
@@ -290,12 +292,7 @@ export function mergeSummaries(parts: Summary[]): Summary {
 export async function enhance(
   transcript: string,
   baseSummary: string,
-  options: {
-    language: string
-    notes?: string
-    instructions?: string
-    effort?: string
-  },
+  options: SummaryOptions,
 ): Promise<string> {
   if (transcript.trim() === "") {
     throw new Error("Transcript is empty")

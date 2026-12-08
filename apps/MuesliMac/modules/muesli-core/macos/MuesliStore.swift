@@ -476,4 +476,101 @@ final class MuesliStore: NSObject {
       reject("store_delete_conversation", error.localizedDescription, error)
     }
   }
+
+  @objc func createFolder(
+    _ name: String,
+    color: String,
+    parent: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      resolve(try Store.shared.createFolder(name: name, color: color, parent: parent))
+    } catch {
+      reject("store_create_folder", error.localizedDescription, error)
+    }
+  }
+
+  @objc func renameFolder(
+    _ id: String,
+    name: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      try Store.shared.renameFolder(id, name: name)
+      resolve(nil)
+    } catch {
+      reject("store_rename_folder", error.localizedDescription, error)
+    }
+  }
+
+  @objc func setFolderColor(
+    _ id: String,
+    color: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      try Store.shared.setFolderColor(id, color: color)
+      resolve(nil)
+    } catch {
+      reject("store_set_folder_color", error.localizedDescription, error)
+    }
+  }
+
+  @objc func moveFolder(
+    _ id: String,
+    up: NSNumber,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      try Store.shared.moveFolder(id, up: up.boolValue)
+      resolve(nil)
+    } catch {
+      reject("store_move_folder", error.localizedDescription, error)
+    }
+  }
+
+  @objc func setFolderParent(
+    _ id: String,
+    parent: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      try Store.shared.setFolderParent(id, parent: parent)
+      resolve(nil)
+    } catch {
+      reject("store_set_folder_parent", error.localizedDescription, error)
+    }
+  }
+
+  @objc func deleteFolder(
+    _ id: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      try Store.shared.deleteFolder(id)
+      resolve(nil)
+    } catch {
+      reject("store_delete_folder", error.localizedDescription, error)
+    }
+  }
+
+  @objc func renameNote(
+    _ id: String,
+    title: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      try Store.shared.renameNote(id, title: title)
+      resolve(nil)
+    } catch {
+      reject("store_rename_note", error.localizedDescription, error)
+    }
+  }
 }

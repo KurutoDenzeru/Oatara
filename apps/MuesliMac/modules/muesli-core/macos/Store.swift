@@ -269,6 +269,11 @@ final class Store {
     try run("UPDATE notes SET pinned = ? WHERE id = ?", [pinned ? 1 : 0, id])
   }
 
+  func renameNote(_ id: String, title: String) throws {
+    try open()
+    try run("UPDATE notes SET title = ? WHERE id = ?", [title, id])
+  }
+
   func setNoteFolder(_ id: String, folderId: String) throws {
     try open()
     try run("UPDATE notes SET folder_id = ? WHERE id = ?", [folderId, id])
@@ -289,6 +294,136 @@ final class Store {
              f.parent_id
       FROM folders f ORDER BY f.sort_order, f.name COLLATE NOCASE
       """)
+  }
+
+  /// Creates a tag. New tags land at the end of the list.
+  func createFolder(name: String, color: String, parent: String) throws -> [String: Any] {
+    try open()
+    let trimmed = name.trimmingCharacters(in: .whitespaces)
+    guard !trimmed.isEmpty else {
+      throw NSError(
+        domain: "muesli.store", code: 30,
+        userInfo: [NSLocalizedDescriptionKey: "Give the tag a name"])
+    }
+    if !parent.isEmpty {
+      let exists = try query("SELECT id FROM folders WHERE id = ?", [parent]).first != nil
+      guard exists else {
+        throw NSError(
+          domain: "muesli.store", code: 31,
+          userInfo: [NSLocalizedDescriptionKey: "That parent tag is gone"])
+      }
+    }
+    let id = UUID().uuidString.lowercased()
+    let created = ISO8601DateFormatter().string(from: Date())
+    let next =
+      (try query("SELECT COALESCE(MAX(sort_order), -1) + 1 AS value FROM folders").first?["value"]
+        as? Int64) ?? 0
+    let swatch = Self.safeColor(color)
+    try run(
+      """
+      INSERT INTO folders (id, name, color, sort_order, created_at, parent_id)
+      VALUES (?, ?, ?, ?, ?, ?)
+      """, [id, trimmed, swatch, next, created, parent])
+    return [
+      "id": id,
+      "name": trimmed,
+      "color": swatch,
+      "sort_order": next,
+      "count": 0,
+      "parent_id": parent,
+    ]
+  }
+
+  func renameFolder(_ id: String, name: String) throws {
+    try open()
+    let trimmed = name.trimmingCharacters(in: .whitespaces)
+    guard !trimmed.isEmpty else {
+      throw NSError(
+        domain: "muesli.store", code: 32,
+        userInfo: [NSLocalizedDescriptionKey: "Give the tag a name"])
+    }
+    try run("UPDATE folders SET name = ? WHERE id = ?", [trimmed, id])
+  }
+
+  func setFolderColor(_ id: String, color: String) throws {
+    try open()
+    try run("UPDATE folders SET color = ? WHERE id = ?", [Self.safeColor(color), id])
+  }
+
+  /// Moves a tag one slot up or down, swapping the order with its neighbour.
+  func moveFolder(_ id: String, up: Bool) throws {
+    try open()
+    let folders = try query(
+      "SELECT id FROM folders ORDER BY sort_order, name COLLATE NOCASE")
+      .compactMap { $0["id"] as? String }
+    guard let index = folders.firstIndex(of: id) else { return }
+    let target = up ? index - 1 : index + 1
+    guard target >= 0, target < folders.count else { return }
+    let other = folders[target]
+    let order = try query("SELECT sort_order FROM folders WHERE id = ?", [other])
+      .first?["sort_order"] as? Int64 ?? 0
+    try run("UPDATE folders SET sort_order = ? WHERE id = ?", [order + 1, id])
+    try run("UPDATE folders SET sort_order = ? WHERE id = ?", [order, other])
+  }
+
+  /// Files a tag under another, or back to the top level.
+  func setFolderParent(_ id: String, parent: String) throws {
+    try open()
+    guard parent != id else {
+      throw NSError(
+        domain: "muesli.store", code: 33,
+        userInfo: [NSLocalizedDescriptionKey: "A tag cannot contain itself"])
+    }
+    if !parent.isEmpty {
+      // A cycle is not allowed: the new parent may not sit under this tag.
+      var ancestor = parent
+      while !ancestor.isEmpty {
+        if ancestor == id {
+          throw NSError(
+            domain: "muesli.store", code: 34,
+            userInfo: [NSLocalizedDescriptionKey: "A tag cannot contain itself"])
+        }
+        let next = try query("SELECT parent_id FROM folders WHERE id = ?", [ancestor])
+          .first?["parent_id"] as? String ?? ""
+        ancestor = next
+      }
+    }
+    try run("UPDATE folders SET parent_id = ? WHERE id = ?", [parent, id])
+  }
+
+  /// Removes the tag. Its meetings stay in the library, unfiled.
+  func deleteFolder(_ id: String) throws {
+    try open()
+    // Every descendant loses its parent, so a deep chain never keeps a
+    // dangling parent.
+    var descendants: [String] = []
+    var cursor = 0
+    var pending = [id]
+    while cursor < pending.count {
+      let current = pending[cursor]
+      cursor += 1
+      let children = try query(
+        "SELECT id FROM folders WHERE parent_id = ?", [current])
+        .compactMap { $0["id"] as? String }
+      for child in children where !descendants.contains(child) {
+        descendants.append(child)
+        pending.append(child)
+      }
+    }
+    try run("UPDATE meetings SET folder_id = '' WHERE folder_id = ?", [id])
+    for child in descendants {
+      try run("UPDATE folders SET parent_id = '' WHERE id = ?", [child])
+    }
+    try run("DELETE FROM folders WHERE id = ?", [id])
+  }
+
+  /// Only a plain hex swatch is stored; anything else clears the color.
+  static func safeColor(_ color: String) -> String {
+    let trimmed = color.trimmingCharacters(in: .whitespaces)
+    guard trimmed.count == 7, trimmed.hasPrefix("#"),
+          trimmed.dropFirst().allSatisfy({ $0.isHexDigit })
+    else { return "" }
+    return trimmed
   }
 
   /// Starts a meeting row for a recording that just finished capturing.
