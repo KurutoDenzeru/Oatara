@@ -175,4 +175,33 @@ final class MuesliStore: NSObject {
       reject("store_replace_items", error.localizedDescription, error)
     }
   }
+
+  @objc func exportBackup(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      resolve(try Store.shared.exportBackup())
+    } catch {
+      reject("store_export_backup", error.localizedDescription, error)
+    }
+  }
+
+  @objc func importBackup(
+    _ data: NSDictionary,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      var values: [String: Any] = [:]
+      for (key, value) in data {
+        if let key = key as? String {
+          values[key] = value
+        }
+      }
+      resolve(try Store.shared.importBackup(values))
+    } catch {
+      reject("store_import_backup", error.localizedDescription, error)
+    }
+  }
 }

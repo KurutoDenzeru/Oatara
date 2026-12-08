@@ -9,7 +9,13 @@ import {
 } from "react-native"
 
 import { calendar, calendarAvailable } from "../native/calendar"
-import { models, modelsAvailable } from "../native/models"
+import {
+  installModel,
+  modelStatus,
+  modelStore,
+  modelsAvailable,
+  type ModelStatus,
+} from "../native/models"
 import { settings, settingsAvailable, type AppSettings } from "../native/settings"
 import { theme } from "../theme"
 
@@ -20,6 +26,7 @@ export function SettingsScreen() {
   const [saved, setSaved] = useState(false)
   const [calendarState, setCalendarState] = useState("unknown")
   const [speakerModels, setSpeakerModels] = useState<boolean | null>(null)
+  const [speechModels, setSpeechModels] = useState<ModelStatus[]>([])
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -42,10 +49,11 @@ export function SettingsScreen() {
       )
     }
     if (modelsAvailable) {
-      models
+      modelStore
         .diarizationInstalled()
         .then(setSpeakerModels)
         .catch(() => setSpeakerModels(false))
+      modelStatus().then(setSpeechModels).catch(() => setSpeechModels([]))
     }
   }, [])
 
@@ -84,12 +92,27 @@ export function SettingsScreen() {
       return
     }
     setBusy(true)
-    models
+    modelStore
       .installDiarizationModels()
       .then(() => setSpeakerModels(true))
       .catch((reason: Error) => setError(reason.message))
       .finally(() => setBusy(false))
   }, [busy])
+
+  const downloadSpeechModel = useCallback(
+    (family: ModelStatus["family"]) => {
+      if (busy) {
+        return
+      }
+      setBusy(true)
+      setError(null)
+      installModel(family)
+        .then(() => modelStatus().then(setSpeechModels))
+        .catch((reason: Error) => setError(reason.message))
+        .finally(() => setBusy(false))
+    },
+    [busy],
+  )
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
@@ -147,6 +170,24 @@ export function SettingsScreen() {
             {busy ? "Downloading…" : "Install speaker models"}
           </Text>
         </Pressable>
+      </View>
+      <View style={styles.card}>
+        <Text style={styles.label}>Speech models</Text>
+        {speechModels.map((entry) => (
+          <View key={entry.id} style={styles.row}>
+            <Text style={styles.value} numberOfLines={1}>
+              {entry.label} · {entry.installed ? "Installed" : "Not installed"}
+            </Text>
+            {entry.installed ? null : (
+              <Pressable
+                onPress={() => downloadSpeechModel(entry.family)}
+                style={styles.button}
+              >
+                <Text style={styles.buttonLabel}>Download</Text>
+              </Pressable>
+            )}
+          </View>
+        ))}
       </View>
     </ScrollView>
   )

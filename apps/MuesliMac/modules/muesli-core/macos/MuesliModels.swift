@@ -89,6 +89,83 @@ final class MuesliModels: NSObject {
     }
   }
 
+  /// The speech models that are installed, with the bytes they use.
+  @objc func installedModels(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      let root = try Self.modelsDir()
+      let files = FileManager.default
+      let folders = (try? files.contentsOfDirectory(
+        at: root, includingPropertiesForKeys: nil)) ?? []
+      var out: [[String: Any]] = []
+      for folder in folders {
+        var isDirectory: ObjCBool = false
+        guard files.fileExists(atPath: folder.path, isDirectory: &isDirectory),
+              isDirectory.boolValue,
+              folder.lastPathComponent != "diarization"
+        else { continue }
+        out.append([
+          "id": folder.lastPathComponent,
+          "installed": true,
+          "diskBytes": Self.dirSize(folder),
+        ])
+      }
+      resolve(out)
+    } catch {
+      reject("models_list", error.localizedDescription, error)
+    }
+  }
+
+  /// Downloads one speech model and unpacks it into `models/<id>`.
+  @objc func installModel(
+    _ archiveUrl: String,
+    id: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let url = URL(string: archiveUrl) else {
+      reject("model_url", "The model address is not a URL", nil)
+      return
+    }
+    DispatchQueue.global(qos: .utility).async {
+      do {
+        let root = try Self.modelsDir()
+        let target = root.appendingPathComponent(id, isDirectory: true)
+        let files = FileManager.default
+        if files.fileExists(atPath: target.path) {
+          resolve(true)
+          return
+        }
+        try files.createDirectory(at: target, withIntermediateDirectories: true)
+        let archive = root.appendingPathComponent("\(id).tar.bz2")
+        try Self.download(url, to: archive)
+        try Self.extract(archive, into: root)
+        try? files.removeItem(at: archive)
+        resolve(true)
+      } catch {
+        reject("model_install", error.localizedDescription, error)
+      }
+    }
+  }
+
+  /// Bytes used by a model folder. A missing folder counts as zero.
+  private static func dirSize(_ folder: URL) -> Int64 {
+    let files = FileManager.default
+    guard
+      let entries = try? files.contentsOfDirectory(
+        at: folder, includingPropertiesForKeys: [.fileSizeKey])
+    else { return 0 }
+    var total: Int64 = 0
+    for entry in entries {
+      let values = try? entry.resourceValues(forKeys: [.fileSizeKey])
+      total += Int64(values?.fileSize ?? 0)
+      total += dirSize(entry)
+    }
+    return total
+  }
+
   private static func download(_ url: URL, to destination: URL) throws {
     let semaphore = DispatchSemaphore(value: 0)
     var result: Result<URL, Error> = .failure(

@@ -52,7 +52,8 @@ final class Store {
       let meeting = try query(
         """
         SELECT id, title, started_at, ended_at, duration_ms, language, model,
-               status, summary, error, dir, app
+               status, summary, error, dir, app, user_notes, speakers,
+               enhanced_summary, folder_id
         FROM meetings WHERE id = ?
         """, [id]).first
     else { return nil }
@@ -99,6 +100,147 @@ final class Store {
         VALUES (?, ?, ?, ?, ?, 0)
         """, [id, kind, text, owner, quote])
     }
+  }
+
+  /// Every meeting with its transcript, items, and notes, for a backup.
+  func exportBackup() throws -> [String: Any] {
+    try open()
+    let meetings = try query(
+      "SELECT id FROM meetings ORDER BY started_at")
+    var out: [[String: Any]] = []
+    for row in meetings {
+      guard let id = row["id"] as? String, let detail = try getMeeting(id) else { continue }
+      out.append(detail)
+    }
+    let folders = try query(
+      "SELECT id, name, color, sort_order, parent_id FROM folders ORDER BY sort_order")
+    return ["folders": folders, "meetings": out]
+  }
+
+  /// Adds the meetings that are missing. Existing ids stay untouched.
+  func importBackup(_ data: [String: Any]) throws -> [String: Any] {
+    try open()
+    let meetings = data["meetings"] as? [[String: Any]] ?? []
+    let folders = data["folders"] as? [[String: Any]] ?? []
+
+    // Meeting ids become folder names, so a backup is untrusted input.
+    // Reject anything that is not a UUID before writing rows.
+    for meeting in meetings {
+      guard let id = meeting["id"] as? String, UUID(uuidString: id) != nil else {
+        throw NSError(
+          domain: "muesli.store", code: 20,
+          userInfo: [NSLocalizedDescriptionKey: "The backup contains an invalid meeting id"])
+      }
+    }
+    for folder in folders {
+      guard let id = folder["id"] as? String, UUID(uuidString: id) != nil else {
+        throw NSError(
+          domain: "muesli.store", code: 21,
+          userInfo: [NSLocalizedDescriptionKey: "The backup contains an invalid folder id"])
+      }
+    }
+
+    let created = ISO8601DateFormatter().string(from: Date())
+    for folder in folders {
+      guard let id = folder["id"] as? String,
+            let name = folder["name"] as? String
+      else { continue }
+      let order = (folder["sort_order"] as? NSNumber)?.intValue ?? 0
+      let color = folder["color"] as? String ?? ""
+      let parent = folder["parent_id"] as? String ?? ""
+      try run(
+        """
+        INSERT OR IGNORE INTO folders (id, name, color, sort_order, created_at, parent_id)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """, [id, name, color, order, created, parent])
+    }
+
+    var imported = 0
+    var skipped = 0
+    var importedIds: [String] = []
+    for meeting in meetings {
+      guard let id = meeting["id"] as? String else { continue }
+      let exists = try query(
+        "SELECT id FROM meetings WHERE id = ?", [id]).first != nil
+      if exists {
+        skipped += 1
+        continue
+      }
+      let dir = meetingsDir().appendingPathComponent(id).path
+      try run(
+        """
+        INSERT INTO meetings
+        (id, title, started_at, ended_at, duration_ms, language, model, status,
+         summary, error, dir, app, user_notes, speakers, folder_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, [
+          id,
+          meeting["title"] as? String ?? "",
+          meeting["started_at"] as? String ?? created,
+          meeting["ended_at"] as? String ?? "",
+          (meeting["duration_ms"] as? NSNumber)?.intValue ?? 0,
+          meeting["language"] as? String ?? "en",
+          meeting["model"] as? String ?? "",
+          meeting["status"] as? String ?? "recorded",
+          meeting["summary"] as? String ?? "",
+          meeting["error"] as? String ?? "",
+          dir,
+          meeting["app"] as? String ?? "",
+          meeting["user_notes"] as? String ?? "",
+          meeting["speakers"] as? String ?? "{}",
+          meeting["folder_id"] as? String ?? "",
+        ])
+
+      let segments = meeting["segments"] as? [[String: Any]] ?? []
+      for (index, segment) in segments.enumerated() {
+        let text = segment["text"] as? String ?? ""
+        try run(
+          """
+          INSERT INTO segments (meeting_id, idx, start_ms, end_ms, speaker, text)
+          VALUES (?, ?, ?, ?, ?, ?)
+          """, [
+            id,
+            index,
+            (segment["start_ms"] as? NSNumber)?.intValue ?? 0,
+            (segment["end_ms"] as? NSNumber)?.intValue ?? 0,
+            segment["speaker"] as? String ?? "Speaker 1",
+            text,
+          ])
+        try run(
+          "INSERT INTO segments_fts (text, meeting_id, idx) VALUES (?, ?, ?)",
+          [text, id, index])
+      }
+
+      let items = meeting["items"] as? [[String: Any]] ?? []
+      for item in items {
+        try run(
+          """
+          INSERT INTO items (meeting_id, kind, text, owner, quote, done)
+          VALUES (?, ?, ?, ?, ?, ?)
+          """, [
+            id,
+            item["kind"] as? String ?? "action",
+            item["text"] as? String ?? "",
+            item["owner"] as? String ?? "",
+            item["quote"] as? String ?? "",
+            (item["done"] as? NSNumber)?.intValue ?? 0,
+          ])
+      }
+      imported += 1
+      importedIds.append(id)
+    }
+    return ["imported": imported, "skipped": skipped, "importedIds": importedIds]
+  }
+
+  /// ~/Library/Application Support/com.muesli.app/meetings
+  func meetingsDir() -> URL {
+    let support = try? FileManager.default.url(
+      for: .applicationSupportDirectory, in: .userDomainMask,
+      appropriateFor: nil, create: true)
+    let base = support ?? URL(fileURLWithPath: NSHomeDirectory())
+    return base
+      .appendingPathComponent("com.muesli.app", isDirectory: true)
+      .appendingPathComponent("meetings", isDirectory: true)
   }
 
   func listNotes() throws -> [[String: Any]] {

@@ -13,6 +13,10 @@ export type Meeting = {
   error: string | null
   dir: string
   app: string | null
+  user_notes: string
+  speakers: string
+  enhanced_summary: string | null
+  folder_id: string | null
 }
 
 export type Segment = {

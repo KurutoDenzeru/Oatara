@@ -31,3 +31,7 @@ SAMPLE="$BUILD/two-speakers.wav"
 curl -sL -o "$SAMPLE" \
   "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/2-two-speakers-en.wav"
 "$BUILD/diarize" "$SAMPLE" "$MODELS/segmentation.onnx" "$MODELS/embedding.onnx"
+
+echo "Checking the backup archive"
+swiftc -o "$BUILD/backup" "$MODULE/tests/backup_check.swift"
+"$BUILD/backup"
