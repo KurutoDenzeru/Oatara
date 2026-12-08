@@ -92,6 +92,14 @@ export type BackupData = {
   meetings: unknown[]
 }
 
+export type SegmentHit = {
+  meeting_id: string
+  title: string
+  start_ms: number
+  text: string
+  speaker: string
+}
+
 type StoreModule = {
   listMeetings(): Promise<Meeting[]>
   getMeeting(id: string): Promise<MeetingDetail | null>
@@ -112,6 +120,12 @@ type StoreModule = {
     term: string,
     limit: number,
   ): Promise<Array<{ meeting_id: string; speaker: string; text: string }>>
+  segmentMatches(
+    words: string[],
+    limit: number,
+    folderId: string,
+  ): Promise<SegmentHit[]>
+  meetingAudio(id: string): Promise<string>
   saveSegments(
     meetingId: string,
     segments: Array<{ start_ms: number; end_ms: number; text: string }>,
@@ -178,6 +192,8 @@ export const store: StoreModule = native ?? {
   setItemDone: unavailable,
   deleteMeeting: unavailable,
   searchSegments: unavailable,
+  segmentMatches: unavailable,
+  meetingAudio: unavailable,
   saveSegments: unavailable,
   setSummary: unavailable,
   setEnhancedSummary: unavailable,

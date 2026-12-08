@@ -10,6 +10,7 @@ import {
 } from "react-native"
 
 import { app } from "../native/app"
+import { audio, type AudioState } from "../native/audio"
 import {
   store,
   storeAvailable,
@@ -58,6 +59,12 @@ export function MeetingsScreen() {
   const [result, setResult] = useState<string | null>(null)
   const [recipes, setRecipes] = useState<Recipe[]>(listRecipes([]))
   const [recipeId, setRecipeId] = useState("standard")
+  const [playing, setPlaying] = useState(false)
+  const [audioState, setAudioState] = useState<AudioState>({
+    playing: false,
+    position: 0,
+    duration: 0,
+  })
 
   const load = useCallback(() => {
     if (!storeAvailable) {
@@ -86,7 +93,7 @@ export function MeetingsScreen() {
   const open = useCallback((meeting: Meeting) => {
     store.getMeeting(meeting.id).then(
       (next) => {
-        if (next === null) {
+        if (next == null) {
           return
         }
         setDetail(next)
@@ -230,6 +237,29 @@ export function MeetingsScreen() {
       .catch((reason: Error) => setError(reason.message))
   }, [detail])
 
+  const toggleAudio = useCallback(() => {
+    if (detail === null) {
+      return
+    }
+    if (playing) {
+      audio.pause().then(setAudioState, (reason: Error) => setError(reason.message))
+      return
+    }
+    store.meetingAudio(detail.id).then((path) => {
+      if (path === "") {
+        setError("This meeting has no audio.")
+        return
+      }
+      audio
+        .play(path)
+        .then((state) => {
+          setAudioState(state)
+          setPlaying(state.playing)
+        })
+        .catch((reason: Error) => setError(reason.message))
+    }, (reason: Error) => setError(reason.message))
+  }, [detail, playing])
+
   if (detail !== null) {
     const names = speakerNames(detail)
     const speakers = [...new Set(detail.segments.map((segment) => segment.speaker))]
@@ -303,7 +333,7 @@ export function MeetingsScreen() {
                 onPress={() => toggleItem(item.id, item.done)}
               >
                 <Text style={styles.checkbox}>{item.done === 0 ? "☐" : "☑"}</Text>
-                <Text style={styles.body}>
+                <Text style={styles.bodyFlex}>
                   {item.kind === "decision" ? "Decision" : "Action"}
                   {item.owner === "" ? "" : ` · ${item.owner}`}: {item.text}
                 </Text>
@@ -363,6 +393,23 @@ export function MeetingsScreen() {
                 </Text>
               </Pressable>
             ))}
+          </View>
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.label}>Recording</Text>
+          <View style={styles.row}>
+            <Pressable onPress={toggleAudio} style={styles.action}>
+              <Text style={styles.actionLabel}>
+                {playing ? "Pause" : "Play the recording"}
+              </Text>
+            </Pressable>
+            {audioState.duration === 0 ? null : (
+              <Text style={styles.muted}>
+                {Math.floor(audioState.position)}s of{" "}
+                {Math.floor(audioState.duration)}s
+              </Text>
+            )}
           </View>
         </View>
 
@@ -527,6 +574,8 @@ const styles = StyleSheet.create({
     color: theme.foreground,
     fontSize: 13,
     lineHeight: 19,
+  },
+  bodyFlex: {
     flex: 1,
   },
   input: {

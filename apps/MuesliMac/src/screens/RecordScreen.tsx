@@ -47,7 +47,8 @@ export function RecordScreen() {
     if (detectAvailable) {
       void detect
         .detect()
-        .then(setDetected)
+        // The native module answers with nothing when no meeting is open.
+        .then((found) => setDetected(found ?? null))
         .catch(() => setDetected(null))
     }
     if (liveAvailable) {

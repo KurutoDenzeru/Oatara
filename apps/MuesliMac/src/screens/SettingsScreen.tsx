@@ -9,6 +9,7 @@ import {
 } from "react-native"
 
 import { app } from "../native/app"
+import { audio, type AudioState } from "../native/audio"
 import { backup, type BackupArchive } from "../native/backup"
 import { calendar, calendarAvailable } from "../native/calendar"
 import {

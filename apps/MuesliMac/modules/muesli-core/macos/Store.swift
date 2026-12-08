@@ -668,6 +668,90 @@ final class Store {
       """, ["%\(term)%", limit])
   }
 
+  /// The transcript excerpts that match the question.
+  ///
+  /// The full-text index answers first; a scan takes over when the index has
+  /// nothing, so a question always finds something.
+  func segmentMatches(
+    words: [String],
+    limit: Int,
+    folderId: String
+  ) throws -> [[String: Any]] {
+    try open()
+    if let expression = Self.ftsQuery(words) {
+      let hits = try query(
+        """
+        SELECT f.meeting_id, m.title, s.start_ms, f.text, s.speaker
+        FROM segments_fts f
+        JOIN meetings m ON m.id = f.meeting_id
+        JOIN segments s ON s.meeting_id = f.meeting_id AND s.idx = f.idx
+        WHERE segments_fts MATCH ?
+          AND (? = '' OR m.folder_id = ?)
+        ORDER BY rank
+        LIMIT ?
+        """, [expression, folderId, folderId, limit])
+      if !hits.isEmpty {
+        return hits
+      }
+    }
+    return try scanMatches(words: words, limit: limit, folderId: folderId)
+  }
+
+  /// The hits a plain scan finds when the index has nothing.
+  private func scanMatches(
+    words: [String],
+    limit: Int,
+    folderId: String
+  ) throws -> [[String: Any]] {
+    var hits: [[String: Any]] = []
+    var seen = Set<String>()
+    for word in words {
+      let trimmed = word.trimmingCharacters(in: .whitespaces)
+      if trimmed.count < 3 {
+        continue
+      }
+      let rows = try query(
+        """
+        SELECT s.meeting_id, m.title, s.start_ms, s.text, s.speaker
+        FROM segments s JOIN meetings m ON m.id = s.meeting_id
+        WHERE s.text LIKE ?
+          AND (? = '' OR m.folder_id = ?)
+        ORDER BY m.started_at DESC, s.idx
+        LIMIT ?
+        """, ["%\(trimmed)%", folderId, folderId, limit])
+      for row in rows {
+        let key = "\(row["meeting_id"] as? String ?? "")-\(row["start_ms"] as? Int64 ?? 0)"
+        if seen.contains(key) {
+          continue
+        }
+        seen.insert(key)
+        hits.append(row)
+      }
+    }
+    return hits
+  }
+
+  /// The FTS5 expression: each word as a prefix, joined with OR.
+  static func ftsQuery(_ words: [String]) -> String? {
+    let terms: [String] = words.compactMap { word in
+      guard !word.isEmpty,
+            word.allSatisfy({ $0.isLetter || $0.isNumber })
+      else { return nil }
+      return "\"\(word)\"*"
+    }
+    return terms.isEmpty ? nil : terms.joined(separator: " OR ")
+  }
+
+  /// The meeting audio, or nothing when the file is gone.
+  func meetingAudio(_ id: String) throws -> String {
+    try open()
+    guard let row = try query("SELECT dir FROM meetings WHERE id = ?", [id]).first,
+          let dir = row["dir"] as? String
+    else { return "" }
+    let path = URL(fileURLWithPath: dir).appendingPathComponent("mixed.wav")
+    return FileManager.default.fileExists(atPath: path.path) ? path.path : ""
+  }
+
   /// Replaces the transcript of one meeting with the model output.
   func saveSegments(meetingId: String, segments: [[String: Any]]) throws {
     try open()

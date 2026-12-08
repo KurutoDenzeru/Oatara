@@ -573,4 +573,33 @@ final class MuesliStore: NSObject {
       reject("store_rename_note", error.localizedDescription, error)
     }
   }
+
+  @objc func segmentMatches(
+    _ words: NSArray,
+    limit: NSNumber,
+    folderId: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      let terms = words.compactMap { $0 as? String }
+      resolve(
+        try Store.shared.segmentMatches(
+          words: terms, limit: limit.intValue, folderId: folderId))
+    } catch {
+      reject("store_segment_matches", error.localizedDescription, error)
+    }
+  }
+
+  @objc func meetingAudio(
+    _ id: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      resolve(try Store.shared.meetingAudio(id))
+    } catch {
+      reject("store_meeting_audio", error.localizedDescription, error)
+    }
+  }
 }

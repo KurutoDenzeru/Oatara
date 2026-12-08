@@ -36,6 +36,10 @@ echo "Checking the backup archive"
 swiftc -o "$BUILD/backup" "$MODULE/tests/backup_check.swift"
 "$BUILD/backup"
 
+echo "Checking the audio playback"
+swiftc -o "$BUILD/audio" "$MODULE/tests/audio_check.swift"
+"$BUILD/audio"
+
 echo "Checking the live preview"
 MODELS_DIR="$HOME/Library/Application Support/com.muesli.app/models/whisper-small"
 if [ ! -f "$MODELS_DIR/small-encoder.int8.onnx" ]; then

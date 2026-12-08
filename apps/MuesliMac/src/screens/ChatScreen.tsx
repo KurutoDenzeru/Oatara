@@ -28,13 +28,14 @@ const CHAT_SCOPE = "library"
 /** One keyword from the question, so answers can quote the library. */
 async function ground(question: string): Promise<string> {
   const words = question.toLowerCase().match(/[a-z]{4,}/g) ?? []
-  const term = words.sort((a, b) => b.length - a.length)[0]
-  if (term === undefined) {
+  if (words.length === 0) {
     return ""
   }
   try {
-    const hits = await store.searchSegments(term, 4)
-    return hits.map((hit) => `[${hit.speaker}] ${hit.text}`).join("\n")
+    const hits = await store.segmentMatches(words.slice(0, 6), 6, "")
+    return hits
+      .map((hit) => `[${hit.speaker}] ${hit.text} (${hit.title})`)
+      .join("\n")
   } catch {
     return ""
   }
