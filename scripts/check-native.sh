@@ -35,3 +35,22 @@ curl -sL -o "$SAMPLE" \
 echo "Checking the backup archive"
 swiftc -o "$BUILD/backup" "$MODULE/tests/backup_check.swift"
 "$BUILD/backup"
+
+echo "Checking the live preview"
+MODELS_DIR="$HOME/Library/Application Support/com.muesli.app/models/whisper-small"
+if [ ! -f "$MODELS_DIR/small-encoder.int8.onnx" ]; then
+  echo "The speech model is missing. Install it from the app first." >&2
+  exit 1
+fi
+clang -o "$BUILD/live" \
+  "$MODULE/tests/live_check.c" \
+  -I"$MODULE/third_party/include" \
+  "$MODULE"/third_party/lib/*.a \
+  -lc++ -framework CoreFoundation -framework Foundation
+CLIP="$BUILD/clip.wav"
+ffmpeg -y -loglevel error -i "$HOME/Library/Application Support/com.muesli.app/meetings/4ced048c-e038-4a8d-ab2d-e0a15ececafa/system.wav" \
+  -t 30 -ar 16000 -ac 1 "$CLIP"
+"$BUILD/live" "$CLIP" \
+  "$MODELS_DIR/small-encoder.int8.onnx" \
+  "$MODELS_DIR/small-decoder.int8.onnx" \
+  "$MODELS_DIR/small-tokens.txt"

@@ -1,6 +1,7 @@
 #import <AVFoundation/AVFoundation.h>
 #import <Foundation/Foundation.h>
 #import <React/RCTBridgeModule.h>
+#import <React/RCTEventEmitter.h>
 
 #if __has_include(<sherpa-onnx/c-api/c-api.h>)
 #import <sherpa-onnx/c-api/c-api.h>
@@ -399,6 +400,18 @@ static NSArray<MuesliSegment *> *MuesliTranscribeSamples(NSData *samples,
 @implementation MuesliTurn
 @end
 
+/// A chunk of the transcript while the meeting still runs.
+@interface MuesliLiveSegment : NSObject
+@property(nonatomic, assign) int64_t startMs;
+@property(nonatomic, assign) int64_t endMs;
+@property(nonatomic, copy) NSString *text;
+/// Audio skipped before this window because the model fell behind.
+@property(nonatomic, assign) int64_t skippedMs;
+@end
+
+@implementation MuesliLiveSegment
+@end
+
 /// Names the speakers in one recording.
 ///
 /// The models are the same two the Rust app used: a pyannote segmentation
@@ -482,6 +495,321 @@ static NSArray<MuesliTurn *> *MuesliDiarizeSamples(NSData *samples, NSError **er
   SherpaOnnxDestroyOfflineSpeakerDiarization(diarizer);
   return turns;
 }
+#endif
+
+/// The live preview reads the growing source files in windows, mixes them, and
+/// decodes each window while the meeting still runs.
+///
+/// The preview is best-effort. Windows overlap and the seam text is deduped, so
+/// the preview does not repeat itself; a slow model can still fall behind, so
+/// the final transcript after the meeting stays the source of truth.
+static const int64_t kLiveWindowSeconds = 8;
+static const int64_t kLiveOverlapSeconds = 2;
+static const int64_t kLiveMinTailSeconds = 2;
+/// A slow model must not fall minutes behind the room. One window of slack
+/// keeps the preview near live; anything older is skipped and marked.
+static const int64_t kLiveMaxBacklogWindows = 1;
+
+/// The samples in a WAV that is still being written.
+///
+/// The header's size field is only patched when the writer finishes, so the
+/// length comes from the file size minus the data chunk offset.
+static int64_t MuesliPcmLength(NSString *path) {
+  NSDictionary *attributes = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil];
+  if (attributes == nil) {
+    return 0;
+  }
+  NSData *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil];
+  if (data.length < 44) {
+    return 0;
+  }
+  const uint8_t *bytes = (const uint8_t *)data.bytes;
+  // The RIFF header is 12 bytes and the fmt chunk is 8 + its size.
+  uint32_t fmtSize = bytes[16] | (bytes[17] << 8) | (bytes[18] << 16) | ((uint32_t)bytes[19] << 24);
+  int64_t offset = 12 + 8 + fmtSize;
+  if (offset + 8 > (int64_t)data.length) {
+    return 0;
+  }
+  if (memcmp(bytes + offset, "data", 4) != 0) {
+    return 0;
+  }
+  uint64_t total = (uint64_t)[attributes fileSize];
+  if (total <= (uint64_t)offset) {
+    return 0;
+  }
+  return (int64_t)((total - (uint64_t)offset) / 2);
+}
+
+/// Reads a window of samples from a WAV that is still being written.
+static float *MuesliReadWindow(NSString *path, int64_t start, int64_t length) {
+  float *out = (float *)calloc((size_t)length, sizeof(float));
+  if (out == NULL || path == nil || length <= 0) {
+    return out;
+  }
+  NSData *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil];
+  if (data == nil) {
+    return out;
+  }
+  const uint8_t *bytes = (const uint8_t *)data.bytes;
+  if (data.length < 44) {
+    return out;
+  }
+  uint32_t fmtSize = bytes[16] | (bytes[17] << 8) | (bytes[18] << 16) | ((uint32_t)bytes[19] << 24);
+  int64_t offset = 12 + 8 + fmtSize;
+  if (offset + 8 > (int64_t)data.length) {
+    return out;
+  }
+  int64_t from = offset + start * 2;
+  if (from < 0 || from >= (int64_t)data.length) {
+    return out;
+  }
+  int64_t available = ((int64_t)data.length - from) / 2;
+  int64_t count = MIN(length, available);
+  for (int64_t index = 0; index < count; index++) {
+    const uint8_t *sample = bytes + from + index * 2;
+    int16_t value = (int16_t)(sample[0] | (sample[1] << 8));
+    out[index] = (float)value / 32768.0f;
+  }
+  return out;
+}
+
+/// Where the preview resumes when the model fell behind.
+///
+/// `nil` means the backlog is short enough to keep reading in order.
+static NSNumber *MuesliSkipTarget(int64_t next, int64_t available, int64_t window) {
+  int64_t backlog = MAX(0, available - next);
+  if (backlog <= kLiveMaxBacklogWindows * window) {
+    return nil;
+  }
+  int64_t target = MAX(0, available - window);
+  return target > next ? @(target) : nil;
+}
+
+#if MUESLI_HAS_SHERPA
+/// The live preview loop.
+///
+/// One recognizer is built once and reused for every window, because building
+/// it takes seconds.
+@interface MuesliLive : RCTEventEmitter <RCTBridgeModule>
+@property(nonatomic, copy) NSString *micPath;
+@property(nonatomic, copy) NSString *systemPath;
+@property(nonatomic, copy) NSString *language;
+@property(nonatomic, assign) BOOL hasListeners;
+@property(nonatomic, assign) BOOL stopping;
+@property(nonatomic, assign) int64_t next;
+@property(nonatomic, assign) int64_t skippedMs;
+@property(nonatomic, copy) NSString *previous;
+@property(nonatomic, assign) const SherpaOnnxOfflineRecognizer *recognizer;
+@end
+
+@implementation MuesliLive
+
+RCT_EXPORT_MODULE();
+
++ (MuesliLive *)shared {
+  static MuesliLive *instance = nil;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    instance = [MuesliLive new];
+  });
+  return instance;
+}
+
+- (NSArray<NSString *> *)supportedEvents {
+  return @[ @"muesli:live" ];
+}
+
+RCT_REMAP_METHOD(startLive,
+                 startLive:(NSString *)micPath
+                 systemPath:(NSString *)systemPath
+                 language:(NSString *)language
+                 resolver:(RCTPromiseResolveBlock)resolve
+                 rejecter:(RCTPromiseRejectBlock)reject) {
+  if (![self startWithMic:micPath system:systemPath language:language]) {
+    reject(@"live_start", @"The live preview cannot start", nil);
+    return;
+  }
+  resolve(nil);
+}
+
+RCT_REMAP_METHOD(stopLive,
+                 stopLive:(RCTPromiseResolveBlock)resolve
+                 rejecter:(RCTPromiseRejectBlock)reject) {
+  [self stop];
+  resolve(nil);
+}
+
+- (void)startObserving {
+  self.hasListeners = YES;
+}
+
+- (void)stopObserving {
+  self.hasListeners = NO;
+}
+
+/// Starts the preview. Returns false when the model cannot be loaded.
+- (BOOL)startWithMic:(NSString *)micPath system:(NSString *)systemPath language:(NSString *)language {
+  [self stop];
+  self.micPath = micPath;
+  self.systemPath = systemPath;
+  self.language = language;
+  self.next = 0;
+  self.skippedMs = 0;
+  self.previous = @"";
+  self.stopping = NO;
+
+  NSString *root = [MuesliDataDir() stringByAppendingPathComponent:@"models/whisper-small"];
+  NSFileManager *files = [NSFileManager defaultManager];
+  NSString *encoder = nil;
+  NSString *decoder = nil;
+  for (NSString *name in @[ @"small-encoder.int8.onnx", @"small-encoder.onnx" ]) {
+    NSString *candidate = [root stringByAppendingPathComponent:name];
+    if ([files fileExistsAtPath:candidate]) {
+      encoder = candidate;
+      break;
+    }
+  }
+  for (NSString *name in @[ @"small-decoder.int8.onnx", @"small-decoder.onnx" ]) {
+    NSString *candidate = [root stringByAppendingPathComponent:name];
+    if ([files fileExistsAtPath:candidate]) {
+      decoder = candidate;
+      break;
+    }
+  }
+  NSString *tokens = [root stringByAppendingPathComponent:@"small-tokens.txt"];
+  if (encoder == nil || decoder == nil || ![files fileExistsAtPath:tokens]) {
+    return NO;
+  }
+
+  SherpaOnnxOfflineRecognizerConfig config;
+  memset(&config, 0, sizeof(config));
+  config.feat_config.sample_rate = kSampleRate;
+  config.feat_config.feature_dim = 80;
+  config.model_config.whisper.encoder = encoder.UTF8String;
+  config.model_config.whisper.decoder = decoder.UTF8String;
+  config.model_config.whisper.language = language.UTF8String;
+  config.model_config.whisper.task = "transcribe";
+  config.model_config.tokens = tokens.UTF8String;
+  config.model_config.provider = "cpu";
+  config.model_config.num_threads = 2;
+  config.decoding_method = "greedy_search";
+  self.recognizer = SherpaOnnxCreateOfflineRecognizer(&config);
+  if (self.recognizer == NULL) {
+    return NO;
+  }
+
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    [self run];
+  });
+  return YES;
+}
+
+- (void)stop {
+  self.stopping = YES;
+  if (self.recognizer != NULL) {
+    SherpaOnnxDestroyOfflineRecognizer(self.recognizer);
+    self.recognizer = NULL;
+  }
+}
+
+- (void)run {
+  const int64_t window = kLiveWindowSeconds * kSampleRate;
+  const int64_t step = window - kLiveOverlapSeconds * kSampleRate;
+  const int64_t minimum = kLiveMinTailSeconds * kSampleRate;
+
+  while (!self.stopping) {
+    int64_t micLength = self.micPath.length > 0 ? MuesliPcmLength(self.micPath) : 0;
+    int64_t systemLength = self.systemPath.length > 0 ? MuesliPcmLength(self.systemPath) : 0;
+    int64_t available = MAX(micLength, systemLength);
+    int64_t remaining = MAX(0, available - self.next);
+
+    if (remaining >= window || (self.stopping && remaining >= minimum)) {
+      int64_t take = MIN(remaining, window);
+      float *mic = MuesliReadWindow(self.micPath.length > 0 ? self.micPath : nil, self.next, take);
+      float *system = MuesliReadWindow(self.systemPath.length > 0 ? self.systemPath : nil, self.next, take);
+
+      const SherpaOnnxOfflineStream *stream = SherpaOnnxCreateOfflineStream(self.recognizer);
+      if (stream != NULL) {
+        float *mixed = (float *)calloc((size_t)take, sizeof(float));
+        if (mixed != NULL) {
+          for (int64_t index = 0; index < take; index++) {
+            mixed[index] = mic[index] + system[index];
+          }
+          SherpaOnnxAcceptWaveformOffline(stream, kSampleRate, mixed, (int32_t)take);
+          SherpaOnnxDecodeOfflineStream(self.recognizer, stream);
+          const SherpaOnnxOfflineRecognizerResult *result =
+              SherpaOnnxGetOfflineStreamResult(stream);
+          if (result != NULL) {
+            NSString *text = result->text == NULL
+                                 ? @""
+                                 : [NSString stringWithUTF8String:result->text];
+            SherpaOnnxDestroyOfflineRecognizerResult(result);
+            text = [text stringByTrimmingCharactersInSet:
+                              NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            if (text.length > 0) {
+              // The windows overlap, so the model hears the seam twice.
+              NSUInteger overlap = MuesliLeadingOverlap(self.previous, text);
+              if (overlap > 0) {
+                NSArray *words = [text componentsSeparatedByCharactersInSet:
+                                             NSCharacterSet.whitespaceCharacterSet];
+                NSMutableArray *kept = [NSMutableArray array];
+                NSUInteger skipped = 0;
+                for (NSString *word in words) {
+                  if (skipped < overlap && MuesliNormalizeWord(word).length > 0) {
+                    skipped++;
+                    continue;
+                  }
+                  [kept addObject:word];
+                }
+                text = [kept componentsJoinedByString:@" "];
+              }
+              if (text.length > 0) {
+                self.previous = text;
+                [self emitSegmentFrom:self.next to:self.next + take text:text];
+              }
+            }
+          }
+          free(mixed);
+        }
+        SherpaOnnxDestroyOfflineStream(stream);
+      }
+      free(mic);
+      free(system);
+
+      self.next += take >= window ? step : take;
+      NSNumber *target = MuesliSkipTarget(self.next, available, window);
+      if (target != nil) {
+        // The final transcript still covers this audio; the preview records the
+        // gap instead of riding the backlog forever.
+        self.skippedMs += (target.longLongValue - self.next) * 1000 / kSampleRate;
+        self.next = target.longLongValue;
+        self.previous = @"";
+      }
+      continue;
+    }
+    if (self.stopping) {
+      break;
+    }
+    [NSThread sleepForTimeInterval:0.5];
+  }
+}
+
+- (void)emitSegmentFrom:(int64_t)start to:(int64_t)end text:(NSString *)text {
+  if (!self.hasListeners) {
+    return;
+  }
+  int64_t skipped = self.skippedMs;
+  self.skippedMs = 0;
+  [self sendEventWithName:@"muesli:live"
+                     body:@{
+                       @"start_ms" : @(start * 1000 / kSampleRate),
+                       @"end_ms" : @(end * 1000 / kSampleRate),
+                       @"text" : text,
+                       @"skipped_ms" : @(skipped),
+                     }];
+}
+
+@end
 #endif
 
 @interface MuesliTranscriber : NSObject <RCTBridgeModule>

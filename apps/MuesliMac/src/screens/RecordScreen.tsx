@@ -8,6 +8,7 @@ import {
   type Permissions,
 } from "../native/core"
 import { detect, detectAvailable, type DetectedMeeting } from "../native/detect"
+import { live, liveAvailable, onLiveSegment } from "../native/live"
 import { store } from "../native/store"
 import { transcribeMeeting } from "../native/transcription"
 import { transcriberAvailable } from "../native/transcriber"
@@ -21,6 +22,7 @@ export function RecordScreen() {
   const [status, setStatus] = useState<Status>("idle")
   const [recordingDir, setRecordingDir] = useState<string | null>(null)
   const [detected, setDetected] = useState<DetectedMeeting | null>(null)
+  const [liveText, setLiveText] = useState<string[]>([])
   const [result, setResult] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -48,13 +50,28 @@ export function RecordScreen() {
         .then(setDetected)
         .catch(() => setDetected(null))
     }
+    if (liveAvailable) {
+      return onLiveSegment((segment) => {
+        setLiveText((current) => [...current, segment.text])
+      })
+    }
+    return undefined
   }, [])
 
   const start = useCallback(() => {
     setError(null)
     setStatus("recording")
+    setLiveText([])
     core.startRecording().then(
-      (started) => setRecordingDir(started.dir),
+      (started) => {
+        setRecordingDir(started.dir)
+        // The preview reads the files while they grow, so it starts with the
+        // capture. A model that is missing is not an error: the transcript
+        // after the meeting still works.
+        live
+          .startLive(`${started.dir}/mic.wav`, `${started.dir}/system.wav`, "en")
+          .catch(() => undefined)
+      },
       (reason: Error) => {
         setError(reason.message)
         setStatus("idle")
@@ -67,6 +84,7 @@ export function RecordScreen() {
       return
     }
     setStatus("saving")
+    live.stopLive().catch(() => undefined)
     core.stopRecording(recordingDir).then(
       (saved) => {
         const finished = new Date()
@@ -173,6 +191,17 @@ export function RecordScreen() {
         </Pressable>
       </View>
 
+      {liveText.length === 0 ? null : (
+        <View style={styles.card}>
+          <Text style={styles.label}>Live transcript</Text>
+          {liveText.map((line, index) => (
+            <Text key={index} style={styles.body}>
+              {line}
+            </Text>
+          ))}
+        </View>
+      )}
+
       {error === null ? null : <Text style={styles.error}>{error}</Text>}
       {result === null ? null : (
         <Text style={styles.result}>Saved {result}</Text>
@@ -213,6 +242,18 @@ const styles = StyleSheet.create({
     gap: 0,
     borderWidth: 1,
     borderColor: theme.border,
+  },
+  label: {
+    color: theme.muted,
+    fontSize: 11,
+    fontWeight: "600",
+    textTransform: "uppercase",
+  },
+  body: {
+    color: theme.foreground,
+    fontSize: 13,
+    lineHeight: 19,
+    paddingVertical: 2,
   },
   row: {
     flexDirection: "row",
