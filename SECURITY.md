@@ -63,12 +63,12 @@ you no longer use at any time.
 Muesli makes no outbound request on its own. Every request comes from an action
 you take, and goes only to the destination you configure:
 
-| Action                 | Destination                                                                               |
-| ---------------------- | ----------------------------------------------------------------------------------------- |
-| Install a speech model | `github.com` (k2-fsa/sherpa-onnx releases)                                                |
-| Write notes or chat    | The provider base URL you set: a cloud API, or `localhost` for Ollama                     |
-| Back up                | The WebDAV, S3, or GitHub endpoint you configure                                          |
-| Open a link            | Your default browser                                                                      |
+| Action                 | Destination                                                           |
+| ---------------------- | --------------------------------------------------------------------- |
+| Install a speech model | `github.com` (k2-fsa/sherpa-onnx releases)                            |
+| Write notes or chat    | The provider base URL you set: a cloud API, or `localhost` for Ollama |
+| Back up                | The WebDAV, S3, or GitHub endpoint you configure                      |
+| Open a link            | Your default browser                                                  |
 
 Muesli never listens on a network port.
 
@@ -77,11 +77,11 @@ does not contact Google or Microsoft and stores no calendar credentials.
 
 ## Permissions
 
-| Permission       | Used for                                                     | If denied                  |
-| ---------------- | ------------------------------------------------------------ | -------------------------- |
-| Microphone       | Recording the room                                            | System audio capture only  |
-| Screen Recording | System audio through ScreenCaptureKit, and meeting detection | Microphone capture only    |
-| Calendar         | Upcoming meetings and the events you write                  | The calendar stays hidden  |
+| Permission       | Used for                                                     | If denied                 |
+| ---------------- | ------------------------------------------------------------ | ------------------------- |
+| Microphone       | Recording the room                                           | System audio capture only |
+| Screen Recording | System audio through ScreenCaptureKit, and meeting detection | Microphone capture only   |
+| Calendar         | Upcoming meetings and the events you write                   | The calendar stays hidden |
 
 Muesli has no camera, contacts, location, or accessibility permission.
 
