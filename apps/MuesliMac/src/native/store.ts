@@ -23,8 +23,18 @@ export type Segment = {
   text: string
 }
 
+export type Item = {
+  id: number
+  kind: string
+  text: string
+  owner: string
+  quote: string
+  done: number
+}
+
 export type MeetingDetail = Meeting & {
   segments: Segment[]
+  items: Item[]
 }
 
 export type Note = {
@@ -51,6 +61,12 @@ type StoreModule = {
     meetingId: string,
     segments: Array<{ start_ms: number; end_ms: number; text: string }>,
   ): Promise<void>
+  setSummary(meetingId: string, summary: string): Promise<void>
+  setEnhancedSummary(meetingId: string, summary: string): Promise<void>
+  replaceItems(
+    meetingId: string,
+    items: Array<{ kind: string; text: string; owner?: string; quote?: string }>,
+  ): Promise<void>
 }
 
 const native = NativeModules.MuesliStore as StoreModule | undefined
@@ -69,4 +85,7 @@ export const store: StoreModule = native ?? {
   finishMeeting: unavailable,
   searchSegments: unavailable,
   saveSegments: unavailable,
+  setSummary: unavailable,
+  setEnhancedSummary: unavailable,
+  replaceItems: unavailable,
 }

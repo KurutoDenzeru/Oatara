@@ -62,7 +62,43 @@ final class Store {
       SELECT idx, start_ms, end_ms, speaker, text
       FROM segments WHERE meeting_id = ? ORDER BY idx
       """, [id])
+    result["items"] = try query(
+      """
+      SELECT id, kind, text, owner, quote, done
+      FROM items WHERE meeting_id = ? ORDER BY id
+      """, [id])
     return result
+  }
+
+  /// Stores the summary of one meeting and marks it ready.
+  func setSummary(_ id: String, summary: String) throws {
+    try open()
+    try run(
+      "UPDATE meetings SET summary = ?, status = 'ready', error = NULL WHERE id = ?",
+      [summary, id])
+  }
+
+  /// Stores the formatted variant of the note. The first note stays untouched.
+  func setEnhancedSummary(_ id: String, summary: String) throws {
+    try open()
+    try run("UPDATE meetings SET enhanced_summary = ? WHERE id = ?", [summary, id])
+  }
+
+  /// Replaces the action items and the decisions of one meeting.
+  func replaceItems(_ id: String, items: [[String: Any]]) throws {
+    try open()
+    try run("DELETE FROM items WHERE meeting_id = ?", [id])
+    for item in items {
+      let kind = item["kind"] as? String ?? "action"
+      let text = item["text"] as? String ?? ""
+      let owner = item["owner"] as? String ?? ""
+      let quote = item["quote"] as? String ?? ""
+      try run(
+        """
+        INSERT INTO items (meeting_id, kind, text, owner, quote, done)
+        VALUES (?, ?, ?, ?, ?, 0)
+        """, [id, kind, text, owner, quote])
+    }
   }
 
   func listNotes() throws -> [[String: Any]] {

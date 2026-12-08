@@ -7,6 +7,7 @@ import {
   type Meeting,
   type MeetingDetail,
 } from "../native/store"
+import { summarize } from "../native/summary"
 import { theme } from "../theme"
 
 function formatDate(value: string): string {
@@ -26,6 +27,7 @@ export function MeetingsScreen() {
   const [meetings, setMeetings] = useState<Meeting[]>([])
   const [detail, setDetail] = useState<MeetingDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     if (!storeAvailable) {
@@ -48,6 +50,33 @@ export function MeetingsScreen() {
     )
   }, [])
 
+  const generateSummary = useCallback(() => {
+    if (detail === null || busy) {
+      return
+    }
+    const transcript = detail.segments
+      .map((segment) => `[${segment.speaker}] ${segment.text}`)
+      .join("\n")
+    if (transcript.trim() === "") {
+      setError("This meeting has no transcript yet.")
+      return
+    }
+    setBusy(true)
+    setError(null)
+    summarize(transcript, { language: detail.language })
+      .then(async (result) => {
+        await store.setSummary(detail.id, result.summary)
+        await store.replaceItems(detail.id, [
+          ...result.actions.map((item) => ({ ...item, kind: "action" })),
+          ...result.decisions.map((item) => ({ ...item, kind: "decision" })),
+        ])
+        const next = await store.getMeeting(detail.id)
+        setDetail(next)
+      })
+      .catch((reason: Error) => setError(reason.message))
+      .finally(() => setBusy(false))
+  }, [busy, detail])
+
   if (detail !== null) {
     return (
       <View style={styles.screen}>
@@ -64,6 +93,22 @@ export function MeetingsScreen() {
             <Text style={styles.body}>{detail.summary}</Text>
           </View>
         )}
+        {detail.items.length === 0 ? null : (
+          <View style={styles.card}>
+            {detail.items.map((item) => (
+              <Text key={item.id} style={styles.body}>
+                {item.kind === "decision" ? "Decision" : "Action"}
+                {item.owner === "" ? "" : ` · ${item.owner}`}: {item.text}
+              </Text>
+            ))}
+          </View>
+        )}
+        <Pressable onPress={generateSummary} style={styles.action}>
+          <Text style={styles.actionLabel}>
+            {busy ? "Writing the summary…" : "Generate summary"}
+          </Text>
+        </Pressable>
+        {error === null ? null : <Text style={styles.error}>{error}</Text>}
         <FlatList
           data={detail.segments}
           keyExtractor={(segment) => String(segment.idx)}
@@ -180,5 +225,17 @@ const styles = StyleSheet.create({
   error: {
     color: theme.danger,
     fontSize: 13,
+  },
+  action: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: theme.radius,
+    backgroundColor: theme.accent,
+  },
+  actionLabel: {
+    color: theme.background,
+    fontSize: 13,
+    fontWeight: "600",
   },
 })

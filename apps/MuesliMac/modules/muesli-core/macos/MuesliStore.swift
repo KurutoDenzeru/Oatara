@@ -133,4 +133,46 @@ final class MuesliStore: NSObject {
       reject("store_save_segments", error.localizedDescription, error)
     }
   }
+
+  @objc func setSummary(
+    _ meetingId: String,
+    summary: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      try Store.shared.setSummary(meetingId, summary: summary)
+      resolve(nil)
+    } catch {
+      reject("store_set_summary", error.localizedDescription, error)
+    }
+  }
+
+  @objc func setEnhancedSummary(
+    _ meetingId: String,
+    summary: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      try Store.shared.setEnhancedSummary(meetingId, summary: summary)
+      resolve(nil)
+    } catch {
+      reject("store_set_enhanced_summary", error.localizedDescription, error)
+    }
+  }
+
+  @objc func replaceItems(
+    _ meetingId: String,
+    items: [[String: Any]],
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      try Store.shared.replaceItems(meetingId, items: items)
+      resolve(nil)
+    } catch {
+      reject("store_replace_items", error.localizedDescription, error)
+    }
+  }
 }

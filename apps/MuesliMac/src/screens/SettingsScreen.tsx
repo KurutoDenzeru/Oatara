@@ -8,6 +8,8 @@ import {
   View,
 } from "react-native"
 
+import { calendar, calendarAvailable } from "../native/calendar"
+import { models, modelsAvailable } from "../native/models"
 import { settings, settingsAvailable, type AppSettings } from "../native/settings"
 import { theme } from "../theme"
 
@@ -16,6 +18,9 @@ export function SettingsScreen() {
   const [model, setModel] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const [calendarState, setCalendarState] = useState("unknown")
+  const [speakerModels, setSpeakerModels] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
     if (!settingsAvailable) {
@@ -30,6 +35,18 @@ export function SettingsScreen() {
       },
       (reason: Error) => setError(reason.message),
     )
+    if (calendarAvailable) {
+      calendar.status().then(
+        (status) => setCalendarState(status.state),
+        () => setCalendarState("unknown"),
+      )
+    }
+    if (modelsAvailable) {
+      models
+        .diarizationInstalled()
+        .then(setSpeakerModels)
+        .catch(() => setSpeakerModels(false))
+    }
   }, [])
 
   const save = useCallback(() => {
@@ -49,6 +66,30 @@ export function SettingsScreen() {
     ["Agent", String(values.ai_acp_command ?? "none")],
     ["Ollama", String(values.ollama_url ?? "http://127.0.0.1:11434")],
   ]
+
+  const grantCalendar = useCallback(() => {
+    if (!calendarAvailable || busy) {
+      return
+    }
+    setBusy(true)
+    calendar
+      .requestAccess()
+      .then((status) => setCalendarState(status.state))
+      .catch((reason: Error) => setError(reason.message))
+      .finally(() => setBusy(false))
+  }, [busy])
+
+  const installSpeakerModels = useCallback(() => {
+    if (!modelsAvailable || busy) {
+      return
+    }
+    setBusy(true)
+    models
+      .installDiarizationModels()
+      .then(() => setSpeakerModels(true))
+      .catch((reason: Error) => setError(reason.message))
+      .finally(() => setBusy(false))
+  }, [busy])
 
   return (
     <ScrollView contentContainerStyle={styles.screen}>
@@ -75,6 +116,36 @@ export function SettingsScreen() {
         />
         <Pressable onPress={save} style={styles.button}>
           <Text style={styles.buttonLabel}>{saved ? "Saved" : "Save"}</Text>
+        </Pressable>
+      </View>
+      <View style={styles.card}>
+        <Text style={styles.label}>Calendar</Text>
+        <Text style={styles.value}>
+          {calendarState === "granted"
+            ? "Connected"
+            : calendarState === "notDetermined"
+              ? "Not connected yet"
+              : calendarState}
+        </Text>
+        <Pressable onPress={grantCalendar} style={styles.button}>
+          <Text style={styles.buttonLabel}>
+            {busy ? "Working…" : "Connect calendar"}
+          </Text>
+        </Pressable>
+      </View>
+      <View style={styles.card}>
+        <Text style={styles.label}>Speaker models</Text>
+        <Text style={styles.value}>
+          {speakerModels === null
+            ? "Checking…"
+            : speakerModels
+              ? "Installed"
+              : "Not installed"}
+        </Text>
+        <Pressable onPress={installSpeakerModels} style={styles.button}>
+          <Text style={styles.buttonLabel}>
+            {busy ? "Downloading…" : "Install speaker models"}
+          </Text>
         </Pressable>
       </View>
     </ScrollView>
