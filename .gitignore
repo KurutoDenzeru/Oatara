@@ -32,6 +32,9 @@ src-tauri/icons/AppIcon.icon/Assets/*.png
 # CodeGraph index
 .codegraph
 
+# Vendored sherpa-onnx build output, recreated by scripts/fetch-sherpa.sh
+apps/MuesliMac/modules/muesli-core/third_party
+
 # React Native shells
 apps/*/macos/Pods
 apps/*/ios/Pods

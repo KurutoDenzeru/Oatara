@@ -2850,7 +2850,7 @@ SPEC CHECKSUMS:
   fmt: 4cf0c5ec5864511c96d8d4bd7b03c3c69040af06
   glog: 2cf3e30a412574b50b1a29c4a3768cc840ab9ecf
   hermes-engine: f37e1d6f1eb198649a60b3f17b6f685a6ac12470
-  muesli-core: 65a69c97d7fe942ea8b74def6d31927859905969
+  muesli-core: 33883ae52ed7eb643d58a1fd5bdfac3cdd30452a
   RCT-Folly: 8706d0dc08165cfb68273f6f1d5d805bb3b62737
   RCTDeprecation: 2cc7fe289f0ec01a1e28524a3c122bddb47e4174
   RCTRequired: a8b719c4ded4821d8b6d858cd7dca93d0548cde2

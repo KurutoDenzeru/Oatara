@@ -128,6 +128,30 @@ final class Store {
       """, ["%\(term)%", limit])
   }
 
+  /// Replaces the transcript of one meeting with the model output.
+  func saveSegments(meetingId: String, segments: [[String: Any]]) throws {
+    try open()
+    try run("DELETE FROM segments WHERE meeting_id = ?", [meetingId])
+    try run("DELETE FROM segments_fts WHERE meeting_id = ?", [meetingId])
+    for (index, segment) in segments.enumerated() {
+      let text = segment["text"] as? String ?? ""
+      let start = (segment["start_ms"] as? NSNumber)?.int64Value ?? 0
+      let end = (segment["end_ms"] as? NSNumber)?.int64Value ?? start
+      let speaker = segment["speaker"] as? String ?? "Speaker"
+      try run(
+        """
+        INSERT INTO segments (meeting_id, idx, start_ms, end_ms, speaker, text)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """, [meetingId, index, start, end, speaker, text])
+      try run(
+        "INSERT INTO segments_fts (text, meeting_id, idx) VALUES (?, ?, ?)",
+        [text, meetingId, index])
+    }
+    try run(
+      "UPDATE meetings SET status = 'transcribed', error = NULL WHERE id = ?",
+      [meetingId])
+  }
+
   // MARK: Plumbing
 
   private func exec(_ sql: String) throws {

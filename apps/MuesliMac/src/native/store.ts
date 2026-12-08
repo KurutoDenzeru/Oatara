@@ -47,6 +47,10 @@ type StoreModule = {
     term: string,
     limit: number,
   ): Promise<Array<{ meeting_id: string; speaker: string; text: string }>>
+  saveSegments(
+    meetingId: string,
+    segments: Array<{ start_ms: number; end_ms: number; text: string }>,
+  ): Promise<void>
 }
 
 const native = NativeModules.MuesliStore as StoreModule | undefined
@@ -64,4 +68,5 @@ export const store: StoreModule = native ?? {
   createMeeting: unavailable,
   finishMeeting: unavailable,
   searchSegments: unavailable,
+  saveSegments: unavailable,
 }

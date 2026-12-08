@@ -119,4 +119,18 @@ final class MuesliStore: NSObject {
       reject("store_search_segments", error.localizedDescription, error)
     }
   }
+
+  @objc func saveSegments(
+    _ meetingId: String,
+    segments: [[String: Any]],
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      try Store.shared.saveSegments(meetingId: meetingId, segments: segments)
+      resolve(nil)
+    } catch {
+      reject("store_save_segments", error.localizedDescription, error)
+    }
+  }
 }

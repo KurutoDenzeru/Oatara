@@ -48,6 +48,10 @@ RCT_EXTERN_METHOD(searchSegments:(NSString *)term
                   limit:(nonnull NSNumber *)limit
                   resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(saveSegments:(NSString *)meetingId
+                  segments:(NSArray *)segments
+                  resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject)
 
 @end
 

@@ -8,9 +8,10 @@ import {
   type Permissions,
 } from "../native/core"
 import { store } from "../native/store"
+import { transcribeFile, transcriberAvailable } from "../native/transcriber"
 import { theme } from "../theme"
 
-type Status = "idle" | "recording" | "saving"
+type Status = "idle" | "recording" | "saving" | "transcribing"
 
 export function RecordScreen() {
   const [permissions, setPermissions] = useState<Permissions | null>(null)
@@ -75,6 +76,20 @@ export function RecordScreen() {
           (id) => {
             store.finishMeeting(id, Math.round(saved.seconds * 1000)).then(
               () => {
+                if (transcriberAvailable) {
+                  setStatus("transcribing")
+                  // Transcription can take a while; the meeting row already exists.
+                  transcribeFile(saved.path)
+                    .then((segments) =>
+                      store.saveSegments(id, segments).catch(() => undefined),
+                    )
+                    .catch((reason: Error) => setError(reason.message))
+                    .finally(() => {
+                      setResult(`${title} · ${saved.seconds.toFixed(1)}s saved`)
+                      setStatus("idle")
+                    })
+                  return
+                }
                 setResult(`${title} · ${saved.seconds.toFixed(1)}s saved`)
                 setStatus("idle")
               },
@@ -129,11 +144,11 @@ export function RecordScreen() {
       <View style={styles.actions}>
         <Pressable
           onPress={status === "recording" ? stop : start}
-          disabled={status === "saving" || !coreAvailable}
+          disabled={status !== "idle" && status !== "recording"}
           style={[
             styles.button,
             status === "recording" && styles.buttonDanger,
-            status === "saving" && styles.buttonDisabled,
+            (status === "saving" || status === "transcribing") && styles.buttonDisabled,
           ]}
         >
           <Text style={styles.buttonLabel}>
@@ -141,7 +156,9 @@ export function RecordScreen() {
               ? "Stop recording"
               : status === "saving"
                 ? "Saving…"
-                : "Start recording"}
+                : status === "transcribing"
+                  ? "Transcribing…"
+                  : "Start recording"}
           </Text>
         </Pressable>
       </View>
