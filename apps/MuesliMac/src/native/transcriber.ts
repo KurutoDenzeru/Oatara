@@ -16,7 +16,7 @@ export type SpeakerTurn = {
 type TranscriberModule = {
   transcribeFile(
     path: string,
-    language: string,
+    language: string
   ): Promise<{ segments: TranscriptSegment[] }>
   diarizeFile(path: string): Promise<{ turns: SpeakerTurn[] }>
 }
@@ -28,7 +28,7 @@ export const transcriberAvailable = Boolean(native)
 /** Transcribes a WAV file with the bundled sherpa-onnx Whisper model. */
 export async function transcribeFile(
   path: string,
-  language = "en",
+  language = "en"
 ): Promise<TranscriptSegment[]> {
   if (!native) {
     throw new Error("MuesliTranscriber is not linked")
@@ -50,7 +50,7 @@ export async function diarizeFile(path: string): Promise<SpeakerTurn[]> {
 function dominantTurn(
   turns: SpeakerTurn[],
   start: number,
-  end: number,
+  end: number
 ): SpeakerTurn | null {
   let best: { turn: SpeakerTurn; score: number } | null = null
   for (const turn of turns) {
@@ -74,7 +74,7 @@ function dominantTurn(
 export function assignSpeakers(
   segments: TranscriptSegment[],
   micTurns: SpeakerTurn[],
-  systemTurns: SpeakerTurn[],
+  systemTurns: SpeakerTurn[]
 ): TranscriptSegment[] {
   const names = new Map<string, string>()
   let next = 1

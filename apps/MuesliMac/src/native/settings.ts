@@ -24,7 +24,8 @@ const native = NativeModules.MuesliSettings as SettingsModule | undefined
 
 export const settingsAvailable = Boolean(native)
 
-const unavailable = () => Promise.reject(new Error("MuesliSettings is not linked"))
+const unavailable = () =>
+  Promise.reject(new Error("MuesliSettings is not linked"))
 
 export const settings: SettingsModule = native ?? {
   load: unavailable,

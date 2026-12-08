@@ -68,23 +68,22 @@ export function MeetingsScreen() {
 
   const load = useCallback(() => {
     if (!storeAvailable) {
-      setError("MuesliStore is not linked")
       return
     }
     store.listMeetings().then(
       (list) => setMeetings(list),
-      (reason: Error) => setError(reason.message),
+      (reason: Error) => setError(reason.message)
     )
     store.listFolders().then(
       (list) => setFolders(list),
-      () => setFolders([]),
+      () => setFolders([])
     )
     settings.load().then(
       (values) => {
         const custom = (values.recipes as Recipe[] | undefined) ?? []
         setRecipes(listRecipes(custom))
       },
-      () => setRecipes(listRecipes([])),
+      () => setRecipes(listRecipes([]))
     )
   }, [])
 
@@ -101,19 +100,16 @@ export function MeetingsScreen() {
         setTitle(next.title)
         setRenaming(false)
       },
-      (reason: Error) => setError(reason.message),
+      (reason: Error) => setError(reason.message)
     )
   }, [])
 
-  const refresh = useCallback(
-    (id: string) => {
-      store.getMeeting(id).then(
-        (next) => setDetail(next),
-        (reason: Error) => setError(reason.message),
-      )
-    },
-    [],
-  )
+  const refresh = useCallback((id: string) => {
+    store.getMeeting(id).then(
+      (next) => setDetail(next),
+      (reason: Error) => setError(reason.message)
+    )
+  }, [])
 
   const generateSummary = useCallback(() => {
     if (detail === null || busy) {
@@ -131,13 +127,16 @@ export function MeetingsScreen() {
     summarize(transcript, {
       language: detail.language,
       notes,
-      instructions: recipeInstructions(recipeId, recipes.filter((r) => !r.builtin)),
+      instructions: recipeInstructions(
+        recipeId,
+        recipes.filter((r) => !r.builtin)
+      ),
     })
-      .then(async (result) => {
-        await store.setSummary(detail.id, result.summary)
+      .then(async (summary) => {
+        await store.setSummary(detail.id, summary.summary)
         await store.replaceItems(detail.id, [
-          ...result.actions.map((item) => ({ ...item, kind: "action" })),
-          ...result.decisions.map((item) => ({ ...item, kind: "decision" })),
+          ...summary.actions.map((item) => ({ ...item, kind: "action" })),
+          ...summary.decisions.map((item) => ({ ...item, kind: "decision" })),
         ])
         refresh(detail.id)
       })
@@ -151,7 +150,7 @@ export function MeetingsScreen() {
     }
     store.setMeetingNotes(detail.id, notes).then(
       () => refresh(detail.id),
-      (reason: Error) => setError(reason.message),
+      (reason: Error) => setError(reason.message)
     )
   }, [detail, notes, refresh])
 
@@ -159,13 +158,18 @@ export function MeetingsScreen() {
     if (detail === null) {
       return
     }
-    store.renameMeeting(detail.id, title.trim() === "" ? detail.title : title.trim()).then(
-      () => {
-        setRenaming(false)
-        refresh(detail.id)
-      },
-      (reason: Error) => setError(reason.message),
-    )
+    store
+      .renameMeeting(
+        detail.id,
+        title.trim() === "" ? detail.title : title.trim()
+      )
+      .then(
+        () => {
+          setRenaming(false)
+          refresh(detail.id)
+        },
+        (reason: Error) => setError(reason.message)
+      )
   }, [detail, refresh, title])
 
   const nameSpeaker = useCallback(
@@ -181,10 +185,10 @@ export function MeetingsScreen() {
       }
       store.setSpeakers(detail.id, JSON.stringify(names)).then(
         () => refresh(detail.id),
-        (reason: Error) => setError(reason.message),
+        (reason: Error) => setError(reason.message)
       )
     },
-    [detail, refresh],
+    [detail, refresh]
   )
 
   const toggleItem = useCallback(
@@ -194,10 +198,10 @@ export function MeetingsScreen() {
       }
       store.setItemDone(detail.id, itemId, done === 0).then(
         () => refresh(detail.id),
-        (reason: Error) => setError(reason.message),
+        (reason: Error) => setError(reason.message)
       )
     },
-    [detail, refresh],
+    [detail, refresh]
   )
 
   const file = useCallback(
@@ -207,10 +211,10 @@ export function MeetingsScreen() {
       }
       store.setMeetingFolder(detail.id, id).then(
         () => refresh(detail.id),
-        (reason: Error) => setError(reason.message),
+        (reason: Error) => setError(reason.message)
       )
     },
-    [detail, refresh],
+    [detail, refresh]
   )
 
   const addFolder = useCallback(() => {
@@ -219,7 +223,7 @@ export function MeetingsScreen() {
         setFolders((current) => [...current, folder])
         load()
       },
-      (reason: Error) => setError(reason.message),
+      (reason: Error) => setError(reason.message)
     )
   }, [load])
 
@@ -242,27 +246,34 @@ export function MeetingsScreen() {
       return
     }
     if (playing) {
-      audio.pause().then(setAudioState, (reason: Error) => setError(reason.message))
+      audio
+        .pause()
+        .then(setAudioState, (reason: Error) => setError(reason.message))
       return
     }
-    store.meetingAudio(detail.id).then((path) => {
-      if (path === "") {
-        setError("This meeting has no audio.")
-        return
-      }
-      audio
-        .play(path)
-        .then((state) => {
-          setAudioState(state)
-          setPlaying(state.playing)
-        })
-        .catch((reason: Error) => setError(reason.message))
-    }, (reason: Error) => setError(reason.message))
+    store.meetingAudio(detail.id).then(
+      (path) => {
+        if (path === "") {
+          setError("This meeting has no audio.")
+          return
+        }
+        audio
+          .play(path)
+          .then((state) => {
+            setAudioState(state)
+            setPlaying(state.playing)
+          })
+          .catch((reason: Error) => setError(reason.message))
+      },
+      (reason: Error) => setError(reason.message)
+    )
   }, [detail, playing])
 
   if (detail !== null) {
     const names = speakerNames(detail)
-    const speakers = [...new Set(detail.segments.map((segment) => segment.speaker))]
+    const speakers = [
+      ...new Set(detail.segments.map((segment) => segment.speaker)),
+    ]
     return (
       <ScrollView contentContainerStyle={styles.screen}>
         <Pressable onPress={() => setDetail(null)} style={styles.back}>
@@ -291,6 +302,9 @@ export function MeetingsScreen() {
           {Math.round(detail.duration_ms / 60000)} min
         </Text>
         {error === null ? null : <Text style={styles.error}>{error}</Text>}
+        {!storeAvailable ? (
+          <Text style={styles.error}>MuesliStore is not linked</Text>
+        ) : null}
 
         <View style={styles.card}>
           <Text style={styles.label}>Summary</Text>
@@ -308,7 +322,9 @@ export function MeetingsScreen() {
               >
                 <Text
                   style={
-                    recipeId === recipe.id ? styles.tagLabelActive : styles.tagLabel
+                    recipeId === recipe.id
+                      ? styles.tagLabelActive
+                      : styles.tagLabel
                   }
                 >
                   {recipe.name}
@@ -332,7 +348,9 @@ export function MeetingsScreen() {
                 style={styles.item}
                 onPress={() => toggleItem(item.id, item.done)}
               >
-                <Text style={styles.checkbox}>{item.done === 0 ? "☐" : "☑"}</Text>
+                <Text style={styles.checkbox}>
+                  {item.done === 0 ? "☐" : "☑"}
+                </Text>
                 <Text style={styles.bodyFlex}>
                   {item.kind === "decision" ? "Decision" : "Action"}
                   {item.owner === "" ? "" : ` · ${item.owner}`}: {item.text}
@@ -417,9 +435,7 @@ export function MeetingsScreen() {
           <Pressable onPress={exportMeeting} style={styles.action}>
             <Text style={styles.actionLabel}>Export as Markdown</Text>
           </Pressable>
-          {result === null ? null : (
-            <Text style={styles.muted}>{result}</Text>
-          )}
+          {result === null ? null : <Text style={styles.muted}>{result}</Text>}
         </View>
 
         <View style={styles.card}>
@@ -446,9 +462,14 @@ export function MeetingsScreen() {
     <View style={styles.screen}>
       <Text style={styles.title}>Meetings</Text>
       {error === null ? null : <Text style={styles.error}>{error}</Text>}
+      {!storeAvailable ? (
+        <Text style={styles.error}>MuesliStore is not linked</Text>
+      ) : null}
       <View style={styles.tags}>
         <Pressable onPress={() => setFolderId("")} style={styles.tag}>
-          <Text style={folderId === "" ? styles.tagLabelActive : styles.tagLabel}>
+          <Text
+            style={folderId === "" ? styles.tagLabelActive : styles.tagLabel}
+          >
             All
           </Text>
         </Pressable>
@@ -458,7 +479,11 @@ export function MeetingsScreen() {
             onPress={() => setFolderId(folder.id)}
             style={styles.tag}
           >
-            <Text style={folderId === folder.id ? styles.tagLabelActive : styles.tagLabel}>
+            <Text
+              style={
+                folderId === folder.id ? styles.tagLabelActive : styles.tagLabel
+              }
+            >
               {folder.name} ({folder.count})
             </Text>
           </Pressable>

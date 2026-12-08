@@ -19,7 +19,8 @@ const native = NativeModules.MuesliModels as ModelsModule | undefined
 
 export const modelsAvailable = Boolean(native)
 
-const unavailable = () => Promise.reject(new Error("MuesliModels is not linked"))
+const unavailable = () =>
+  Promise.reject(new Error("MuesliModels is not linked"))
 
 export const modelStore: ModelsModule = native ?? {
   diarizationInstalled: unavailable,

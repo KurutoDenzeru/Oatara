@@ -20,19 +20,17 @@ export function NotesScreen() {
 
   const load = useCallback(() => {
     if (!storeAvailable) {
-      setError("MuesliStore is not linked")
       return
     }
     store.listNotes().then(
-      (list) => {
-        console.log("[store] notes", list.length)
-        setNotes(list)
-      },
-      (reason: Error) => setError(reason.message),
+      (list) => setNotes(list),
+      (reason: Error) => setError(reason.message)
     )
   }, [])
 
-  useEffect(load, [load])
+  useEffect(() => {
+    load()
+  }, [load])
 
   const open = useCallback((note: Note) => {
     setEditing(note)
@@ -50,24 +48,26 @@ export function NotesScreen() {
         setEditing(null)
         load()
       },
-      (reason: Error) => setError(reason.message),
+      (reason: Error) => setError(reason.message)
     )
   }, [body, editing, load, title])
 
   const togglePin = useCallback(
     (note: Note) => {
-      store.setNotePinned(note.id, note.pinned === 0).then(load, (reason: Error) =>
-        setError(reason.message),
-      )
+      store
+        .setNotePinned(note.id, note.pinned === 0)
+        .then(load, (reason: Error) => setError(reason.message))
     },
-    [load],
+    [load]
   )
 
   const remove = useCallback(
     (note: Note) => {
-      store.deleteNote(note.id).then(load, (reason: Error) => setError(reason.message))
+      store
+        .deleteNote(note.id)
+        .then(load, (reason: Error) => setError(reason.message))
     },
-    [load],
+    [load]
   )
 
   if (editing !== null) {
@@ -102,6 +102,9 @@ export function NotesScreen() {
     <View style={styles.screen}>
       <Text style={styles.title}>Notes</Text>
       {error === null ? null : <Text style={styles.error}>{error}</Text>}
+      {!storeAvailable ? (
+        <Text style={styles.error}>MuesliStore is not linked</Text>
+      ) : null}
       <FlatList
         data={notes}
         keyExtractor={(note) => note.id}
@@ -116,7 +119,10 @@ export function NotesScreen() {
                 {item.body}
               </Text>
             </Pressable>
-            <Pressable onPress={() => togglePin(item)} style={styles.iconButton}>
+            <Pressable
+              onPress={() => togglePin(item)}
+              style={styles.iconButton}
+            >
               <Text style={styles.iconLabel}>
                 {item.pinned === 1 ? "Unpin" : "Pin"}
               </Text>

@@ -5,8 +5,8 @@ updates:
     schedule:
       interval: "monthly"
     target-branch: "main"
-  - package-ecosystem: "cargo"
-    directory: "/src-tauri"
+  - package-ecosystem: "npm"
+    directory: "/apps/MuesliMac"
     schedule:
       interval: "monthly"
     target-branch: "main"

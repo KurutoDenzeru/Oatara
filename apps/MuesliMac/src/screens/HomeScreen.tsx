@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useEffect, useState } from "react"
 import { ScrollView, StyleSheet, Text, View } from "react-native"
 
 import { store, storeAvailable, type DashboardStats } from "../native/store"
@@ -16,21 +16,20 @@ export function HomeScreen() {
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const load = useCallback(() => {
+  useEffect(() => {
     if (!storeAvailable) {
-      setError("MuesliStore is not linked")
       return
     }
     store.stats().then(setStats, (reason: Error) => setError(reason.message))
   }, [])
 
-  useEffect(load, [load])
-
   if (stats === null) {
     return (
       <View style={styles.screen}>
         <Text style={styles.title}>Home</Text>
-        {error === null ? null : <Text style={styles.error}>{error}</Text>}
+        <Text style={styles.error}>
+          {error ?? (storeAvailable ? "Loading…" : "MuesliStore is not linked")}
+        </Text>
       </View>
     )
   }

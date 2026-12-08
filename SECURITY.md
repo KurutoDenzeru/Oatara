@@ -1,8 +1,8 @@
 # Security Policy
 
 Muesli is a local-first macOS app. It has no account system, no telemetry, and
-no server that receives your meetings. This policy covers the app, its Rust
-core, and the MCP server it ships.
+no server that receives your meetings. This policy covers the app and its
+native module.
 
 ## Supported versions
 
@@ -33,9 +33,9 @@ We aim to acknowledge within 72 hours, and to ship a fix or a mitigation plan
 within 30 days for confirmed issues. We coordinate disclosure with you and
 publish an advisory when a fix ships. Give us 90 days before public disclosure.
 
-Out of scope: vulnerabilities in macOS, sherpa-onnx, Tauri, or a provider you
-configure; issues that require an attacker who already controls your macOS user
-account; and speech model accuracy.
+Out of scope: vulnerabilities in macOS, sherpa-onnx, React Native, or a provider
+you configure; issues that require an attacker who already controls your macOS
+user account; and speech model accuracy.
 
 ## What Muesli collects
 
@@ -66,14 +66,11 @@ you take, and goes only to the destination you configure:
 | Action                 | Destination                                                                               |
 | ---------------------- | ----------------------------------------------------------------------------------------- |
 | Install a speech model | `github.com` (k2-fsa/sherpa-onnx releases)                                                |
-| Write notes or chat    | The provider base URL you set: a cloud API, or `localhost` for Ollama and LM Studio       |
-| Use an ACP agent       | A local subprocess over stdio; the agent may contact its own service under its own policy |
+| Write notes or chat    | The provider base URL you set: a cloud API, or `localhost` for Ollama                     |
 | Back up                | The WebDAV, S3, or GitHub endpoint you configure                                          |
-| Check for updates      | `api.github.com` (release metadata), only when you press the button                       |
 | Open a link            | Your default browser                                                                      |
 
-Muesli never listens on a network port. The MCP server speaks JSON-RPC over
-stdin and stdout only.
+Muesli never listens on a network port.
 
 Calendar access reads the local macOS Calendar store through EventKit. Muesli
 does not contact Google or Microsoft and stores no calendar credentials.
@@ -82,20 +79,21 @@ does not contact Google or Microsoft and stores no calendar credentials.
 
 | Permission       | Used for                                                     | If denied                  |
 | ---------------- | ------------------------------------------------------------ | -------------------------- |
-| Microphone       | Recording and live input levels                              | System audio capture only  |
+| Microphone       | Recording the room                                            | System audio capture only  |
 | Screen Recording | System audio through ScreenCaptureKit, and meeting detection | Microphone capture only    |
-| Calendar         | Read-only upcoming meetings                                  | Calendar context is hidden |
+| Calendar         | Upcoming meetings and the events you write                  | The calendar stays hidden  |
 
 Muesli has no camera, contacts, location, or accessibility permission.
 
 ## Security design
 
-- No inbound listeners and no remote web content in the webview.
-- Tauri capabilities are limited to core window and events, dialog, and
-  notifications.
+- No inbound listeners and no remote web content in the shell.
+- The native module is the only place with system access, and it opens nothing
+  without a click.
 - The app carries only the audio-input entitlement.
 - Keys are never written to logs, and the app writes no crash reports.
-- CI runs both test suites, and dependency updates arrive through Dependabot.
+- CI runs the shell tests and the native checks, and dependency updates arrive
+  through Dependabot.
 
 ## Compliance
 

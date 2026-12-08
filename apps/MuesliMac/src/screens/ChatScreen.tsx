@@ -24,6 +24,7 @@ type OllamaReply = {
 }
 
 const CHAT_SCOPE = "library"
+const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 
 /** One keyword from the question, so answers can quote the library. */
 async function ground(question: string): Promise<string> {
@@ -46,7 +47,7 @@ export function ChatScreen() {
   const [draft, setDraft] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [baseUrl, setBaseUrl] = useState("http://127.0.0.1:11434")
+  const [baseUrl, setBaseUrl] = useState(DEFAULT_OLLAMA_URL)
   const [model, setModel] = useState("")
   const [conversations, setConversations] = useState<Conversation[]>([])
   const [thread, setThread] = useState<string | null>(null)
@@ -55,26 +56,22 @@ export function ChatScreen() {
     if (!storeAvailable) {
       return
     }
-    store.conversations(CHAT_SCOPE, 30).then(
-      setConversations,
-      () => setConversations([]),
-    )
+    store
+      .conversations(CHAT_SCOPE, 30)
+      .then(setConversations, () => setConversations([]))
   }, [])
 
   useEffect(() => {
     if (!settingsAvailable) {
-      setError("MuesliSettings is not linked")
       return
     }
     settings.load().then(
       (values) => {
-        setBaseUrl(String(values.ollama_url ?? baseUrl))
+        setBaseUrl(String(values.ollama_url ?? DEFAULT_OLLAMA_URL))
         setModel(String(values.ai_model ?? values.ollama_model ?? ""))
       },
-      (reason: Error) => setError(reason.message),
+      (reason: Error) => setError(reason.message)
     )
-    // baseUrl is the fallback only; nothing else to watch.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(loadConversations, [loadConversations])
@@ -88,9 +85,9 @@ export function ChatScreen() {
             id: String(turn.id),
             role: turn.role === "user" ? "user" : "assistant",
             text: turn.content,
-          })),
+          }))
         ),
-      (reason: Error) => setError(reason.message),
+      (reason: Error) => setError(reason.message)
     )
   }, [])
 
@@ -109,8 +106,14 @@ export function ChatScreen() {
       setError("Set an AI model in Settings first.")
       return
     }
-    const history = turns.map((turn) => ({ role: turn.role, content: turn.text }))
-    setTurns((current) => [...current, { id: String(Date.now()), role: "user", text }])
+    const history = turns.map((turn) => ({
+      role: turn.role,
+      content: turn.text,
+    }))
+    setTurns((current) => [
+      ...current,
+      { id: String(Date.now()), role: "user", text },
+    ])
     setDraft("")
     setBusy(true)
     setError(null)
@@ -156,8 +159,8 @@ export function ChatScreen() {
       if (reply === "") {
         throw new Error("The model returned an empty answer.")
       }
-      setTurns((current) => [
-        ...current,
+      setTurns((turnsSoFar) => [
+        ...turnsSoFar,
         { id: String(Date.now() + 1), role: "assistant", text: reply },
       ])
       if (storeAvailable && current !== null) {
@@ -166,7 +169,9 @@ export function ChatScreen() {
       loadConversations()
     }
 
-    run().catch((reason: Error) => setError(reason.message)).finally(() => setBusy(false))
+    run()
+      .catch((reason: Error) => setError(reason.message))
+      .finally(() => setBusy(false))
   }, [baseUrl, busy, draft, loadConversations, model, thread, turns])
 
   return (
@@ -176,8 +181,15 @@ export function ChatScreen() {
         {model === "" ? "No model selected" : model} · {baseUrl}
       </Text>
       {error === null ? null : <Text style={styles.error}>{error}</Text>}
+      {!settingsAvailable ? (
+        <Text style={styles.error}>MuesliSettings is not linked</Text>
+      ) : null}
       {conversations.length === 0 ? null : (
-        <ScrollView horizontal style={styles.history} showsHorizontalScrollIndicator={false}>
+        <ScrollView
+          horizontal
+          style={styles.history}
+          showsHorizontalScrollIndicator={false}
+        >
           <Pressable onPress={newConversation} style={styles.historyChip}>
             <Text style={styles.historyLabel}>New</Text>
           </Pressable>

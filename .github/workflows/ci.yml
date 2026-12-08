@@ -14,10 +14,10 @@ permissions:
   contents: read
 
 jobs:
-  frontend:
-    name: Frontend
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  checks:
+    name: Checks
+    runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -25,31 +25,47 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - run: bun install --frozen-lockfile
       - run: bun run format:check
-      - run: bun run typecheck
       - run: bun run lint
+      - run: bun run typecheck
       - run: bun run test
-      - run: bun run build
 
-  rust:
-    name: Rust
+  native:
+    name: Native checks
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri -> target
-      # A cancelled run can leave a half-extracted sherpa-onnx archive, and the
-      # build script trusts an existing lib directory. Clear it when the library
-      # the linker asks for is missing.
-      - name: Repair a partial sherpa-onnx cache
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun install --frozen-lockfile
+      - run: bash scripts/fetch-sherpa.sh
+      # The speech model and the speaker models come from the sherpa-onnx
+      # releases, the same places the app downloads them from.
+      - name: Download the speech model
         run: |
-          root=src-tauri/target/sherpa-onnx-prebuilt
-          if [ -d "$root" ] && ! find "$root" -name 'libsherpa-onnx-c-api.a' -print -quit | grep -q .; then
-            echo "Removing an incomplete prebuilt cache"
-            rm -rf "$root"
-          fi
-      - run: cargo test --manifest-path src-tauri/Cargo.toml
+          root="$HOME/Library/Application Support/com.muesli.app/models/whisper-small"
+          mkdir -p "$root"
+          base="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models"
+          archive="$(mktemp -d)/whisper.tar.bz2"
+          curl -fsSL -o "$archive" \
+            "$base/sherpa-onnx-whisper-small.tar.bz2"
+          tar -xjf "$archive" -C "$root" --strip-components=1
+      - name: Download the speaker models
+        run: |
+          root="$HOME/Library/Application Support/com.muesli.app/models/diarization"
+          mkdir -p "$root"
+          archive="$(mktemp -d)/segmentation.tar.bz2"
+          curl -fsSL -o "$archive" \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2"
+          tar -xjf "$archive" -C "$root" --strip-components=1
+          mv "$root/model.onnx" "$root/segmentation.onnx"
+          curl -fsSL -o "$root/embedding.onnx" \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/nemo_en_titanet_small.onnx"
+      - name: Download a recording for the audio and search checks
+        run: |
+          root="$HOME/Library/Application Support/com.muesli.app/meetings"
+          mkdir -p "$root/check"
+          curl -fsSL -o "$root/check/mic.wav" \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/2-two-speakers-en.wav"
+      - run: bun run check:native

@@ -9,7 +9,7 @@ import {
 describe("parseSummary", () => {
   it("reads the model's JSON", () => {
     const parsed = parseSummary(
-      '{"summary": "A short meeting.", "actions": [{"text": "Ship it"}], "decisions": []}',
+      '{"summary": "A short meeting.", "actions": [{"text": "Ship it"}], "decisions": []}'
     )
     expect(parsed?.summary).toBe("A short meeting.")
     expect(parsed?.actions).toHaveLength(1)
@@ -17,7 +17,7 @@ describe("parseSummary", () => {
 
   it("reads JSON wrapped in a code fence", () => {
     const parsed = parseSummary(
-      '```json\n{"summary": "Inside a fence.", "actions": [], "decisions": []}\n```',
+      '```json\n{"summary": "Inside a fence.", "actions": [], "decisions": []}\n```'
     )
     expect(parsed?.summary).toBe("Inside a fence.")
   })

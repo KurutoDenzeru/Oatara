@@ -53,7 +53,7 @@ type BackupModule = {
   upload(
     path: string,
     destination: string,
-    options: BackupOptions,
+    options: BackupOptions
   ): Promise<BackupResult>
 }
 
@@ -61,7 +61,8 @@ const native = NativeModules.MuesliBackup as BackupModule | undefined
 
 export const backupAvailable = Boolean(native)
 
-const unavailable = () => Promise.reject(new Error("MuesliBackup is not linked"))
+const unavailable = () =>
+  Promise.reject(new Error("MuesliBackup is not linked"))
 
 export const backup: BackupModule = native ?? {
   createArchive: unavailable,

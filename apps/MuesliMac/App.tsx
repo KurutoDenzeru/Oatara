@@ -32,11 +32,15 @@ export default function App() {
     core
       .permissions()
       .then((state) => console.log("[app] permissions", state))
-      .catch((reason: Error) => console.log("[app] permissions error", reason.message))
+      .catch((reason: Error) =>
+        console.log("[app] permissions error", reason.message)
+      )
     core
       .inputDevices()
       .then((list) => console.log("[app] devices", list.length))
-      .catch((reason: Error) => console.log("[app] devices error", reason.message))
+      .catch((reason: Error) =>
+        console.log("[app] devices error", reason.message)
+      )
   }, [])
 
   return (
@@ -47,10 +51,7 @@ export default function App() {
           <Pressable
             key={item.id}
             onPress={() => setSection(item.id)}
-            style={[
-              styles.item,
-              item.id === section && styles.itemActive,
-            ]}
+            style={[styles.item, item.id === section && styles.itemActive]}
           >
             <Text
               style={[

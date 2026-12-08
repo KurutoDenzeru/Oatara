@@ -1,36 +1,45 @@
 # Migration map: Tauri + Rust → React Native
 
-The RN app lives in `apps/MuesliMac` (macOS). A Windows shell follows later.
-Every Rust module gets one destination: JS, a macOS native module, or a rewrite.
+The Rust backend and the webview frontend are gone. The app is the React Native
+shell in `apps/MuesliMac/`, and every backend capability now lives in a native
+module or in plain JS.
 
-| Rust module | What it does | RN destination |
-| ----------- | ------------ | -------------- |
-| `audio/recorder.rs`, `mic.rs`, `system.rs`, `mix.rs`, `resample.rs`, `wav.rs` | Mic + system capture, mix to 16 kHz mono WAV | `muesli-core` Swift module: AVAudioEngine (mic), ScreenCaptureKit (system), AVAudioConverter + WAV writer |
-| `stt/engine.rs`, `registry.rs`, `install.rs` | sherpa-onnx ASR, model registry, downloads | Models download in JS; inference in `muesli-core` via the sherpa-onnx C API |
-| `store.rs` | SQLite schema and queries (meetings, notes, folders, chat, segments) | `muesli-core` Store module over sqlite3; same SQL, JSON out |
-| `calendar/mac.rs` | EventKit read/write | `muesli-core` EventKit module |
-| `permissions.rs` | Mic / screen recording checks | `muesli-core` |
-| `detect.rs` | Running meeting apps | `muesli-core` (NSWorkspace) |
-| `menu.rs` | Tray, app menu, popover panel | `muesli-core` menus + RN window |
-| `summary.rs`, `chat.rs` | Ollama / OpenAI-compatible calls | Plain JS `fetch` with streaming |
-| `settings.rs` | settings.json | JS + RN file module |
-| `backup.rs` | Zipped encrypted backup | `muesli-core` (CryptoKit + ZIPFoundation) |
-| `acp.rs`, `mcp.rs` | Agent subprocess, MCP stdio | `muesli-core` Process module |
-| `semantic.rs` | Embeddings + search | Follow-up: JS or ONNX runtime |
-| `export.rs`, `analytics.rs`, `diarize.rs` | HTML export, speaker timeline | JS first, native only if slow |
+| Rust module                                                                   | What it does                                                            | Where it lives now                                                                                                                                                     |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `audio/recorder.rs`, `mic.rs`, `system.rs`, `mix.rs`, `resample.rs`, `wav.rs` | Mic + system capture, mix to 16 kHz mono WAV                            | `muesli-core`: `MuesliRecorder.swift` (mic through AVAudioEngine), `MuesliCore.swift` (system through ScreenCaptureKit), `AudioMixer` (peak normalisation and the mix) |
+| `stt/engine.rs`                                                               | sherpa-onnx ASR in 30 second chunks, token timestamps, segment grouping | `muesli-core`: `MuesliTranscriber.mm` calls the sherpa-onnx C API directly                                                                                             |
+| `stt/registry.rs`, `install.rs`                                               | Model catalog, downloads                                                | `src/native/registry.ts` holds the catalog, `MuesliModels.swift` downloads and unpacks the archives                                                                    |
+| `stt/live.rs`, `audio/live.rs`                                                | The live transcript preview                                             | `MuesliTranscriber.mm`: `MuesliLive` reads the growing files in windows and emits `muesli:live`                                                                        |
+| `store.rs`                                                                    | SQLite schema and queries                                               | `muesli-core`: `Store.swift` over the same schema and the same file                                                                                                    |
+| `diarize.rs`                                                                  | Per-source speaker clustering                                           | `MuesliTranscriber.mm` through the sherpa-onnx speaker API                                                                                                             |
+| `analytics.rs`                                                                | Which source carried the speech                                         | `muesli-core`: `SpeakerTimeline.swift`                                                                                                                                 |
+| `calendar/mac.rs`                                                             | EventKit read and write                                                 | `muesli-core`: `MuesliCalendar.swift`                                                                                                                                  |
+| `permissions.rs`                                                              | Mic and screen recording checks                                         | `muesli-core`: `MuesliCore.swift`                                                                                                                                      |
+| `detect.rs`                                                                   | Running meeting apps                                                    | `muesli-core`: `MuesliDetect.swift`                                                                                                                                    |
+| `menu.rs`                                                                     | Tray icon and popover panel                                             | `muesli-core`: the status item in `AppDelegate.swift`                                                                                                                  |
+| `summary.rs`, `chat.rs`                                                       | Ollama calls, prompts, JSON parsing                                     | `src/native/summary.ts` and `src/native/ollama.ts` in plain JS                                                                                                         |
+| `settings.rs`                                                                 | settings.json                                                           | `muesli-core`: `MuesliSettings.swift`                                                                                                                                  |
+| `backup.rs`                                                                   | The backup archive and its uploads                                      | `muesli-core`: `MuesliBackup.swift`                                                                                                                                    |
+| `export.rs`                                                                   | Markdown and HTML export                                                | `src/native/export.ts` in plain JS                                                                                                                                     |
+| `recipes.rs`                                                                  | The note recipes                                                        | `src/native/recipes.ts` in plain JS                                                                                                                                    |
+| `detect.rs`, `semantic.rs`                                                    | Embeddings and the search graph                                         | The chat grounds its answers with the FTS5 index the database already holds                                                                                            |
+| `acp.rs`, `mcp.rs`                                                            | Agent subprocess and MCP stdio                                          | Not ported. The shell talks to a local model over its HTTP API instead.                                                                                                |
+| `semantic.rs`                                                                 | Local embeddings and the usearch graph                                  | Not ported. The chat uses the full-text index.                                                                                                                         |
 
-## Order of work
+## What the shell covers
 
-1. Shell: sidebar, record screen, settings — native RN primitives, no Rust.
-2. `muesli-core`: permissions, input devices, system audio capture.
-3. Store: SQLite schema + meeting/notes queries.
-4. STT: sherpa-onnx inference behind the model registry.
-5. Calendar, tray/menus, backup, OCR-free extras.
-6. Retire `src-tauri` once the RN app covers the feature set.
+Record, live transcript, meetings library, meeting detail with the transcript,
+summary, action items, decisions, named speakers, tags, notes, chat with saved
+conversations, the dashboard numbers, settings, the calendar, the backup, and
+the export.
 
 ## Notes
 
 - `react-native-macos` 0.83.1 pairs with `react-native` 0.83.10; the app pins both.
 - Old architecture (`RCT_NEW_ARCH_ENABLED` unset); legacy `NativeModules` bridge.
 - Local native packages live in `apps/MuesliMac/modules/`; CocoaPods autolinks them.
-- Linux has no RN target; the PulseAudio backend is dropped by this migration.
+- The sherpa-onnx build is vendored by `scripts/fetch-sherpa.sh` and stays out of
+  git. Its C++ headers are outside the pod, so they never enter the module map.
+- Linux has no RN target; the PulseAudio backend went with the Rust code.
+- The Windows shell (`react-native-windows`) follows the same JS, with the
+  capture and the calendar behind their own native modules.

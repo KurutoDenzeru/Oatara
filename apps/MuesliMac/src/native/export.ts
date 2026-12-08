@@ -50,7 +50,9 @@ export function meetingMarkdown(detail: MeetingDetail): string {
   out += `**Language:** ${languageLabel(detail.language)}\n\n`
 
   if (detail.segments.length > 0) {
-    const speakers = [...new Set(detail.segments.map((segment) => segment.speaker))].sort()
+    const speakers = [
+      ...new Set(detail.segments.map((segment) => segment.speaker)),
+    ].sort((a, b) => a.localeCompare(b))
     out += `**Speakers:** ${speakers.join(", ")}\n\n`
   }
 
@@ -124,7 +126,7 @@ function escapeHtml(text: string): string {
 export function meetingHtml(detail: MeetingDetail): string {
   let body = `<h1>${escapeHtml(detail.title)}</h1>`
   body += `<p class="meta">${escapeHtml(detail.started_at)} · ${escapeHtml(
-    humanDuration(detail.duration_ms),
+    humanDuration(detail.duration_ms)
   )} · ${escapeHtml(languageLabel(detail.language))}</p>`
   if (detail.summary !== null && detail.summary.trim() !== "") {
     body += `<h2>Summary</h2><p>${escapeHtml(detail.summary.trim())}</p>`
@@ -135,28 +137,30 @@ export function meetingHtml(detail: MeetingDetail): string {
   }
   const actions = detail.items.filter((item) => item.kind === "action")
   body += "<h2>Action items</h2>"
-  body += actions.length === 0
-    ? "<p>None.</p>"
-    : `<ul>${actions
-        .map((item) => `<li>${escapeHtml(item.text.trim())}</li>`)
-        .join("")}</ul>`
+  body +=
+    actions.length === 0
+      ? "<p>None.</p>"
+      : `<ul>${actions
+          .map((item) => `<li>${escapeHtml(item.text.trim())}</li>`)
+          .join("")}</ul>`
   const decisions = detail.items.filter((item) => item.kind === "decision")
   body += "<h2>Decisions</h2>"
-  body += decisions.length === 0
-    ? "<p>None.</p>"
-    : `<ul>${decisions
-        .map((item) => `<li>${escapeHtml(item.text.trim())}</li>`)
-        .join("")}</ul>`
+  body +=
+    decisions.length === 0
+      ? "<p>None.</p>"
+      : `<ul>${decisions
+          .map((item) => `<li>${escapeHtml(item.text.trim())}</li>`)
+          .join("")}</ul>`
   if (detail.segments.length > 0) {
     body += "<h2>Transcript</h2>"
     for (const segment of detail.segments) {
       body += `<p><strong>[${timestamp(segment.start_ms)}] ${escapeHtml(
-        displayName(detail, segment.speaker),
+        displayName(detail, segment.speaker)
       )}:</strong> ${escapeHtml(segment.text.trim())}</p>`
     }
   }
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(
-    detail.title,
+    detail.title
   )}</title><style>
 body { font-family: -apple-system, system-ui, sans-serif; margin: 40px auto; max-width: 720px; line-height: 1.55; color: #1c1c1e; }
 h1 { font-size: 28px; } h2 { font-size: 18px; margin-top: 28px; }
@@ -168,10 +172,10 @@ h1 { font-size: 28px; } h2 { font-size: 18px; margin-top: 28px; }
 export function noteHtml(note: Note): string {
   const title = note.title.trim() === "" ? "Quick note" : note.title.trim()
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(
-    title,
+    title
   )}</title><style>
 body { font-family: -apple-system, system-ui, sans-serif; margin: 40px auto; max-width: 720px; line-height: 1.55; color: #1c1c1e; }
 </style></head><body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(
-    note.body,
+    note.body
   )}</p></body></html>`
 }

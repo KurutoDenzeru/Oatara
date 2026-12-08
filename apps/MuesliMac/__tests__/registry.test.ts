@@ -22,8 +22,26 @@ describe("the language catalog", () => {
 
   it("holds every planned language", () => {
     const planned = [
-      "en", "es", "fr", "de", "pt", "it", "nl", "zh", "yue", "ja", "ko", "ru", "th", "hi",
-      "fil", "ar", "vi", "id", "bn", "tr",
+      "en",
+      "es",
+      "fr",
+      "de",
+      "pt",
+      "it",
+      "nl",
+      "zh",
+      "yue",
+      "ja",
+      "ko",
+      "ru",
+      "th",
+      "hi",
+      "fil",
+      "ar",
+      "vi",
+      "id",
+      "bn",
+      "tr",
     ]
     for (const code of planned) {
       expect(language(code)).toBeDefined()
@@ -83,7 +101,10 @@ describe("the model values", () => {
   })
 
   it("groups the languages per model", () => {
-    const total = models().reduce((sum, entry) => sum + entry.languages.length, 0)
+    const total = models().reduce(
+      (sum, entry) => sum + entry.languages.length,
+      0
+    )
     expect(total).toBe(LANGUAGES.length)
   })
 

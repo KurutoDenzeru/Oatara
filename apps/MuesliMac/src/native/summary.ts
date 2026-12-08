@@ -39,7 +39,7 @@ function effortNote(effort: string): string {
 export function summaryPrompt(
   language: string,
   instructions: string,
-  hasNotes: boolean,
+  hasNotes: boolean
 ): string {
   let text =
     `You are a meeting note taker. The meeting transcript uses labels such as "Speaker 1" and "Speaker 2".\n` +
@@ -142,12 +142,13 @@ export function parseSummary(content: string): Summary | null {
 /** One chat call to the configured provider. */
 async function complete(
   messages: ChatMessage[],
-  json: boolean,
+  json: boolean
 ): Promise<string> {
   const values = await settings.load()
-  const baseUrl = String(
-    values.ollama_url ?? "http://127.0.0.1:11434",
-  ).replace(/\/+$/, "")
+  const baseUrl = String(values.ollama_url ?? "http://127.0.0.1:11434").replace(
+    /\/+$/,
+    ""
+  )
   const model = String(values.ai_model ?? values.ollama_model ?? "")
   if (model === "") {
     throw new Error("Set an AI model in Settings first.")
@@ -183,7 +184,7 @@ async function complete(
  */
 export async function summarize(
   transcript: string,
-  options: SummaryOptions,
+  options: SummaryOptions
 ): Promise<Summary> {
   if (transcript.trim() === "") {
     throw new Error("Transcript is empty")
@@ -205,12 +206,12 @@ export async function summarize(
           content: `${summaryPrompt(
             options.language,
             options.instructions ?? "",
-            hasNotes,
+            hasNotes
           )}\n${effort}`,
         },
         { role: "user", content: text },
       ],
-      true,
+      true
     )
     const parsed = parseSummary(content)
     if (parsed === null) {
@@ -235,7 +236,7 @@ export async function summarize(
         },
         { role: "user", content: text },
       ],
-      true,
+      true
     )
     const parsed = parseSummary(content)
     if (parsed !== null) {
@@ -260,7 +261,7 @@ export async function summarize(
         { role: "system", content: `${mergePrompt}\n${effort}` },
         { role: "user", content: JSON.stringify(merged) },
       ],
-      true,
+      true
     )
     return parseSummary(content) ?? merged
   } catch {
@@ -292,7 +293,7 @@ export function mergeSummaries(parts: Summary[]): Summary {
 export async function enhance(
   transcript: string,
   baseSummary: string,
-  options: SummaryOptions,
+  options: SummaryOptions
 ): Promise<string> {
   if (transcript.trim() === "") {
     throw new Error("Transcript is empty")
@@ -346,7 +347,7 @@ export async function enhance(
         { role: "system", content: reduceSystem },
         { role: "user", content: combined.slice(0, MAX_TRANSCRIPT_CHARS) },
       ],
-      false,
+      false
     )
     return content.trim() === "" ? combined : content.trim()
   } catch {

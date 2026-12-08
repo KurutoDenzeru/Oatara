@@ -70,13 +70,17 @@ export function RecordScreen() {
         // capture. A model that is missing is not an error: the transcript
         // after the meeting still works.
         live
-          .startLive(`${started.dir}/mic.wav`, `${started.dir}/system.wav`, "en")
+          .startLive(
+            `${started.dir}/mic.wav`,
+            `${started.dir}/system.wav`,
+            "en"
+          )
           .catch(() => undefined)
       },
       (reason: Error) => {
         setError(reason.message)
         setStatus("idle")
-      },
+      }
     )
   }, [])
 
@@ -122,19 +126,19 @@ export function RecordScreen() {
               (reason: Error) => {
                 setError(reason.message)
                 setStatus("idle")
-              },
+              }
             )
           },
           (reason: Error) => {
             setError(reason.message)
             setStatus("idle")
-          },
+          }
         )
       },
       (reason: Error) => {
         setError(reason.message)
         setStatus("idle")
-      },
+      }
     )
   }, [recordingDir])
 
@@ -146,10 +150,7 @@ export function RecordScreen() {
       </Text>
 
       <View style={styles.card}>
-        <Row
-          label="Microphone"
-          value={permissions?.microphone ?? "checking"}
-        />
+        <Row label="Microphone" value={permissions?.microphone ?? "checking"} />
         <Row
           label="Screen recording"
           value={
@@ -161,10 +162,7 @@ export function RecordScreen() {
           }
         />
         <Row label="Inputs" value={`${devices.length} available`} />
-        <Row
-          label="Native core"
-          value={coreAvailable ? "linked" : "missing"}
-        />
+        <Row label="Native core" value={coreAvailable ? "linked" : "missing"} />
         {detected === null ? null : (
           <Row label="Meeting detected" value={detected.app} />
         )}
@@ -177,7 +175,8 @@ export function RecordScreen() {
           style={[
             styles.button,
             status === "recording" && styles.buttonDanger,
-            (status === "saving" || status === "transcribing") && styles.buttonDisabled,
+            (status === "saving" || status === "transcribing") &&
+              styles.buttonDisabled,
           ]}
         >
           <Text style={styles.buttonLabel}>

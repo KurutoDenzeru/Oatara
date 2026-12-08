@@ -74,26 +74,146 @@ const MODELS: Record<Family, Omit<ModelInfo, "languages">> = {
 
 /** The version-1 languages. */
 export const LANGUAGES: Language[] = [
-  { code: "en", label: "English", nativeLabel: "English", family: "parakeet", quality: "high" },
-  { code: "es", label: "Spanish", nativeLabel: "Espanol", family: "parakeet", quality: "high" },
-  { code: "fr", label: "French", nativeLabel: "Francais", family: "parakeet", quality: "high" },
-  { code: "de", label: "German", nativeLabel: "Deutsch", family: "parakeet", quality: "high" },
-  { code: "pt", label: "Portuguese", nativeLabel: "Portugues", family: "parakeet", quality: "high" },
-  { code: "it", label: "Italian", nativeLabel: "Italiano", family: "parakeet", quality: "high" },
-  { code: "nl", label: "Dutch", nativeLabel: "Nederlands", family: "parakeet", quality: "high" },
-  { code: "zh", label: "Chinese", nativeLabel: "Chinese", family: "sense_voice", quality: "high" },
-  { code: "yue", label: "Cantonese", nativeLabel: "Cantonese", family: "sense_voice", quality: "high" },
-  { code: "ja", label: "Japanese", nativeLabel: "Japanese", family: "sense_voice", quality: "high" },
-  { code: "ko", label: "Korean", nativeLabel: "Korean", family: "sense_voice", quality: "high" },
-  { code: "ru", label: "Russian", nativeLabel: "Russian", family: "whisper", quality: "medium" },
-  { code: "th", label: "Thai", nativeLabel: "Thai", family: "whisper", quality: "medium" },
-  { code: "hi", label: "Hindi", nativeLabel: "Hindi", family: "whisper", quality: "medium" },
-  { code: "fil", label: "Filipino", nativeLabel: "Filipino", family: "whisper", quality: "medium" },
-  { code: "ar", label: "Arabic", nativeLabel: "Arabic", family: "whisper", quality: "medium" },
-  { code: "vi", label: "Vietnamese", nativeLabel: "Vietnamese", family: "whisper", quality: "medium" },
-  { code: "id", label: "Indonesian", nativeLabel: "Indonesian", family: "whisper", quality: "medium" },
-  { code: "bn", label: "Bengali", nativeLabel: "Bengali", family: "whisper", quality: "medium" },
-  { code: "tr", label: "Turkish", nativeLabel: "Turkce", family: "whisper", quality: "medium" },
+  {
+    code: "en",
+    label: "English",
+    nativeLabel: "English",
+    family: "parakeet",
+    quality: "high",
+  },
+  {
+    code: "es",
+    label: "Spanish",
+    nativeLabel: "Espanol",
+    family: "parakeet",
+    quality: "high",
+  },
+  {
+    code: "fr",
+    label: "French",
+    nativeLabel: "Francais",
+    family: "parakeet",
+    quality: "high",
+  },
+  {
+    code: "de",
+    label: "German",
+    nativeLabel: "Deutsch",
+    family: "parakeet",
+    quality: "high",
+  },
+  {
+    code: "pt",
+    label: "Portuguese",
+    nativeLabel: "Portugues",
+    family: "parakeet",
+    quality: "high",
+  },
+  {
+    code: "it",
+    label: "Italian",
+    nativeLabel: "Italiano",
+    family: "parakeet",
+    quality: "high",
+  },
+  {
+    code: "nl",
+    label: "Dutch",
+    nativeLabel: "Nederlands",
+    family: "parakeet",
+    quality: "high",
+  },
+  {
+    code: "zh",
+    label: "Chinese",
+    nativeLabel: "Chinese",
+    family: "sense_voice",
+    quality: "high",
+  },
+  {
+    code: "yue",
+    label: "Cantonese",
+    nativeLabel: "Cantonese",
+    family: "sense_voice",
+    quality: "high",
+  },
+  {
+    code: "ja",
+    label: "Japanese",
+    nativeLabel: "Japanese",
+    family: "sense_voice",
+    quality: "high",
+  },
+  {
+    code: "ko",
+    label: "Korean",
+    nativeLabel: "Korean",
+    family: "sense_voice",
+    quality: "high",
+  },
+  {
+    code: "ru",
+    label: "Russian",
+    nativeLabel: "Russian",
+    family: "whisper",
+    quality: "medium",
+  },
+  {
+    code: "th",
+    label: "Thai",
+    nativeLabel: "Thai",
+    family: "whisper",
+    quality: "medium",
+  },
+  {
+    code: "hi",
+    label: "Hindi",
+    nativeLabel: "Hindi",
+    family: "whisper",
+    quality: "medium",
+  },
+  {
+    code: "fil",
+    label: "Filipino",
+    nativeLabel: "Filipino",
+    family: "whisper",
+    quality: "medium",
+  },
+  {
+    code: "ar",
+    label: "Arabic",
+    nativeLabel: "Arabic",
+    family: "whisper",
+    quality: "medium",
+  },
+  {
+    code: "vi",
+    label: "Vietnamese",
+    nativeLabel: "Vietnamese",
+    family: "whisper",
+    quality: "medium",
+  },
+  {
+    code: "id",
+    label: "Indonesian",
+    nativeLabel: "Indonesian",
+    family: "whisper",
+    quality: "medium",
+  },
+  {
+    code: "bn",
+    label: "Bengali",
+    nativeLabel: "Bengali",
+    family: "whisper",
+    quality: "medium",
+  },
+  {
+    code: "tr",
+    label: "Turkish",
+    nativeLabel: "Turkce",
+    family: "whisper",
+    quality: "medium",
+  },
 ]
 
 export function language(code: string): Language | undefined {
@@ -140,7 +260,7 @@ export function models(): ModelInfo[] {
   return (Object.keys(MODELS) as Family[]).map((family) => ({
     ...MODELS[family],
     languages: LANGUAGES.filter((entry) => entry.family === family).map(
-      (entry) => entry.code,
+      (entry) => entry.code
     ),
   }))
 }
@@ -150,7 +270,7 @@ export function model(family: Family): ModelInfo {
   return {
     ...MODELS[family],
     languages: LANGUAGES.filter((entry) => entry.family === family).map(
-      (entry) => entry.code,
+      (entry) => entry.code
     ),
   }
 }

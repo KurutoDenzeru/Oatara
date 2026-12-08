@@ -8,7 +8,7 @@ type AppModule = {
   saveText(
     fileName: string,
     contents: string,
-    fileExtension: string,
+    fileExtension: string
   ): Promise<string | null>
 }
 

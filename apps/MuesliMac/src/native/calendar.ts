@@ -38,7 +38,12 @@ type CalendarModule = {
   }): Promise<CalendarEvent>
   update(
     id: string,
-    edit: { title: string; startsAtMs: number; endsAtMs: number; notes?: string },
+    edit: {
+      title: string
+      startsAtMs: number
+      endsAtMs: number
+      notes?: string
+    }
   ): Promise<CalendarEvent>
   remove(id: string): Promise<void>
 }
@@ -47,7 +52,8 @@ const native = NativeModules.MuesliCalendar as CalendarModule | undefined
 
 export const calendarAvailable = Boolean(native)
 
-const unavailable = () => Promise.reject(new Error("MuesliCalendar is not linked"))
+const unavailable = () =>
+  Promise.reject(new Error("MuesliCalendar is not linked"))
 
 export const calendar: CalendarModule = native ?? {
   status: unavailable,

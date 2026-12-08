@@ -25,11 +25,31 @@ const detail: MeetingDetail = {
   folder_id: null,
   segments: [
     { idx: 0, start_ms: 0, end_ms: 4000, speaker: "Speaker 1", text: "Hello." },
-    { idx: 1, start_ms: 65_000, end_ms: 70_000, speaker: "Speaker 2", text: "Hi." },
+    {
+      idx: 1,
+      start_ms: 65_000,
+      end_ms: 70_000,
+      speaker: "Speaker 2",
+      text: "Hi.",
+    },
   ],
   items: [
-    { id: 1, kind: "action", text: "Send the notes", owner: "Ana", quote: "", done: 0 },
-    { id: 2, kind: "decision", text: "Use the dark theme", owner: "", quote: "", done: 0 },
+    {
+      id: 1,
+      kind: "action",
+      text: "Send the notes",
+      owner: "Ana",
+      quote: "",
+      done: 0,
+    },
+    {
+      id: 2,
+      kind: "decision",
+      text: "Use the dark theme",
+      owner: "",
+      quote: "",
+      done: 0,
+    },
   ],
 }
 

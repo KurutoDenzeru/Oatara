@@ -9,13 +9,8 @@
     "react-hooks/exhaustive-deps": "warn",
     "react/react-in-jsx-scope": "off",
     "react/immutability": "off",
-    "unicorn/no-thenable": "off"
+    "unicorn/no-thenable": "off",
+    "unicorn/no-array-sort": "off"
   },
-  "ignorePatterns": [
-    "dist",
-    "src-tauri/target",
-    "node_modules",
-    "src/components/ui/**",
-    "src/hooks/use-mobile.ts"
-  ]
+  "ignorePatterns": ["dist", "node_modules", "apps/MuesliMac/node_modules"]
 }

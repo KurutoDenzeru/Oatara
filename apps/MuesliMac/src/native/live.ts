@@ -11,7 +11,7 @@ type LiveModule = {
   startLive(
     micPath: string,
     systemPath: string,
-    language: string,
+    language: string
   ): Promise<void>
   stopLive(): Promise<void>
 }
@@ -31,14 +31,12 @@ const emitter =
   native === undefined
     ? null
     : new NativeEventEmitter(
-        native as unknown as ConstructorParameters<
-          typeof NativeEventEmitter
-        >[0],
+        native as unknown as ConstructorParameters<typeof NativeEventEmitter>[0]
       )
 
 /** Subscribes to the transcript that arrives while the meeting runs. */
 export function onLiveSegment(
-  handler: (segment: LiveSegment) => void,
+  handler: (segment: LiveSegment) => void
 ): () => void {
   if (emitter === null) {
     return () => undefined

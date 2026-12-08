@@ -118,23 +118,23 @@ type StoreModule = {
   deleteMeeting(id: string): Promise<void>
   searchSegments(
     term: string,
-    limit: number,
+    limit: number
   ): Promise<Array<{ meeting_id: string; speaker: string; text: string }>>
   segmentMatches(
     words: string[],
     limit: number,
-    folderId: string,
+    folderId: string
   ): Promise<SegmentHit[]>
   meetingAudio(id: string): Promise<string>
   saveSegments(
     meetingId: string,
-    segments: Array<{ start_ms: number; end_ms: number; text: string }>,
+    segments: Array<{ start_ms: number; end_ms: number; text: string }>
   ): Promise<void>
   setSummary(meetingId: string, summary: string): Promise<void>
   setEnhancedSummary(meetingId: string, summary: string): Promise<void>
   replaceItems(
     meetingId: string,
-    items: Array<{ kind: string; text: string; owner?: string; quote?: string }>,
+    items: Array<{ kind: string; text: string; owner?: string; quote?: string }>
   ): Promise<void>
   listFolders(): Promise<Folder[]>
   createFolder(name: string, color: string, parent: string): Promise<Folder>
@@ -156,7 +156,7 @@ type StoreModule = {
     thread: string,
     role: string,
     content: string,
-    sources: string,
+    sources: string
   ): Promise<ChatTurn>
   chatThread(thread: string, limit: number): Promise<ChatTurn[]>
   truncateChatThread(thread: string, keep: number): Promise<void>

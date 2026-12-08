@@ -20,7 +20,7 @@ export type TranscriptionResult = {
  */
 function labelSources(
   segments: TranscriptSegment[],
-  timeline: SpeakerWindow[],
+  timeline: SpeakerWindow[]
 ): TranscriptSegment[] {
   return segments.map((segment) => {
     let best: { speaker: string; score: number } | null = null
@@ -52,7 +52,7 @@ function labelSources(
 export async function transcribeMeeting(
   meetingId: string,
   paths: { mixed: string; mic: string; system: string },
-  language = "en",
+  language = "en"
 ): Promise<TranscriptionResult> {
   const raw = await transcribeFile(paths.mixed, language)
   let segments = raw
@@ -67,7 +67,9 @@ export async function transcribeMeeting(
 
   const [micTurns, systemTurns] = await Promise.all([
     paths.mic ? diarizeFile(paths.mic).catch(() => []) : Promise.resolve([]),
-    paths.system ? diarizeFile(paths.system).catch(() => []) : Promise.resolve([]),
+    paths.system
+      ? diarizeFile(paths.system).catch(() => [])
+      : Promise.resolve([]),
   ])
   if (micTurns.length > 0 || systemTurns.length > 0) {
     segments = assignSpeakers(segments, micTurns, systemTurns)
