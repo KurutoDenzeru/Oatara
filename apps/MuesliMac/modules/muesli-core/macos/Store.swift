@@ -247,7 +247,7 @@ final class Store {
     try open()
     return try query(
       """
-      SELECT id, title, body, created_at, updated_at
+      SELECT id, title, body, created_at, updated_at, pinned, folder_id
       FROM notes ORDER BY updated_at DESC
       """)
   }
@@ -264,15 +264,31 @@ final class Store {
       """, [id, title, body, now, now])
   }
 
+  func setNotePinned(_ id: String, pinned: Bool) throws {
+    try open()
+    try run("UPDATE notes SET pinned = ? WHERE id = ?", [pinned ? 1 : 0, id])
+  }
+
+  func setNoteFolder(_ id: String, folderId: String) throws {
+    try open()
+    try run("UPDATE notes SET folder_id = ? WHERE id = ?", [folderId, id])
+  }
+
   func deleteNote(_ id: String) throws {
     try open()
     try run("DELETE FROM notes WHERE id = ?", [id])
   }
 
+  /// The tags with the number of meetings in each.
   func listFolders() throws -> [[String: Any]] {
     try open()
     return try query(
-      "SELECT id, name, created_at FROM folders ORDER BY created_at")
+      """
+      SELECT f.id, f.name, f.color, f.sort_order,
+             (SELECT COUNT(*) FROM meetings m WHERE m.folder_id = f.id),
+             f.parent_id
+      FROM folders f ORDER BY f.sort_order, f.name COLLATE NOCASE
+      """)
   }
 
   /// Starts a meeting row for a recording that just finished capturing.
@@ -294,6 +310,217 @@ final class Store {
     try run(
       "UPDATE meetings SET ended_at = ?, duration_ms = ? WHERE id = ?",
       [ended, durationMs, id])
+  }
+
+  /// Renames a meeting.
+  func renameMeeting(_ id: String, title: String) throws {
+    try open()
+    try run("UPDATE meetings SET title = ? WHERE id = ?", [title, id])
+  }
+
+  /// Stores the notes the user typed during the meeting.
+  func setMeetingNotes(_ id: String, notes: String) throws {
+    try open()
+    try run("UPDATE meetings SET user_notes = ? WHERE id = ?", [notes, id])
+  }
+
+  /// Stores the names the user gave the speakers.
+  func setSpeakers(_ id: String, speakers: String) throws {
+    try open()
+    try run("UPDATE meetings SET speakers = ? WHERE id = ?", [speakers, id])
+  }
+
+  /// Files a meeting under a tag. An empty id leaves it unfiled.
+  func setMeetingFolder(_ id: String, folderId: String) throws {
+    try open()
+    try run("UPDATE meetings SET folder_id = ? WHERE id = ?", [folderId, id])
+  }
+
+  /// Marks an action item as done or not.
+  func setItemDone(_ meetingId: String, itemId: Int, done: Bool) throws {
+    try open()
+    try run(
+      "UPDATE items SET done = ? WHERE id = ? AND meeting_id = ?",
+      [done ? 1 : 0, itemId, meetingId])
+  }
+
+  /// Removes a meeting and its transcript.
+  func deleteMeeting(_ id: String) throws {
+    try open()
+    try run("DELETE FROM segments_fts WHERE meeting_id = ?", [id])
+    try run("DELETE FROM meetings WHERE id = ?", [id])
+  }
+
+  /// The numbers the dashboard shows.
+  func stats() throws -> [String: Any] {
+    try open()
+    func total(_ sql: String) -> Int64 {
+      let row = try? query(sql).first
+      return (row?["value"] as? Int64) ?? 0
+    }
+    let languages = try query(
+      "SELECT DISTINCT language FROM meetings ORDER BY language")
+      .compactMap { $0["language"] as? String }
+    return [
+      "meetings": total("SELECT COUNT(*) AS value FROM meetings"),
+      "totalMs": total("SELECT COALESCE(SUM(duration_ms), 0) AS value FROM meetings"),
+      "words": total(
+        """
+        SELECT COALESCE(SUM(LENGTH(TRIM(text)) - LENGTH(REPLACE(TRIM(text), ' ', '')) + 1), 0)
+        AS value FROM segments
+        """),
+      "actions": total(
+        """
+        SELECT COALESCE(SUM(CASE WHEN kind = 'action' THEN 1 ELSE 0 END), 0) AS value
+        FROM items
+        """),
+      "decisions": total(
+        """
+        SELECT COALESCE(SUM(CASE WHEN kind = 'decision' THEN 1 ELSE 0 END), 0) AS value
+        FROM items
+        """),
+      "languages": languages,
+    ]
+  }
+
+  /// The meetings that still need work: recorded, transcribing, or summarizing.
+  func unfinished() throws -> [String] {
+    try open()
+    return try query(
+      "SELECT id FROM meetings WHERE status IN ('recording', 'transcribing', 'summarizing')")
+      .compactMap { $0["id"] as? String }
+  }
+
+  // MARK: Chat
+
+  /// Appends one message to a thread. Threads are named by the caller.
+  func appendChatTurn(
+    thread: String,
+    role: String,
+    content: String,
+    sources: String
+  ) throws -> [String: Any] {
+    try open()
+    let created = ISO8601DateFormatter().string(from: Date())
+    try run(
+      """
+      INSERT INTO chat_turns (thread, role, content, sources, created_at)
+      VALUES (?, ?, ?, ?, ?)
+      """, [thread, role, content, sources, created])
+    let id = try query(
+      "SELECT last_insert_rowid() AS value").first?["value"] as? Int64 ?? 0
+    return [
+      "id": id,
+      "thread": thread,
+      "role": role,
+      "content": content,
+      "sources": sources,
+      "created_at": created,
+    ]
+  }
+
+  /// The newest turns of one thread, oldest first, so a page can replay it.
+  func chatThread(_ thread: String, limit: Int) throws -> [[String: Any]] {
+    try open()
+    let rows = try query(
+      """
+      SELECT id, thread, role, content, sources, created_at
+      FROM chat_turns WHERE thread = ? ORDER BY id DESC LIMIT ?
+      """, [thread, limit])
+    return rows.reversed()
+  }
+
+  /// Drops every turn from `keep` onward, so an edit leaves one branch.
+  func truncateChatThread(_ thread: String, keep: Int) throws {
+    try open()
+    let ids = try query(
+      "SELECT id FROM chat_turns WHERE thread = ? ORDER BY id", [thread])
+      .compactMap { $0["id"] as? Int64 }
+    guard keep >= 0, keep < ids.count else { return }
+    let first = ids[keep]
+    try run("DELETE FROM chat_turns WHERE thread = ? AND id >= ?", [thread, first])
+    try run(
+      "UPDATE chat_conversations SET updated_at = ? WHERE id = ?",
+      [ISO8601DateFormatter().string(from: Date()), thread])
+  }
+
+  /// Starts a conversation. The first question becomes its title.
+  func createConversation(scope: String, title: String) throws -> [String: Any] {
+    try open()
+    let id = UUID().uuidString.lowercased()
+    let now = ISO8601DateFormatter().string(from: Date())
+    let name = Self.conciseTitle(title).isEmpty ? "New chat" : Self.conciseTitle(title)
+    try run(
+      """
+      INSERT INTO chat_conversations (id, scope, title, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      """, [id, scope, name, now, now])
+    return [
+      "id": id,
+      "scope": scope,
+      "title": name,
+      "updated_at": now,
+      "pinned": false,
+      "folder_id": "",
+    ]
+  }
+
+  /// The conversations of one scope, newest first.
+  func conversations(scope: String, limit: Int) throws -> [[String: Any]] {
+    try open()
+    return try query(
+      """
+      SELECT id, scope, title, updated_at, pinned, folder_id
+      FROM chat_conversations
+      WHERE scope = ? ORDER BY pinned DESC, updated_at DESC LIMIT ?
+      """, [scope, limit])
+  }
+
+  /// Renaming keeps the sort position: a title edit is not activity.
+  func renameConversation(_ id: String, title: String) throws {
+    try open()
+    try run(
+      "UPDATE chat_conversations SET title = ? WHERE id = ?",
+      [Self.conciseTitle(title), id])
+  }
+
+  func setConversationPinned(_ id: String, pinned: Bool) throws {
+    try open()
+    try run(
+      "UPDATE chat_conversations SET pinned = ? WHERE id = ?",
+      [pinned ? 1 : 0, id])
+  }
+
+  func setConversationFolder(_ id: String, folderId: String) throws {
+    try open()
+    try run(
+      "UPDATE chat_conversations SET folder_id = ? WHERE id = ?", [folderId, id])
+  }
+
+  /// Touches a conversation so the newest one sorts first.
+  func touchConversation(_ id: String) throws {
+    try open()
+    try run(
+      "UPDATE chat_conversations SET updated_at = ? WHERE id = ?",
+      [ISO8601DateFormatter().string(from: Date()), id])
+  }
+
+  func deleteConversation(_ id: String) throws {
+    try open()
+    try run("DELETE FROM chat_turns WHERE thread = ?", [id])
+    try run("DELETE FROM chat_conversations WHERE id = ?", [id])
+  }
+
+  /// A chat title is a label, not a sentence: first line, six words, 48 chars.
+  static func conciseTitle(_ question: String) -> String {
+    let line = question.split(separator: "\n").first.map(String.init) ?? ""
+    var title = line.split(separator: " ").prefix(6).joined(separator: " ")
+    if title.count > 48 {
+      title = String(title.prefix(48))
+    }
+    return title
+      .trimmingCharacters(in: CharacterSet(charactersIn: ".,?!;:"))
+      .trimmingCharacters(in: .whitespaces)
   }
 
   /// Keyword hits over the transcripts, used to ground chat answers.

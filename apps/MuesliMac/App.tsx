@@ -3,15 +3,17 @@ import { Pressable, StyleSheet, Text, View } from "react-native"
 
 import { core, coreAvailable } from "./src/native/core"
 import { ChatScreen } from "./src/screens/ChatScreen"
+import { HomeScreen } from "./src/screens/HomeScreen"
 import { MeetingsScreen } from "./src/screens/MeetingsScreen"
 import { NotesScreen } from "./src/screens/NotesScreen"
 import { RecordScreen } from "./src/screens/RecordScreen"
 import { SettingsScreen } from "./src/screens/SettingsScreen"
 import { theme } from "./src/theme"
 
-type Section = "record" | "meetings" | "notes" | "chat" | "settings"
+type Section = "home" | "record" | "meetings" | "notes" | "chat" | "settings"
 
 const sections: { id: Section; label: string }[] = [
+  { id: "home", label: "Home" },
   { id: "record", label: "Record" },
   { id: "meetings", label: "Meetings" },
   { id: "notes", label: "Notes" },
@@ -62,7 +64,9 @@ export default function App() {
         ))}
       </View>
       <View style={styles.content}>
-        {section === "record" ? (
+        {section === "home" ? (
+          <HomeScreen />
+        ) : section === "record" ? (
           <RecordScreen />
         ) : section === "meetings" ? (
           <MeetingsScreen />
@@ -70,18 +74,8 @@ export default function App() {
           <NotesScreen />
         ) : section === "chat" ? (
           <ChatScreen />
-        ) : section === "settings" ? (
-          <SettingsScreen />
         ) : (
-          <View style={styles.placeholder}>
-            <Text style={styles.placeholderTitle}>
-              {sections.find((item) => item.id === section)?.label}
-            </Text>
-            <Text style={styles.placeholderBody}>
-              Not ported yet. The record screen is the first one wired to the
-              native core.
-            </Text>
-          </View>
+          <SettingsScreen />
         )}
       </View>
     </View>
@@ -127,20 +121,5 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-  },
-  placeholder: {
-    flex: 1,
-    padding: 32,
-    gap: 8,
-  },
-  placeholderTitle: {
-    color: theme.foreground,
-    fontSize: 24,
-    fontWeight: "600",
-  },
-  placeholderBody: {
-    color: theme.muted,
-    fontSize: 13,
-    maxWidth: 420,
   },
 })

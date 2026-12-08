@@ -54,6 +54,22 @@ export function NotesScreen() {
     )
   }, [body, editing, load, title])
 
+  const togglePin = useCallback(
+    (note: Note) => {
+      store.setNotePinned(note.id, note.pinned === 0).then(load, (reason: Error) =>
+        setError(reason.message),
+      )
+    },
+    [load],
+  )
+
+  const remove = useCallback(
+    (note: Note) => {
+      store.deleteNote(note.id).then(load, (reason: Error) => setError(reason.message))
+    },
+    [load],
+  )
+
   if (editing !== null) {
     return (
       <View style={styles.screen}>
@@ -90,18 +106,27 @@ export function NotesScreen() {
         data={notes}
         keyExtractor={(note) => note.id}
         renderItem={({ item }) => (
-          <Pressable onPress={() => open(item)} style={styles.row}>
-            <Text style={styles.rowTitle} numberOfLines={1}>
-              {item.title === "" ? "Untitled" : item.title}
-            </Text>
-            <Text style={styles.muted} numberOfLines={1}>
-              {item.body}
-            </Text>
-          </Pressable>
+          <View style={styles.row}>
+            <Pressable onPress={() => open(item)} style={styles.rowText}>
+              <Text style={styles.rowTitle} numberOfLines={1}>
+                {item.pinned === 1 ? "📌 " : ""}
+                {item.title === "" ? "Untitled" : item.title}
+              </Text>
+              <Text style={styles.muted} numberOfLines={1}>
+                {item.body}
+              </Text>
+            </Pressable>
+            <Pressable onPress={() => togglePin(item)} style={styles.iconButton}>
+              <Text style={styles.iconLabel}>
+                {item.pinned === 1 ? "Unpin" : "Pin"}
+              </Text>
+            </Pressable>
+            <Pressable onPress={() => remove(item)} style={styles.iconButton}>
+              <Text style={styles.iconLabel}>Delete</Text>
+            </Pressable>
+          </View>
         )}
-        ListEmptyComponent={
-          <Text style={styles.muted}>No notes yet.</Text>
-        }
+        ListEmptyComponent={<Text style={styles.muted}>No notes yet.</Text>}
       />
     </View>
   )
@@ -151,10 +176,24 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   row: {
+    flexDirection: "row",
+    alignItems: "center",
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: theme.radius,
+    gap: 8,
+  },
+  rowText: {
+    flex: 1,
     gap: 2,
+  },
+  iconButton: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  iconLabel: {
+    color: theme.accent,
+    fontSize: 12,
   },
   rowTitle: {
     color: theme.foreground,

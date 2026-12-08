@@ -1,9 +1,18 @@
 import { useCallback, useEffect, useState } from "react"
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native"
+import {
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native"
 
 import {
   store,
   storeAvailable,
+  type Folder,
   type Meeting,
   type MeetingDetail,
 } from "../native/store"
@@ -23,11 +32,25 @@ function formatDate(value: string): string {
   })
 }
 
+/** The names the user gave the speakers, keyed by their label. */
+function speakerNames(detail: MeetingDetail): Record<string, string> {
+  try {
+    return JSON.parse(detail.speakers) as Record<string, string>
+  } catch {
+    return {}
+  }
+}
+
 export function MeetingsScreen() {
   const [meetings, setMeetings] = useState<Meeting[]>([])
+  const [folders, setFolders] = useState<Folder[]>([])
+  const [folderId, setFolderId] = useState("")
   const [detail, setDetail] = useState<MeetingDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [notes, setNotes] = useState("")
+  const [renaming, setRenaming] = useState(false)
+  const [title, setTitle] = useState("")
 
   useEffect(() => {
     if (!storeAvailable) {
@@ -35,20 +58,39 @@ export function MeetingsScreen() {
       return
     }
     store.listMeetings().then(
-      (list) => {
-        console.log("[store] meetings", list.length)
-        setMeetings(list)
-      },
+      (list) => setMeetings(list),
       (reason: Error) => setError(reason.message),
+    )
+    store.listFolders().then(
+      (list) => setFolders(list),
+      () => setFolders([]),
     )
   }, [])
 
   const open = useCallback((meeting: Meeting) => {
     store.getMeeting(meeting.id).then(
-      (next) => setDetail(next),
+      (next) => {
+        if (next === null) {
+          return
+        }
+        setDetail(next)
+        setNotes(next.user_notes ?? "")
+        setTitle(next.title)
+        setRenaming(false)
+      },
       (reason: Error) => setError(reason.message),
     )
   }, [])
+
+  const refresh = useCallback(
+    (id: string) => {
+      store.getMeeting(id).then(
+        (next) => setDetail(next),
+        (reason: Error) => setError(reason.message),
+      )
+    },
+    [],
+  )
 
   const generateSummary = useCallback(() => {
     if (detail === null || busy) {
@@ -63,76 +105,252 @@ export function MeetingsScreen() {
     }
     setBusy(true)
     setError(null)
-    summarize(transcript, { language: detail.language })
+    summarize(transcript, { language: detail.language, notes })
       .then(async (result) => {
         await store.setSummary(detail.id, result.summary)
         await store.replaceItems(detail.id, [
           ...result.actions.map((item) => ({ ...item, kind: "action" })),
           ...result.decisions.map((item) => ({ ...item, kind: "decision" })),
         ])
-        const next = await store.getMeeting(detail.id)
-        setDetail(next)
+        refresh(detail.id)
       })
       .catch((reason: Error) => setError(reason.message))
       .finally(() => setBusy(false))
-  }, [busy, detail])
+  }, [busy, detail, notes, refresh])
+
+  const saveNotes = useCallback(() => {
+    if (detail === null) {
+      return
+    }
+    store.setMeetingNotes(detail.id, notes).then(
+      () => refresh(detail.id),
+      (reason: Error) => setError(reason.message),
+    )
+  }, [detail, notes, refresh])
+
+  const saveTitle = useCallback(() => {
+    if (detail === null) {
+      return
+    }
+    store.renameMeeting(detail.id, title.trim() === "" ? detail.title : title.trim()).then(
+      () => {
+        setRenaming(false)
+        refresh(detail.id)
+      },
+      (reason: Error) => setError(reason.message),
+    )
+  }, [detail, refresh, title])
+
+  const nameSpeaker = useCallback(
+    (label: string, name: string) => {
+      if (detail === null) {
+        return
+      }
+      const names = speakerNames(detail)
+      if (name.trim() === "") {
+        delete names[label]
+      } else {
+        names[label] = name.trim()
+      }
+      store.setSpeakers(detail.id, JSON.stringify(names)).then(
+        () => refresh(detail.id),
+        (reason: Error) => setError(reason.message),
+      )
+    },
+    [detail, refresh],
+  )
+
+  const toggleItem = useCallback(
+    (itemId: number, done: number) => {
+      if (detail === null) {
+        return
+      }
+      store.setItemDone(detail.id, itemId, done === 0).then(
+        () => refresh(detail.id),
+        (reason: Error) => setError(reason.message),
+      )
+    },
+    [detail, refresh],
+  )
+
+  const file = useCallback(
+    (id: string) => {
+      if (detail === null) {
+        return
+      }
+      store.setMeetingFolder(detail.id, id).then(
+        () => refresh(detail.id),
+        (reason: Error) => setError(reason.message),
+      )
+    },
+    [detail, refresh],
+  )
 
   if (detail !== null) {
+    const names = speakerNames(detail)
+    const speakers = [...new Set(detail.segments.map((segment) => segment.speaker))]
     return (
-      <View style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.screen}>
         <Pressable onPress={() => setDetail(null)} style={styles.back}>
           <Text style={styles.backLabel}>‹ Back</Text>
         </Pressable>
-        <Text style={styles.title}>{detail.title}</Text>
+        {renaming ? (
+          <View style={styles.row}>
+            <TextInput
+              value={title}
+              onChangeText={setTitle}
+              style={styles.input}
+              placeholder="Meeting title"
+              placeholderTextColor={theme.muted}
+            />
+            <Pressable onPress={saveTitle} style={styles.action}>
+              <Text style={styles.actionLabel}>Save</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable onPress={() => setRenaming(true)}>
+            <Text style={styles.title}>{detail.title}</Text>
+          </Pressable>
+        )}
         <Text style={styles.meta}>
           {formatDate(detail.started_at)} · {detail.status} ·{" "}
           {Math.round(detail.duration_ms / 60000)} min
         </Text>
-        {detail.summary === null ? null : (
-          <View style={styles.card}>
+        {error === null ? null : <Text style={styles.error}>{error}</Text>}
+
+        <View style={styles.card}>
+          <Text style={styles.label}>Summary</Text>
+          {detail.summary === null || detail.summary.trim() === "" ? (
+            <Text style={styles.muted}>Not generated yet.</Text>
+          ) : (
             <Text style={styles.body}>{detail.summary}</Text>
-          </View>
-        )}
+          )}
+          <Pressable onPress={generateSummary} style={styles.action}>
+            <Text style={styles.actionLabel}>
+              {busy ? "Writing the summary…" : "Generate summary"}
+            </Text>
+          </Pressable>
+        </View>
+
         {detail.items.length === 0 ? null : (
           <View style={styles.card}>
+            <Text style={styles.label}>Action items and decisions</Text>
             {detail.items.map((item) => (
-              <Text key={item.id} style={styles.body}>
-                {item.kind === "decision" ? "Decision" : "Action"}
-                {item.owner === "" ? "" : ` · ${item.owner}`}: {item.text}
-              </Text>
+              <Pressable
+                key={item.id}
+                style={styles.item}
+                onPress={() => toggleItem(item.id, item.done)}
+              >
+                <Text style={styles.checkbox}>{item.done === 0 ? "☐" : "☑"}</Text>
+                <Text style={styles.body}>
+                  {item.kind === "decision" ? "Decision" : "Action"}
+                  {item.owner === "" ? "" : ` · ${item.owner}`}: {item.text}
+                </Text>
+              </Pressable>
             ))}
           </View>
         )}
-        <Pressable onPress={generateSummary} style={styles.action}>
-          <Text style={styles.actionLabel}>
-            {busy ? "Writing the summary…" : "Generate summary"}
-          </Text>
-        </Pressable>
-        {error === null ? null : <Text style={styles.error}>{error}</Text>}
-        <FlatList
-          data={detail.segments}
-          keyExtractor={(segment) => String(segment.idx)}
-          style={styles.list}
-          renderItem={({ item }) => (
-            <View style={styles.segment}>
-              <Text style={styles.speaker}>{item.speaker}</Text>
-              <Text style={styles.body}>{item.text}</Text>
+
+        <View style={styles.card}>
+          <Text style={styles.label}>Your notes</Text>
+          <TextInput
+            value={notes}
+            onChangeText={setNotes}
+            onBlur={saveNotes}
+            multiline
+            style={[styles.input, styles.notes]}
+            placeholder="Notes you typed during the meeting"
+            placeholderTextColor={theme.muted}
+          />
+        </View>
+
+        {speakers.length === 0 ? null : (
+          <View style={styles.card}>
+            <Text style={styles.label}>Speakers</Text>
+            {speakers.map((label) => (
+              <View key={label} style={styles.row}>
+                <Text style={styles.speaker}>{label}</Text>
+                <TextInput
+                  value={names[label] ?? ""}
+                  onChangeText={(value) => nameSpeaker(label, value)}
+                  style={styles.input}
+                  placeholder="Name"
+                  placeholderTextColor={theme.muted}
+                />
+              </View>
+            ))}
+          </View>
+        )}
+
+        <View style={styles.card}>
+          <Text style={styles.label}>Tag</Text>
+          <View style={styles.tags}>
+            {folders.map((folder) => (
+              <Pressable
+                key={folder.id}
+                onPress={() => file(folder.id)}
+                style={styles.tag}
+              >
+                <Text
+                  style={
+                    detail.folder_id === folder.id
+                      ? styles.tagLabelActive
+                      : styles.tagLabel
+                  }
+                >
+                  {folder.name}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.label}>Transcript</Text>
+          {detail.segments.map((segment) => (
+            <View key={segment.idx} style={styles.segment}>
+              <Text style={styles.speaker}>
+                {names[segment.speaker] ?? segment.speaker}
+              </Text>
+              <Text style={styles.body}>{segment.text}</Text>
             </View>
-          )}
-          ListEmptyComponent={
-            <Text style={styles.muted}>No transcript segments.</Text>
-          }
-        />
-      </View>
+          ))}
+        </View>
+      </ScrollView>
     )
   }
+
+  const visible =
+    folderId === ""
+      ? meetings
+      : meetings.filter((meeting) => meeting.folder_id === folderId)
 
   return (
     <View style={styles.screen}>
       <Text style={styles.title}>Meetings</Text>
       {error === null ? null : <Text style={styles.error}>{error}</Text>}
+      {folders.length === 0 ? null : (
+        <View style={styles.tags}>
+          <Pressable onPress={() => setFolderId("")} style={styles.tag}>
+            <Text style={folderId === "" ? styles.tagLabelActive : styles.tagLabel}>
+              All
+            </Text>
+          </Pressable>
+          {folders.map((folder) => (
+            <Pressable
+              key={folder.id}
+              onPress={() => setFolderId(folder.id)}
+              style={styles.tag}
+            >
+              <Text style={folderId === folder.id ? styles.tagLabelActive : styles.tagLabel}>
+                {folder.name} ({folder.count})
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
       <FlatList
-        data={meetings}
+        data={visible}
         keyExtractor={(meeting) => meeting.id}
         style={styles.list}
         renderItem={({ item }) => (
@@ -188,6 +406,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: theme.radius,
+    gap: 8,
   },
   rowText: {
     flex: 1,
@@ -207,10 +426,26 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: theme.radius,
     padding: 14,
+    gap: 8,
+  },
+  label: {
+    color: theme.muted,
+    fontSize: 11,
+    fontWeight: "600",
+    textTransform: "uppercase",
   },
   segment: {
     paddingVertical: 8,
     gap: 2,
+  },
+  item: {
+    flexDirection: "row",
+    gap: 8,
+    paddingVertical: 4,
+  },
+  checkbox: {
+    color: theme.foreground,
+    fontSize: 14,
   },
   speaker: {
     color: theme.accent,
@@ -221,6 +456,42 @@ const styles = StyleSheet.create({
     color: theme.foreground,
     fontSize: 13,
     lineHeight: 19,
+    flex: 1,
+  },
+  input: {
+    backgroundColor: theme.background,
+    borderColor: theme.border,
+    borderWidth: 1,
+    borderRadius: theme.radius,
+    color: theme.foreground,
+    fontSize: 13,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    flex: 1,
+  },
+  notes: {
+    minHeight: 80,
+    textAlignVertical: "top",
+  },
+  tags: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  tag: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: theme.radius,
+    backgroundColor: theme.surfaceHover,
+  },
+  tagLabel: {
+    color: theme.muted,
+    fontSize: 12,
+  },
+  tagLabelActive: {
+    color: theme.background,
+    fontSize: 12,
+    fontWeight: "600",
   },
   error: {
     color: theme.danger,

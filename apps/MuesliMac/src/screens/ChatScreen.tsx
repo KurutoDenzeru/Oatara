@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import {
   FlatList,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -9,7 +10,7 @@ import {
 } from "react-native"
 
 import { settings, settingsAvailable } from "../native/settings"
-import { store } from "../native/store"
+import { store, storeAvailable, type Conversation } from "../native/store"
 import { theme } from "../theme"
 
 type Turn = {
@@ -21,6 +22,8 @@ type Turn = {
 type OllamaReply = {
   message?: { content?: string }
 }
+
+const CHAT_SCOPE = "library"
 
 /** One keyword from the question, so answers can quote the library. */
 async function ground(question: string): Promise<string> {
@@ -44,6 +47,18 @@ export function ChatScreen() {
   const [error, setError] = useState<string | null>(null)
   const [baseUrl, setBaseUrl] = useState("http://127.0.0.1:11434")
   const [model, setModel] = useState("")
+  const [conversations, setConversations] = useState<Conversation[]>([])
+  const [thread, setThread] = useState<string | null>(null)
+
+  const loadConversations = useCallback(() => {
+    if (!storeAvailable) {
+      return
+    }
+    store.conversations(CHAT_SCOPE, 30).then(
+      setConversations,
+      () => setConversations([]),
+    )
+  }, [])
 
   useEffect(() => {
     if (!settingsAvailable) {
@@ -61,6 +76,29 @@ export function ChatScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  useEffect(loadConversations, [loadConversations])
+
+  const openConversation = useCallback((id: string) => {
+    setThread(id)
+    store.chatThread(id, 100).then(
+      (stored) =>
+        setTurns(
+          stored.map((turn) => ({
+            id: String(turn.id),
+            role: turn.role === "user" ? "user" : "assistant",
+            text: turn.content,
+          })),
+        ),
+      (reason: Error) => setError(reason.message),
+    )
+  }, [])
+
+  const newConversation = useCallback(() => {
+    setThread(null)
+    setTurns([])
+    setError(null)
+  }, [])
+
   const send = useCallback(() => {
     const text = draft.trim()
     if (text === "" || busy) {
@@ -71,54 +109,64 @@ export function ChatScreen() {
       return
     }
     const history = turns.map((turn) => ({ role: turn.role, content: turn.text }))
-    const next: Turn[] = [
-      ...turns,
-      { id: String(Date.now()), role: "user", text },
-    ]
-    setTurns(next)
+    setTurns((current) => [...current, { id: String(Date.now()), role: "user", text }])
     setDraft("")
     setBusy(true)
     setError(null)
-    ground(text)
-      .then((context) =>
-        fetch(`${baseUrl.replace(/\/+$/, "")}/api/chat`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            model,
-            stream: false,
-            messages: [
-              ...(context === ""
-                ? []
-                : [
-                    {
-                      role: "system",
-                      content: `Transcript excerpts from this library:\n${context}`,
-                    },
-                  ]),
-              ...history,
-              { role: "user", content: text },
-            ],
-          }),
+
+    const run = async () => {
+      // The first question opens a conversation, so the history has a name.
+      let current = thread
+      if (storeAvailable) {
+        if (current === null) {
+          const conversation = await store.createConversation(CHAT_SCOPE, text)
+          current = conversation.id
+          setThread(conversation.id)
+        }
+        await store.appendChatTurn(current, "user", text, "")
+      }
+
+      const context = await ground(text)
+      const response = await fetch(`${baseUrl.replace(/\/+$/, "")}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          stream: false,
+          messages: [
+            ...(context === ""
+              ? []
+              : [
+                  {
+                    role: "system",
+                    content: `Transcript excerpts from this library:\n${context}`,
+                  },
+                ]),
+            ...history,
+            { role: "user", content: text },
+          ],
         }),
-      )
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error(`Ollama answered ${response.status}`)
-        }
-        const body = (await response.json()) as OllamaReply
-        const reply = body.message?.content ?? ""
-        if (reply === "") {
-          throw new Error("The model returned an empty answer.")
-        }
-        setTurns((current) => [
-          ...current,
-          { id: String(Date.now() + 1), role: "assistant", text: reply },
-        ])
       })
-      .catch((reason: Error) => setError(reason.message))
-      .finally(() => setBusy(false))
-  }, [baseUrl, busy, draft, model, turns])
+      if (!response.ok) {
+        throw new Error(`Ollama answered ${response.status}`)
+      }
+      const body = (await response.json()) as OllamaReply
+      const reply = body.message?.content ?? ""
+      if (reply === "") {
+        throw new Error("The model returned an empty answer.")
+      }
+      setTurns((current) => [
+        ...current,
+        { id: String(Date.now() + 1), role: "assistant", text: reply },
+      ])
+      if (storeAvailable && current !== null) {
+        await store.appendChatTurn(current, "assistant", reply, "")
+      }
+      loadConversations()
+    }
+
+    run().catch((reason: Error) => setError(reason.message)).finally(() => setBusy(false))
+  }, [baseUrl, busy, draft, loadConversations, model, thread, turns])
 
   return (
     <View style={styles.screen}>
@@ -127,6 +175,31 @@ export function ChatScreen() {
         {model === "" ? "No model selected" : model} · {baseUrl}
       </Text>
       {error === null ? null : <Text style={styles.error}>{error}</Text>}
+      {conversations.length === 0 ? null : (
+        <ScrollView horizontal style={styles.history} showsHorizontalScrollIndicator={false}>
+          <Pressable onPress={newConversation} style={styles.historyChip}>
+            <Text style={styles.historyLabel}>New</Text>
+          </Pressable>
+          {conversations.map((conversation) => (
+            <Pressable
+              key={conversation.id}
+              onPress={() => openConversation(conversation.id)}
+              style={styles.historyChip}
+            >
+              <Text
+                style={
+                  thread === conversation.id
+                    ? styles.historyLabelActive
+                    : styles.historyLabel
+                }
+              >
+                {conversation.pinned ? "📌 " : ""}
+                {conversation.title}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      )}
       <FlatList
         data={turns}
         keyExtractor={(turn) => turn.id}
@@ -182,15 +255,34 @@ const styles = StyleSheet.create({
     color: theme.muted,
     fontSize: 12,
   },
+  history: {
+    flexGrow: 0,
+    maxHeight: 34,
+  },
+  historyChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: theme.radius,
+    backgroundColor: theme.surfaceHover,
+    marginRight: 8,
+  },
+  historyLabel: {
+    color: theme.muted,
+    fontSize: 12,
+  },
+  historyLabelActive: {
+    color: theme.background,
+    fontSize: 12,
+    fontWeight: "600",
+  },
   list: {
     flex: 1,
-    marginTop: 6,
   },
   bubble: {
-    borderRadius: theme.radius,
-    padding: 12,
-    marginBottom: 8,
     maxWidth: "80%",
+    borderRadius: theme.radius,
+    padding: 10,
+    marginBottom: 8,
   },
   userBubble: {
     alignSelf: "flex-end",
@@ -199,8 +291,6 @@ const styles = StyleSheet.create({
   assistantBubble: {
     alignSelf: "flex-start",
     backgroundColor: theme.surface,
-    borderColor: theme.border,
-    borderWidth: 1,
   },
   bubbleText: {
     color: theme.foreground,
@@ -210,17 +300,18 @@ const styles = StyleSheet.create({
   composer: {
     flexDirection: "row",
     gap: 8,
-    alignItems: "center",
+    alignItems: "flex-end",
   },
   input: {
     flex: 1,
-    color: theme.foreground,
-    fontSize: 13,
+    backgroundColor: theme.surface,
     borderColor: theme.border,
     borderWidth: 1,
     borderRadius: theme.radius,
+    color: theme.foreground,
+    fontSize: 13,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 10,
   },
   button: {
     backgroundColor: theme.accent,
