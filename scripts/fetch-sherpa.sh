@@ -16,19 +16,21 @@ if [ -f "$TARGET/lib/libsherpa-onnx-c-api.a" ] && [ -f "$TARGET/include/sherpa-o
 fi
 
 BASE="https://github.com/k2-fsa/sherpa-onnx/releases/download/v$VERSION"
+# The universal build covers both architectures, so a Release build links on
+# Intel Macs as well as Apple Silicon.
 echo "Downloading sherpa-onnx $VERSION"
 curl -fL --progress-bar -o "$TMP/shared.tar.bz2" \
-  "$BASE/sherpa-onnx-v$VERSION-osx-arm64-shared.tar.bz2"
+  "$BASE/sherpa-onnx-v$VERSION-osx-universal2-shared.tar.bz2"
 curl -fL --progress-bar -o "$TMP/static.tar.bz2" \
-  "$BASE/sherpa-onnx-v$VERSION-osx-arm64-static-no-tts-lib.tar.bz2"
+  "$BASE/sherpa-onnx-v$VERSION-osx-universal2-static-no-tts-lib.tar.bz2"
 
 mkdir -p "$TMP/shared" "$TMP/static" "$TARGET/lib" "$TARGET/include"
 tar -xjf "$TMP/shared.tar.bz2" -C "$TMP/shared"
 tar -xjf "$TMP/static.tar.bz2" -C "$TMP/static"
 
-cp -R "$TMP/shared/sherpa-onnx-v$VERSION-osx-arm64-shared/include/sherpa-onnx" \
+cp -R "$TMP/shared/sherpa-onnx-v$VERSION-osx-universal2-shared/include/sherpa-onnx" \
   "$TARGET/include/"
-cp "$TMP/static/sherpa-onnx-v$VERSION-osx-arm64-static-no-tts-lib/lib/"*.a \
+cp "$TMP/static/sherpa-onnx-v$VERSION-osx-universal2-static-no-tts-lib/lib/"*.a \
   "$TARGET/lib/"
 
 du -sh "$TARGET"
