@@ -10,9 +10,15 @@ RCT_EXTERN_METHOD(requestScreen:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(inputDevices:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
-RCT_EXTERN_METHOD(startSystemAudio:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(startRecording:(NSString *)dir
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
-RCT_EXTERN_METHOD(stopSystemAudio:(RCTPromiseResolveBlock)resolve
+RCT_EXTERN_METHOD(stopRecording:(NSString *)dir
+                  resolve:(RCTPromiseResolveBlock)resolve
+                  reject:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(speakerTimeline:(NSString *)micPath
+                  systemPath:(NSString *)systemPath
+                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject)
 
 @end

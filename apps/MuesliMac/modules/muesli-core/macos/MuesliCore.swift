@@ -5,49 +5,6 @@ import Foundation
 import React
 import ScreenCaptureKit
 
-/// Minimal WAV container for 16 kHz mono PCM16, the format the Rust recorder
-/// produced and the STT engine expects.
-final class WavWriter {
-  private var payload = Data()
-  private let url: URL
-
-  init(url: URL) {
-    self.url = url
-  }
-
-  var sampleCount: Int { payload.count / 2 }
-
-  func append(_ data: Data) {
-    payload.append(data)
-  }
-
-  func finish() -> URL? {
-    var header = Data()
-    func le32(_ value: UInt32) { var v = value.littleEndian; header.append(Data(bytes: &v, count: 4)) }
-    func le16(_ value: UInt16) { var v = value.littleEndian; header.append(Data(bytes: &v, count: 2)) }
-    let dataBytes = UInt32(payload.count)
-    header.append(contentsOf: Array("RIFF".utf8))
-    le32(36 + dataBytes)
-    header.append(contentsOf: Array("WAVE".utf8))
-    header.append(contentsOf: Array("fmt ".utf8))
-    le32(16)
-    le16(1)
-    le16(1)
-    le32(16_000)
-    le32(16_000 * 2)
-    le16(2)
-    le16(16)
-    header.append(contentsOf: Array("data".utf8))
-    le32(dataBytes)
-    do {
-      try (header + payload).write(to: url, options: .atomic)
-      return url
-    } catch {
-      return nil
-    }
-  }
-}
-
 /// The native half of the RN app: permissions, input devices, and system
 /// audio capture through ScreenCaptureKit.
 @objc(MuesliCore)
@@ -57,8 +14,20 @@ final class MuesliCore: NSObject, SCStreamOutput {
   private var writer: WavWriter?
   private var converter: AVAudioConverter?
   private var startedAt: Date?
+  private let mic = MicRecorder()
 
   @objc static func requiresMainQueueSetup() -> Bool { false }
+
+  /// ~/Library/Application Support/com.muesli.app/meetings
+  static func meetingsDir() -> URL {
+    let support = try? FileManager.default.url(
+      for: .applicationSupportDirectory, in: .userDomainMask,
+      appropriateFor: nil, create: true)
+    let base = support ?? URL(fileURLWithPath: NSHomeDirectory())
+    return base
+      .appendingPathComponent("com.muesli.app", isDirectory: true)
+      .appendingPathComponent("meetings", isDirectory: true)
+  }
 
   @objc func permissions(
     _ resolve: @escaping RCTPromiseResolveBlock,
@@ -104,10 +73,28 @@ final class MuesliCore: NSObject, SCStreamOutput {
     resolve(session.devices.map { ["id": $0.uniqueID, "name": $0.localizedName] })
   }
 
-  @objc func startSystemAudio(
+  /// Starts both capture streams into a fresh meeting folder: the microphone
+  /// to `mic.wav` and the system audio to `system.wav`.
+  @objc func startRecording(
     _ resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
+    let folder = Self.meetingsDir()
+      .appendingPathComponent(UUID().uuidString.lowercased())
+    do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    } catch {
+      reject("recording_dir", error.localizedDescription, error)
+      return
+    }
+    let micURL = folder.appendingPathComponent("mic.wav")
+    do {
+      try mic.start(to: micURL)
+    } catch {
+      reject("mic_capture", error.localizedDescription, error)
+      return
+    }
+
     SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false) {
       [weak self] content, error in
       guard let self else { return }
@@ -129,10 +116,9 @@ final class MuesliCore: NSObject, SCStreamOutput {
       config.height = 2
       config.minimumFrameInterval = CMTime(value: 1, timescale: 1)
 
-      let name = "muesli-system-\(Int(Date().timeIntervalSince1970)).wav"
-      let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+      let systemURL = folder.appendingPathComponent("system.wav")
       self.queue.async {
-        self.writer = WavWriter(url: url)
+        self.writer = WavWriter(url: systemURL)
         self.converter = nil
         self.startedAt = Date()
       }
@@ -142,19 +128,46 @@ final class MuesliCore: NSObject, SCStreamOutput {
         try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: self.queue)
         try stream.startCapture()
         self.stream = stream
-        resolve(["started": true, "path": url.path])
+        resolve(["started": true, "dir": folder.path])
       } catch {
         reject("capture_failed", error.localizedDescription, error)
       }
     }
   }
 
-  @objc func stopSystemAudio(
-    _ resolve: @escaping RCTPromiseResolveBlock,
+  /// The speaker timeline of a recording: which source carried the speech.
+  @objc func speakerTimeline(
+    _ micPath: String,
+    systemPath: String,
+    resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      do {
+        let mic = micPath.isEmpty
+          ? [] : try AudioMixer.readSamples(URL(fileURLWithPath: micPath))
+        let system = systemPath.isEmpty
+          ? [] : try AudioMixer.readSamples(URL(fileURLWithPath: systemPath))
+        let timeline = SpeakerTimeline.build(mic: mic, system: system)
+        resolve(
+          timeline.map {
+            ["start_ms": $0.startMs, "end_ms": $0.endMs, "speaker": $0.speaker]
+          })
+      } catch {
+        reject("speaker_timeline", error.localizedDescription, error)
+      }
+    }
+  }
+
+  /// Stops both streams and mixes them into `mixed.wav`.
+  @objc func stopRecording(
+    _ dir: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    let micSamples = mic.stop()
     guard let stream else {
-      resolve(nil)
+      reject("no_recording", "No recording is running", nil)
       return
     }
     self.stream = nil
@@ -163,12 +176,26 @@ final class MuesliCore: NSObject, SCStreamOutput {
       self.queue.async {
         let writer = self.writer
         self.writer = nil
-        let url = writer?.finish()
-        let seconds = writer.map { Double($0.sampleCount) / 16_000.0 } ?? 0
-        resolve([
-          "path": url?.path as Any,
-          "seconds": seconds,
-        ])
+        let systemURL = writer?.finish()
+
+        let folder = URL(fileURLWithPath: dir)
+        let micURL = folder.appendingPathComponent("mic.wav")
+        let mixedURL = folder.appendingPathComponent("mixed.wav")
+        do {
+          let count = try AudioMixer.mix(
+            mic: micSamples > 0 ? micURL : nil,
+            system: systemURL,
+            out: mixedURL)
+          resolve([
+            "dir": dir,
+            "seconds": Double(count) / 16_000.0,
+            "micPath": micSamples > 0 ? micURL.path : "",
+            "systemPath": systemURL?.path ?? "",
+            "mixedPath": mixedURL.path,
+          ])
+        } catch {
+          reject("mix_failed", error.localizedDescription, error)
+        }
       }
     }
   }

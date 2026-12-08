@@ -1,0 +1,148 @@
+import Foundation
+import React
+
+/// Downloads the speech models the app needs.
+///
+/// The Whisper models and the two speaker models come from the sherpa-onnx
+/// releases, the same sources the Rust app used.
+@objc(MuesliModels)
+final class MuesliModels: NSObject {
+  private static let segmentationURL = URL(
+    string: "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
+      + "speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2")!
+  private static let embeddingURL = URL(
+    string: "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
+      + "speaker-recongition-models/nemo_en_titanet_small.onnx")!
+
+  @objc static func requiresMainQueueSetup() -> Bool { false }
+
+  /// ~/Library/Application Support/com.muesli.app/models
+  static func modelsDir() throws -> URL {
+    let support = try FileManager.default.url(
+      for: .applicationSupportDirectory, in: .userDomainMask,
+      appropriateFor: nil, create: true)
+    let dir = support
+      .appendingPathComponent("com.muesli.app", isDirectory: true)
+      .appendingPathComponent("models", isDirectory: true)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir
+  }
+
+  /// True when the speaker models are ready to use.
+  @objc func diarizationInstalled(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    do {
+      let dir = try Self.modelsDir()
+        .appendingPathComponent("diarization", isDirectory: true)
+      let segmentation = dir.appendingPathComponent("segmentation.onnx")
+      let embedding = dir.appendingPathComponent("embedding.onnx")
+      let files = FileManager.default
+      resolve(
+        files.fileExists(atPath: segmentation.path)
+          && files.fileExists(atPath: embedding.path))
+    } catch {
+      reject("models_dir", error.localizedDescription, error)
+    }
+  }
+
+  /// Downloads the two speaker models when they are missing.
+  @objc func installDiarizationModels(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    DispatchQueue.global(qos: .utility).async {
+      do {
+        let dir = try Self.modelsDir()
+          .appendingPathComponent("diarization", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let segmentation = dir.appendingPathComponent("segmentation.onnx")
+        let embedding = dir.appendingPathComponent("embedding.onnx")
+        let files = FileManager.default
+
+        if !files.fileExists(atPath: segmentation.path) {
+          let archive = dir.appendingPathComponent("segmentation.tar.bz2")
+          try Self.download(Self.segmentationURL, to: archive)
+          try Self.extract(archive, into: dir)
+          let extracted = dir
+            .appendingPathComponent("sherpa-onnx-pyannote-segmentation-3-0")
+            .appendingPathComponent("model.onnx")
+          guard files.fileExists(atPath: extracted.path) else {
+            throw NSError(
+              domain: "muesli.models", code: 1,
+              userInfo: [NSLocalizedDescriptionKey: "Cannot extract the diarization model"])
+          }
+          try files.moveItem(at: extracted, to: segmentation)
+          try? files.removeItem(at: dir.appendingPathComponent("sherpa-onnx-pyannote-segmentation-3-0"))
+          try? files.removeItem(at: archive)
+        }
+
+        if !files.fileExists(atPath: embedding.path) {
+          try Self.download(Self.embeddingURL, to: embedding)
+        }
+        resolve(true)
+      } catch {
+        reject("models_install", error.localizedDescription, error)
+      }
+    }
+  }
+
+  private static func download(_ url: URL, to destination: URL) throws {
+    let semaphore = DispatchSemaphore(value: 0)
+    var result: Result<URL, Error> = .failure(
+      NSError(
+        domain: "muesli.models", code: 2,
+        userInfo: [NSLocalizedDescriptionKey: "The download did not finish"]))
+    let task = URLSession.shared.downloadTask(with: url) { temporary, response, error in
+      defer { semaphore.signal() }
+      if let error {
+        result = .failure(error)
+        return
+      }
+      guard let temporary else {
+        result = .failure(
+          NSError(
+            domain: "muesli.models", code: 3,
+            userInfo: [NSLocalizedDescriptionKey: "The server sent no file"]))
+        return
+      }
+      if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+        result = .failure(
+          NSError(
+            domain: "muesli.models", code: 4,
+            userInfo: [
+              NSLocalizedDescriptionKey: "The server answered \(http.statusCode)"
+            ]))
+        return
+      }
+      do {
+        try FileManager.default.moveItem(at: temporary, to: destination)
+        result = .success(destination)
+      } catch {
+        result = .failure(error)
+      }
+    }
+    task.resume()
+    semaphore.wait()
+    try result.get()
+  }
+
+  /// Unpacks a `.tar.bz2` with the system tar, the same shortcut the Rust app
+  /// took. A native decompressor comes with the Windows shell.
+  private static func extract(_ archive: URL, into directory: URL) throws {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/tar")
+    process.arguments = ["-xjf", archive.path, "-C", directory.path]
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    try process.run()
+    process.waitUntilExit()
+    guard process.terminationStatus == 0 else {
+      throw NSError(
+        domain: "muesli.models", code: 5,
+        userInfo: [NSLocalizedDescriptionKey: "Cannot unpack the model archive"])
+    }
+  }
+}

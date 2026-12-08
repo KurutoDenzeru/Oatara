@@ -8,7 +8,8 @@ import {
   type Permissions,
 } from "../native/core"
 import { store } from "../native/store"
-import { transcribeFile, transcriberAvailable } from "../native/transcriber"
+import { transcribeMeeting } from "../native/transcription"
+import { transcriberAvailable } from "../native/transcriber"
 import { theme } from "../theme"
 
 type Status = "idle" | "recording" | "saving" | "transcribing"
@@ -17,6 +18,7 @@ export function RecordScreen() {
   const [permissions, setPermissions] = useState<Permissions | null>(null)
   const [devices, setDevices] = useState<InputDevice[]>([])
   const [status, setStatus] = useState<Status>("idle")
+  const [recordingDir, setRecordingDir] = useState<string | null>(null)
   const [result, setResult] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -43,8 +45,8 @@ export function RecordScreen() {
   const start = useCallback(() => {
     setError(null)
     setStatus("recording")
-    core.startSystemAudio().then(
-      (started) => console.log("[core] system audio", started),
+    core.startRecording().then(
+      (started) => setRecordingDir(started.dir),
       (reason: Error) => {
         setError(reason.message)
         setStatus("idle")
@@ -53,16 +55,12 @@ export function RecordScreen() {
   }, [])
 
   const stop = useCallback(() => {
+    if (recordingDir === null) {
+      return
+    }
     setStatus("saving")
-    core.stopSystemAudio().then(
+    core.stopRecording(recordingDir).then(
       (saved) => {
-        console.log("[core] saved", saved)
-        if (saved === null) {
-          setStatus("idle")
-          return
-        }
-        // The meeting row is what the library lists, so it is written here.
-        const dir = saved.path.replace(/\/[^/]+$/, "")
         const finished = new Date()
         const title = `Meeting ${finished.toLocaleDateString("en-GB", {
           weekday: "short",
@@ -72,17 +70,18 @@ export function RecordScreen() {
           hour: "2-digit",
           minute: "2-digit",
         })}`
-        store.createMeeting(title, dir).then(
+        store.createMeeting(title, saved.dir).then(
           (id) => {
             store.finishMeeting(id, Math.round(saved.seconds * 1000)).then(
               () => {
                 if (transcriberAvailable) {
                   setStatus("transcribing")
                   // Transcription can take a while; the meeting row already exists.
-                  transcribeFile(saved.path)
-                    .then((segments) =>
-                      store.saveSegments(id, segments).catch(() => undefined),
-                    )
+                  transcribeMeeting(id, {
+                    mixed: saved.mixedPath,
+                    mic: saved.micPath,
+                    system: saved.systemPath,
+                  })
                     .catch((reason: Error) => setError(reason.message))
                     .finally(() => {
                       setResult(`${title} · ${saved.seconds.toFixed(1)}s saved`)
@@ -110,7 +109,7 @@ export function RecordScreen() {
         setStatus("idle")
       },
     )
-  }, [])
+  }, [recordingDir])
 
   return (
     <View style={styles.screen}>

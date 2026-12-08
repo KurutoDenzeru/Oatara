@@ -11,8 +11,17 @@ export type InputDevice = {
 }
 
 export type SystemRecording = {
-  path: string
+  dir: string
   seconds: number
+  micPath: string
+  systemPath: string
+  mixedPath: string
+}
+
+export type SpeakerWindow = {
+  start_ms: number
+  end_ms: number
+  speaker: string
 }
 
 type CoreModule = {
@@ -20,8 +29,9 @@ type CoreModule = {
   requestMicrophone(): Promise<boolean>
   requestScreen(): Promise<boolean>
   inputDevices(): Promise<InputDevice[]>
-  startSystemAudio(): Promise<{ started: boolean; path: string }>
-  stopSystemAudio(): Promise<SystemRecording | null>
+  startRecording(): Promise<{ started: boolean; dir: string }>
+  stopRecording(dir: string): Promise<SystemRecording>
+  speakerTimeline(micPath: string, systemPath: string): Promise<SpeakerWindow[]>
 }
 
 const native = NativeModules.MuesliCore as CoreModule | undefined
@@ -36,6 +46,7 @@ export const core: CoreModule = native ?? {
   requestMicrophone: unavailable,
   requestScreen: unavailable,
   inputDevices: unavailable,
-  startSystemAudio: unavailable,
-  stopSystemAudio: unavailable,
+  startRecording: unavailable,
+  stopRecording: unavailable,
+  speakerTimeline: unavailable,
 }

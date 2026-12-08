@@ -388,6 +388,102 @@ static NSArray<MuesliSegment *> *MuesliTranscribeSamples(NSData *samples,
 }
 #endif
 
+#if MUESLI_HAS_SHERPA
+/// One speaker turn: who spoke and when.
+@interface MuesliTurn : NSObject
+@property(nonatomic, assign) int64_t startMs;
+@property(nonatomic, assign) int64_t endMs;
+@property(nonatomic, assign) int32_t speaker;
+@end
+
+@implementation MuesliTurn
+@end
+
+/// Names the speakers in one recording.
+///
+/// The models are the same two the Rust app used: a pyannote segmentation
+/// model and a speaker embedding model, both under `models/diarization`.
+static NSArray<MuesliTurn *> *MuesliDiarizeSamples(NSData *samples, NSError **error) {
+  NSString *root = [MuesliDataDir() stringByAppendingPathComponent:@"models/diarization"];
+  NSString *segmentation = [root stringByAppendingPathComponent:@"segmentation.onnx"];
+  NSString *embedding = [root stringByAppendingPathComponent:@"embedding.onnx"];
+  NSFileManager *files = [NSFileManager defaultManager];
+  if (![files fileExistsAtPath:segmentation] || ![files fileExistsAtPath:embedding]) {
+    if (error != NULL) {
+      *error = [NSError errorWithDomain:@"muesli.transcriber"
+                                   code:5
+                               userInfo:@{
+                                 NSLocalizedDescriptionKey :
+                                     @"The speaker models are not installed yet"
+                               }];
+    }
+    return nil;
+  }
+
+  SherpaOnnxOfflineSpeakerDiarizationConfig config;
+  memset(&config, 0, sizeof(config));
+  config.segmentation.pyannote.model = segmentation.UTF8String;
+  config.segmentation.pyannote.window_shift_ratio = 0.1f;
+  config.segmentation.num_threads = 2;
+  config.segmentation.provider = "cpu";
+  config.embedding.model = embedding.UTF8String;
+  config.embedding.num_threads = 2;
+  config.embedding.provider = "cpu";
+  config.clustering.num_clusters = -1;
+  config.clustering.threshold = 0.5f;
+  config.clustering.compute_confidence = 0;
+  config.min_duration_on = 0.3f;
+  config.min_duration_off = 0.5f;
+
+  const SherpaOnnxOfflineSpeakerDiarization *diarizer =
+      SherpaOnnxCreateOfflineSpeakerDiarization(&config);
+  if (diarizer == NULL) {
+    if (error != NULL) {
+      *error = [NSError errorWithDomain:@"muesli.transcriber"
+                                   code:6
+                               userInfo:@{
+                                 NSLocalizedDescriptionKey : @"The speaker models failed to load"
+                               }];
+    }
+    return nil;
+  }
+
+  const float *samplesArray = (const float *)samples.bytes;
+  int32_t sampleCount = (int32_t)(samples.length / sizeof(float));
+  const SherpaOnnxOfflineSpeakerDiarizationResult *result =
+      SherpaOnnxOfflineSpeakerDiarizationProcess(diarizer, samplesArray, sampleCount);
+  if (result == NULL) {
+    SherpaOnnxDestroyOfflineSpeakerDiarization(diarizer);
+    if (error != NULL) {
+      *error = [NSError errorWithDomain:@"muesli.transcriber"
+                                   code:7
+                               userInfo:@{
+                                 NSLocalizedDescriptionKey : @"Speaker detection failed"
+                               }];
+    }
+    return nil;
+  }
+
+  int32_t segmentCount = SherpaOnnxOfflineSpeakerDiarizationResultGetNumSegments(result);
+  const SherpaOnnxOfflineSpeakerDiarizationSegment *sorted =
+      SherpaOnnxOfflineSpeakerDiarizationResultSortByStartTime(result);
+  NSMutableArray<MuesliTurn *> *turns = [NSMutableArray array];
+  for (int32_t index = 0; index < segmentCount; index++) {
+    MuesliTurn *turn = [MuesliTurn new];
+    turn.startMs = (int64_t)(sorted[index].start * 1000.0f);
+    turn.endMs = (int64_t)(sorted[index].end * 1000.0f);
+    turn.speaker = sorted[index].speaker;
+    [turns addObject:turn];
+  }
+  if (sorted != NULL) {
+    SherpaOnnxOfflineSpeakerDiarizationDestroySegment(sorted);
+  }
+  SherpaOnnxOfflineSpeakerDiarizationDestroyResult(result);
+  SherpaOnnxDestroyOfflineSpeakerDiarization(diarizer);
+  return turns;
+}
+#endif
+
 @interface MuesliTranscriber : NSObject <RCTBridgeModule>
 @end
 
@@ -426,6 +522,38 @@ RCT_REMAP_METHOD(transcribeFile,
       }];
     }
     resolve(@{ @"segments" : payload });
+  });
+#else
+  reject(@"sherpa_missing", @"sherpa-onnx is not vendored in this build", nil);
+#endif
+}
+
+RCT_REMAP_METHOD(diarizeFile,
+                 diarizeFile:(NSString *)path
+                 resolver:(RCTPromiseResolveBlock)resolve
+                 rejecter:(RCTPromiseRejectBlock)reject) {
+#if MUESLI_HAS_SHERPA
+  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    NSError *error = nil;
+    NSData *samples = MuesliLoadSamples(path, &error);
+    if (samples == nil) {
+      reject(@"diarize_audio", error.localizedDescription, error);
+      return;
+    }
+    NSArray<MuesliTurn *> *turns = MuesliDiarizeSamples(samples, &error);
+    if (turns == nil) {
+      reject(@"diarize_model", error.localizedDescription, error);
+      return;
+    }
+    NSMutableArray *payload = [NSMutableArray array];
+    for (MuesliTurn *turn in turns) {
+      [payload addObject:@{
+        @"start_ms" : @(turn.startMs),
+        @"end_ms" : @(turn.endMs),
+        @"speaker" : @(turn.speaker),
+      }];
+    }
+    resolve(@{ @"turns" : payload });
   });
 #else
   reject(@"sherpa_missing", @"sherpa-onnx is not vendored in this build", nil);
