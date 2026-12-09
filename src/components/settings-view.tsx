@@ -897,29 +897,6 @@ export function SettingsView({
                       </div>
                     </div>
                   </Group>
-
-                  <Group
-                    title={t("settings.storageGroup")}
-                    description={t("settings.storageHint")}
-                  >
-                    <label className="flex items-start justify-between gap-4">
-                      <span className="space-y-0.5">
-                        <span className="block text-sm font-medium">
-                          {t("settings.keepAudio")}
-                        </span>
-                        <span className="block text-xs leading-relaxed text-muted-foreground">
-                          {t("settings.keepAudioHint")}
-                        </span>
-                      </span>
-                      <Switch
-                        checked={draft.keepAudio ?? false}
-                        onCheckedChange={(value) =>
-                          void saveImmediate({ keepAudio: value })
-                        }
-                        aria-label={t("settings.keepAudio")}
-                      />
-                    </label>
-                  </Group>
                 </div>
               ) : null}
 

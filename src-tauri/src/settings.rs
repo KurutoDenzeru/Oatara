@@ -200,8 +200,6 @@ pub struct Settings {
     pub reduce_motion: bool,
     /// Manual backup configuration.
     pub backup: BackupSettings,
-    /// Delete the recording after the transcript is saved.
-    pub keep_audio: bool,
     /// Show calendar events on Home.
     pub calendar_enabled: bool,
     /// Calendar ids to read. `None` means every calendar.
@@ -254,7 +252,6 @@ impl Default for Settings {
             high_contrast: false,
             reduce_motion: false,
             backup: BackupSettings::default(),
-            keep_audio: false,
             calendar_enabled: true,
             calendar_ids: None,
         }

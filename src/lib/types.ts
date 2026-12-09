@@ -305,8 +305,6 @@ export interface Settings {
   consentSeen: boolean
   onboarded: boolean
   liveTranscript: boolean
-  /** Keep the recording after the transcript is saved. */
-  keepAudio?: boolean
   windowStyle: WindowStyle
   accent: string
   fontSize: string

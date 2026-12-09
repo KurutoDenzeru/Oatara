@@ -736,18 +736,6 @@ async fn run_transcription(
 
     refresh_semantics(&state, &id);
 
-    // Granola's rule: the transcript is the record, the audio is scratch.
-    // Deleting it here frees the disk unless the user asked to keep it.
-    let keep_audio = state
-        .settings
-        .lock()
-        .map(|settings| settings.keep_audio)
-        .unwrap_or(false);
-    if !keep_audio && !detail.segments.is_empty() {
-        let audio = PathBuf::from(&dir).join("mixed.wav");
-        let _ = std::fs::remove_file(audio);
-    }
-
     let _ = app.emit("transcription:done", serde_json::json!({ "meetingId": id }));
     Ok(detail)
 }

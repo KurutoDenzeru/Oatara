@@ -120,6 +120,7 @@ export function MeetingView({
   languages,
   onBack,
 }: MeetingViewProps) {
+  const processingToast = useRef(false)
   const { t, i18n } = useTranslation()
   const meeting = useQuery(() => api.getMeeting(meetingId), [meetingId])
   const [selected, setSelected] = useState(0)
@@ -167,6 +168,19 @@ export function MeetingView({
     const unlisten = events.transcriptionProgress((payload) => {
       if (payload.meetingId === meetingId) {
         setProgress(payload)
+        if (processingToast.current) {
+          toast.loading(
+            t("meeting.transcribing", {
+              done: payload.done,
+              total: payload.total,
+            }),
+            {
+              id: "ai-notes-processing",
+              duration: Infinity,
+              icon: <Loader2 className="size-4 animate-spin" />,
+            }
+          )
+        }
       }
     })
     return () => {
@@ -222,6 +236,34 @@ export function MeetingView({
     setLiveEnhanced("")
   }
 
+  useEffect(() => {
+    const status = detail?.status
+    if (status === "transcribing" || status === "summarizing") {
+      processingToast.current = true
+      toast.loading(
+        status === "transcribing"
+          ? t("meeting.transcribingNotes")
+          : t("meeting.notesWriting"),
+        {
+          id: "ai-notes-processing",
+          duration: Infinity,
+          icon: <Loader2 className="size-4 animate-spin" />,
+        }
+      )
+    } else if (processingToast.current) {
+      processingToast.current = false
+      toast.dismiss("ai-notes-processing")
+    }
+  }, [detail?.status, meetingId, t])
+
+  useEffect(
+    () => () => {
+      if (processingToast.current) {
+        toast.dismiss("ai-notes-processing")
+      }
+    },
+    [meetingId]
+  )
   useEffect(() => {
     const unlisten = events.summaryDelta((payload) => {
       if (payload.meetingId === meetingId && payload.kind === "enhanced") {
@@ -312,6 +354,7 @@ export function MeetingView({
         setLiveEnhanced("")
       }
       setProgress(null)
+      processingToast.current = true
       const toastId = "ai-notes-processing"
       toast.loading(
         kind === "transcribe"
@@ -335,6 +378,7 @@ export function MeetingView({
               ? await api.enhanceNotes(meetingId, recipeId)
               : await api.summarize(meetingId, recipeId)
         setMeetingData(updated)
+        processingToast.current = false
         toast.success(t("meeting.notesWritten"), { id: toastId })
       } catch (error) {
         toast.dismiss(toastId)
@@ -528,7 +572,10 @@ export function MeetingView({
                   ...tagOptions(folders.data ?? []),
                 ]}
               />
-              <StatusBadge status={detail.status} />
+              {detail.status !== "transcribing" &&
+              detail.status !== "summarizing" ? (
+                <StatusBadge status={detail.status} />
+              ) : null}
             </div>
           </div>
 
