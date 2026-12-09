@@ -44,6 +44,7 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
+import { LevelMeter as AudioLevelMeter } from "@/components/ui/level-meter"
 import {
   Select,
   SelectContent,
@@ -978,15 +979,12 @@ function SourceRow({
   )
 }
 
-const LEVEL_SEGMENTS = 24
-
 function LevelMeter({ label, value }: { label: string; value: number }) {
   // RMS is linear, and quiet speech sits around 0.02. A dB curve is what makes
   // the bar move with the voice instead of hugging zero: -60 dB is silence and
   // -12 dB is a healthy speaking level.
   const db = 20 * Math.log10(Math.max(value, 1e-6))
   const scaled = Math.min(1, Math.max(0, (db + 60) / 48))
-  const filled = Math.round(scaled * LEVEL_SEGMENTS)
 
   return (
     <div className="space-y-2">
@@ -996,21 +994,12 @@ function LevelMeter({ label, value }: { label: string; value: number }) {
           {Math.round(scaled * 100)}
         </span>
       </div>
-      <div className="flex items-end gap-[3px]" aria-hidden>
-        {Array.from({ length: LEVEL_SEGMENTS }, (_, index) => (
-          <span
-            key={index}
-            className={cn(
-              "h-5 flex-1 rounded-[2px] transition-colors",
-              index >= filled
-                ? "bg-muted"
-                : index > LEVEL_SEGMENTS * 0.85
-                  ? "bg-recording"
-                  : "bg-success"
-            )}
-          />
-        ))}
-      </div>
+      <AudioLevelMeter
+        aria-label={label}
+        peakDb={db}
+        variant="segmented"
+        className="w-full"
+      />
     </div>
   )
 }

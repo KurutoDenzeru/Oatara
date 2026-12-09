@@ -5,6 +5,12 @@ import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
 import { api } from "@/lib/api"
+import {
+  Waveform,
+  WaveformCanvas,
+  WaveformCursor,
+} from "@/components/ui/waveform"
+import { useWaveformData } from "@/hooks/use-waveform-data"
 import { formatTimestamp } from "@/lib/format"
 
 /**
@@ -57,6 +63,8 @@ export function AudioPlayer({
     void element.play().catch(() => {})
   }, [seekKey, seekMs])
 
+  const waveform = useWaveformData(path ? convertFileSrc(path) : null)
+
   if (error) {
     return <p className="text-xs text-destructive">{error}</p>
   }
@@ -95,22 +103,24 @@ export function AudioPlayer({
       <span className="font-mono text-2xs text-muted-foreground tabular-nums">
         {formatTimestamp(position * 1000)}
       </span>
-      <input
-        type="range"
-        min={0}
-        max={Math.max(duration, 1)}
-        step={0.5}
-        value={position}
+      <Waveform
         aria-label={t("meeting.seek")}
-        onChange={(event) => {
-          const next = Number(event.target.value)
+        className="h-10 min-w-0 flex-1"
+        currentTime={position}
+        duration={duration || waveform.duration}
+        loading={waveform.status === "loading"}
+        onSeek={(next) => setPosition(next)}
+        onSeekCommitted={(next) => {
           setPosition(next)
           if (audio.current) {
             audio.current.currentTime = next
           }
         }}
-        className="h-1 min-w-0 flex-1 accent-foreground"
-      />
+        peaks={waveform.peaks}
+      >
+        <WaveformCanvas />
+        <WaveformCursor />
+      </Waveform>
       <span className="font-mono text-2xs text-muted-foreground tabular-nums">
         {formatTimestamp(duration * 1000)}
       </span>
