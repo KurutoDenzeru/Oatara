@@ -437,7 +437,6 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
                 recommendedFamily={family}
                 showTips
                 bordered
-                scrollClassName="h-[26rem]"
               />
 
               <p className="text-xs text-muted-foreground">

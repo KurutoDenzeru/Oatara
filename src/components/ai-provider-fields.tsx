@@ -197,11 +197,19 @@ export function AiProviderFields({
                   />
                   <Select
                     value={entry.shape}
-                    onValueChange={(value) =>
+                    onValueChange={(value) => {
+                      if (value === "system-one") {
+                        patchProvider(entry, {
+                          shape: "openai",
+                          baseUrl: "https://api.typesafe.ai/v1",
+                          name: "",
+                        })
+                        return
+                      }
                       patchProvider(entry, {
                         shape: value as AiProvider,
                       })
-                    }
+                    }}
                   >
                     <SelectTrigger
                       className="h-8 w-44 shrink-0"
@@ -215,6 +223,7 @@ export function AiProviderFields({
                           {t(option.labelKey)}
                         </SelectItem>
                       ))}
+                      <SelectItem value="system-one">System One</SelectItem>
                     </SelectContent>
                   </Select>
                   <Button
@@ -274,19 +283,6 @@ export function AiProviderFields({
             <Button size="sm" variant="outline" onClick={() => addProvider()}>
               <Plus className="size-3.5" strokeWidth={1.75} />
               {t("settings.customAdd")}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                addProvider({
-                  name: "System One",
-                  baseUrl: "https://api.typesafe.ai/v1",
-                })
-              }
-            >
-              <Plus className="size-3.5" strokeWidth={1.75} />
-              {t("settings.systemOneAdd")}
             </Button>
           </div>
         </div>

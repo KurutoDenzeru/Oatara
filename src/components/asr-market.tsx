@@ -3,6 +3,8 @@ import {
   CheckCircle2,
   ChevronDown,
   Download,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Flame,
   Heart,
@@ -27,15 +29,22 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { useQuery } from "@/hooks/use-query"
 import { api } from "@/lib/api"
 import { formatBytes } from "@/lib/format"
 import type { AsrMarketModel, Family, FamilyStatus } from "@/lib/types"
 
 type SortKey = "best" | "downloads" | "likes" | "recent"
+
+const PAGE_SIZE = 10
 
 type Entry =
   | { kind: "local"; family: FamilyStatus; market: AsrMarketModel | null }
@@ -161,7 +170,6 @@ interface AsrModelsListProps {
   recommendedFamily?: Family | null
   showTips?: boolean
   bordered?: boolean
-  scrollClassName?: string
 }
 
 /**
@@ -178,13 +186,14 @@ export function AsrModelsList({
   recommendedFamily = null,
   showTips = false,
   bordered = false,
-  scrollClassName = "h-80",
 }: AsrModelsListProps) {
   const { t, i18n } = useTranslation()
   const market = useQuery(() => api.asrMarket(), [])
   const [filter, setFilter] = useState("")
   const [sort, setSort] = useState<SortKey>("best")
   const [installableOnly, setInstallableOnly] = useState(false)
+  const [page, setPage] = useState(1)
+  const [spinning, setSpinning] = useState(false)
 
   const entries = useMemo<Entry[]>(() => {
     const catalog = market.data ?? []
@@ -253,6 +262,19 @@ export function AsrModelsList({
         : sort === "recent"
           ? t("settings.asrSortRecent")
           : t("settings.asrSortBest")
+
+  const pageCount = Math.max(1, Math.ceil(entries.length / PAGE_SIZE))
+  const currentPage = Math.min(page, pageCount)
+  const pageEntries = entries.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE
+  )
+
+  const refresh = () => {
+    market.reload()
+    setSpinning(true)
+    window.setTimeout(() => setSpinning(false), 600)
+  }
 
   const open = (url: string) => {
     api.openUrl(url).catch(() => {
@@ -498,71 +520,90 @@ export function AsrModelsList({
           />
           <Input
             value={filter}
-            onChange={(event) => setFilter(event.target.value)}
+            onChange={(event) => {
+              setFilter(event.target.value)
+              setPage(1)
+            }}
             placeholder={t("settings.asrFilter")}
             aria-label={t("settings.asrFilter")}
             className="h-8 pl-8 text-xs"
           />
         </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-9 shrink-0 rounded-full px-4 text-xs"
-            >
-              {sortLabel}
-              <ChevronDown className="size-3.5" strokeWidth={1.75} />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuLabel>{t("settings.asrSort")}</DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={sort}
-              onValueChange={(value) => setSort(value as SortKey)}
-            >
-              <DropdownMenuRadioItem value="best">
-                {t("settings.asrSortBest")}
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="downloads">
-                {t("settings.asrSortDownloads")}
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="likes">
-                {t("settings.asrSortLikes")}
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="recent">
-                {t("settings.asrSortRecent")}
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem
-              checked={installableOnly}
-              onCheckedChange={(checked) =>
-                setInstallableOnly(checked === true)
-              }
-            >
-              {t("settings.asrOnlyInstallable")}
-            </DropdownMenuCheckboxItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-label={t("settings.asrRetry")}
-          title={t("settings.asrRetry")}
-          onClick={() => market.reload()}
-        >
-          <RefreshCw className="size-3.5" strokeWidth={1.75} />
-        </Button>
+        <div className="flex shrink-0 items-center overflow-hidden rounded-full border border-border">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="h-9 shrink-0 rounded-none px-4 text-xs"
+              >
+                {sortLabel}
+                <ChevronDown className="size-3.5" strokeWidth={1.75} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuLabel>{t("settings.asrSort")}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={sort}
+                onValueChange={(value) => {
+                  setSort(value as SortKey)
+                  setPage(1)
+                }}
+              >
+                <DropdownMenuRadioItem value="best">
+                  {t("settings.asrSortBest")}
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="downloads">
+                  {t("settings.asrSortDownloads")}
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="likes">
+                  {t("settings.asrSortLikes")}
+                </DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="recent">
+                  {t("settings.asrSortRecent")}
+                </DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuCheckboxItem
+                checked={installableOnly}
+                onCheckedChange={(checked) => {
+                  setInstallableOnly(checked === true)
+                  setPage(1)
+                }}
+              >
+                {t("settings.asrOnlyInstallable")}
+              </DropdownMenuCheckboxItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <span aria-hidden className="h-5 w-px bg-border" />
+          <TooltipProvider delayDuration={300}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  className="flex h-9 w-10 items-center justify-center transition-colors hover:bg-accent"
+                  aria-label={t("settings.asrRetry")}
+                  onClick={refresh}
+                >
+                  <RefreshCw
+                    className={`size-3.5 ${spinning ? "animate-spin" : ""}`}
+                    strokeWidth={1.75}
+                  />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {t("settings.asrRetry")}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
       </div>
 
-      <ScrollArea
-        className={`${scrollClassName} ${
-          bordered ? "rounded-xl border border-border/70 px-3" : ""
-        }`}
+      <div
+        className={bordered ? "rounded-xl border border-border/70 px-3" : ""}
       >
-        <div className="divide-y divide-border/60 pr-3">
-          {entries.map((entry) =>
+        <div className="divide-y divide-border/60">
+          {pageEntries.map((entry) =>
             entry.kind === "local" ? localRow(entry) : marketRow(entry)
           )}
           {entries.length === 0 ? (
@@ -577,7 +618,39 @@ export function AsrModelsList({
             </p>
           ) : null}
         </div>
-      </ScrollArea>
+      </div>
+
+      {pageCount > 1 ? (
+        <nav
+          className="flex items-center justify-between"
+          aria-label={t("settings.asrPageLabel")}
+        >
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={currentPage <= 1}
+            onClick={() => setPage((value) => Math.max(1, value - 1))}
+          >
+            <ChevronLeft className="size-3.5" strokeWidth={1.75} />
+            {t("settings.asrPrev")}
+          </Button>
+          <span className="text-2xs text-muted-foreground tabular-nums">
+            {t("settings.asrPage", {
+              current: currentPage,
+              total: pageCount,
+            })}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={currentPage >= pageCount}
+            onClick={() => setPage((value) => Math.min(pageCount, value + 1))}
+          >
+            {t("settings.asrNext")}
+            <ChevronRight className="size-3.5" strokeWidth={1.75} />
+          </Button>
+        </nav>
+      ) : null}
 
       {market.error ? (
         <div className="flex items-center justify-between gap-3">

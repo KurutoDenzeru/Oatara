@@ -396,8 +396,9 @@ describe("SettingsView", () => {
   it("adds a System One custom provider", async () => {
     setup()
     await openTab("Models")
+    await userEvent.click(await screen.findByLabelText("API shape"))
     await userEvent.click(
-      await screen.findByRole("button", { name: "Add System One" })
+      await screen.findByRole("option", { name: "System One" })
     )
     expect(
       await screen.findByDisplayValue("https://api.typesafe.ai/v1")
