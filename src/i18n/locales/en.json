@@ -254,7 +254,6 @@
     "asrMarketError": "Could not load the ASR market. Check your connection.",
     "asrDownloads": "{{count}} downloads",
     "asrLikes": "{{count}} likes",
-    "asrRunnable": "Runs in Muesli",
     "asrView": "View on Hugging Face",
     "asrLoading": "Loading models…",
     "asrRetry": "Retry",
