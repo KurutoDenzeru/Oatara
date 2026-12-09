@@ -200,6 +200,8 @@ pub fn run() {
             commands::remove_market_model,
             commands::pause_market_download,
             commands::resume_market_download,
+            commands::pause_model_install,
+            commands::resume_model_install,
             commands::ollama_status,
             commands::ai_models,
             commands::ai_models_for,

@@ -99,20 +99,20 @@ impl Family {
     /// the extracted folder once installed.
     pub fn archive_size(self) -> u64 {
         match self {
-            Family::Parakeet => 645 * 1024 * 1024,
-            Family::SenseVoice => 255 * 1024 * 1024,
-            Family::Whisper => 500 * 1024 * 1024,
-            Family::WhisperMedium => 1_550 * 1024 * 1024,
-            Family::CohereTranscribe => 2_400 * 1024 * 1024,
-            Family::CanaryFlash => 220 * 1024 * 1024,
-            Family::WhisperTiny => 115 * 1024 * 1024,
-            Family::WhisperBase => 200 * 1024 * 1024,
-            Family::WhisperLarge => 1_050 * 1024 * 1024,
-            Family::WhisperTurbo => 540 * 1024 * 1024,
-            Family::DistilWhisper => 510 * 1024 * 1024,
-            Family::ParakeetV2 => 465 * 1024 * 1024,
-            Family::MoonshineTiny => 105 * 1024 * 1024,
-            Family::Qwen3Asr => 840 * 1024 * 1024,
+            Family::Parakeet => 465 * 1024 * 1024,
+            Family::SenseVoice => 999 * 1024 * 1024,
+            Family::Whisper => 610 * 1024 * 1024,
+            Family::WhisperMedium => 1_842 * 1024 * 1024,
+            Family::CohereTranscribe => 1_621 * 1024 * 1024,
+            Family::CanaryFlash => 147 * 1024 * 1024,
+            Family::WhisperTiny => 111 * 1024 * 1024,
+            Family::WhisperBase => 198 * 1024 * 1024,
+            Family::WhisperLarge => 1_019 * 1024 * 1024,
+            Family::WhisperTurbo => 538 * 1024 * 1024,
+            Family::DistilWhisper => 505 * 1024 * 1024,
+            Family::ParakeetV2 => 460 * 1024 * 1024,
+            Family::MoonshineTiny => 103 * 1024 * 1024,
+            Family::Qwen3Asr => 838 * 1024 * 1024,
         }
     }
 

@@ -3,6 +3,8 @@
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use futures_util::StreamExt;
 
@@ -10,6 +12,24 @@ use crate::error::{Error, Result};
 
 use super::engine;
 use super::registry::Family;
+
+/// Pause flags for in-flight archive downloads, by family.
+static PAUSED: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<Family, Arc<AtomicBool>>>,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
+pub fn set_paused(family: Family, paused: bool) {
+    paused_flag(family).store(paused, Ordering::Relaxed);
+}
+
+fn paused_flag(family: Family) -> Arc<AtomicBool> {
+    PAUSED
+        .lock()
+        .expect("pause registry lock")
+        .entry(family)
+        .or_insert_with(|| Arc::new(AtomicBool::new(false)))
+        .clone()
+}
 
 /// Download and unpack one model family. Returns the folder to point sherpa at.
 ///
@@ -24,6 +44,7 @@ pub async fn install(
     if engine::is_installed(&target, family) {
         return Ok(target);
     }
+    set_paused(family, false);
 
     fs::create_dir_all(models_root)?;
     let archive = models_root.join(format!("{}.tar.bz2", family.id()));
@@ -45,7 +66,15 @@ pub async fn install(
     {
         let mut file = fs::File::create(&archive)?;
         let mut stream = response.bytes_stream();
-        while let Some(chunk) = stream.next().await {
+        let paused = paused_flag(family);
+        loop {
+            while paused.load(Ordering::Relaxed) {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                on_progress(downloaded, total);
+            }
+            let Some(chunk) = stream.next().await else {
+                break;
+            };
             let chunk = chunk?;
             file.write_all(&chunk)?;
             downloaded += chunk.len() as u64;

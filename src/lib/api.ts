@@ -200,6 +200,10 @@ export const api = {
     invoke<void>("pause_market_download", { id }),
   resumeMarketDownload: (id: string) =>
     invoke<void>("resume_market_download", { id }),
+  pauseModelInstall: (family: string) =>
+    invoke<void>("pause_model_install", { family }),
+  resumeModelInstall: (family: string) =>
+    invoke<void>("resume_model_install", { family }),
   ollamaStatus: (url?: string) =>
     invoke<OllamaStatus>("ollama_status", { url: url ?? null }),
   aiModels: () => invoke<AiModel[]>("ai_models"),

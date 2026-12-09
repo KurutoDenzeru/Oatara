@@ -1958,6 +1958,34 @@ pub fn uninstall_model(state: State<'_, AppState>, family: Family) -> Result<Vec
     Ok(family_status(root))
 }
 
+/// Mirror download progress onto the OS window bar: Dock tile on macOS,
+/// taskbar on Windows, launcher entry on Linux. Total 0 stays indeterminate.
+fn window_progress(app: &AppHandle, done: u64, total: u64) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let state = if total == 0 {
+        tauri::window::ProgressBarState {
+            status: Some(tauri::window::ProgressBarStatus::Indeterminate),
+            progress: None,
+        }
+    } else {
+        tauri::window::ProgressBarState {
+            status: Some(tauri::window::ProgressBarStatus::Normal),
+            progress: Some(((done.saturating_mul(100)) / total).min(100)),
+        }
+    };
+    let _ = window.set_progress_bar(state);
+}
+
+fn clear_window_progress(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_progress_bar(tauri::window::ProgressBarState {
+            status: Some(tauri::window::ProgressBarStatus::None),
+            progress: None,
+        });
+    }
+}
 #[tauri::command]
 pub async fn install_model(
     app: AppHandle,
@@ -1966,13 +1994,16 @@ pub async fn install_model(
 ) -> Result<Vec<FamilyStatus>> {
     let root = state.models_root.clone();
     let handle = app.clone();
-    install::install(family, &root, &move |done, total| {
+    let result = install::install(family, &root, &move |done, total| {
+        window_progress(&handle, done, total);
         let _ = handle.emit(
             "model:progress",
             serde_json::json!({ "family": family.id(), "done": done, "total": total }),
         );
     })
-    .await?;
+    .await;
+    clear_window_progress(&app);
+    result?;
 
     Ok(family_status(&root))
 }
@@ -2002,13 +2033,16 @@ pub async fn download_market_model(
     let root = state.models_root.clone();
     let handle = app.clone();
     let event_id = format!("market:{id}");
-    market::download_repo(&root, &id, &move |done, total| {
+    let result = market::download_repo(&root, &id, &move |done, total| {
+        window_progress(&handle, done, total);
         let _ = handle.emit(
             "model:progress",
             serde_json::json!({ "family": event_id, "done": done, "total": total }),
         );
     })
-    .await?;
+    .await;
+    clear_window_progress(&app);
+    result?;
     Ok(market::downloaded_ids(&root))
 }
 
@@ -2022,6 +2056,18 @@ pub fn pause_market_download(id: String) {
 #[tauri::command]
 pub fn resume_market_download(id: String) {
     market::set_paused(&id, false);
+}
+
+/// Pause an in-flight family archive download.
+#[tauri::command]
+pub fn pause_model_install(family: Family) {
+    install::set_paused(family, true);
+}
+
+/// Resume a paused family archive download.
+#[tauri::command]
+pub fn resume_model_install(family: Family) {
+    install::set_paused(family, false);
 }
 
 /// Delete one downloaded market repo folder.

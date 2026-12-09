@@ -364,6 +364,9 @@ export function AsrModelsList({
   }
 
   const [pausedIds, setPausedIds] = useState<ReadonlySet<string>>(new Set())
+  const [pausedFamilies, setPausedFamilies] = useState<ReadonlySet<string>>(
+    new Set()
+  )
 
   const [confirmRemove, setConfirmRemove] = useState<AsrMarketModel | null>(
     null
@@ -400,6 +403,36 @@ export function AsrModelsList({
     }
   }
 
+  const toggleFamilyPause = async (model: FamilyStatus) => {
+    const paused = !pausedFamilies.has(model.family)
+    setPausedFamilies((current) => {
+      const next = new Set(current)
+      if (paused) {
+        next.add(model.family)
+      } else {
+        next.delete(model.family)
+      }
+      return next
+    })
+    try {
+      if (paused) {
+        await api.pauseModelInstall(model.family)
+      } else {
+        await api.resumeModelInstall(model.family)
+      }
+    } catch {
+      setPausedFamilies((current) => {
+        const next = new Set(current)
+        if (paused) {
+          next.delete(model.family)
+        } else {
+          next.add(model.family)
+        }
+        return next
+      })
+    }
+  }
+
   const open = (url: string) => {
     api.openUrl(url).catch(() => {
       toast.error(t("settings.asrMarketError"))
@@ -428,6 +461,7 @@ export function AsrModelsList({
     const recommended =
       recommendedFamily !== null && model.family === recommendedFamily
     const updated = market ? formatUpdated(market) : null
+    const familyPaused = pausedFamilies.has(model.family)
     return (
       <div
         key={model.id}
@@ -483,18 +517,41 @@ export function AsrModelsList({
 
         <div className="flex shrink-0 items-center">
           {progress !== null ? (
-            <div className="w-40 space-y-1">
-              <Progress value={progress} />
-              <p className="text-2xs text-muted-foreground tabular-nums">
-                {t("settings.installingSize", {
-                  percent: progress,
-                  done: formatBytes(installing?.done ?? 0),
-                  total:
-                    installing && installing.total > 0
-                      ? formatBytes(installing.total)
-                      : "…",
-                })}
-              </p>
+            <div className="flex items-center gap-2">
+              <div className="w-40 space-y-1">
+                <Progress value={progress} />
+                <p className="text-2xs text-muted-foreground tabular-nums">
+                  {t("settings.installingSize", {
+                    percent: progress,
+                    done: formatBytes(installing?.done ?? 0),
+                    total:
+                      installing && installing.total > 0
+                        ? formatBytes(installing.total)
+                        : "…",
+                  })}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="flex size-8 shrink-0 items-center justify-center rounded-full border border-border transition-colors hover:bg-accent"
+                aria-label={
+                  familyPaused
+                    ? t("settings.asrResume")
+                    : t("settings.asrPause")
+                }
+                title={
+                  familyPaused
+                    ? t("settings.asrResume")
+                    : t("settings.asrPause")
+                }
+                onClick={() => void toggleFamilyPause(model)}
+              >
+                {familyPaused ? (
+                  <Play className="size-3.5" strokeWidth={1.75} />
+                ) : (
+                  <Pause className="size-3.5" strokeWidth={1.75} />
+                )}
+              </button>
             </div>
           ) : model.installed ? (
             onUninstall ? (
