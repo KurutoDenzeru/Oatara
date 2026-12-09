@@ -137,6 +137,9 @@ export function ModelMark({
   ) {
     return <MaskedBrand url={BRAND_ICON_URLS.openai} className={className} />
   }
+  if (family === "cohere_transcribe") {
+    return <CohereMark className={className} />
+  }
   return (
     <AudioLines
       className={cn("size-4 shrink-0", className)}
@@ -166,6 +169,25 @@ function MaskedBrand({ url, className }: { url: string; className?: string }) {
   )
 }
 
+/** Cohere mark: the official Hub organization avatar. */
+function CohereMark({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted",
+        className
+      )}
+    >
+      <img
+        src="https://huggingface.co/api/avatars/CohereLabs"
+        alt=""
+        className="size-full object-cover"
+      />
+    </span>
+  )
+}
+
 /** A model's vendor when the id hints at one, otherwise a neutral spark. */
 export function AiModelMark({
   id,
@@ -183,6 +205,9 @@ export function AiModelMark({
     /(^|\/|[-_])o[1-9](-|\/|$)/.test(key)
   ) {
     return <MaskedBrand url={BRAND_ICON_URLS.openai} className={className} />
+  }
+  if (key.includes("cohere")) {
+    return <CohereMark className={className} />
   }
   if (key.includes("claude") || key.includes("anthropic")) {
     return <BrandIcon icon={siAnthropic} className={className} />

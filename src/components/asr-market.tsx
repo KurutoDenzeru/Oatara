@@ -130,7 +130,7 @@ function matchesFamily(family: string, model: AsrMarketModel): boolean {
 
 /** Vendors with a cached brand mark in AiModelMark. Others keep the avatar. */
 const VENDOR_HINT =
-  /openai|whisper|gpt|codex|nvidia|nemotron|parakeet|canary|qwen|alibaba|mistral|meta|llama|google|gemini|deepseek|anthropic|claude|moonshot|kimi|minimax|glm|z-ai|zhipu|grok|xai|perplexity|hugging|ollama|lmstudio/
+  /openai|whisper|gpt|codex|nvidia|nemotron|parakeet|canary|qwen|alibaba|mistral|meta|llama|google|gemini|deepseek|anthropic|claude|moonshot|kimi|minimax|glm|z-ai|zhipu|grok|xai|perplexity|hugging|ollama|lmstudio|cohere/
 
 function hasVendorMark(id: string): boolean {
   return VENDOR_HINT.test(id.toLowerCase())
@@ -262,6 +262,7 @@ export function AsrModelsList({
 
   const localRow = (entry: Extract<Entry, { kind: "local" }>) => {
     const model = entry.family
+    const market = entry.market
     const progress =
       installing?.family === model.id && installing.total > 0
         ? Math.round((installing.done / installing.total) * 100)
@@ -321,46 +322,59 @@ export function AsrModelsList({
           </p>
         </div>
 
-        {progress !== null ? (
-          <div className="w-40 space-y-1">
-            <Progress value={progress} />
-            <p className="text-2xs text-muted-foreground tabular-nums">
-              {t("settings.installingSize", {
-                percent: progress,
-                done: formatBytes(installing?.done ?? 0),
-                total:
-                  installing && installing.total > 0
-                    ? formatBytes(installing.total)
-                    : "…",
-              })}
-            </p>
-          </div>
-        ) : model.installed ? (
-          onUninstall ? (
+        <div className="flex shrink-0 items-center gap-1">
+          {progress !== null ? (
+            <div className="w-40 space-y-1">
+              <Progress value={progress} />
+              <p className="text-2xs text-muted-foreground tabular-nums">
+                {t("settings.installingSize", {
+                  percent: progress,
+                  done: formatBytes(installing?.done ?? 0),
+                  total:
+                    installing && installing.total > 0
+                      ? formatBytes(installing.total)
+                      : "…",
+                })}
+              </p>
+            </div>
+          ) : model.installed ? (
+            onUninstall ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => onUninstall(model)}
+              >
+                {t("settings.uninstall")}
+              </Button>
+            ) : (
+              <Badge variant="secondary" className="gap-1 text-2xs">
+                <CheckCircle2 className="size-3" strokeWidth={2} />
+                {t("settings.modelInstalled")}
+              </Badge>
+            )
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={installing !== null}
+              onClick={() => onInstall(model.family)}
+            >
+              <Download className="size-3.5" strokeWidth={1.75} />
+              {t("settings.install")}
+            </Button>
+          )}
+          {entry.market ? (
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => onUninstall(model)}
+              aria-label={`${t("settings.asrView")}: ${entry.market.id}`}
+              title={t("settings.asrView")}
+              onClick={() => market && open(market.url)}
             >
-              {t("settings.uninstall")}
+              <ExternalLink className="size-3.5" strokeWidth={1.75} />
             </Button>
-          ) : (
-            <Badge variant="secondary" className="gap-1 text-2xs">
-              <CheckCircle2 className="size-3" strokeWidth={2} />
-              {t("settings.modelInstalled")}
-            </Badge>
-          )
-        ) : (
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={installing !== null}
-            onClick={() => onInstall(model.family)}
-          >
-            <Download className="size-3.5" strokeWidth={1.75} />
-            {t("settings.install")}
-          </Button>
-        )}
+          ) : null}
+        </div>
       </div>
     )
   }
@@ -373,7 +387,7 @@ export function AsrModelsList({
         className="flex items-center gap-3 py-3.5 first:pt-0 last:pb-0"
       >
         {hasVendorMark(model.id) ? (
-          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <span className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
             <AiModelMark id={model.id} className="size-4" />
           </span>
         ) : (

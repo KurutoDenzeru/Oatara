@@ -92,7 +92,6 @@ export const ACP_AGENTS = [
     command: "npx -y @xai-official/grok agent stdio",
     detect: "grok",
   },
-  { id: "junie", label: "Junie", command: "junie --acp=true", detect: "junie" },
 ] as const
 
 /** Agents the user switched on. The saved list is the only source. */

@@ -12,7 +12,6 @@ import copilot from "@/assets/agents/copilot.svg?url"
 import cursor from "@/assets/agents/cursor.svg?url"
 import deepseek from "@/assets/agents/deepseek.svg?url"
 import grok from "@/assets/agents/grok.svg?url"
-import junie from "@/assets/agents/junie.svg?url"
 import kimi from "@/assets/agents/kimi.svg?url"
 import minimax from "@/assets/agents/minimax.svg?url"
 import mistral from "@/assets/agents/mistral.svg?url"
@@ -32,7 +31,6 @@ export const AGENT_ICON_URLS: Record<string, string> = {
   cursor,
   deepseek,
   grok,
-  junie,
   kimi,
   minimax,
   mistral,
@@ -65,7 +63,6 @@ const COMMAND_HINTS: [RegExp, string][] = [
   [/minimax/, "minimax"],
   [/vibe-acp|mistral/, "mistral"],
   [/grok|xai/, "grok"],
-  [/junie/, "junie"],
   [/pi-acp/, "pi"],
 ]
 

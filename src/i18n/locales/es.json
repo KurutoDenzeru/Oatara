@@ -282,6 +282,8 @@
     "recipesHint": "Una plantilla cambia el enfoque del resumen. Las integradas siempre están.",
     "recipeEmpty": "Aún no hay plantillas propias.",
     "recipeAdd": "Añadir plantilla",
+    "recipesExamples": "Ejemplos",
+    "recipeUseExample": "Usar ejemplo",
     "recipeEdit": "Editar plantilla",
     "recipeName": "Nombre",
     "recipeInstructions": "Instrucciones",

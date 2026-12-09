@@ -282,6 +282,8 @@
     "recipesHint": "A template changes what the notes focus on. Builtin templates are always available.",
     "recipeEmpty": "No custom templates yet.",
     "recipeAdd": "Add template",
+    "recipesExamples": "Examples",
+    "recipeUseExample": "Use example",
     "recipeEdit": "Edit template",
     "recipeName": "Name",
     "recipeInstructions": "Instructions",

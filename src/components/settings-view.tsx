@@ -188,6 +188,7 @@ export function SettingsView({
   const microphones = useQuery(api.microphones, [])
   const version = useQuery(api.appVersion, [])
   const backupFolders = useQuery(api.backupFolders, [])
+  const recipeList = useQuery(api.recipes, [])
   const [draft, setDraft] = useState<Settings>(settings)
   // The payload of the last successful write. Comparing it to the draft is how
   // the autosave knows whether anything still needs to go out.
@@ -465,6 +466,9 @@ export function SettingsView({
   const installedModels = (models.data ?? []).filter(
     (entry) => entry.installed
   ).length
+  const builtinRecipes = (recipeList.data ?? []).filter(
+    (entry) => entry.builtin
+  )
 
   const TAB_LABELS: Record<SettingsTab, string> = {
     general: t("settings.tabGeneral"),
@@ -1398,6 +1402,47 @@ export function SettingsView({
                       ))}
                     </ul>
                   )}
+
+                  {builtinRecipes.length > 0 ? (
+                    <div className="mt-5 border-t border-border/60 pt-4">
+                      <p className="text-xs font-medium">
+                        {t("settings.recipesExamples")}
+                      </p>
+                      <ul className="mt-2 divide-y divide-border/60">
+                        {builtinRecipes.map((recipe) => (
+                          <li
+                            key={recipe.id}
+                            className="flex flex-wrap items-start justify-between gap-3 py-3"
+                          >
+                            <div className="min-w-0 space-y-0.5">
+                              <p className="text-sm font-medium">
+                                {recipe.name}
+                              </p>
+                              <p className="max-w-[64ch] text-xs leading-relaxed text-muted-foreground">
+                                {recipe.instructions}
+                              </p>
+                            </div>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="shrink-0"
+                              onClick={() => {
+                                setRecipeDraft({
+                                  id: "",
+                                  name: recipe.name,
+                                  instructions: recipe.instructions,
+                                  builtin: false,
+                                })
+                                setRecipeOpen(true)
+                              }}
+                            >
+                              {t("settings.recipeUseExample")}
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
                 </Group>
               ) : null}
 

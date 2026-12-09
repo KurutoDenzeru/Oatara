@@ -111,6 +111,8 @@ fn to_market(model: HubModel) -> Option<AsrMarketModel> {
 /// fetched on its own and merged in; a failed fetch never blocks the list.
 const CURATED: &[&str] = &[
     "CohereLabs/cohere-transcribe-2.0",
+    "CohereLabs/cohere-transcribe-arabic-07-2026",
+    "CohereLabs/cohere-transcribe-2.0-nano",
     "CohereLabs/cohere-transcribe-03-2026",
     "nvidia/canary-180m-flash",
     "Qwen/Qwen3-ASR-1.7B",
