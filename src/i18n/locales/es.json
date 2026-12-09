@@ -248,6 +248,7 @@
     "asrMarketEmpty": "Ningún modelo abierto coincide con el filtro.",
     "asrMarketError": "No se pudo cargar el mercado ASR. Revisa tu conexión.",
     "asrDownloads": "{{count}} descargas",
+    "asrLikes": "{{count}} me gusta",
     "asrView": "Ver en Hugging Face",
     "asrLoading": "Cargando modelos…",
     "asrRetry": "Reintentar",

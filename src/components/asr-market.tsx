@@ -8,7 +8,6 @@ import {
   ExternalLink,
   Flame,
   Trash2,
-  Heart,
   Loader2,
   Pause,
   Play,
@@ -414,12 +413,12 @@ export function AsrModelsList({
     return (
       <div
         key={model.id}
-        className="flex items-center gap-3 py-3.5 first:pt-0 last:pb-0"
+        className="flex items-center gap-3 py-5 first:pt-0 last:pb-0"
       >
         <span className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
           <ModelMark family={model.family} className="size-4" />
         </span>
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium">{model.label}</span>
             {recommended ? (
@@ -438,25 +437,28 @@ export function AsrModelsList({
           ) : null}
           <p className="text-xs text-muted-foreground">
             {t("settings.license")}: {model.license}
-            <span aria-hidden className="px-1.5 text-border">
-              ·
-            </span>
-            {model.installed
-              ? t("settings.sizeOnDisk", {
-                  size: formatBytes(model.diskBytes),
-                })
-              : t("settings.sizeDownload", {
-                  size: formatBytes(model.sizeBytes),
-                })}
-            {entry.market
-              ? ` · ${t("settings.asrDownloads", {
-                  count: compact(entry.market.downloads),
-                })}`
-              : null}
-            {updated
-              ? ` · ${t("settings.asrUpdated", { date: updated })}`
-              : null}
           </p>
+          <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground tabular-nums">
+            <span>
+              {model.installed
+                ? t("settings.sizeOnDisk", {
+                    size: formatBytes(model.diskBytes),
+                  })
+                : t("settings.sizeDownload", {
+                    size: formatBytes(model.sizeBytes),
+                  })}
+            </span>
+            {entry.market ? (
+              <span>
+                {t("settings.asrDownloads", {
+                  count: compact(entry.market.downloads),
+                })}
+              </span>
+            ) : null}
+            {updated ? (
+              <span>{t("settings.asrUpdated", { date: updated })}</span>
+            ) : null}
+          </div>
         </div>
 
         <div className="flex shrink-0 items-center">
@@ -557,7 +559,7 @@ export function AsrModelsList({
     return (
       <div
         key={model.id}
-        className="relative flex items-center gap-3 py-3.5 first:pt-0 last:pb-0"
+        className="relative flex items-center gap-3 py-5 first:pt-0 last:pb-0"
       >
         {hasVendorMark(model.id) ? (
           <span className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
@@ -575,7 +577,7 @@ export function AsrModelsList({
             </AvatarFallback>
           </Avatar>
         )}
-        <div className="min-w-0 flex-1 space-y-0.5">
+        <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="min-w-0 truncate text-sm font-medium">
               {marketTitle(model)}
@@ -590,22 +592,28 @@ export function AsrModelsList({
               </span>
             ) : null}
           </div>
-          <p className="truncate text-2xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             {model.author}
             {model.library ? ` · ${model.library}` : ""}
-            {updated ? ` · ${t("settings.asrUpdated", { date: updated })}` : ""}
-            {model.sizeBytes > 0 ? ` · ≈ ${formatBytes(model.sizeBytes)}` : ""}
           </p>
-        </div>
-        <div className="shrink-0 space-y-0.5 text-right">
-          <p className="flex items-center justify-end gap-1 text-2xs font-medium tabular-nums">
-            <Download className="size-3" strokeWidth={1.75} />
-            {compact(model.downloads)}
-          </p>
-          <p className="flex items-center justify-end gap-1 text-2xs text-muted-foreground tabular-nums">
-            <Heart className="size-3" strokeWidth={1.75} />
-            {compact(model.likes)}
-          </p>
+          <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground tabular-nums">
+            {model.sizeBytes > 0 ? (
+              <span>
+                {t("settings.sizeDownload", {
+                  size: formatBytes(model.sizeBytes),
+                })}
+              </span>
+            ) : null}
+            <span>
+              {t("settings.asrDownloads", { count: compact(model.downloads) })}
+            </span>
+            <span>
+              {t("settings.asrLikes", { count: compact(model.likes) })}
+            </span>
+            {updated ? (
+              <span>{t("settings.asrUpdated", { date: updated })}</span>
+            ) : null}
+          </div>
         </div>
         <div className="flex shrink-0 items-center overflow-hidden rounded-full border border-border">
           {downloaded.has(model.id) ? (

@@ -248,6 +248,7 @@
     "asrMarketEmpty": "No open-weight models match the filter.",
     "asrMarketError": "Could not load the ASR market. Check your connection.",
     "asrDownloads": "{{count}} downloads",
+    "asrLikes": "{{count}} likes",
     "asrView": "View on Hugging Face",
     "asrLoading": "Loading models…",
     "asrRetry": "Retry",
