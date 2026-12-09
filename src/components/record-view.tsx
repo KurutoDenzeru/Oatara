@@ -451,12 +451,39 @@ export function RecordView({
                   void onSettings({ ...settings, aiModel: value })
                 }
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {aiModels.data.map((model) => (
-                  <SelectItem key={model.id} value={model.id}>
-                    {model.name}
+                <SelectTrigger
+                  aria-label={t("record.aiModel")}
+                  className="h-7 gap-1.5 rounded-full text-xs"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {settings.aiModel &&
+                  !aiModels.data.some(
+                    (model) => model.id === settings.aiModel
+                  ) ? (
+                    <SelectItem value={settings.aiModel}>
+                      {settings.aiModel}
+                    </SelectItem>
+                  ) : null}
+                  {aiModels.data.map((model) => (
+                    <SelectItem key={model.id} value={model.id}>
+                      {model.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Select value="__none__" disabled>
+                <SelectTrigger
+                  aria-label={t("record.aiModel")}
+                  className="h-7 gap-1.5 rounded-full text-xs"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__" disabled>
+                    {settings.aiModel || t("record.noAiModel")}
                   </SelectItem>
                 </SelectContent>
               </Select>

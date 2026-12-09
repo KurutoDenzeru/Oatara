@@ -231,6 +231,9 @@ describe("RecordView", () => {
     ).toBeInTheDocument()
 
     await userEvent.click(
+      screen.getByRole("combobox", { name: "Speech model" })
+    )
+    await userEvent.click(
       await screen.findByRole("option", { name: "Whisper small" })
     )
     expect(onSettings).toHaveBeenCalledWith(
