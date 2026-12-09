@@ -271,6 +271,11 @@ impl Settings {
     /// Legacy fields synced from the active custom provider, for routing.
     pub fn effective_settings(&self) -> Settings {
         let mut effective = self.clone();
+        // ACP is a deliberate routing choice. A custom provider entry must
+        // never rewrite it back to an HTTP shape.
+        if self.ai_provider == AiProvider::Acp {
+            return effective;
+        }
         if let Some(entry) = self.active_custom() {
             effective.ai_provider = entry.shape;
             effective.ai_base_url = entry.base_url.clone();
@@ -535,5 +540,16 @@ mod tests {
         let settings = load(&path);
         assert_eq!(settings.ui_language, "es");
         assert!(settings.record_system);
+    }
+
+    #[test]
+    fn acp_wins_over_an_active_custom_provider() {
+        let mut settings = Settings::default();
+        settings.ai_provider = AiProvider::Acp;
+        settings.ai_acp_command = "npx -y pi-acp".into();
+
+        let effective = settings.effective_settings();
+        assert_eq!(effective.ai_provider, AiProvider::Acp);
+        assert_eq!(effective.ai_acp_command, "npx -y pi-acp");
     }
 }
