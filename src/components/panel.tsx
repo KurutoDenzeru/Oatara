@@ -1,5 +1,12 @@
 import { Loader2, Mic, Search, Settings as SettingsIcon } from "lucide-react"
-import { type ReactNode, useCallback, useEffect, useState } from "react"
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import { listen } from "@tauri-apps/api/event"
 import { useTranslation } from "react-i18next"
 
@@ -10,6 +17,10 @@ import { useQuery } from "@/hooks/use-query"
 import { setUiLanguage } from "@/i18n"
 import { api } from "@/lib/api"
 import { formatRelativeDay, formatTimestamp } from "@/lib/format"
+import { LiveWaveform } from "@/components/ui/live-waveform"
+import { createFrameEmitter } from "@/lib/audio/frame-source"
+import type { VisualFrame } from "@/lib/audio/types"
+import { levelHistory, pushLevel } from "@/lib/level-history"
 import type { RecordingStatus } from "@/lib/types"
 
 const IDLE: RecordingStatus = {
@@ -32,6 +43,10 @@ export function Panel() {
   const [status, setStatus] = useState<RecordingStatus>(IDLE)
   const [busy, setBusy] = useState(false)
   const [tick, setTick] = useState(0)
+  const micVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
+  const systemVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
+  const micHistory = useRef(levelHistory())
+  const systemHistory = useRef(levelHistory())
   const meetings = useQuery(() => api.listMeetings(""), [tick])
   const settings = useQuery(api.getSettings, [])
 
@@ -71,6 +86,14 @@ export function Panel() {
     // `settings.reload` is stable, so the listener is registered once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh])
+
+  useEffect(() => {
+    if (!status.active) {
+      return
+    }
+    pushLevel(micHistory.current, status.micLevel, micVisual, 1000)
+    pushLevel(systemHistory.current, status.systemLevel, systemVisual, 1000)
+  }, [micVisual, status, systemVisual])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -139,6 +162,30 @@ export function Panel() {
             <span className="ml-auto text-2xs text-muted-foreground">
               {t("panel.micLevel")} {Math.round(status.micLevel * 100)}%
             </span>
+          </div>
+          <div className="mt-3 space-y-2.5">
+            <div>
+              <p className="pb-1 text-2xs text-muted-foreground">
+                {t("record.mic")}
+              </p>
+              <LiveWaveform
+                aria-label={t("record.mic")}
+                className="h-8 w-full"
+                mode="scrolling"
+                source={micVisual}
+              />
+            </div>
+            <div>
+              <p className="pb-1 text-2xs text-muted-foreground">
+                {t("record.system")}
+              </p>
+              <LiveWaveform
+                aria-label={t("record.system")}
+                className="h-8 w-full"
+                mode="scrolling"
+                source={systemVisual}
+              />
+            </div>
           </div>
           <Button
             variant="outline"

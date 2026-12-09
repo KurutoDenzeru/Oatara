@@ -55,6 +55,7 @@ import { Input } from "@/components/ui/input"
 import { LiveWaveform } from "@/components/ui/live-waveform"
 import { createFrameEmitter, type FrameEmitter } from "@/lib/audio/frame-source"
 import type { VisualFrame } from "@/lib/audio/types"
+import { levelHistory, pushLevel } from "@/lib/level-history"
 import {
   Select,
   SelectContent,
@@ -371,8 +372,13 @@ export function RecordView({
     if (!active) {
       return
     }
-    pushLevel(micHistory.current, recording.status.micLevel, micVisual)
-    pushLevel(systemHistory.current, recording.status.systemLevel, systemVisual)
+    pushLevel(micHistory.current, recording.status.micLevel, micVisual, 800)
+    pushLevel(
+      systemHistory.current,
+      recording.status.systemLevel,
+      systemVisual,
+      800
+    )
   }, [
     active,
     micVisual,
@@ -1076,31 +1082,6 @@ function SourceRow({
       />
     </label>
   )
-}
-
-function levelHistory() {
-  return { ring: new Float32Array(120), pos: 0, count: 0 }
-}
-
-function pushLevel(
-  state: ReturnType<typeof levelHistory>,
-  level: number,
-  emitter: FrameEmitter<VisualFrame>
-) {
-  const db = 20 * Math.log10(Math.max(level, 1e-6))
-  const scaled = Math.min(1, Math.max(0, (db + 60) / 48))
-  state.ring[state.pos] = scaled
-  state.pos = (state.pos + 1) % state.ring.length
-  state.count = Math.min(state.count + 1, state.ring.length)
-  emitter.emit({
-    bands: new Float32Array(0),
-    history: state.ring,
-    historyStart: state.count < state.ring.length ? 0 : state.pos,
-    historyLength: state.count,
-    historyUpdatedAt: performance.now(),
-    historyIntervalMs: 800,
-    peakDb: db,
-  })
 }
 
 function LevelMeter({
