@@ -187,6 +187,11 @@ export const api = {
     invoke<FamilyStatus[]>("uninstall_model", { family }),
   asrMarket: (query?: string) =>
     invoke<AsrMarketModel[]>("asr_market", { query: query ?? null }),
+  downloadedMarketModels: () => invoke<string[]>("downloaded_market_models"),
+  downloadMarketModel: (id: string) =>
+    invoke<string[]>("download_market_model", { id }),
+  removeMarketModel: (id: string) =>
+    invoke<string[]>("remove_market_model", { id }),
   ollamaStatus: (url?: string) =>
     invoke<OllamaStatus>("ollama_status", { url: url ?? null }),
   aiModels: () => invoke<AiModel[]>("ai_models"),

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   CheckCircle2,
   ChevronDown,
@@ -7,6 +7,7 @@ import {
   ChevronRight,
   ExternalLink,
   Flame,
+  Trash2,
   Heart,
   Loader2,
   RefreshCw,
@@ -38,7 +39,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { useQuery } from "@/hooks/use-query"
-import { api } from "@/lib/api"
+import { api, events } from "@/lib/api"
 import { formatBytes } from "@/lib/format"
 import type { AsrMarketModel, Family, FamilyStatus } from "@/lib/types"
 
@@ -90,6 +91,34 @@ export function marketTitle(model: AsrMarketModel): string {
       return word.charAt(0).toUpperCase() + word.slice(1)
     })
     .join(" ")
+}
+
+const LICENSE_LABELS: Record<string, string> = {
+  "apache-2.0": "Apache-2.0",
+  mit: "MIT",
+  "cc-by-4.0": "CC-BY-4.0",
+  "cc-by-nc-4.0": "CC-BY-NC-4.0",
+  "cc-by-sa-4.0": "CC-BY-SA-4.0",
+  "bsd-3-clause": "BSD-3-Clause",
+  "bsd-2-clause": "BSD-2-Clause",
+  "cc0-1.0": "CC0-1.0",
+  "mpl-2.0": "MPL-2.0",
+  isc: "ISC",
+  unlicense: "Unlicense",
+  "lgpl-3.0-only": "LGPL-3.0",
+  "lgpl-3.0-or-later": "LGPL-3.0+",
+  "gpl-3.0": "GPL-3.0",
+  "gpl-3.0-only": "GPL-3.0",
+  "gpl-3.0-or-later": "GPL-3.0+",
+}
+
+/** One license label for badges: Apache-2.0, MIT, CC-BY-4.0. */
+export function licenseLabel(raw: string): string {
+  const key = raw
+    .toLowerCase()
+    .replace(/\s*\(.*\)\s*$/, "")
+    .trim()
+  return LICENSE_LABELS[key] ?? raw
 }
 
 function compact(count: number): string {
@@ -189,6 +218,32 @@ export function AsrModelsList({
 }: AsrModelsListProps) {
   const { t, i18n } = useTranslation()
   const market = useQuery(() => api.asrMarket(), [])
+  const downloadedQuery = useQuery(api.downloadedMarketModels, [])
+  const [downloadedExtra, setDownloadedExtra] = useState<string[] | null>(null)
+  const downloaded = useMemo(
+    () => new Set(downloadedExtra ?? downloadedQuery.data ?? []),
+    [downloadedExtra, downloadedQuery.data]
+  )
+  const [marketProgress, setMarketProgress] = useState<{
+    id: string
+    done: number
+    total: number
+  } | null>(null)
+
+  useEffect(() => {
+    const unlisten = events.modelProgress((payload) => {
+      if (payload.family.startsWith("market:")) {
+        setMarketProgress({
+          id: payload.family.slice(7),
+          done: payload.done,
+          total: payload.total,
+        })
+      }
+    })
+    return () => {
+      void unlisten.then((stop) => stop())
+    }
+  }, [])
   const [filter, setFilter] = useState("")
   const [sort, setSort] = useState<SortKey>("best")
   const [installableOnly, setInstallableOnly] = useState(false)
@@ -276,6 +331,24 @@ export function AsrModelsList({
     window.setTimeout(() => setSpinning(false), 600)
   }
 
+  const downloadModel = async (model: AsrMarketModel) => {
+    try {
+      setDownloadedExtra(await api.downloadMarketModel(model.id))
+    } catch {
+      toast.error(t("settings.asrMarketError"))
+    } finally {
+      setMarketProgress(null)
+    }
+  }
+
+  const removeDownloaded = async (model: AsrMarketModel) => {
+    try {
+      setDownloadedExtra(await api.removeMarketModel(model.id))
+    } catch {
+      toast.error(t("settings.asrMarketError"))
+    }
+  }
+
   const open = (url: string) => {
     api.openUrl(url).catch(() => {
       toast.error(t("settings.asrMarketError"))
@@ -320,16 +393,9 @@ export function AsrModelsList({
                 {t("onboarding.model.recommended")}
               </Badge>
             ) : null}
-            {model.installed ? (
-              <Badge variant="secondary" className="gap-1 text-2xs">
-                <CheckCircle2 className="size-3" strokeWidth={2} />
-                {t("settings.modelInstalled")}
-              </Badge>
-            ) : (
-              <Badge variant="outline" className="text-2xs">
-                {t("settings.modelMissing")}
-              </Badge>
-            )}
+            <Badge variant="outline" className="text-2xs">
+              {licenseLabel(model.license)}
+            </Badge>
           </div>
           {showTips ? (
             <p className="max-w-[52ch] text-xs leading-relaxed text-muted-foreground">
@@ -480,7 +546,7 @@ export function AsrModelsList({
               {marketTitle(model)}
             </span>
             <Badge variant="outline" className="text-2xs">
-              {model.license}
+              {licenseLabel(model.license)}
             </Badge>
             {model.trendingScore && model.trendingScore > 0 ? (
               <span className="inline-flex items-center gap-0.5 text-2xs font-medium text-amber-500">
@@ -506,15 +572,51 @@ export function AsrModelsList({
             {compact(model.likes)}
           </p>
         </div>
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-label={`${t("settings.asrView")}: ${model.id}`}
-          title={t("settings.asrView")}
-          onClick={() => open(model.url)}
-        >
-          <ExternalLink className="size-3.5" strokeWidth={1.75} />
-        </Button>
+        <div className="flex shrink-0 items-center overflow-hidden rounded-full border border-border">
+          {downloaded.has(model.id) ? (
+            <button
+              type="button"
+              className="flex h-8 items-center gap-1.5 rounded-l-full px-3 text-xs font-medium transition-colors hover:bg-accent"
+              aria-label={`${t("settings.asrRemove")}: ${model.id}`}
+              title={t("settings.asrRemove")}
+              onClick={() => void removeDownloaded(model)}
+            >
+              <Trash2 className="size-3.5" strokeWidth={1.75} />
+              {t("settings.asrRemove")}
+            </button>
+          ) : marketProgress?.id === model.id ? (
+            <span className="flex h-8 items-center px-3 text-xs font-medium tabular-nums">
+              {marketProgress.total > 0
+                ? t("settings.asrDownloading", {
+                    percent: Math.round(
+                      (marketProgress.done / marketProgress.total) * 100
+                    ),
+                  })
+                : t("settings.asrDownload")}
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="flex h-8 items-center gap-1.5 rounded-l-full px-3 text-xs font-medium transition-colors hover:bg-accent"
+              aria-label={`${t("settings.asrDownloadFiles")}: ${model.id}`}
+              title={t("settings.asrDownloadFiles")}
+              onClick={() => void downloadModel(model)}
+            >
+              <Download className="size-3.5" strokeWidth={1.75} />
+              {t("settings.asrDownload")}
+            </button>
+          )}
+          <span aria-hidden className="h-5 w-px bg-border" />
+          <button
+            type="button"
+            className="flex h-8 w-9 items-center justify-center transition-colors hover:bg-accent"
+            aria-label={`${t("settings.asrView")}: ${model.id}`}
+            title={t("settings.asrView")}
+            onClick={() => open(model.url)}
+          >
+            <ExternalLink className="size-3.5" strokeWidth={1.75} />
+          </button>
+        </div>
       </div>
     )
   }

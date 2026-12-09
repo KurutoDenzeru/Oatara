@@ -12,6 +12,9 @@ const mocks = vi.hoisted(() => ({
   microphones: vi.fn(),
   modelProgress: vi.fn(),
   asrMarket: vi.fn(async () => []),
+  downloadedMarketModels: vi.fn(async () => []),
+  downloadMarketModel: vi.fn(async () => []),
+  removeMarketModel: vi.fn(async () => []),
 }))
 
 vi.mock("@/lib/api", () => ({
@@ -22,6 +25,9 @@ vi.mock("@/lib/api", () => ({
     permissions: mocks.permissions,
     microphones: mocks.microphones,
     asrMarket: mocks.asrMarket,
+    downloadedMarketModels: mocks.downloadedMarketModels,
+    downloadMarketModel: mocks.downloadMarketModel,
+    removeMarketModel: mocks.removeMarketModel,
     openUrl: vi.fn(async () => {}),
     calendarStatus: vi.fn(async () => ({ state: "granted" })),
     requestCalendarAccess: vi.fn(async () => ({ state: "granted" })),

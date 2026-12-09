@@ -76,6 +76,8 @@ struct HubModel {
 #[derive(Debug, Deserialize)]
 struct HubSibling {
     #[serde(default)]
+    rfilename: String,
+    #[serde(default)]
     size: Option<u64>,
     #[serde(default)]
     lfs: Option<HubLfs>,
@@ -207,6 +209,121 @@ pub async fn fetch_market(query: Option<&str>) -> Result<Vec<AsrMarketModel>> {
     }
     sort_trending(&mut market);
     Ok(market)
+}
+
+/// Folder for one downloaded market repo: `market/<author>/<name>`.
+pub fn market_dir(root: &std::path::Path, id: &str) -> Result<std::path::PathBuf> {
+    let (author, name) = id
+        .split_once('/')
+        .ok_or_else(|| Error::Invalid(format!("Invalid model id: {id}")))?;
+    for part in [author, name] {
+        if part.is_empty()
+            || part == "."
+            || part == ".."
+            || !part
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_'))
+        {
+            return Err(Error::Invalid(format!("Invalid model id: {id}")));
+        }
+    }
+    Ok(root.join("market").join(author).join(name))
+}
+
+/// Repo ids with files on disk, as `author/name`.
+pub fn downloaded_ids(root: &std::path::Path) -> Vec<String> {
+    let mut ids = Vec::new();
+    let Ok(authors) = std::fs::read_dir(root.join("market")) else {
+        return ids;
+    };
+    for author in authors.flatten() {
+        let Ok(names) = std::fs::read_dir(author.path()) else {
+            continue;
+        };
+        for name in names.flatten() {
+            if name.path().is_dir() {
+                if let (Some(author_name), Some(model_name)) =
+                    (author.file_name().to_str(), name.file_name().to_str())
+                {
+                    ids.push(format!("{author_name}/{model_name}"));
+                }
+            }
+        }
+    }
+    ids.sort();
+    ids
+}
+
+/// Download every repo file (except test wavs) into the market folder.
+pub async fn download_repo(
+    root: &std::path::Path,
+    id: &str,
+    on_progress: &(dyn Fn(u64, u64) + Send + Sync),
+) -> Result<()> {
+    use futures_util::StreamExt;
+    use std::io::Write;
+
+    let dir = market_dir(root, id)?;
+    let client = reqwest::Client::builder()
+        .user_agent("muesli/0.1")
+        .build()?;
+    let info: HubModel = client
+        .get(format!("{HUB_API}/{id}"))
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    let files: Vec<&HubSibling> = info
+        .siblings
+        .iter()
+        .filter(|sibling| {
+            !sibling.rfilename.is_empty()
+                && !sibling.rfilename.starts_with("test_wavs/")
+                && sibling.rfilename != ".gitattributes"
+                && !sibling.rfilename.split('/').any(|part| part == "..")
+        })
+        .collect();
+    let total: u64 = files
+        .iter()
+        .filter_map(|sibling| {
+            sibling
+                .size
+                .or_else(|| sibling.lfs.as_ref().and_then(|lfs| lfs.size))
+        })
+        .sum();
+    let mut done: u64 = 0;
+    std::fs::create_dir_all(&dir)?;
+    for sibling in files {
+        let path = dir.join(&sibling.rfilename);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let url = format!("{HUB_PAGE}/{id}/resolve/main/{}", sibling.rfilename);
+        let response = client.get(&url).send().await?.error_for_status()?;
+        let mut stream = response.bytes_stream();
+        let mut file = std::fs::File::create(&path)?;
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk?;
+            file.write_all(&chunk)?;
+            done += chunk.len() as u64;
+            on_progress(done, total);
+        }
+    }
+    on_progress(done, done.max(total));
+    Ok(())
+}
+
+/// Delete one downloaded market repo folder.
+pub fn remove_repo(root: &std::path::Path, id: &str) -> Result<()> {
+    let dir = market_dir(root, id)?;
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir)?;
+    }
+    if let Some(author) = dir.parent() {
+        let _ = std::fs::remove_dir(author);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

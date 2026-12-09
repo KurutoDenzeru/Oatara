@@ -18,6 +18,9 @@ const mocks = vi.hoisted(() => ({
   installModel: vi.fn(),
   uninstallModel: vi.fn(),
   recipes: vi.fn(async () => []),
+  downloadedMarketModels: vi.fn(async () => []),
+  downloadMarketModel: vi.fn(async () => []),
+  removeMarketModel: vi.fn(async () => []),
   asrMarket: vi.fn(async () => []),
   calendarStatus: vi.fn(),
   requestCalendarAccess: vi.fn(),
@@ -42,6 +45,9 @@ vi.mock("@/lib/api", () => ({
     models: mocks.models,
     modelsRootPath: mocks.modelsRootPath,
     installModel: mocks.installModel,
+    downloadedMarketModels: mocks.downloadedMarketModels,
+    downloadMarketModel: mocks.downloadMarketModel,
+    removeMarketModel: mocks.removeMarketModel,
     uninstallModel: mocks.uninstallModel,
     recipes: mocks.recipes,
     asrMarket: mocks.asrMarket,
@@ -252,8 +258,8 @@ describe("SettingsView", () => {
     expect(await screen.findByText("Whisper small")).toBeInTheDocument()
     expect(screen.getByText("NVIDIA Parakeet v3")).toBeInTheDocument()
     expect(screen.getByText(/MIT \(OpenAI Whisper\)/)).toBeInTheDocument()
-    expect(screen.getByText("Installed")).toBeInTheDocument()
-    expect(screen.getByText("Not installed")).toBeInTheDocument()
+    expect(screen.getByText("MIT")).toBeInTheDocument()
+    expect(screen.getByText("CC-BY-4.0")).toBeInTheDocument()
   })
 
   it("moves the semantic progress as events arrive", async () => {
@@ -383,7 +389,9 @@ describe("SettingsView", () => {
 
     expect(mocks.installModel).toHaveBeenCalledWith("whisper")
     await waitFor(() =>
-      expect(screen.getAllByText("Installed")).toHaveLength(2)
+      expect(screen.getAllByRole("button", { name: "Uninstall" })).toHaveLength(
+        2
+      )
     )
   })
 

@@ -1965,6 +1965,39 @@ pub async fn asr_market(query: Option<String>) -> Result<Vec<market::AsrMarketMo
     market::fetch_market(query.as_deref()).await
 }
 
+/// Repo ids already downloaded from the market.
+#[tauri::command]
+pub fn downloaded_market_models(state: State<'_, AppState>) -> Vec<String> {
+    market::downloaded_ids(&state.models_root)
+}
+
+/// Download one market repo's files into the models folder.
+#[tauri::command]
+pub async fn download_market_model(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<Vec<String>> {
+    let root = state.models_root.clone();
+    let handle = app.clone();
+    let event_id = format!("market:{id}");
+    market::download_repo(&root, &id, &move |done, total| {
+        let _ = handle.emit(
+            "model:progress",
+            serde_json::json!({ "family": event_id, "done": done, "total": total }),
+        );
+    })
+    .await?;
+    Ok(market::downloaded_ids(&root))
+}
+
+/// Delete one downloaded market repo folder.
+#[tauri::command]
+pub fn remove_market_model(state: State<'_, AppState>, id: String) -> Result<Vec<String>> {
+    market::remove_repo(&state.models_root, &id)?;
+    Ok(market::downloaded_ids(&state.models_root))
+}
+
 #[tauri::command]
 pub fn list_notes(state: State<'_, AppState>) -> Result<Vec<Note>> {
     let store = state.store.lock().expect("store lock");

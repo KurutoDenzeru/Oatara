@@ -49,7 +49,6 @@ import {
   StorageMark,
 } from "@/components/brand-icon"
 import { AsrModelsList } from "@/components/asr-market"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   AlertDialog,
@@ -466,9 +465,6 @@ export function SettingsView({
   const allCalendarIds = (calendarList.data ?? []).map((entry) => entry.id)
   const selectedCalendarIds = draft.calendarIds ?? allCalendarIds
 
-  const installedModels = (models.data ?? []).filter(
-    (entry) => entry.installed
-  ).length
   const builtinRecipes = (recipeList.data ?? []).filter(
     (entry) => entry.builtin
   )
@@ -932,14 +928,6 @@ export function SettingsView({
                   <Group
                     title={t("settings.asrCardTitle")}
                     description={t("settings.modelsHint")}
-                    action={
-                      <Badge
-                        variant="outline"
-                        className="text-2xs tabular-nums"
-                      >
-                        {installedModels} / {(models.data ?? []).length}
-                      </Badge>
-                    }
                   >
                     <AsrModelsList
                       families={models.data ?? []}
