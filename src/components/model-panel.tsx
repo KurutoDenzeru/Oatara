@@ -345,7 +345,7 @@ export function ModelPanel({
             {icon}
           </button>
         </TooltipTrigger>
-        <TooltipContent side="right">{label}</TooltipContent>
+        <TooltipContent side="bottom">{label}</TooltipContent>
       </Tooltip>
     )
   }
@@ -410,110 +410,55 @@ export function ModelPanel({
             }
           }}
         >
-          <div className="border-b border-border/70 px-3 py-2.5">
-            <div className="flex items-center justify-between gap-3">
-              <p className="min-w-0 truncate text-2xs text-muted-foreground">
-                {favoritesView ? t("home.askFavorites") : currentLabel}
-              </p>
-              <p className="shrink-0 text-2xs font-medium">
-                {t("home.askEffort")}
-              </p>
-            </div>
-            <div className="mt-2 flex items-center gap-3">
-              <Slider
-                value={[levelIndex]}
-                min={0}
-                max={Math.max(0, levels.length - 1)}
-                step={1}
-                onValueChange={([next]) => {
-                  const level = levels[next]
-                  if (level) {
-                    void onEffort(level)
-                  }
-                }}
-                aria-label={t("home.askEffort")}
-                className="min-w-0 flex-1 [&_[data-slot=slider-thumb]]:size-3.5 [&_[data-slot=slider-thumb]]:border-primary [&_[data-slot=slider-thumb]]:bg-background [&_[data-slot=slider-thumb]]:shadow-sm [&_[data-slot=slider-track]]:h-1.5 [&_[data-slot=slider-track]]:bg-muted"
-              />
-              <span className="w-12 shrink-0 text-right text-2xs font-medium capitalize tabular-nums">
-                {currentLevel}
-              </span>
-            </div>
-            {levels.length > 1 ? (
-              <div className="mt-1.5 flex items-center gap-3">
-                <div className="flex min-w-0 flex-1 items-center justify-between">
-                  {levels.map((level, index) => (
-                    <button
-                      key={level}
-                      type="button"
-                      onClick={() => void onEffort(level)}
-                      aria-label={level}
-                      aria-pressed={index === levelIndex}
-                      className={cn(
-                        "rounded px-1 py-0.5 text-2xs capitalize transition-colors",
-                        index === levelIndex
-                          ? "bg-primary/15 text-foreground"
-                          : "text-muted-foreground/70 hover:text-muted-foreground"
-                      )}
-                    >
-                      {level}
-                    </button>
-                  ))}
-                </div>
-                {/* Keeps the stops aligned with the track, not the value. */}
-                <span aria-hidden className="w-12 shrink-0" />
-              </div>
-            ) : null}
+          <div className="flex items-center gap-1 overflow-x-auto border-b border-border/70 px-2 py-2">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t("home.askFavorites")}
+                  onClick={() => {
+                    setFavoritesView(true)
+                    setQuery("")
+                  }}
+                  className={cn(
+                    "flex size-8 shrink-0 items-center justify-center rounded-md transition-colors",
+                    favoritesView
+                      ? "bg-accent text-foreground"
+                      : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
+                  )}
+                >
+                  <Star
+                    className={cn("size-4", favoritesView && "fill-current")}
+                    strokeWidth={1.75}
+                  />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {t("home.askFavorites")}
+              </TooltipContent>
+            </Tooltip>
+            <span className="mx-1 h-6 w-px shrink-0 bg-border" />
+            {LOCAL_PROVIDERS.map((source) =>
+              railItem(
+                { kind: "provider", provider: source.provider },
+                t(source.labelKey),
+                <ProviderMark provider={source.provider} className="size-4" />
+              )
+            )}
+            <span className="mx-1 h-6 w-px shrink-0 bg-border" />
+            {enabledAgents.map((agent) =>
+              railItem(
+                { kind: "agent", command: agent.command },
+                agent.label,
+                <CliPresetMark
+                  agent={agent.id}
+                  command={agent.command}
+                  className="size-4"
+                />
+              )
+            )}
           </div>
           <div className="flex max-h-[300px] min-h-[132px]">
-            <div className="flex w-12 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-border/70 py-2">
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={t("home.askFavorites")}
-                    onClick={() => {
-                      setFavoritesView(true)
-                      setQuery("")
-                    }}
-                    className={cn(
-                      "flex size-8 shrink-0 items-center justify-center rounded-md transition-colors",
-                      favoritesView
-                        ? "bg-accent text-foreground"
-                        : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-                    )}
-                  >
-                    <Star
-                      className={cn("size-4", favoritesView && "fill-current")}
-                      strokeWidth={1.75}
-                    />
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent side="right">
-                  {t("home.askFavorites")}
-                </TooltipContent>
-              </Tooltip>
-              <span className="my-1 h-px w-6 shrink-0 bg-border" />
-              {LOCAL_PROVIDERS.map((source) =>
-                railItem(
-                  { kind: "provider", provider: source.provider },
-                  t(source.labelKey),
-                  <ProviderMark provider={source.provider} className="size-4" />
-                )
-              )}
-              <span className="my-1 h-px w-6 shrink-0 bg-border" />
-              {enabledAgents.map((agent) =>
-                railItem(
-                  { kind: "agent", command: agent.command },
-                  agent.label,
-                  <CliPresetMark
-                    agent={agent.id}
-                    command={agent.command}
-                    className="size-4"
-                  />
-                )
-              )}
-            </div>
-
             <div className="flex min-w-0 flex-1 flex-col">
               <div className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
                 <Search className="size-3.5 shrink-0 text-muted-foreground" />
@@ -679,6 +624,60 @@ export function ModelPanel({
             </div>
           </div>
 
+          <div className="border-t border-border/70 px-3 py-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <p className="min-w-0 truncate text-2xs text-muted-foreground">
+                {favoritesView ? t("home.askFavorites") : currentLabel}
+              </p>
+              <p className="shrink-0 text-2xs font-medium">
+                {t("home.askEffort")}
+              </p>
+            </div>
+            <div className="mt-2 flex items-center gap-3">
+              <Slider
+                value={[levelIndex]}
+                min={0}
+                max={Math.max(0, levels.length - 1)}
+                step={1}
+                onValueChange={([next]) => {
+                  const level = levels[next]
+                  if (level) {
+                    void onEffort(level)
+                  }
+                }}
+                aria-label={t("home.askEffort")}
+                className="min-w-0 flex-1 [&_[data-slot=slider-thumb]]:size-3.5 [&_[data-slot=slider-thumb]]:border-primary [&_[data-slot=slider-thumb]]:bg-background [&_[data-slot=slider-thumb]]:shadow-sm [&_[data-slot=slider-track]]:h-1.5 [&_[data-slot=slider-track]]:bg-muted"
+              />
+              <span className="w-12 shrink-0 text-right text-2xs font-medium capitalize tabular-nums">
+                {currentLevel}
+              </span>
+            </div>
+            {levels.length > 1 ? (
+              <div className="mt-1.5 flex items-center gap-3">
+                <div className="flex min-w-0 flex-1 items-center justify-between">
+                  {levels.map((level, index) => (
+                    <button
+                      key={level}
+                      type="button"
+                      onClick={() => void onEffort(level)}
+                      aria-label={level}
+                      aria-pressed={index === levelIndex}
+                      className={cn(
+                        "rounded px-1 py-0.5 text-2xs capitalize transition-colors",
+                        index === levelIndex
+                          ? "bg-primary/15 text-foreground"
+                          : "text-muted-foreground/70 hover:text-muted-foreground"
+                      )}
+                    >
+                      {level}
+                    </button>
+                  ))}
+                </div>
+                {/* Keeps the stops aligned with the track, not the value. */}
+                <span aria-hidden className="w-12 shrink-0" />
+              </div>
+            ) : null}
+          </div>
         </PopoverContent>
       </Popover>
     </TooltipProvider>
