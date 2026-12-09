@@ -129,6 +129,7 @@
   "meeting": {
     "back": "Todas las reuniones",
     "transcribe": "Transcribir",
+    "transcribeModel": "Transcribir con modelo",
     "transcribing": "Transcribiendo {{done}} de {{total}}",
     "summarize": "Escribir notas",
     "summarizing": "Escribiendo notas",

@@ -98,8 +98,12 @@ export const api = {
   startRecording: (options: StartOptions) =>
     invoke<RecordingStatus>("start_recording", { options }),
   stopRecording: () => invoke<StopResult>("stop_recording"),
-  transcribe: (id: string, language?: string) =>
-    invoke<MeetingDetail>("transcribe", { id, language: language ?? null }),
+  transcribe: (id: string, language?: string, family?: string | null) =>
+    invoke<MeetingDetail>("transcribe", {
+      id,
+      language: language ?? null,
+      family: family ?? null,
+    }),
   summarize: (id: string, recipeId?: string) =>
     invoke<MeetingDetail>("summarize", { id, recipeId: recipeId ?? null }),
   enhanceNotes: (id: string, recipeId?: string) =>

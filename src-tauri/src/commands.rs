@@ -578,7 +578,7 @@ async fn run_pipeline(
         // The meeting's stored language wins over the current setting: a
         // recording made in Spanish must not be transcribed as English.
         let language = detail.language.clone();
-        detail = run_transcription(app, state, id, Some(language)).await?;
+        detail = run_transcription(app, state, id, Some(language), None).await?;
     }
     if detail.segments.is_empty() {
         return Err(Error::Invalid(
@@ -609,8 +609,9 @@ pub async fn transcribe(
     state: State<'_, AppState>,
     id: String,
     language: Option<String>,
+    family: Option<Family>,
 ) -> Result<MeetingDetail> {
-    let outcome = run_transcription(&app, &state, &id, language).await;
+    let outcome = run_transcription(&app, &state, &id, language, family).await;
     if let Err(error) = &outcome {
         if let Ok(store) = state.store.lock() {
             let _ = store.set_error(&id, &error.to_string());
@@ -626,6 +627,7 @@ async fn run_transcription(
     state: &State<'_, AppState>,
     id: &str,
     language: Option<String>,
+    family_override: Option<Family>,
 ) -> Result<MeetingDetail> {
     let (dir, language, force_family, model_root) = {
         let store = state.store.lock().expect("store lock");
@@ -640,7 +642,7 @@ async fn run_transcription(
         (
             dir,
             language,
-            settings.force_family,
+            family_override.or(settings.force_family),
             state.models_root.clone(),
         )
     };

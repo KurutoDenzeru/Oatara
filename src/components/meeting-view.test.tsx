@@ -183,7 +183,7 @@ describe("MeetingView", () => {
       await screen.findByRole("menuitem", { name: "Transcribe again" })
     )
     await waitFor(() =>
-      expect(mocks.transcribe).toHaveBeenCalledWith("m1", undefined)
+      expect(mocks.transcribe).toHaveBeenCalledWith("m1", undefined, null)
     )
   })
 
@@ -193,6 +193,32 @@ describe("MeetingView", () => {
     expect(screen.queryByRole("button", { name: "Write notes" })).toBeNull()
     expect(screen.getAllByRole("button", { name: "Transcribe" })).toHaveLength(
       1
+    )
+  })
+
+  it("transcribes with a picked speech model", async () => {
+    setup(detail({ segments: [], status: "recorded", summary: null }), [
+      {
+        id: "whisper-small",
+        family: "whisper",
+        label: "Whisper small",
+        license: "MIT",
+        installed: true,
+        sizeBytes: 500_000_000,
+        diskBytes: 500_000_000,
+        languages: [],
+      },
+    ])
+    await screen.findByText("Q3 planning sync")
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Transcribe with model" })
+    )
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: "Whisper small" })
+    )
+    await waitFor(() =>
+      expect(mocks.transcribe).toHaveBeenCalledWith("m1", undefined, "whisper")
     )
   })
 

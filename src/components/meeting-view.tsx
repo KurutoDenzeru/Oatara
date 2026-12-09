@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowLeft,
   Check,
+  ChevronDown,
   Download,
   MoreHorizontal,
   PanelRightClose,
@@ -40,6 +41,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
+import { ButtonGroup } from "@/components/ui/button-group"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -78,7 +80,12 @@ import { toastSuccessDelayed } from "@/lib/toast-delay"
 import { cn } from "@/lib/utils"
 import { paceSeries, talkTime, topWords } from "@/lib/analytics"
 import { formatDate, formatLongDuration } from "@/lib/format"
-import type { Folder, Language, TranscriptionProgress } from "@/lib/types"
+import type {
+  Folder,
+  Family,
+  Language,
+  TranscriptionProgress,
+} from "@/lib/types"
 
 interface MeetingViewProps {
   meetingId: string
@@ -130,6 +137,7 @@ export function MeetingView({
   )
   const folders = useQuery(api.folders, [meetingId])
   const audioPath = useQuery(() => api.meetingAudio(meetingId), [meetingId])
+  const models = useQuery(api.models, [])
 
   useEffect(() => {
     const unlisten = events.transcriptionProgress((payload) => {
@@ -238,15 +246,27 @@ export function MeetingView({
     }
   }, [detail, display.segments])
 
+  const installedFamilies = (models.data ?? []).filter(
+    (model) => model.installed
+  )
+
   const run = useCallback(
-    async (kind: "transcribe" | "summarize" | "enhance", recipeId?: string) => {
+    async (
+      kind: "transcribe" | "summarize" | "enhance",
+      recipeId?: string,
+      family?: Family | null
+    ) => {
       setPending(kind)
       setActionError(null)
       setProgress(null)
       try {
         const updated =
           kind === "transcribe"
-            ? await api.transcribe(meetingId, language ?? undefined)
+            ? await api.transcribe(
+                meetingId,
+                language ?? undefined,
+                family ?? null
+              )
             : kind === "enhance"
               ? await api.enhanceNotes(meetingId, recipeId)
               : await api.summarize(meetingId, recipeId)
@@ -448,21 +468,54 @@ export function MeetingView({
 
           <div className="flex flex-wrap items-center gap-2">
             {detail.segments.length === 0 ? (
-              <Button
-                size="sm"
-                disabled={busy || pending === "export"}
-                onClick={() => void run("transcribe")}
-              >
-                <Wand2 className="size-3.5" strokeWidth={1.75} />
-                {pending === "transcribe"
-                  ? progress
-                    ? t("meeting.transcribing", {
-                        done: progress.done,
-                        total: progress.total,
-                      })
-                    : t("common.loading")
-                  : t("meeting.transcribe")}
-              </Button>
+              <ButtonGroup>
+                <Button
+                  size="sm"
+                  disabled={busy || pending === "export"}
+                  onClick={() => void run("transcribe")}
+                >
+                  <Wand2 className="size-3.5" strokeWidth={1.75} />
+                  {pending === "transcribe"
+                    ? progress
+                      ? t("meeting.transcribing", {
+                          done: progress.done,
+                          total: progress.total,
+                        })
+                      : t("common.loading")
+                    : t("meeting.transcribe")}
+                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      size="sm"
+                      className="px-1.5"
+                      disabled={busy || pending === "export"}
+                      aria-label={t("meeting.transcribeModel")}
+                    >
+                      <ChevronDown className="size-3.5" strokeWidth={2} />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-56">
+                    <DropdownMenuItem
+                      disabled={busy}
+                      onSelect={() => void run("transcribe")}
+                    >
+                      {t("record.asrAuto")}
+                    </DropdownMenuItem>
+                    {installedFamilies.map((model) => (
+                      <DropdownMenuItem
+                        key={model.family}
+                        disabled={busy}
+                        onSelect={() =>
+                          void run("transcribe", undefined, model.family)
+                        }
+                      >
+                        {model.label}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </ButtonGroup>
             ) : (
               <Button
                 title={
