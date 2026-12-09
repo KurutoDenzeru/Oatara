@@ -90,6 +90,7 @@ import { AiProviderFields } from "@/components/ai-provider-fields"
 import { ModelPanel } from "@/components/model-panel"
 import { formatBytes, formatDate } from "@/lib/format"
 import { api, events } from "@/lib/api"
+import { cancelDelayedToast, toastSuccessDelayed } from "@/lib/toast-delay"
 import { cn } from "@/lib/utils"
 import type {
   BackupResult,
@@ -280,10 +281,11 @@ export function SettingsView({
       try {
         await onSave(next)
         lastSaved.current = payload
-        // One toast, replaced in place, so a typed URL does not stack notices.
-        toast.success(t("settings.saved"), { id: "settings-saved" })
+        // Delayed, so a typed URL stays quiet while typing continues.
+        toastSuccessDelayed(t("settings.saved"), { id: "settings-saved" })
       } catch (failure) {
         setError(String(failure))
+        cancelDelayedToast()
         toast.error(t("settings.saveFailed"), {
           id: "settings-saved",
           description: String(failure),

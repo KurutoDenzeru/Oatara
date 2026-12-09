@@ -9,9 +9,10 @@ import {
   Quote,
   Strikethrough,
 } from "lucide-react"
-import { useCallback, useEffect, useRef } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Button } from "@/components/ui/button"
 import {
   Tooltip,
@@ -44,6 +45,27 @@ export function RichNoteEditor({
   const { t } = useTranslation()
   const editor = useRef<HTMLDivElement | null>(null)
   const lastEmitted = useRef(value)
+  const [marks, setMarks] = useState<string[]>([])
+
+  const refreshMarks = useCallback(() => {
+    const node = window.getSelection()?.anchorNode
+    const element = node instanceof Element ? node : node?.parentElement
+    const active: string[] = []
+    try {
+      if (document.queryCommandState("bold")) active.push("bold")
+      if (document.queryCommandState("italic")) active.push("italic")
+      if (document.queryCommandState("strikeThrough")) active.push("strike")
+    } catch {
+      // The surface may not be ready for queries yet.
+    }
+    if (element?.closest("code")) active.push("code")
+    setMarks(active)
+  }, [])
+
+  useEffect(() => {
+    document.addEventListener("selectionchange", refreshMarks)
+    return () => document.removeEventListener("selectionchange", refreshMarks)
+  }, [refreshMarks])
 
   // Write the stored Markdown into the surface only when the value changed from
   // outside this editor, so typing never resets the caret.
@@ -96,13 +118,25 @@ export function RichNoteEditor({
     }
   }, [run])
 
-  const pass = useCallback(
-    (what: "code") => {
-      if (what === "code") {
-        formatCode()
+  const changeMarks = useCallback(
+    (next: string[]) => {
+      const added = next.filter((value) => !marks.includes(value))
+      const removed = marks.filter((value) => !next.includes(value))
+      setMarks(next)
+      for (const value of added) {
+        if (value === "bold") run("bold")
+        else if (value === "italic") run("italic")
+        else if (value === "strike") run("strikeThrough")
+        else if (value === "code") formatCode()
+      }
+      for (const value of removed) {
+        if (value === "bold") run("bold")
+        else if (value === "italic") run("italic")
+        else if (value === "strike") run("strikeThrough")
+        else if (value === "code") run("removeFormat")
       }
     },
-    [formatCode]
+    [formatCode, marks, run]
   )
 
   const link = useCallback(() => {
@@ -120,18 +154,28 @@ export function RichNoteEditor({
           aria-label={t("notes.formatting")}
           className="flex flex-wrap items-center gap-0.5 border-b border-border/60 px-2 py-1.5"
         >
-          <Tool label={t("notes.bold")} onRun={() => run("bold")}>
-            <Bold className="size-3.5" />
-          </Tool>
-          <Tool label={t("notes.italic")} onRun={() => run("italic")}>
-            <Italic className="size-3.5" />
-          </Tool>
-          <Tool label={t("notes.strike")} onRun={() => run("strikeThrough")}>
-            <Strikethrough className="size-3.5" />
-          </Tool>
-          <Tool label={t("notes.code")} onRun={() => pass("code")}>
-            <Code2 className="size-3.5" />
-          </Tool>
+          <ToggleGroup
+            type="multiple"
+            value={marks}
+            onValueChange={changeMarks}
+            size="sm"
+            variant="default"
+            spacing={0}
+            aria-label={t("notes.formatting")}
+          >
+            <ToolToggle value="bold" label={t("notes.bold")}>
+              <Bold className="size-3.5" />
+            </ToolToggle>
+            <ToolToggle value="italic" label={t("notes.italic")}>
+              <Italic className="size-3.5" />
+            </ToolToggle>
+            <ToolToggle value="strike" label={t("notes.strike")}>
+              <Strikethrough className="size-3.5" />
+            </ToolToggle>
+            <ToolToggle value="code" label={t("notes.code")}>
+              <Code2 className="size-3.5" />
+            </ToolToggle>
+          </ToggleGroup>
           <span aria-hidden className="mx-1 h-4 w-px bg-border" />
           <Tool
             label={t("notes.heading")}
@@ -237,6 +281,32 @@ function Tool({
         >
           {children}
         </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** One toggle in the formatting group. Mousedown keeps the text selection. */
+function ToolToggle({
+  label,
+  value,
+  children,
+}: {
+  label: string
+  value: string
+  children: React.ReactNode
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <ToggleGroupItem
+          value={value}
+          aria-label={label}
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          {children}
+        </ToggleGroupItem>
       </TooltipTrigger>
       <TooltipContent side="bottom">{label}</TooltipContent>
     </Tooltip>

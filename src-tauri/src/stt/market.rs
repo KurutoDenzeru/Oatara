@@ -43,6 +43,7 @@ pub struct AsrMarketModel {
     pub library: Option<String>,
     pub last_modified: Option<String>,
     pub created_at: Option<String>,
+    pub trending_score: Option<f64>,
     pub url: String,
     /// Hub organization or user avatar. The endpoint redirects to the image.
     pub avatar_url: String,
@@ -65,6 +66,8 @@ struct HubModel {
     last_modified: Option<String>,
     #[serde(default, rename = "createdAt")]
     created_at: Option<String>,
+    #[serde(default, rename = "trendingScore")]
+    trending_score: Option<f64>,
 }
 
 fn license_of(tags: &[String]) -> Option<&str> {
@@ -101,6 +104,7 @@ fn to_market(model: HubModel) -> Option<AsrMarketModel> {
         license,
         last_modified: model.last_modified,
         created_at: model.created_at,
+        trending_score: model.trending_score,
         library: model.library_name,
         url,
         avatar_url,
@@ -118,7 +122,7 @@ const CURATED: &[&str] = &[
     "Qwen/Qwen3-ASR-1.7B",
 ];
 
-/// Fetch the most downloaded open-weight ASR models from the Hub.
+/// Fetch trending open-weight ASR models from the Hub.
 pub async fn fetch_market(query: Option<&str>) -> Result<Vec<AsrMarketModel>> {
     let client = reqwest::Client::builder()
         .user_agent("muesli/0.1")
@@ -126,7 +130,7 @@ pub async fn fetch_market(query: Option<&str>) -> Result<Vec<AsrMarketModel>> {
     // `full=true` carries lastModified and gated; the plain list omits them.
     let mut request = client.get(HUB_API).query(&[
         ("pipeline_tag", "automatic-speech-recognition"),
-        ("sort", "downloads"),
+        ("sort", "trending"),
         ("direction", "-1"),
         ("limit", "100"),
         ("full", "true"),
@@ -183,6 +187,7 @@ mod tests {
             gated,
             last_modified: Some("2026-01-01T00:00:00.000Z".into()),
             created_at: Some("2025-01-01T00:00:00.000Z".into()),
+            trending_score: Some(12.0),
         }
     }
 

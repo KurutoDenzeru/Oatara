@@ -73,6 +73,7 @@ import { useQuery } from "@/hooks/use-query"
 import { toast } from "sonner"
 
 import { api, events } from "@/lib/api"
+import { toastSuccessDelayed } from "@/lib/toast-delay"
 import { cn } from "@/lib/utils"
 import { paceSeries, talkTime, topWords } from "@/lib/analytics"
 import { formatDate, formatLongDuration } from "@/lib/format"
@@ -672,7 +673,7 @@ export function MeetingView({
                       .then(() => {
                         pendingNotes.current = null
                         setNotesSaved(true)
-                        toast.success(t("meeting.notesSaved"), {
+                        toastSuccessDelayed(t("meeting.notesSaved"), {
                           id: "meeting-notes-saved",
                         })
                         reloadMeeting()

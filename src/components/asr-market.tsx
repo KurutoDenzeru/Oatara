@@ -4,6 +4,8 @@ import {
   ChevronDown,
   Download,
   ExternalLink,
+  Flame,
+  Heart,
   Loader2,
   RefreshCw,
   Search,
@@ -178,7 +180,7 @@ export function AsrModelsList({
   bordered = false,
   scrollClassName = "h-80",
 }: AsrModelsListProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const market = useQuery(() => api.asrMarket(), [])
   const [filter, setFilter] = useState("")
   const [sort, setSort] = useState<SortKey>("best")
@@ -238,9 +240,7 @@ export function AsrModelsList({
       default:
         return [
           ...all.filter((entry) => entry.kind === "local"),
-          ...all
-            .filter((entry) => entry.kind === "market")
-            .sort((a, b) => downloadsOf(b) - downloadsOf(a)),
+          ...all.filter((entry) => entry.kind === "market"),
         ]
     }
   }, [market.data, families, filter, installableOnly, sort])
@@ -415,6 +415,14 @@ export function AsrModelsList({
 
   const marketRow = (entry: Extract<Entry, { kind: "market" }>) => {
     const model = entry.model
+    const updatedRaw = model.lastModified ?? model.createdAt
+    const updated = updatedRaw
+      ? new Intl.DateTimeFormat(i18n.language, {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        }).format(new Date(updatedRaw))
+      : null
     return (
       <div
         key={model.id}
@@ -436,27 +444,35 @@ export function AsrModelsList({
             </AvatarFallback>
           </Avatar>
         )}
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="min-w-0 truncate text-sm font-medium">
               {marketTitle(model)}
             </span>
             <Badge variant="outline" className="text-2xs">
-              {t("settings.asrOpenWeights")}
+              {model.license}
             </Badge>
+            {model.trendingScore && model.trendingScore > 0 ? (
+              <span className="inline-flex items-center gap-0.5 text-2xs font-medium text-amber-500">
+                <Flame className="size-3" strokeWidth={2} />
+                {compact(model.trendingScore)}
+              </span>
+            ) : null}
           </div>
-          <p className="text-xs text-muted-foreground">
-            {t("settings.license")}: {model.license}
-            <span aria-hidden className="px-1.5 text-border">
-              ·
-            </span>
+          <p className="truncate text-2xs text-muted-foreground">
             {model.author}
-            <span aria-hidden className="px-1.5 text-border">
-              ·
-            </span>
-            {t("settings.asrDownloads", {
-              count: compact(model.downloads),
-            })}
+            {model.library ? ` · ${model.library}` : ""}
+            {updated ? ` · ${t("settings.asrUpdated", { date: updated })}` : ""}
+          </p>
+        </div>
+        <div className="shrink-0 space-y-0.5 text-right">
+          <p className="flex items-center justify-end gap-1 text-2xs font-medium tabular-nums">
+            <Download className="size-3" strokeWidth={1.75} />
+            {compact(model.downloads)}
+          </p>
+          <p className="flex items-center justify-end gap-1 text-2xs text-muted-foreground tabular-nums">
+            <Heart className="size-3" strokeWidth={1.75} />
+            {compact(model.likes)}
           </p>
         </div>
         <Button

@@ -329,6 +329,7 @@
     "customUse": "Use provider",
     "customActive": "Active provider",
     "systemOneAdd": "Add System One",
+    "asrUpdated": "Updated {{date}}",
     "aiTest": "Test",
     "aiTestOk": "Answered",
     "tabGeneral": "General",
