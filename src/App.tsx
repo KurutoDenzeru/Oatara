@@ -350,6 +350,7 @@ function DesktopApp() {
         onToggleSidebar={toggleSidebar}
         onPalette={() => setPaletteOpen(true)}
         material={materialApplied}
+        recordingActive={recording.status.active}
       >
         <div key={dataVersion} className="contents">
           {settings.error ? (

@@ -11,6 +11,7 @@ function props(overrides: Partial<AppShellProps> = {}): AppShellProps {
     collapsed: false,
     onToggleSidebar: vi.fn(),
     onPalette: vi.fn(),
+    recordingActive: false,
     material: false,
     children: <p>content</p>,
     ...overrides,

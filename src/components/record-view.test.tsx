@@ -593,11 +593,9 @@ describe("RecordView", () => {
       endMs: 16_000,
       text: "We keep the flowcharts in the beta.",
     })
-    expect(
-      await screen.findByText("We keep the flowcharts in the beta.")
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/flowcharts/)).toBeInTheDocument()
 
-    const notes = screen.getByRole("textbox", { name: "Your notes" })
+    const notes = screen.getByRole("textbox", { name: /Jot down/i })
     await userEvent.type(notes, "Ask legal about the license.")
     await waitFor(
       () =>

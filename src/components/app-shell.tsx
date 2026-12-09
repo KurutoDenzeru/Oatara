@@ -84,6 +84,7 @@ export interface AppShellProps {
   onPalette: () => void
   /** True when the OS material is applied behind a translucent veil. */
   material: boolean
+  recordingActive: boolean
   children: ReactNode
 }
 
@@ -116,6 +117,7 @@ export function AppShell({
   onToggleSidebar,
   onPalette,
   material,
+  recordingActive,
   children,
 }: AppShellProps) {
   const { t } = useTranslation()
@@ -734,7 +736,9 @@ export function AppShell({
               {/* Granola keeps one bar at the bottom: on the library and,
                   scoped, inside a note. Chat and Settings already own their
                   surface, so the bar stays out of them. */}
-              {view.name === "chat" || view.name === "settings" ? null : (
+              {view.name === "chat" ||
+              view.name === "settings" ||
+              recordingActive ? null : (
                 <AskDock
                   meetingId={view.name === "meeting" ? view.id : null}
                   folderId={

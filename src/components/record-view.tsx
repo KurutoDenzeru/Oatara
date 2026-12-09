@@ -62,6 +62,7 @@ import {
   applyProviderSelection,
   visibleAgents,
 } from "@/lib/ai"
+import { RichNoteEditor } from "@/components/rich-note-editor"
 import {
   Select,
   SelectContent,
@@ -549,7 +550,7 @@ export function RecordView({
             />
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+          <div className="space-y-6">
             <section className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-xs font-medium text-muted-foreground">
@@ -587,7 +588,17 @@ export function RecordView({
                               })}
                             </span>
                           ) : null}
-                          {segment.text}
+                          {segment.text.split(" ").map((word, index) => (
+                            <span
+                              key={index}
+                              className="animate-stream"
+                              style={{
+                                animationDelay: `${Math.min(index * 35, 700)}ms`,
+                              }}
+                            >
+                              {word}{" "}
+                            </span>
+                          ))}
                         </span>
                       </li>
                     ))}
@@ -600,29 +611,32 @@ export function RecordView({
               <p className="text-xs font-medium text-muted-foreground">
                 {t("record.notes")}
               </p>
-              <Textarea
-                value={notes}
-                onChange={(event) => setNotes(event.target.value)}
-                placeholder={t("record.notesPlaceholder")}
-                aria-label={t("record.notes")}
-                className="h-[240px] resize-none text-sm leading-relaxed"
-              />
+              <div className="rounded-xl border border-border/70 bg-card/30">
+                <RichNoteEditor
+                  value={notes}
+                  onChange={setNotes}
+                  placeholder={t("record.notesPlaceholder")}
+                  className="rich-editor h-[160px] w-full overflow-y-auto px-4 pt-3 pb-4 text-sm leading-relaxed outline-none"
+                />
+              </div>
               <p className="text-2xs text-muted-foreground">
                 {t("record.notesHint")}
               </p>
             </section>
           </div>
 
-          <Button
-            variant="destructive"
-            size="lg"
-            className="h-10 px-5"
-            disabled={recording.busy}
-            onClick={handleStop}
-          >
-            <Square className="size-3.5" strokeWidth={2.5} />
-            {recording.busy ? t("record.saving") : t("record.stop")}
-          </Button>
+          <div className="sticky bottom-4 z-10 flex justify-center">
+            <Button
+              variant="destructive"
+              size="lg"
+              className="h-10 px-5 shadow-lg"
+              disabled={recording.busy}
+              onClick={handleStop}
+            >
+              <Square className="size-3.5" strokeWidth={2.5} />
+              {recording.busy ? t("record.saving") : t("record.stop")}
+            </Button>
+          </div>
         </div>
       ) : (
         <div className="mt-10 grid grid-flow-dense gap-4 lg:grid-cols-3">
