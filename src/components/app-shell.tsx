@@ -732,7 +732,9 @@ export function AppShell({
             {/* The page inset starts below the title bar and to the right of
                 the rail, so both read as window chrome, not as content. */}
             <div className="relative flex min-h-0 flex-1 flex-col">
-              <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+              <div className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]">
+                {children}
+              </div>
               {/* Granola keeps one bar at the bottom: on the library and,
                   scoped, inside a note. Chat and Settings already own their
                   surface, so the bar stays out of them. */}

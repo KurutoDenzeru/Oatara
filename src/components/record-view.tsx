@@ -156,6 +156,7 @@ export function RecordView({
   const [notes, setNotes] = useState("")
   const titleRef = useRef<HTMLInputElement>(null)
   const liveRef = useRef<HTMLDivElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
 
   const active = recording.status.active
   const meetingId = recording.status.meetingId
@@ -261,10 +262,35 @@ export function RecordView({
 
   useEffect(() => {
     const node = liveRef.current
-    if (node) {
+    if (!node || live.length === 0) {
+      return
+    }
+    const nearBottom =
+      node.scrollHeight - node.scrollTop - node.clientHeight < 80
+    if (nearBottom) {
       node.scrollTop = node.scrollHeight
     }
   }, [live.length])
+
+  // Landing on a running recording must start at the timer, not wherever
+  // scroll anchoring left the page.
+  useEffect(() => {
+    if (!active) {
+      return
+    }
+    let node: HTMLElement | null = rootRef.current
+    while (node) {
+      const overflowY = window.getComputedStyle(node).overflowY
+      if (
+        (overflowY === "auto" || overflowY === "scroll") &&
+        node.scrollHeight > node.clientHeight
+      ) {
+        node.scrollTo?.({ top: 0 })
+        break
+      }
+      node = node.parentElement
+    }
+  }, [active])
 
   useEffect(() => {
     if (!meetingId) {
@@ -403,7 +429,10 @@ export function RecordView({
   ])
 
   return (
-    <div className="animate-rise mx-auto flex w-full max-w-5xl flex-col gap-2 px-6 py-8 pb-28">
+    <div
+      ref={rootRef}
+      className="animate-rise mx-auto flex w-full max-w-5xl flex-col gap-2 px-6 py-8 pb-28"
+    >
       <header className="space-y-3">
         <p className="text-2xs text-muted-foreground">{today}</p>
         <h1 className="max-w-4xl font-serif text-[clamp(2.6rem,4.2vw,3.9rem)] leading-[0.98] tracking-[-0.02em]">
