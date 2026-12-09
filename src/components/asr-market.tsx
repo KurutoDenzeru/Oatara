@@ -463,11 +463,8 @@ export function AsrModelsList({
     const updated = market ? formatUpdated(market) : null
     const familyPaused = pausedFamilies.has(model.family)
     return (
-      <div
-        key={model.id}
-        className="flex items-center gap-3 py-4 first:pt-0 last:pb-0"
-      >
-        <span className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
+      <div key={model.id} className="flex items-start gap-3 py-4">
+        <span className="flex size-8 shrink-0 items-start justify-center pt-1 text-muted-foreground">
           <ModelMark family={model.family} className="size-4" />
         </span>
         <div className="min-w-0 flex-1 space-y-1.5">
@@ -634,16 +631,13 @@ export function AsrModelsList({
     const updated = formatUpdated(model)
     const paused = pausedIds.has(model.id)
     return (
-      <div
-        key={model.id}
-        className="relative flex items-center gap-3 py-4 first:pt-0 last:pb-0"
-      >
+      <div key={model.id} className="relative flex items-start gap-3 py-4">
         {hasVendorMark(model.id) ? (
-          <span className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
+          <span className="flex size-8 shrink-0 items-start justify-center pt-1 text-muted-foreground">
             <AiModelMark id={model.id} className="size-4" />
           </span>
         ) : (
-          <Avatar className="size-8 shrink-0">
+          <Avatar className="mt-0.5 size-8 shrink-0">
             <AvatarImage
               src={model.avatarUrl}
               alt={model.author}
@@ -876,7 +870,9 @@ export function AsrModelsList({
       </div>
 
       <div
-        className={bordered ? "rounded-xl border border-border/70 px-3" : ""}
+        className={
+          bordered ? "rounded-xl border border-border/70 px-3 py-2" : ""
+        }
       >
         <div className="divide-y divide-border/60">
           {pageEntries.map((entry) =>
