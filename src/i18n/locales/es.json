@@ -772,6 +772,7 @@
     "deleteConversation": "Borrar {{title}}",
     "copy": "Copiar",
     "copied": "Copiado",
+    "stopGenerating": "Detener generación",
     "edit": "Editar",
     "retry": "Reintentar",
     "scrollToLatest": "Ir a lo último",

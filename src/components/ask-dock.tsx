@@ -5,6 +5,7 @@ import {
   Copy,
   MessageCircle,
   RotateCcw,
+  Square,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
@@ -49,6 +50,7 @@ export function AskDock({
   const { t } = useTranslation()
   const [input, setInput] = useState("")
   const [busy, setBusy] = useState(false)
+  const streamToken = useRef("")
   const [open, setOpen] = useState(false)
   const [answer, setAnswer] = useState<Answer | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -110,6 +112,8 @@ export function AskDock({
         return
       }
       setBusy(true)
+      const token = crypto.randomUUID()
+      streamToken.current = token
       setError(null)
       setOpen(true)
       setAnswer({ question, answer: "", sources: [] })
@@ -127,7 +131,8 @@ export function AskDock({
           question,
           [],
           activeScope === "folder" ? (folderId ?? null) : null,
-          dockConversations.current[threadKey] ?? null
+          dockConversations.current[threadKey] ?? null,
+          token
         )
         dockConversations.current[threadKey] = reply.conversation
         setAnswer({
@@ -137,7 +142,12 @@ export function AskDock({
         })
         setInput("")
       } catch (failure) {
-        setError(String(failure))
+        const message = String(failure)
+        if (message.includes("stopped by user")) {
+          setInput("")
+        } else {
+          setError(message)
+        }
       } finally {
         stop()
         setBusy(false)
@@ -342,15 +352,28 @@ export function AskDock({
               }}
             />
           ) : null}
-          <Button
-            type="submit"
-            size="icon-sm"
-            disabled={busy || input.trim() === ""}
-            aria-label={t("home.askSend")}
-            className="rounded-full"
-          >
-            <ArrowUp className="size-3.5" strokeWidth={2} />
-          </Button>
+          {busy ? (
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="destructive"
+              aria-label={t("chat.stopGenerating")}
+              className="rounded-full"
+              onClick={() => void api.cancelChat(streamToken.current)}
+            >
+              <Square className="size-3.5" strokeWidth={2} />
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              size="icon-sm"
+              disabled={input.trim() === ""}
+              aria-label={t("home.askSend")}
+              className="rounded-full"
+            >
+              <ArrowUp className="size-3.5" strokeWidth={2} />
+            </Button>
+          )}
         </form>
       </div>
     </div>

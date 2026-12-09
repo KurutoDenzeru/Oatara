@@ -1187,8 +1187,38 @@ pub async fn chat(
         folder_id,
         conversation,
         None,
+        None,
     )
     .await
+}
+
+/// Cancellation flags for in-flight chat streams, by frontend token.
+static CHAT_CANCELS: std::sync::LazyLock<
+    std::sync::Mutex<
+        std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    >,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
+fn chat_cancel_flag(token: &str) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+    CHAT_CANCELS
+        .lock()
+        .expect("chat cancel lock")
+        .entry(token.to_string())
+        .or_insert_with(|| std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)))
+        .clone()
+}
+
+fn drop_chat_flag(token: &str) {
+    if let Ok(mut map) = CHAT_CANCELS.lock() {
+        map.remove(token);
+    }
+}
+
+#[tauri::command]
+pub fn cancel_chat(token: String) {
+    if let Some(flag) = CHAT_CANCELS.lock().expect("chat cancel lock").get(&token) {
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 /// Same answer as `chat`, but each text fragment is emitted as it arrives so the
@@ -1202,13 +1232,15 @@ pub async fn chat_stream(
     history: Vec<ChatTurn>,
     folder_id: Option<String>,
     conversation: Option<String>,
+    token: Option<String>,
 ) -> Result<ChatAnswer> {
     // A question is when the index matters, so start the catch-up pass now. It
     // answers from keyword hits while the vectors build.
     if meeting_id.is_none() {
         spawn_index(app.clone());
     }
-    chat_impl(
+    let flag = token.as_deref().map(chat_cancel_flag);
+    let result = chat_impl(
         &state,
         meeting_id,
         question,
@@ -1216,8 +1248,13 @@ pub async fn chat_stream(
         folder_id,
         conversation,
         Some(app),
+        flag,
     )
-    .await
+    .await;
+    if let Some(token) = &token {
+        drop_chat_flag(token);
+    }
+    result
 }
 
 /// Kick off a background index pass. The page keeps answering with keyword hits
@@ -1430,6 +1467,7 @@ async fn chat_impl(
     folder_id: Option<String>,
     conversation: Option<String>,
     app: Option<AppHandle>,
+    cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 ) -> Result<ChatAnswer> {
     let settings = state.settings.lock().expect("settings lock").clone();
 
@@ -1475,7 +1513,7 @@ async fn chat_impl(
         context.system,
         summary::effort_note(&settings.thinking_effort)
     );
-    let answer = tokio::time::timeout(std::time::Duration::from_secs(300), async {
+    let answer_fut = async {
         match app {
             Some(app) => {
                 let sink: crate::acp::DeltaSink = {
@@ -1495,13 +1533,31 @@ async fn chat_impl(
             }
             None => summary::ask(&settings, &system, &history, &question).await,
         }
-    })
-    .await
-    .map_err(|_| {
+    };
+    let timed = tokio::time::timeout(std::time::Duration::from_secs(300), answer_fut);
+    let timeout_error = || {
         Error::Invalid(
             "The model did not answer in five minutes. Try another model or agent.".into(),
         )
-    })??;
+    };
+    let answer = match cancel {
+        Some(flag) => {
+            tokio::select! {
+                result = timed => result.map_err(|_| timeout_error())??,
+                _ = async move {
+                    loop {
+                        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                        if flag.load(std::sync::atomic::Ordering::Relaxed) {
+                            break;
+                        }
+                    }
+                } => {
+                    return Err(Error::Invalid("Chat stopped by user".into()));
+                }
+            }
+        }
+        None => timed.await.map_err(|_| timeout_error())??,
+    };
 
     // The thread is the page's memory: both sides land in SQLite so a restart
     // replays it. A write failure must not lose an answer already shown.

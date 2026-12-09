@@ -33,6 +33,7 @@ const BASE = {
 
 const mocks = vi.hoisted(() => ({
   chatStream: vi.fn(),
+  cancelChat: vi.fn(),
   save: vi.fn(),
   settings: vi.fn(),
 }))
@@ -55,6 +56,7 @@ vi.mock("@/lib/api", () => ({
   api: {
     folders: vi.fn(async () => []),
     chatStream: mocks.chatStream,
+    cancelChat: mocks.cancelChat,
     getSettings: mocks.settings,
     ollamaStatus: vi.fn(async () => ({ models: ["llama3.2"] })),
     aiModels: vi.fn(async () => [
@@ -110,7 +112,8 @@ describe("AskDock", () => {
       "When did we ship?",
       [],
       null,
-      null
+      null,
+      expect.any(String)
     )
     expect(
       await screen.findByText("You shipped the beta on Friday.")
@@ -233,7 +236,8 @@ describe("AskDock", () => {
       "When do we ship?",
       [],
       null,
-      null
+      null,
+      expect.any(String)
     )
   })
 
@@ -254,7 +258,14 @@ describe("AskDock", () => {
     await userEvent.type(screen.getByLabelText("Ask anything"), "When?")
     await userEvent.click(screen.getByRole("button", { name: "Send" }))
 
-    expect(mocks.chatStream).toHaveBeenCalledWith(null, "When?", [], null, null)
+    expect(mocks.chatStream).toHaveBeenCalledWith(
+      null,
+      "When?",
+      [],
+      null,
+      null,
+      expect.any(String)
+    )
   })
 
   it("scopes the question to a folder", async () => {
@@ -276,7 +287,8 @@ describe("AskDock", () => {
       "Who is the owner?",
       [],
       "f1",
-      null
+      null,
+      expect.any(String)
     )
   })
 
@@ -352,6 +364,28 @@ describe("AskDock", () => {
     })
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument()
+    )
+  })
+
+  it("stops a streaming answer from the send button", async () => {
+    mocks.chatStream.mockReturnValue(new Promise(() => {}))
+    mocks.cancelChat.mockResolvedValue(undefined)
+    render(
+      <TooltipProvider>
+        <AskDock />
+      </TooltipProvider>
+    )
+
+    await userEvent.type(
+      screen.getByLabelText("Ask anything"),
+      "Friday?{Enter}"
+    )
+    await waitFor(() => expect(mocks.chatStream).toHaveBeenCalledTimes(1))
+    await userEvent.click(
+      screen.getByRole("button", { name: "Stop generating" })
+    )
+    expect(mocks.cancelChat).toHaveBeenCalledWith(
+      mocks.chatStream.mock.calls[0][5]
     )
   })
 })

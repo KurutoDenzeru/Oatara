@@ -164,6 +164,7 @@ pub fn run() {
             commands::delete_recipe,
             commands::chat,
             commands::chat_stream,
+            commands::cancel_chat,
             commands::index_semantics,
             commands::semantic_progress,
             commands::chat_history,

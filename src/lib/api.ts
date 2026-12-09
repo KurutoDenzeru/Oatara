@@ -137,7 +137,8 @@ export const api = {
     question: string,
     history: ChatTurn[],
     folderId?: string | null,
-    conversation?: string | null
+    conversation?: string | null,
+    token?: string | null
   ) =>
     invoke<ChatAnswer>("chat_stream", {
       meetingId,
@@ -145,7 +146,9 @@ export const api = {
       history,
       folderId: folderId ?? null,
       conversation: conversation ?? null,
+      token: token ?? null,
     }),
+  cancelChat: (token: string) => invoke<void>("cancel_chat", { token }),
   /** Save a file the webview produced; returns the chosen path or null. */
   saveText: (fileName: string, contents: string, extension: string) =>
     invoke<string | null>("save_text", { fileName, contents, extension }),

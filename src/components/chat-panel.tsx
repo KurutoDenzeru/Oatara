@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
+  ArrowUp,
   ArrowUpRight,
   CheckCircle2,
   Copy,
@@ -7,7 +8,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
-  Send,
+  Square,
   Wrench,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
@@ -101,6 +102,7 @@ export function ChatPanel({
   const [messages, setMessages] = useState<MessageRecord[]>([])
   const [input, setInput] = useState("")
   const [busy, setBusy] = useState(false)
+  const tokenRef = useRef("")
   const [error, setError] = useState<string | null>(null)
   const [conversation, setConversation] = useState<string | null>(null)
   const [showHistory, setShowHistory] = useState(false)
@@ -204,6 +206,8 @@ export function ChatPanel({
       setInput("")
       setError(null)
       setBusy(true)
+      const token = crypto.randomUUID()
+      tokenRef.current = token
       setTrace([])
       setSends((count) => count + 1)
       let streamed = ""
@@ -257,7 +261,8 @@ export function ChatPanel({
           text,
           apiHistory,
           null,
-          active
+          active,
+          token
         )
         if (!active && answer.conversation) {
           // First question minted the row; adopt it so later turns append, and
@@ -290,13 +295,35 @@ export function ChatPanel({
           ]
         })
       } catch (failure) {
-        setError(String(failure))
-        // Drop the bubble the failed attempt opened.
-        setMessages((current) =>
-          current[current.length - 1]?.role === "assistant"
-            ? current.slice(0, -1)
-            : current
-        )
+        const message = String(failure)
+        if (message.includes("stopped by user")) {
+          if (streamed) {
+            setMessages((current) => {
+              const last = current[current.length - 1]
+              if (last?.role !== "assistant") {
+                return current
+              }
+              return [
+                ...current.slice(0, -1),
+                { ...last, content: streamed, pending: false },
+              ]
+            })
+          } else {
+            setMessages((current) =>
+              current[current.length - 1]?.role === "assistant"
+                ? current.slice(0, -1)
+                : current
+            )
+          }
+        } else {
+          setError(message)
+          // Drop the bubble the failed attempt opened.
+          setMessages((current) =>
+            current[current.length - 1]?.role === "assistant"
+              ? current.slice(0, -1)
+              : current
+          )
+        }
       } finally {
         stopDelta()
         stopTrace()
@@ -813,15 +840,28 @@ export function ChatPanel({
             }}
           />
         ) : null}
-        <Button
-          type="submit"
-          size="icon-sm"
-          disabled={busy || input.trim().length === 0}
-          aria-label={t("meeting.askSend")}
-          className="rounded-full"
-        >
-          <Send className="size-3.5" strokeWidth={2} />
-        </Button>
+        {busy ? (
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="destructive"
+            aria-label={t("chat.stopGenerating")}
+            className="rounded-full"
+            onClick={() => void api.cancelChat(tokenRef.current)}
+          >
+            <Square className="size-3.5" strokeWidth={2} />
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            size="icon-sm"
+            disabled={input.trim().length === 0}
+            aria-label={t("meeting.askSend")}
+            className="rounded-full"
+          >
+            <ArrowUp className="size-3.5" strokeWidth={2} />
+          </Button>
+        )}
       </form>
 
       <ChatHistoryDialog
