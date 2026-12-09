@@ -611,7 +611,10 @@ pub async fn transcribe(
     language: Option<String>,
     family: Option<Family>,
 ) -> Result<MeetingDetail> {
-    let outcome = run_transcription(&app, &state, &id, language, family).await;
+    let outcome = match run_transcription(&app, &state, &id, language, family).await {
+        Ok(_) => run_pipeline(&app, &state, &id).await,
+        Err(error) => Err(error),
+    };
     if let Err(error) = &outcome {
         if let Ok(store) = state.store.lock() {
             let _ = store.set_error(&id, &error.to_string());

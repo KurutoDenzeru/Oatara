@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   Download,
+  Loader2,
   MoreHorizontal,
   PanelRightClose,
   PanelRightOpen,
@@ -259,6 +260,17 @@ export function MeetingView({
       setPending(kind)
       setActionError(null)
       setProgress(null)
+      const toastId = "ai-notes-processing"
+      toast.loading(
+        kind === "transcribe"
+          ? t("meeting.transcribingNotes")
+          : t("meeting.notesWriting"),
+        {
+          id: toastId,
+          duration: Infinity,
+          icon: <Loader2 className="size-4 animate-spin" />,
+        }
+      )
       try {
         const updated =
           kind === "transcribe"
@@ -271,13 +283,15 @@ export function MeetingView({
               ? await api.enhanceNotes(meetingId, recipeId)
               : await api.summarize(meetingId, recipeId)
         setMeetingData(updated)
+        toast.success(t("meeting.notesWritten"), { id: toastId })
       } catch (error) {
+        toast.dismiss(toastId)
         setActionError(String(error))
       } finally {
         setPending(null)
       }
     },
-    [setMeetingData, meetingId, language]
+    [setMeetingData, meetingId, language, t]
   )
 
   const moveToFolder = useCallback(
