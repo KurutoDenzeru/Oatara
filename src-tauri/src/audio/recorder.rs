@@ -241,13 +241,12 @@ fn run(options: RecordingOptions, stop: Arc<AtomicBool>, levels: Arc<Levels>) ->
     };
 
     loop {
+        if stop.load(Ordering::SeqCst) {
+            break;
+        }
         match rx.recv_timeout(Duration::from_millis(100)) {
             Ok(chunk) => sink.push(chunk)?,
-            Err(RecvTimeoutError::Timeout) => {
-                if stop.load(Ordering::SeqCst) {
-                    break;
-                }
-            }
+            Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
         }
     }
