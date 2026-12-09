@@ -605,6 +605,11 @@ export function AsrModelsList({
             <Badge variant="outline" className="text-2xs">
               {licenseLabel(model.license)}
             </Badge>
+            {model.runnable ? (
+              <Badge variant="secondary" className="text-2xs">
+                {t("settings.asrRunnable")}
+              </Badge>
+            ) : null}
             {model.trendingScore && model.trendingScore > 0 ? (
               <span className="inline-flex items-center gap-0.5 text-2xs font-medium text-amber-500">
                 <Flame className="size-3" strokeWidth={2} />

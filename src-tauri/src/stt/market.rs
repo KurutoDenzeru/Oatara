@@ -49,6 +49,8 @@ pub struct AsrMarketModel {
     pub size_bytes: u64,
     /// Hub organization or user avatar. The endpoint redirects to the image.
     pub avatar_url: String,
+    /// sherpa-onnx can run this repo layout as-is.
+    pub runnable: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -104,6 +106,23 @@ fn is_gated(gated: &Option<serde_json::Value>) -> bool {
     }
 }
 
+/// Whether sherpa-onnx can run this repo as-is: ONNX encoder and decoder (or a
+/// single model file) plus a tokens text file. Safetensors and GGUF repos
+/// stay downloadable references only.
+fn runnable(siblings: &[HubSibling]) -> bool {
+    let has_onnx = |needle: &str| {
+        siblings.iter().any(|sibling| {
+            let name = sibling.rfilename.to_lowercase();
+            !name.contains('/') && name.ends_with(".onnx") && name.contains(needle)
+        })
+    };
+    let has_tokens = siblings.iter().any(|sibling| {
+        let name = sibling.rfilename.to_lowercase();
+        !name.contains('/') && name.ends_with(".txt") && name.contains("token")
+    });
+    has_tokens && ((has_onnx("encoder") && has_onnx("decoder")) || has_onnx("model"))
+}
+
 fn to_market(model: HubModel) -> Option<AsrMarketModel> {
     if is_gated(&model.gated) {
         return None;
@@ -138,6 +157,7 @@ fn to_market(model: HubModel) -> Option<AsrMarketModel> {
         url,
         size_bytes,
         avatar_url,
+        runnable: runnable(&model.siblings),
     })
 }
 
@@ -520,5 +540,33 @@ mod tests {
         assert!(!paused_flag("b/high").load(std::sync::atomic::Ordering::Relaxed));
         set_paused("a/low", false);
         assert!(!paused_flag("a/low").load(std::sync::atomic::Ordering::Relaxed));
+    }
+
+    fn sibling(name: &str) -> HubSibling {
+        HubSibling {
+            rfilename: name.into(),
+            size: Some(1),
+            lfs: None,
+        }
+    }
+
+    #[test]
+    fn runnable_needs_onnx_and_tokens() {
+        let onnx = vec![
+            sibling("encoder.onnx"),
+            sibling("decoder.onnx"),
+            sibling("tokens.txt"),
+        ];
+        assert!(runnable(&onnx));
+        assert!(runnable(&[sibling("model.onnx"), sibling("tokens.txt")]));
+        assert!(!runnable(&[
+            sibling("model.safetensors"),
+            sibling("tokenizer.json"),
+        ]));
+        assert!(!runnable(&[
+            sibling("encoder.onnx"),
+            sibling("decoder.onnx")
+        ]));
+        assert!(!runnable(&[]));
     }
 }

@@ -58,6 +58,7 @@ export interface AsrMarketModel {
   library: string | null
   url: string
   avatarUrl: string
+  runnable: boolean
 }
 
 export interface MeetingListItem {

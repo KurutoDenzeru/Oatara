@@ -396,6 +396,7 @@ describe("SettingsView", () => {
         library: null,
         url: "https://huggingface.co/acme/acme-voice-base",
         avatarUrl: "",
+        runnable: false,
       },
     ])
     mocks.downloadedMarketModels.mockResolvedValue(["acme/acme-voice-base"])

@@ -254,6 +254,7 @@
     "asrMarketError": "No se pudo cargar el mercado ASR. Revisa tu conexión.",
     "asrDownloads": "{{count}} descargas",
     "asrLikes": "{{count}} me gusta",
+    "asrRunnable": "Se ejecuta en Muesli",
     "asrView": "Ver en Hugging Face",
     "asrLoading": "Cargando modelos…",
     "asrRetry": "Reintentar",
