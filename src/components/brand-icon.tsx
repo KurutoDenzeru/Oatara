@@ -114,7 +114,7 @@ export function ModelMark({
   family: string
   className?: string
 }) {
-  if (family === "parakeet") {
+  if (family === "parakeet" || family === "parakeet_v2") {
     return <BrandIcon icon={siNvidia} className={className} />
   }
   if (family === "sense_voice") {
@@ -122,6 +122,20 @@ export function ModelMark({
   }
   if (family === "canary_flash") {
     return <BrandIcon icon={siNvidia} className={className} />
+  }
+  if (family === "qwen3_asr") {
+    return <BrandIcon icon={siQwen} className={className} />
+  }
+  if (
+    family === "whisper" ||
+    family === "whisper_medium" ||
+    family === "whisper_tiny" ||
+    family === "whisper_base" ||
+    family === "whisper_large" ||
+    family === "whisper_turbo" ||
+    family === "distil_whisper"
+  ) {
+    return <MaskedBrand url={BRAND_ICON_URLS.openai} className={className} />
   }
   return (
     <AudioLines
@@ -163,6 +177,7 @@ export function AiModelMark({
   const key = id.toLowerCase()
   if (
     key.includes("openai") ||
+    key.includes("whisper") ||
     key.includes("codex") ||
     /(^|\/)(gpt|chatgpt|davinci)/.test(key) ||
     /(^|\/|[-_])o[1-9](-|\/|$)/.test(key)

@@ -541,7 +541,15 @@
         "whisper": "Cubre el resto de idiomas. Pequeño y rápido, con buena precisión.",
         "whisper_medium": "Mismos idiomas que Whisper small. Más lento y el más preciso con audio difícil.",
         "cohere_transcribe": "Catorce idiomas con puntuación. Descarga grande y máxima precisión en audio difícil.",
-        "canary_flash": "Inglés, español, alemán y francés. Pequeño y rápido para reuniones diarias."
+        "canary_flash": "Inglés, español, alemán y francés. Pequeño y rápido para reuniones diarias.",
+        "whisper_tiny": "El Whisper más rápido. Ideal para notas rápidas en cualquier idioma.",
+        "whisper_base": "Un paso más que tiny. Sigue siendo rápido.",
+        "whisper_large": "El Whisper más preciso. Lento en un portátil.",
+        "whisper_turbo": "Precisión de large v3, más rápido que large.",
+        "distil_whisper": "Calidad large v3 destilada para correr más rápido.",
+        "parakeet_v2": "Parakeet anterior. Rápido para inglés y grandes idiomas europeos.",
+        "moonshine_tiny": "Modelo diminuto para inglés. La opción más rápida para reuniones en inglés.",
+        "qwen3_asr": "Treinta idiomas, fuerte también en idiomas asiáticos. Descarga grande."
       }
     },
     "agents": {

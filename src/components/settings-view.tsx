@@ -120,6 +120,14 @@ const FAMILY_OPTIONS: { value: string; label: string }[] = [
   { value: "whisper_medium", label: "Whisper medium (accurate)" },
   { value: "cohere_transcribe", label: "Cohere Transcribe (14 languages)" },
   { value: "canary_flash", label: "NVIDIA Canary 180M Flash" },
+  { value: "whisper_tiny", label: "Whisper tiny (fastest)" },
+  { value: "whisper_base", label: "Whisper base" },
+  { value: "whisper_large", label: "Whisper large v3 (accurate)" },
+  { value: "whisper_turbo", label: "Whisper large turbo" },
+  { value: "distil_whisper", label: "Distil-Whisper large v3" },
+  { value: "parakeet_v2", label: "NVIDIA Parakeet v2" },
+  { value: "moonshine_tiny", label: "Moonshine tiny (English)" },
+  { value: "qwen3_asr", label: "Qwen3-ASR 0.6B" },
 ]
 
 const ABOUT_LINKS = [

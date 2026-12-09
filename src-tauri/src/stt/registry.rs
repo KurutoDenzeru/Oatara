@@ -19,6 +19,22 @@ pub enum Family {
     CohereTranscribe,
     /// NVIDIA Canary 180M Flash for en, es, de, and fr.
     CanaryFlash,
+    /// Fastest Whisper. Same languages as Whisper small.
+    WhisperTiny,
+    /// Whisper base.
+    WhisperBase,
+    /// Whisper large v3. Slowest and most accurate Whisper.
+    WhisperLarge,
+    /// Whisper large v3 turbo. Large accuracy at a smaller cost.
+    WhisperTurbo,
+    /// Distilled Whisper large v3.
+    DistilWhisper,
+    /// Parakeet TDT 0.6B version 2.
+    ParakeetV2,
+    /// Moonshine tiny, English only.
+    MoonshineTiny,
+    /// Qwen3-ASR 0.6B.
+    Qwen3Asr,
 }
 
 impl Family {
@@ -30,6 +46,14 @@ impl Family {
             Family::WhisperMedium => "whisper-medium",
             Family::CohereTranscribe => "cohere-transcribe-14-lang-int8-2026-04-01",
             Family::CanaryFlash => "nemo-canary-180m-flash-en-es-de-fr-int8",
+            Family::WhisperTiny => "whisper-tiny",
+            Family::WhisperBase => "whisper-base",
+            Family::WhisperLarge => "whisper-large-v3",
+            Family::WhisperTurbo => "whisper-turbo",
+            Family::DistilWhisper => "whisper-distil-large-v3",
+            Family::ParakeetV2 => "nemo-parakeet-tdt-0.6b-v2-int8",
+            Family::MoonshineTiny => "moonshine-tiny-en-int8",
+            Family::Qwen3Asr => "qwen3-asr-0.6B-int8-2026-03-25",
         }
     }
 
@@ -41,6 +65,14 @@ impl Family {
             Family::WhisperMedium => "Whisper medium",
             Family::CohereTranscribe => "Cohere Transcribe",
             Family::CanaryFlash => "NVIDIA Canary 180M Flash",
+            Family::WhisperTiny => "Whisper tiny",
+            Family::WhisperBase => "Whisper base",
+            Family::WhisperLarge => "Whisper large v3",
+            Family::WhisperTurbo => "Whisper large turbo",
+            Family::DistilWhisper => "Distil-Whisper large v3",
+            Family::ParakeetV2 => "NVIDIA Parakeet v2",
+            Family::MoonshineTiny => "Moonshine tiny",
+            Family::Qwen3Asr => "Qwen3-ASR 0.6B",
         }
     }
 
@@ -52,6 +84,14 @@ impl Family {
             Family::WhisperMedium => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-medium.tar.bz2",
             Family::CohereTranscribe => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-cohere-transcribe-14-lang-int8-2026-04-01.tar.bz2",
             Family::CanaryFlash => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2",
+            Family::WhisperTiny => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.tar.bz2",
+            Family::WhisperBase => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-base.tar.bz2",
+            Family::WhisperLarge => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-large-v3.tar.bz2",
+            Family::WhisperTurbo => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-turbo.tar.bz2",
+            Family::DistilWhisper => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-distil-large-v3.tar.bz2",
+            Family::ParakeetV2 => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2",
+            Family::MoonshineTiny => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-int8.tar.bz2",
+            Family::Qwen3Asr => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2",
         }
     }
 
@@ -65,6 +105,14 @@ impl Family {
             Family::WhisperMedium => 1_550 * 1024 * 1024,
             Family::CohereTranscribe => 2_400 * 1024 * 1024,
             Family::CanaryFlash => 220 * 1024 * 1024,
+            Family::WhisperTiny => 115 * 1024 * 1024,
+            Family::WhisperBase => 200 * 1024 * 1024,
+            Family::WhisperLarge => 1_050 * 1024 * 1024,
+            Family::WhisperTurbo => 540 * 1024 * 1024,
+            Family::DistilWhisper => 510 * 1024 * 1024,
+            Family::ParakeetV2 => 465 * 1024 * 1024,
+            Family::MoonshineTiny => 105 * 1024 * 1024,
+            Family::Qwen3Asr => 840 * 1024 * 1024,
         }
     }
 
@@ -75,6 +123,14 @@ impl Family {
             Family::Whisper | Family::WhisperMedium => "MIT (OpenAI Whisper)",
             Family::CohereTranscribe => "Apache-2.0 (CohereLabs)",
             Family::CanaryFlash => "CC-BY-4.0 (NVIDIA Canary)",
+            Family::WhisperTiny
+            | Family::WhisperBase
+            | Family::WhisperLarge
+            | Family::WhisperTurbo
+            | Family::DistilWhisper => "MIT (OpenAI Whisper)",
+            Family::ParakeetV2 => "CC-BY-4.0 (NVIDIA Parakeet)",
+            Family::MoonshineTiny => "MIT (Useful Sensors Moonshine)",
+            Family::Qwen3Asr => "Apache-2.0 (Qwen)",
         }
     }
 
@@ -86,6 +142,14 @@ impl Family {
             Family::WhisperMedium,
             Family::CohereTranscribe,
             Family::CanaryFlash,
+            Family::WhisperTiny,
+            Family::WhisperBase,
+            Family::WhisperLarge,
+            Family::WhisperTurbo,
+            Family::DistilWhisper,
+            Family::ParakeetV2,
+            Family::MoonshineTiny,
+            Family::Qwen3Asr,
         ]
     }
 }
@@ -274,7 +338,16 @@ pub fn family_for(code: &str, override_family: Option<Family>) -> Family {
 /// Whether a family can transcribe this language. Whisper covers every
 /// language; the others only their own set. `auto` is Whisper's job.
 pub fn supports(family: Family, code: &str) -> bool {
-    if matches!(family, Family::Whisper | Family::WhisperMedium) {
+    if matches!(
+        family,
+        Family::Whisper
+            | Family::WhisperMedium
+            | Family::WhisperTiny
+            | Family::WhisperBase
+            | Family::WhisperLarge
+            | Family::WhisperTurbo
+            | Family::DistilWhisper
+    ) {
         return true;
     }
     if code == AUTO {
@@ -283,6 +356,13 @@ pub fn supports(family: Family, code: &str) -> bool {
     match family {
         Family::CohereTranscribe => return COHERE_LANGS.contains(&code),
         Family::CanaryFlash => return CANARY_LANGS.contains(&code),
+        Family::ParakeetV2 => {
+            return language(code)
+                .map(|language| language.family == Family::Parakeet)
+                .unwrap_or(false)
+        }
+        Family::MoonshineTiny => return code == "en",
+        Family::Qwen3Asr => return QWEN_LANGS.contains(&code),
         _ => {}
     }
     language(code)
@@ -314,6 +394,12 @@ pub const COHERE_LANGS: &[&str] = &[
 
 /// Languages the Canary 180M Flash sherpa-onnx release covers.
 pub const CANARY_LANGS: &[&str] = &["en", "es", "de", "fr"];
+
+/// Meeting languages Qwen3-ASR lists, from the sherpa-onnx model page.
+pub const QWEN_LANGS: &[&str] = &[
+    "en", "es", "fr", "de", "pt", "it", "nl", "zh", "yue", "ja", "ko", "ar", "vi", "id", "ru",
+    "th", "tr", "hi", "fil",
+];
 
 /// Value handed to sherpa-onnx's Cohere Transcribe config.
 pub fn cohere_language(code: &str) -> String {

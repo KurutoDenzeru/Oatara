@@ -541,7 +541,15 @@
         "whisper": "Covers the remaining languages. Small and quick, with good accuracy.",
         "whisper_medium": "Same languages as Whisper small. Slower, and the most accurate pick for hard audio.",
         "cohere_transcribe": "Fourteen languages with punctuation. Large download, top accuracy on hard audio.",
-        "canary_flash": "English, Spanish, German, and French. Small and fast for everyday meetings."
+        "canary_flash": "English, Spanish, German, and French. Small and fast for everyday meetings.",
+        "whisper_tiny": "Fastest Whisper. Best for quick notes in any language.",
+        "whisper_base": "Small step up from tiny. Still quick.",
+        "whisper_large": "Most accurate Whisper. Slow on a laptop.",
+        "whisper_turbo": "Large v3 accuracy, faster than large.",
+        "distil_whisper": "Large v3 quality distilled to run faster.",
+        "parakeet_v2": "Previous Parakeet. Fast for English and big European languages.",
+        "moonshine_tiny": "Tiny English model. Fastest pick for English meetings.",
+        "qwen3_asr": "Thirty languages, strong on Asian languages too. Large download."
       }
     },
     "agents": {

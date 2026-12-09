@@ -5,6 +5,14 @@ export type Family =
   | "whisper_medium"
   | "cohere_transcribe"
   | "canary_flash"
+  | "whisper_tiny"
+  | "whisper_base"
+  | "whisper_large"
+  | "whisper_turbo"
+  | "distil_whisper"
+  | "parakeet_v2"
+  | "moonshine_tiny"
+  | "qwen3_asr"
 
 export type Quality = "high" | "medium"
 

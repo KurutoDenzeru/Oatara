@@ -9,8 +9,9 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use sherpa_onnx::{
     OfflineCanaryModelConfig, OfflineCohereTranscribeModelConfig, OfflineModelConfig,
-    OfflineRecognizer, OfflineRecognizerConfig, OfflineSenseVoiceModelConfig,
-    OfflineTransducerModelConfig, OfflineWhisperModelConfig,
+    OfflineMoonshineModelConfig, OfflineQwen3ASRModelConfig, OfflineRecognizer,
+    OfflineRecognizerConfig, OfflineSenseVoiceModelConfig, OfflineTransducerModelConfig,
+    OfflineWhisperModelConfig,
 };
 
 use crate::audio::TARGET_RATE;
@@ -49,6 +50,10 @@ pub struct ModelFiles {
     pub decoder: Option<PathBuf>,
     pub joiner: Option<PathBuf>,
     pub single: Option<PathBuf>,
+    pub preprocessor: Option<PathBuf>,
+    pub cached_decoder: Option<PathBuf>,
+    pub conv_frontend: Option<PathBuf>,
+    pub tokenizer: Option<PathBuf>,
 }
 
 /// Locate the ONNX files inside an extracted model directory.
@@ -89,6 +94,7 @@ pub fn resolve(dir: &Path, family: Family) -> Result<ModelFiles> {
         })
         .or_else(|| texts.first())
         .cloned()
+        .or_else(|| (family == Family::Qwen3Asr).then(|| dir.join("tokenizer")))
         .ok_or_else(|| {
             Error::Model(format!("Model folder {} has no tokens file", dir.display()))
         })?;
@@ -102,6 +108,15 @@ pub fn resolve(dir: &Path, family: Family) -> Result<ModelFiles> {
             })
             .cloned()
     };
+    let by_starts_with = |prefix: &str| -> Option<PathBuf> {
+        onnx.iter()
+            .find(|p| {
+                p.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.to_lowercase().starts_with(prefix))
+            })
+            .cloned()
+    };
 
     let files = match family {
         Family::SenseVoice => ModelFiles {
@@ -110,16 +125,29 @@ pub fn resolve(dir: &Path, family: Family) -> Result<ModelFiles> {
             decoder: None,
             joiner: None,
             single: by_role("model").or_else(|| onnx.first().cloned()),
+            preprocessor: None,
+            cached_decoder: None,
+            conv_frontend: None,
+            tokenizer: None,
         },
-        Family::Parakeet => ModelFiles {
+        Family::Parakeet | Family::ParakeetV2 => ModelFiles {
             tokens,
             encoder: by_role("encoder"),
             decoder: by_role("decoder"),
             joiner: by_role("joiner"),
             single: None,
+            preprocessor: None,
+            cached_decoder: None,
+            conv_frontend: None,
+            tokenizer: None,
         },
         Family::Whisper
         | Family::WhisperMedium
+        | Family::WhisperTiny
+        | Family::WhisperBase
+        | Family::WhisperLarge
+        | Family::WhisperTurbo
+        | Family::DistilWhisper
         | Family::CohereTranscribe
         | Family::CanaryFlash => ModelFiles {
             tokens,
@@ -127,6 +155,35 @@ pub fn resolve(dir: &Path, family: Family) -> Result<ModelFiles> {
             decoder: by_role("decoder"),
             joiner: None,
             single: None,
+            preprocessor: None,
+            cached_decoder: None,
+            conv_frontend: None,
+            tokenizer: None,
+        },
+        Family::MoonshineTiny => ModelFiles {
+            tokens,
+            encoder: by_starts_with("encode"),
+            decoder: by_starts_with("uncached"),
+            joiner: None,
+            single: None,
+            preprocessor: by_role("preprocess"),
+            cached_decoder: by_starts_with("cached"),
+            conv_frontend: None,
+            tokenizer: None,
+        },
+        Family::Qwen3Asr => ModelFiles {
+            tokens,
+            encoder: by_role("encoder"),
+            decoder: by_role("decoder"),
+            joiner: None,
+            single: None,
+            preprocessor: None,
+            cached_decoder: None,
+            conv_frontend: by_role("conv_frontend"),
+            tokenizer: dir
+                .join("tokenizer")
+                .is_dir()
+                .then(|| dir.join("tokenizer")),
         },
     };
 
@@ -140,13 +197,43 @@ pub fn resolve(dir: &Path, family: Family) -> Result<ModelFiles> {
             }
         }
         Family::Parakeet
+        | Family::ParakeetV2
         | Family::Whisper
         | Family::WhisperMedium
+        | Family::WhisperTiny
+        | Family::WhisperBase
+        | Family::WhisperLarge
+        | Family::WhisperTurbo
+        | Family::DistilWhisper
         | Family::CohereTranscribe
         | Family::CanaryFlash => {
             if files.encoder.is_none() || files.decoder.is_none() {
                 return Err(Error::Model(format!(
                     "Model folder {} lacks encoder/decoder ONNX files",
+                    dir.display()
+                )));
+            }
+        }
+        Family::MoonshineTiny => {
+            if files.preprocessor.is_none()
+                || files.encoder.is_none()
+                || files.decoder.is_none()
+                || files.cached_decoder.is_none()
+            {
+                return Err(Error::Model(format!(
+                    "Model folder {} lacks Moonshine ONNX files",
+                    dir.display()
+                )));
+            }
+        }
+        Family::Qwen3Asr => {
+            if files.conv_frontend.is_none()
+                || files.encoder.is_none()
+                || files.decoder.is_none()
+                || files.tokenizer.is_none()
+            {
+                return Err(Error::Model(format!(
+                    "Model folder {} lacks Qwen3-ASR ONNX files",
                     dir.display()
                 )));
             }
@@ -175,7 +262,7 @@ fn build_config(files: &ModelFiles, family: Family, language: &str) -> OfflineRe
                 use_itn: true,
             };
         }
-        Family::Parakeet => {
+        Family::Parakeet | Family::ParakeetV2 => {
             model_config.transducer = OfflineTransducerModelConfig {
                 encoder: files.encoder.as_ref().map(|p| path_string(p)),
                 decoder: files.decoder.as_ref().map(|p| path_string(p)),
@@ -183,7 +270,13 @@ fn build_config(files: &ModelFiles, family: Family, language: &str) -> OfflineRe
             };
             model_config.model_type = Some("nemo_transducer".to_string());
         }
-        Family::Whisper | Family::WhisperMedium => {
+        Family::Whisper
+        | Family::WhisperMedium
+        | Family::WhisperTiny
+        | Family::WhisperBase
+        | Family::WhisperLarge
+        | Family::WhisperTurbo
+        | Family::DistilWhisper => {
             model_config.whisper = OfflineWhisperModelConfig {
                 encoder: files.encoder.as_ref().map(|p| path_string(p)),
                 decoder: files.decoder.as_ref().map(|p| path_string(p)),
@@ -209,6 +302,25 @@ fn build_config(files: &ModelFiles, family: Family, language: &str) -> OfflineRe
                 src_lang: Some(registry::canary_language(language)),
                 tgt_lang: Some("en".to_string()),
                 use_pnc: true,
+            };
+        }
+        Family::MoonshineTiny => {
+            model_config.moonshine = OfflineMoonshineModelConfig {
+                preprocessor: files.preprocessor.as_ref().map(|p| path_string(p)),
+                encoder: files.encoder.as_ref().map(|p| path_string(p)),
+                uncached_decoder: files.decoder.as_ref().map(|p| path_string(p)),
+                cached_decoder: files.cached_decoder.as_ref().map(|p| path_string(p)),
+                ..Default::default()
+            };
+        }
+        Family::Qwen3Asr => {
+            model_config.tokens = None;
+            model_config.qwen3_asr = OfflineQwen3ASRModelConfig {
+                conv_frontend: files.conv_frontend.as_ref().map(|p| path_string(p)),
+                encoder: files.encoder.as_ref().map(|p| path_string(p)),
+                decoder: files.decoder.as_ref().map(|p| path_string(p)),
+                tokenizer: files.tokenizer.as_ref().map(|p| path_string(p)),
+                ..Default::default()
             };
         }
     }

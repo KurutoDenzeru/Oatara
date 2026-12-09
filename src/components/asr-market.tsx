@@ -11,7 +11,7 @@ import {
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
-import { ModelMark } from "@/components/brand-icon"
+import { AiModelMark, ModelMark } from "@/components/brand-icon"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -56,6 +56,8 @@ const KNOWN_WORDS: Record<string, string> = {
   wav2vec2: "Wav2vec2",
   cohere: "Cohere",
   transcribe: "Transcribe",
+  distil: "Distil",
+  turbo: "Turbo",
 }
 
 /** Proper title label for a Hub repo, in place of the raw model id. */
@@ -91,7 +93,7 @@ function matchesFamily(family: string, model: AsrMarketModel): boolean {
   const name = model.name.toLowerCase()
   switch (family) {
     case "parakeet":
-      return name.includes("parakeet")
+      return name.includes("parakeet") && !name.includes("-v2")
     case "sense_voice":
       return name.includes("sensevoice")
     case "whisper":
@@ -102,9 +104,36 @@ function matchesFamily(family: string, model: AsrMarketModel): boolean {
       return name.includes("cohere")
     case "canary_flash":
       return name.includes("canary-180m-flash")
+    case "whisper_tiny":
+      return name.startsWith("whisper-tiny")
+    case "whisper_base":
+      return name.startsWith("whisper-base")
+    case "whisper_large":
+      return name === "whisper-large-v3"
+    case "whisper_turbo":
+      return (
+        name.includes("whisper-large-v3-turbo") ||
+        name.startsWith("whisper-turbo")
+      )
+    case "distil_whisper":
+      return name.includes("distil-whisper")
+    case "parakeet_v2":
+      return name.includes("parakeet") && name.includes("-v2")
+    case "moonshine_tiny":
+      return name.includes("moonshine-tiny")
+    case "qwen3_asr":
+      return name.includes("qwen3-asr") || name.includes("qwen3_asr")
     default:
       return false
   }
+}
+
+/** Vendors with a cached brand mark in AiModelMark. Others keep the avatar. */
+const VENDOR_HINT =
+  /openai|whisper|gpt|codex|nvidia|nemotron|parakeet|canary|qwen|alibaba|mistral|meta|llama|google|gemini|deepseek|anthropic|claude|moonshot|kimi|minimax|glm|z-ai|zhipu|grok|xai|perplexity|hugging|ollama|lmstudio/
+
+function hasVendorMark(id: string): boolean {
+  return VENDOR_HINT.test(id.toLowerCase())
 }
 
 function downloadsOf(entry: Entry): number {
@@ -343,16 +372,22 @@ export function AsrModelsList({
         key={model.id}
         className="flex items-center gap-3 py-3.5 first:pt-0 last:pb-0"
       >
-        <Avatar className="size-8 shrink-0">
-          <AvatarImage
-            src={model.avatarUrl}
-            alt={model.author}
-            className={model.author === "openai" ? "dark:invert" : undefined}
-          />
-          <AvatarFallback className="text-2xs">
-            {model.author.slice(0, 1).toUpperCase()}
-          </AvatarFallback>
-        </Avatar>
+        {hasVendorMark(model.id) ? (
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+            <AiModelMark id={model.id} className="size-4" />
+          </span>
+        ) : (
+          <Avatar className="size-8 shrink-0">
+            <AvatarImage
+              src={model.avatarUrl}
+              alt={model.author}
+              className={model.author === "openai" ? "dark:invert" : undefined}
+            />
+            <AvatarFallback className="text-2xs">
+              {model.author.slice(0, 1).toUpperCase()}
+            </AvatarFallback>
+          </Avatar>
+        )}
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="min-w-0 truncate text-sm font-medium">
