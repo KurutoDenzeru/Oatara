@@ -6,7 +6,6 @@
 //! answer. The process stops when the future ends.
 
 use std::path::{Path, PathBuf};
-use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -18,7 +17,9 @@ use agent_client_protocol::v1::schema::{
     SessionConfigOptionCategory, SessionConfigOptionValue, SessionConfigSelectOptions,
     SessionNotification, SessionUpdate, SetSessionConfigOptionRequest, TextContent,
 };
-use agent_client_protocol::{on_receive_notification, on_receive_request, AcpAgent, Agent, Client};
+use agent_client_protocol::{
+    on_receive_notification, on_receive_request, AcpAgent, AcpAgentConfig, Agent, Client,
+};
 
 use crate::error::{Error, Result};
 
@@ -350,11 +351,30 @@ fn model_options(options: Option<&[SessionConfigOption]>) -> Vec<AcpModel> {
 /// A Finder-launched app inherits a bare PATH, so `opencode` and `omp` are not
 /// found even though the shell sees them. Look in the places agents install.
 pub(crate) fn resolve_command(command: &str) -> String {
+    resolve_with(command, &search_dirs())
+}
+
+/// Directories that hold agent and Node binaries on a developer machine.
+/// A Finder-launched app inherits a bare PATH, so terminal tools vanish.
+fn search_dirs() -> Vec<PathBuf> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Some(home) = std::env::var_os("HOME") {
         let home = PathBuf::from(home);
-        for entry in [".local/bin", ".opencode/bin", ".bun/bin", ".cargo/bin"] {
+        for entry in [
+            ".local/bin",
+            ".opencode/bin",
+            ".bun/bin",
+            ".cargo/bin",
+            ".volta/bin",
+            ".asdf/shims",
+            ".local/share/fnm/aliases/default/bin",
+        ] {
             dirs.push(home.join(entry));
+        }
+        if let Ok(versions) = std::fs::read_dir(home.join(".nvm/versions/node")) {
+            for version in versions.flatten() {
+                dirs.push(version.path().join("bin"));
+            }
         }
     }
     for entry in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] {
@@ -363,7 +383,30 @@ pub(crate) fn resolve_command(command: &str) -> String {
     if let Ok(path) = std::env::var("PATH") {
         dirs.extend(path.split(':').map(PathBuf::from));
     }
-    resolve_with(command, &dirs)
+    dirs
+}
+
+/// Search dirs plus the inherited PATH, for spawned agents. npx shebangs
+/// resolve `node` through this PATH, so the child needs it too.
+fn augmented_path() -> String {
+    match std::env::join_paths(search_dirs()) {
+        Ok(path) => path.to_string_lossy().into_owned(),
+        Err(_) => String::new(),
+    }
+}
+
+/// Build the spawn config for a resolved command string.
+fn agent_config(command: &str) -> Result<AcpAgent> {
+    let resolved = resolve_command(command);
+    let mut parts = resolved.split_whitespace();
+    let Some(program) = parts.next().filter(|value| !value.is_empty()) else {
+        return Err(Error::Invalid("ACP command is empty".into()));
+    };
+    Ok(AcpAgent::new(
+        AcpAgentConfig::new(program)
+            .args(parts)
+            .env("PATH", augmented_path()),
+    ))
 }
 
 /// Whether the first token of `command` resolves to an installed binary.
@@ -422,8 +465,7 @@ async fn run_with_text<R>(
     started: Arc<AtomicBool>,
     timeout: Duration,
 ) -> Result<R> {
-    let agent = AcpAgent::from_str(command)
-        .map_err(|error| Error::Invalid(format!("ACP command: {error}")))?;
+    let agent = agent_config(command)?;
     let future = Client
         .v1()
         .on_receive_notification(

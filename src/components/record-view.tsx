@@ -360,7 +360,9 @@ export function RecordView({
     onSaved(result.meeting.id)
   }, [notes, onSaved, recording])
 
-  const allFamilies = models.data ?? []
+  const installedFamilies = (models.data ?? []).filter(
+    (model) => model.installed
+  )
   const micVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
   const systemVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
   const micHistory = useRef(levelHistory())
@@ -427,12 +429,8 @@ export function RecordView({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="auto">{t("record.asrAuto")}</SelectItem>
-                    {allFamilies.map((model) => (
-                      <SelectItem
-                        key={model.family}
-                        value={model.family}
-                        disabled={!model.installed}
-                      >
+                    {installedFamilies.map((model) => (
+                      <SelectItem key={model.family} value={model.family}>
                         {model.label}
                       </SelectItem>
                     ))}
