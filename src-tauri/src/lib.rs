@@ -194,6 +194,7 @@ pub fn run() {
             commands::models_root_path,
             commands::install_model,
             commands::uninstall_model,
+            commands::asr_market,
             commands::ollama_status,
             commands::ai_models,
             commands::ai_models_for,

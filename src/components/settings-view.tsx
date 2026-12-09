@@ -29,6 +29,7 @@ import {
   Pencil,
   RefreshCcw,
   RotateCcw,
+  Search,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -50,8 +51,10 @@ import {
   ModelMark,
   StorageMark,
 } from "@/components/brand-icon"
+import { AsrMarket } from "@/components/asr-market"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -189,6 +192,7 @@ export function SettingsView({
     done: number
     total: number
   } | null>(null)
+  const [modelFilter, setModelFilter] = useState("")
   const [testingAi, setTestingAi] = useState(false)
   const [aiTest, setAiTest] = useState<{ ok: boolean; text: string } | null>(
     null
@@ -456,6 +460,14 @@ export function SettingsView({
   const installedModels = (models.data ?? []).filter(
     (entry) => entry.installed
   ).length
+  const modelNeedle = modelFilter.trim().toLowerCase()
+  const filteredModels = (models.data ?? []).filter(
+    (entry) =>
+      !modelNeedle ||
+      entry.label.toLowerCase().includes(modelNeedle) ||
+      entry.license.toLowerCase().includes(modelNeedle) ||
+      entry.family.toLowerCase().includes(modelNeedle)
+  )
 
   const TAB_LABELS: Record<SettingsTab, string> = {
     general: t("settings.tabGeneral"),
@@ -925,104 +937,127 @@ export function SettingsView({
                       </Badge>
                     }
                   >
-                    <div className="divide-y divide-border/60">
-                      {(models.data ?? []).map((model) => {
-                        const progress =
-                          installing?.family === model.id &&
-                          installing.total > 0
-                            ? Math.round(
-                                (installing.done / installing.total) * 100
-                              )
-                            : null
-                        return (
-                          <div
-                            key={model.id}
-                            className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-0 last:pb-0"
-                          >
-                            <div className="min-w-0 space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <ModelMark
-                                  family={model.family}
-                                  className="size-3.5 text-muted-foreground"
-                                />
-                                <span className="text-sm font-medium">
-                                  {model.label}
-                                </span>
-                                {model.installed ? (
-                                  <Badge
-                                    variant="secondary"
-                                    className="gap-1 text-2xs"
+                    <div className="relative mb-3">
+                      <Search
+                        className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                        strokeWidth={1.75}
+                      />
+                      <Input
+                        value={modelFilter}
+                        onChange={(event) => setModelFilter(event.target.value)}
+                        placeholder={t("settings.asrFilter")}
+                        aria-label={t("settings.asrFilter")}
+                        className="h-8 pl-8 text-xs"
+                      />
+                    </div>
+                    <ScrollArea className="h-80">
+                      <div className="divide-y divide-border/60 pr-3">
+                        {filteredModels.map((model) => {
+                          const progress =
+                            installing?.family === model.id &&
+                            installing.total > 0
+                              ? Math.round(
+                                  (installing.done / installing.total) * 100
+                                )
+                              : null
+                          return (
+                            <div
+                              key={model.id}
+                              className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-0 last:pb-0"
+                            >
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <ModelMark
+                                    family={model.family}
+                                    className="size-3.5 text-muted-foreground"
+                                  />
+                                  <span className="text-sm font-medium">
+                                    {model.label}
+                                  </span>
+                                  {model.installed ? (
+                                    <Badge
+                                      variant="secondary"
+                                      className="gap-1 text-2xs"
+                                    >
+                                      <CheckCircle2
+                                        className="size-3"
+                                        strokeWidth={2}
+                                      />
+                                      {t("settings.modelInstalled")}
+                                    </Badge>
+                                  ) : (
+                                    <Badge
+                                      variant="outline"
+                                      className="text-2xs"
+                                    >
+                                      {t("settings.modelMissing")}
+                                    </Badge>
+                                  )}
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                  {t("settings.license")}: {model.license}
+                                  <span
+                                    aria-hidden
+                                    className="px-1.5 text-border"
                                   >
-                                    <CheckCircle2
-                                      className="size-3"
-                                      strokeWidth={2}
-                                    />
-                                    {t("settings.modelInstalled")}
-                                  </Badge>
-                                ) : (
-                                  <Badge variant="outline" className="text-2xs">
-                                    {t("settings.modelMissing")}
-                                  </Badge>
-                                )}
-                              </div>
-                              <p className="text-xs text-muted-foreground">
-                                {t("settings.license")}: {model.license}
-                                <span
-                                  aria-hidden
-                                  className="px-1.5 text-border"
-                                >
-                                  ·
-                                </span>
-                                {model.installed
-                                  ? t("settings.sizeOnDisk", {
-                                      size: formatBytes(model.diskBytes),
-                                    })
-                                  : t("settings.sizeDownload", {
-                                      size: formatBytes(model.sizeBytes),
-                                    })}
-                              </p>
-                            </div>
-
-                            {progress !== null ? (
-                              <div className="w-40 space-y-1">
-                                <Progress value={progress} />
-                                <p className="text-2xs text-muted-foreground tabular-nums">
-                                  {t("settings.installingSize", {
-                                    percent: progress,
-                                    done: formatBytes(installing?.done ?? 0),
-                                    total:
-                                      installing && installing.total > 0
-                                        ? formatBytes(installing.total)
-                                        : "…",
-                                  })}
+                                    ·
+                                  </span>
+                                  {model.installed
+                                    ? t("settings.sizeOnDisk", {
+                                        size: formatBytes(model.diskBytes),
+                                      })
+                                    : t("settings.sizeDownload", {
+                                        size: formatBytes(model.sizeBytes),
+                                      })}
                                 </p>
                               </div>
-                            ) : model.installed ? (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => setUninstall(model)}
-                              >
-                                {t("settings.uninstall")}
-                              </Button>
-                            ) : (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={installing !== null}
-                                onClick={() => install(model.family)}
-                              >
-                                <Download
-                                  className="size-3.5"
-                                  strokeWidth={1.75}
-                                />
-                                {t("settings.install")}
-                              </Button>
-                            )}
-                          </div>
-                        )
-                      })}
-                    </div>
+
+                              {progress !== null ? (
+                                <div className="w-40 space-y-1">
+                                  <Progress value={progress} />
+                                  <p className="text-2xs text-muted-foreground tabular-nums">
+                                    {t("settings.installingSize", {
+                                      percent: progress,
+                                      done: formatBytes(installing?.done ?? 0),
+                                      total:
+                                        installing && installing.total > 0
+                                          ? formatBytes(installing.total)
+                                          : "…",
+                                    })}
+                                  </p>
+                                </div>
+                              ) : model.installed ? (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() => setUninstall(model)}
+                                >
+                                  {t("settings.uninstall")}
+                                </Button>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={installing !== null}
+                                  onClick={() => install(model.family)}
+                                >
+                                  <Download
+                                    className="size-3.5"
+                                    strokeWidth={1.75}
+                                  />
+                                  {t("settings.install")}
+                                </Button>
+                              )}
+                            </div>
+                          )
+                        })}
+                        {filteredModels.length === 0 ? (
+                          <p className="py-6 text-xs text-muted-foreground">
+                            {t("settings.asrFilterEmpty")}
+                          </p>
+                        ) : null}
+                      </div>
+                    </ScrollArea>
 
                     {modelsPath.data ? (
                       <p className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/60 pt-4 text-2xs text-muted-foreground">
@@ -1032,6 +1067,13 @@ export function SettingsView({
                         </span>
                       </p>
                     ) : null}
+                  </Group>
+
+                  <Group
+                    title={t("settings.asrMarket")}
+                    description={t("settings.asrMarketHint")}
+                  >
+                    <AsrMarket />
                   </Group>
 
                   <Group

@@ -386,7 +386,7 @@ export function ModelPanel({
         <PopoverContent
           align="end"
           side="top"
-          className="w-[min(560px,92vw)] overflow-hidden p-0"
+          className="w-[min(620px,94vw)] overflow-hidden p-0"
           onKeyDown={(event) => {
             if (!event.metaKey) {
               return
@@ -458,7 +458,7 @@ export function ModelPanel({
               )
             )}
           </div>
-          <div className="flex max-h-[300px] min-h-[132px]">
+          <div className="flex max-h-[min(300px,55vh)] min-h-[132px]">
             <div className="flex min-w-0 flex-1 flex-col">
               <div className="flex items-center gap-2 border-b border-border/70 px-3 py-2">
                 <Search className="size-3.5 shrink-0 text-muted-foreground" />

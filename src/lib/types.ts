@@ -30,6 +30,18 @@ export interface FamilyStatus {
   languages: string[]
 }
 
+export interface AsrMarketModel {
+  id: string
+  author: string
+  name: string
+  downloads: number
+  likes: number
+  license: string
+  library: string | null
+  url: string
+  avatarUrl: string
+}
+
 export interface MeetingListItem {
   id: string
   title: string

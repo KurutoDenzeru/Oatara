@@ -17,6 +17,7 @@ import type {
   Conversation,
   DashboardStats,
   DetectedMeeting,
+  AsrMarketModel,
   Family,
   FamilyStatus,
   Folder,
@@ -184,6 +185,8 @@ export const api = {
     invoke<FamilyStatus[]>("install_model", { family }),
   uninstallModel: (family: Family) =>
     invoke<FamilyStatus[]>("uninstall_model", { family }),
+  asrMarket: (query?: string) =>
+    invoke<AsrMarketModel[]>("asr_market", { query: query ?? null }),
   ollamaStatus: (url?: string) =>
     invoke<OllamaStatus>("ollama_status", { url: url ?? null }),
   aiModels: () => invoke<AiModel[]>("ai_models"),

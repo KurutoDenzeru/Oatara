@@ -31,6 +31,7 @@ use crate::store::{
 };
 use crate::stt::engine;
 use crate::stt::install;
+use crate::stt::market;
 use crate::stt::registry::{self, Family, FamilyStatus};
 use crate::summary::{self, ChatTurn, OllamaStatus};
 
@@ -1956,6 +1957,12 @@ pub async fn install_model(
     .await?;
 
     Ok(family_status(&root))
+}
+
+/// Open-weight ASR models from the Hugging Face Hub, most downloaded first.
+#[tauri::command]
+pub async fn asr_market(query: Option<String>) -> Result<Vec<market::AsrMarketModel>> {
+    market::fetch_market(query.as_deref()).await
 }
 
 #[tauri::command]
