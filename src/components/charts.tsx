@@ -10,6 +10,13 @@ import {
   YAxis,
 } from "recharts"
 import { useTranslation } from "react-i18next"
+import type { CSSProperties } from "react"
+import {
+  Waveform,
+  WaveformCanvas,
+  WaveformRegion,
+} from "@/components/ui/waveform"
+import { useWaveformData } from "@/hooks/use-waveform-data"
 
 import {
   ChartContainer,
@@ -191,13 +198,16 @@ export function WordsChart({
 export function TimelineStrip({
   segments,
   durationMs,
+  audioSrc,
   onSelect,
 }: {
   segments: TranscriptSegment[]
   durationMs: number
+  audioSrc?: string | null
   onSelect: (index: number) => void
 }) {
   const { t } = useTranslation()
+  const waveform = useWaveformData(audioSrc ?? null)
   const speakers = [...new Set(segments.map((segment) => segment.speaker))]
   const total = Math.max(durationMs, segments.at(-1)?.endMs ?? 0, 1)
 
@@ -212,32 +222,47 @@ export function TimelineStrip({
               <span className="w-20 shrink-0 truncate text-2xs text-muted-foreground">
                 {speaker}
               </span>
-              <div className="relative h-7 flex-1 overflow-hidden rounded-md bg-muted">
+              <Waveform
+                aria-label={speaker}
+                className="h-7 min-w-0 flex-1"
+                duration={total / 1000}
+                interactive={false}
+                loading={waveform.status === "loading"}
+                peaks={waveform.peaks}
+              >
+                <WaveformCanvas />
                 {segments
                   .filter((segment) => segment.speaker === speaker)
-                  .map((segment) => {
-                    const left = (segment.startMs / total) * 100
-                    const width = Math.max(
-                      0.4,
-                      ((segment.endMs - segment.startMs) / total) * 100
-                    )
-                    return (
-                      <button
-                        key={segment.index}
-                        type="button"
-                        title={`${segment.startMs}-${segment.endMs}: ${segment.text}`}
-                        aria-label={segment.text}
-                        onClick={() => onSelect(segment.index)}
-                        className="absolute top-1 bottom-1 rounded-sm opacity-80 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring"
-                        style={{
-                          left: `${left}%`,
-                          width: `${width}%`,
-                          backgroundColor: SERIES[lane % SERIES.length],
-                        }}
-                      />
-                    )
-                  })}
-              </div>
+                  .map((segment) => (
+                    <WaveformRegion
+                      key={segment.index}
+                      start={segment.startMs / 1000}
+                      end={Math.max(
+                        segment.endMs / 1000,
+                        segment.startMs / 1000 + 0.1
+                      )}
+                      draggable={false}
+                      resizable={false}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={segment.text}
+                      title={`${segment.startMs}-${segment.endMs}: ${segment.text}`}
+                      onClick={() => onSelect(segment.index)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault()
+                          onSelect(segment.index)
+                        }
+                      }}
+                      className="bg-(--speaker) opacity-80 ring-0 hover:opacity-100 focus-visible:opacity-100"
+                      style={
+                        {
+                          "--speaker": SERIES[lane % SERIES.length],
+                        } as CSSProperties
+                      }
+                    />
+                  ))}
+              </Waveform>
             </div>
           ))}
           <div className="flex justify-between pl-22 text-2xs text-muted-foreground">
@@ -256,6 +281,7 @@ export function ChartGrid({
   durationMs,
   pace,
   words,
+  audioSrc,
   onSelect,
 }: {
   slices: TalkSlice[]
@@ -263,6 +289,7 @@ export function ChartGrid({
   durationMs: number
   pace: { minute: number; wpm: number }[]
   words: { word: string; count: number }[]
+  audioSrc?: string | null
   onSelect: (index: number) => void
 }) {
   return (
@@ -273,6 +300,7 @@ export function ChartGrid({
         <TimelineStrip
           segments={segments}
           durationMs={durationMs}
+          audioSrc={audioSrc}
           onSelect={onSelect}
         />
       </div>

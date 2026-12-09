@@ -103,7 +103,7 @@ describe("TimelineStrip", () => {
       />
     )
     const block = screen.getByRole("button", { name: "First part." })
-    expect(block).toHaveStyle({ width: "25%" })
+    expect(block.style.getPropertyValue("--region-size")).toBe("25%")
   })
 
   it("shows the empty state without segments", () => {
