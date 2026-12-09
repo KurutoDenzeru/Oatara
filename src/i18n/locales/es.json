@@ -539,7 +539,9 @@
         "parakeet": "Ideal para inglés y las grandes lenguas europeas. Rápido y preciso en un portátil.",
         "sense_voice": "Ideal para mandarín, cantonés, japonés y coreano. Muy rápido.",
         "whisper": "Cubre el resto de idiomas. Pequeño y rápido, con buena precisión.",
-        "whisper_medium": "Mismos idiomas que Whisper small. Más lento y el más preciso con audio difícil."
+        "whisper_medium": "Mismos idiomas que Whisper small. Más lento y el más preciso con audio difícil.",
+        "cohere_transcribe": "Catorce idiomas con puntuación. Descarga grande y máxima precisión en audio difícil.",
+        "canary_flash": "Inglés, español, alemán y francés. Pequeño y rápido para reuniones diarias."
       }
     },
     "agents": {

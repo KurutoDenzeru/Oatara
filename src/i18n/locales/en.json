@@ -539,7 +539,9 @@
         "parakeet": "Best for English and the big European languages. Fast and accurate on a laptop.",
         "sense_voice": "Best for Mandarin, Cantonese, Japanese, and Korean. Very fast.",
         "whisper": "Covers the remaining languages. Small and quick, with good accuracy.",
-        "whisper_medium": "Same languages as Whisper small. Slower, and the most accurate pick for hard audio."
+        "whisper_medium": "Same languages as Whisper small. Slower, and the most accurate pick for hard audio.",
+        "cohere_transcribe": "Fourteen languages with punctuation. Large download, top accuracy on hard audio.",
+        "canary_flash": "English, Spanish, German, and French. Small and fast for everyday meetings."
       }
     },
     "agents": {

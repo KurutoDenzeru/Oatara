@@ -54,6 +54,8 @@ const KNOWN_WORDS: Record<string, string> = {
   llm: "LLM",
   gguf: "GGUF",
   wav2vec2: "Wav2vec2",
+  cohere: "Cohere",
+  transcribe: "Transcribe",
 }
 
 /** Proper title label for a Hub repo, in place of the raw model id. */
@@ -96,6 +98,10 @@ function matchesFamily(family: string, model: AsrMarketModel): boolean {
       return name.startsWith("whisper-small") || name === "whisper"
     case "whisper_medium":
       return name.startsWith("whisper-medium")
+    case "cohere_transcribe":
+      return name.includes("cohere")
+    case "canary_flash":
+      return name.includes("canary-180m-flash")
     default:
       return false
   }
@@ -112,11 +118,8 @@ function likesOf(entry: Entry): number {
 }
 
 function recentOf(entry: Entry): string {
-  const value =
-    entry.kind === "local"
-      ? entry.market?.lastModified
-      : entry.model.lastModified
-  return value ?? ""
+  const model = entry.kind === "local" ? entry.market : entry.model
+  return model?.lastModified ?? model?.createdAt ?? ""
 }
 
 interface AsrModelsListProps {

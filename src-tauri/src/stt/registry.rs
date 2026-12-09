@@ -15,6 +15,10 @@ pub enum Family {
     Whisper,
     /// Slower Whisper with better accuracy on the same languages.
     WhisperMedium,
+    /// Cohere Transcribe. Needs an explicit language per meeting.
+    CohereTranscribe,
+    /// NVIDIA Canary 180M Flash for en, es, de, and fr.
+    CanaryFlash,
 }
 
 impl Family {
@@ -24,6 +28,8 @@ impl Family {
             Family::SenseVoice => "sense-voice-zh-en-ja-ko-yue-2024-07-17",
             Family::Whisper => "whisper-small",
             Family::WhisperMedium => "whisper-medium",
+            Family::CohereTranscribe => "cohere-transcribe-14-lang-int8-2026-04-01",
+            Family::CanaryFlash => "nemo-canary-180m-flash-en-es-de-fr-int8",
         }
     }
 
@@ -33,6 +39,8 @@ impl Family {
             Family::SenseVoice => "SenseVoice",
             Family::Whisper => "Whisper small",
             Family::WhisperMedium => "Whisper medium",
+            Family::CohereTranscribe => "Cohere Transcribe",
+            Family::CanaryFlash => "NVIDIA Canary 180M Flash",
         }
     }
 
@@ -42,6 +50,8 @@ impl Family {
             Family::SenseVoice => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17.tar.bz2",
             Family::Whisper => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-small.tar.bz2",
             Family::WhisperMedium => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-medium.tar.bz2",
+            Family::CohereTranscribe => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-cohere-transcribe-14-lang-int8-2026-04-01.tar.bz2",
+            Family::CanaryFlash => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2",
         }
     }
 
@@ -53,6 +63,8 @@ impl Family {
             Family::SenseVoice => 255 * 1024 * 1024,
             Family::Whisper => 500 * 1024 * 1024,
             Family::WhisperMedium => 1_550 * 1024 * 1024,
+            Family::CohereTranscribe => 2_400 * 1024 * 1024,
+            Family::CanaryFlash => 220 * 1024 * 1024,
         }
     }
 
@@ -61,6 +73,8 @@ impl Family {
             Family::Parakeet => "CC-BY-4.0 (NVIDIA Parakeet)",
             Family::SenseVoice => "Apache-2.0 (FunAudioLLM)",
             Family::Whisper | Family::WhisperMedium => "MIT (OpenAI Whisper)",
+            Family::CohereTranscribe => "Apache-2.0 (CohereLabs)",
+            Family::CanaryFlash => "CC-BY-4.0 (NVIDIA Canary)",
         }
     }
 
@@ -70,6 +84,8 @@ impl Family {
             Family::SenseVoice,
             Family::Whisper,
             Family::WhisperMedium,
+            Family::CohereTranscribe,
+            Family::CanaryFlash,
         ]
     }
 }
@@ -264,6 +280,11 @@ pub fn supports(family: Family, code: &str) -> bool {
     if code == AUTO {
         return true;
     }
+    match family {
+        Family::CohereTranscribe => return COHERE_LANGS.contains(&code),
+        Family::CanaryFlash => return CANARY_LANGS.contains(&code),
+        _ => {}
+    }
     language(code)
         .map(|language| language.family == family)
         .unwrap_or(false)
@@ -283,6 +304,32 @@ pub fn sense_voice_language(code: &str) -> String {
     match code {
         "zh" | "yue" | "ja" | "ko" | "en" => code.to_string(),
         _ => "auto".to_string(),
+    }
+}
+
+/// Languages Cohere Transcribe accepts. It needs an explicit code.
+pub const COHERE_LANGS: &[&str] = &[
+    "en", "es", "de", "fr", "it", "pt", "nl", "zh", "ja", "ko", "ar", "vi", "el", "pl",
+];
+
+/// Languages the Canary 180M Flash sherpa-onnx release covers.
+pub const CANARY_LANGS: &[&str] = &["en", "es", "de", "fr"];
+
+/// Value handed to sherpa-onnx's Cohere Transcribe config.
+pub fn cohere_language(code: &str) -> String {
+    if COHERE_LANGS.contains(&code) {
+        code.to_string()
+    } else {
+        "en".to_string()
+    }
+}
+
+/// Source language handed to sherpa-onnx's Canary config.
+pub fn canary_language(code: &str) -> String {
+    if CANARY_LANGS.contains(&code) {
+        code.to_string()
+    } else {
+        "en".to_string()
     }
 }
 

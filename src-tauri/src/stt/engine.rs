@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use sherpa_onnx::{
-    OfflineModelConfig, OfflineRecognizer, OfflineRecognizerConfig, OfflineSenseVoiceModelConfig,
+    OfflineCanaryModelConfig, OfflineCohereTranscribeModelConfig, OfflineModelConfig,
+    OfflineRecognizer, OfflineRecognizerConfig, OfflineSenseVoiceModelConfig,
     OfflineTransducerModelConfig, OfflineWhisperModelConfig,
 };
 
@@ -117,7 +118,10 @@ pub fn resolve(dir: &Path, family: Family) -> Result<ModelFiles> {
             joiner: by_role("joiner"),
             single: None,
         },
-        Family::Whisper | Family::WhisperMedium => ModelFiles {
+        Family::Whisper
+        | Family::WhisperMedium
+        | Family::CohereTranscribe
+        | Family::CanaryFlash => ModelFiles {
             tokens,
             encoder: by_role("encoder"),
             decoder: by_role("decoder"),
@@ -135,7 +139,11 @@ pub fn resolve(dir: &Path, family: Family) -> Result<ModelFiles> {
                 )));
             }
         }
-        Family::Parakeet | Family::Whisper | Family::WhisperMedium => {
+        Family::Parakeet
+        | Family::Whisper
+        | Family::WhisperMedium
+        | Family::CohereTranscribe
+        | Family::CanaryFlash => {
             if files.encoder.is_none() || files.decoder.is_none() {
                 return Err(Error::Model(format!(
                     "Model folder {} lacks encoder/decoder ONNX files",
@@ -183,6 +191,24 @@ fn build_config(files: &ModelFiles, family: Family, language: &str) -> OfflineRe
                 task: Some("transcribe".to_string()),
                 enable_token_timestamps: true,
                 ..Default::default()
+            };
+        }
+        Family::CohereTranscribe => {
+            model_config.cohere_transcribe = OfflineCohereTranscribeModelConfig {
+                encoder: files.encoder.as_ref().map(|p| path_string(p)),
+                decoder: files.decoder.as_ref().map(|p| path_string(p)),
+                language: Some(registry::cohere_language(language)),
+                use_punct: true,
+                use_itn: true,
+            };
+        }
+        Family::CanaryFlash => {
+            model_config.canary = OfflineCanaryModelConfig {
+                encoder: files.encoder.as_ref().map(|p| path_string(p)),
+                decoder: files.decoder.as_ref().map(|p| path_string(p)),
+                src_lang: Some(registry::canary_language(language)),
+                tgt_lang: Some("en".to_string()),
+                use_pnc: true,
             };
         }
     }

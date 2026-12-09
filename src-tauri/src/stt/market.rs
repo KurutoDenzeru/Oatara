@@ -42,6 +42,7 @@ pub struct AsrMarketModel {
     pub license: String,
     pub library: Option<String>,
     pub last_modified: Option<String>,
+    pub created_at: Option<String>,
     pub url: String,
     /// Hub organization or user avatar. The endpoint redirects to the image.
     pub avatar_url: String,
@@ -62,6 +63,8 @@ struct HubModel {
     gated: Option<serde_json::Value>,
     #[serde(default, rename = "lastModified")]
     last_modified: Option<String>,
+    #[serde(default, rename = "createdAt")]
+    created_at: Option<String>,
 }
 
 fn license_of(tags: &[String]) -> Option<&str> {
@@ -97,22 +100,34 @@ fn to_market(model: HubModel) -> Option<AsrMarketModel> {
         likes: model.likes,
         license,
         last_modified: model.last_modified,
+        created_at: model.created_at,
         library: model.library_name,
         url,
         avatar_url,
     })
 }
 
+/// Notable open-weight models the download ranking misses. Each id is
+/// fetched on its own and merged in; a failed fetch never blocks the list.
+const CURATED: &[&str] = &[
+    "CohereLabs/cohere-transcribe-2.0",
+    "CohereLabs/cohere-transcribe-03-2026",
+    "nvidia/canary-180m-flash",
+    "Qwen/Qwen3-ASR-1.7B",
+];
+
 /// Fetch the most downloaded open-weight ASR models from the Hub.
 pub async fn fetch_market(query: Option<&str>) -> Result<Vec<AsrMarketModel>> {
     let client = reqwest::Client::builder()
         .user_agent("muesli/0.1")
         .build()?;
+    // `full=true` carries lastModified and gated; the plain list omits them.
     let mut request = client.get(HUB_API).query(&[
         ("pipeline_tag", "automatic-speech-recognition"),
         ("sort", "downloads"),
         ("direction", "-1"),
         ("limit", "100"),
+        ("full", "true"),
     ]);
     if let Some(query) = query.map(str::trim).filter(|value| !value.is_empty()) {
         request = request.query(&[("search", query)]);
@@ -125,7 +140,31 @@ pub async fn fetch_market(query: Option<&str>) -> Result<Vec<AsrMarketModel>> {
         )));
     }
     let models: Vec<HubModel> = response.json().await?;
-    Ok(models.into_iter().filter_map(to_market).collect())
+    let mut market: Vec<AsrMarketModel> = models.into_iter().filter_map(to_market).collect();
+
+    for id in CURATED {
+        if market.iter().any(|model| model.id == *id) {
+            continue;
+        }
+        let Ok(response) = client
+            .get(format!("{HUB_API}/{id}"))
+            .query(&[("full", "true")])
+            .send()
+            .await
+        else {
+            continue;
+        };
+        if !response.status().is_success() {
+            continue;
+        }
+        let Ok(model) = response.json::<HubModel>().await else {
+            continue;
+        };
+        if let Some(model) = to_market(model) {
+            market.push(model);
+        }
+    }
+    Ok(market)
 }
 
 #[cfg(test)]
@@ -141,6 +180,7 @@ mod tests {
             library_name: Some("transformers".into()),
             gated,
             last_modified: Some("2026-01-01T00:00:00.000Z".into()),
+            created_at: Some("2025-01-01T00:00:00.000Z".into()),
         }
     }
 

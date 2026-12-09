@@ -120,6 +120,9 @@ export function ModelMark({
   if (family === "sense_voice") {
     return <BrandIcon icon={siAlibabacloud} className={className} />
   }
+  if (family === "canary_flash") {
+    return <BrandIcon icon={siNvidia} className={className} />
+  }
   return (
     <AudioLines
       className={cn("size-4 shrink-0", className)}

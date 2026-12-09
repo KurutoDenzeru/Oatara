@@ -118,6 +118,8 @@ const FAMILY_OPTIONS: { value: string; label: string }[] = [
   { value: "sense_voice", label: "SenseVoice" },
   { value: "whisper", label: "Whisper small (fast)" },
   { value: "whisper_medium", label: "Whisper medium (accurate)" },
+  { value: "cohere_transcribe", label: "Cohere Transcribe (14 languages)" },
+  { value: "canary_flash", label: "NVIDIA Canary 180M Flash" },
 ]
 
 const ABOUT_LINKS = [

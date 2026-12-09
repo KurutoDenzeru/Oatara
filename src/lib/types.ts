@@ -1,4 +1,10 @@
-export type Family = "parakeet" | "sense_voice" | "whisper"
+export type Family =
+  | "parakeet"
+  | "sense_voice"
+  | "whisper"
+  | "whisper_medium"
+  | "cohere_transcribe"
+  | "canary_flash"
 
 export type Quality = "high" | "medium"
 
@@ -37,6 +43,7 @@ export interface AsrMarketModel {
   downloads: number
   likes: number
   lastModified: string | null
+  createdAt: string | null
   license: string
   library: string | null
   url: string

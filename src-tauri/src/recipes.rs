@@ -45,6 +45,31 @@ pub const BUILTINS: &[Builtin] = &[
         instructions: "Write a project status note: progress, risks, blockers, decisions, and \
                       next steps. Use short plain sentences.",
     },
+    Builtin {
+        id: "sales_call",
+        name: "Sales call",
+        instructions:
+            "Write sales notes: the problem, objections, buying signals, and agreed next steps. \
+                      Quote the customer words that matter.",
+    },
+    Builtin {
+        id: "interview",
+        name: "Interview",
+        instructions: "Write interview notes: questions asked, answers in short quotes, and \
+                      signals to follow up on.",
+    },
+    Builtin {
+        id: "lecture",
+        name: "Lecture notes",
+        instructions: "Write study notes from the talk: key concepts, definitions, and examples \
+                      in the order presented.",
+    },
+    Builtin {
+        id: "brainstorm",
+        name: "Brainstorm",
+        instructions: "Collect the ideas as a list, grouped by theme. Mark the ideas the \
+                      group picked to explore.",
+    },
 ];
 
 /// Instructions for a recipe id: a builtin or a custom saved recipe.
