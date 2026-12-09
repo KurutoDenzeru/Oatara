@@ -16,7 +16,6 @@ import {
   Search as SearchIcon,
   Trash2,
   Plus,
-  Square,
 } from "lucide-react"
 import { listen } from "@tauri-apps/api/event"
 import { useEffect } from "react"
@@ -65,8 +64,7 @@ import {
 import { useQuery } from "@/hooks/use-query"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { formatTimestamp } from "@/lib/format"
-import type { Folder, RecordingStatus } from "@/lib/types"
+import type { Folder } from "@/lib/types"
 import { AskDock } from "@/components/ask-dock"
 import { MuesliMark } from "@/components/muesli-mark"
 
@@ -81,11 +79,9 @@ export type View =
 export interface AppShellProps {
   view: View
   onNavigate: (view: View) => void
-  recording: RecordingStatus
   collapsed: boolean
   onToggleSidebar: () => void
   onPalette: () => void
-  onStopRecording: () => void
   /** True when the OS material is applied behind a translucent veil. */
   material: boolean
   children: ReactNode
@@ -116,11 +112,9 @@ const NAV = [
 export function AppShell({
   view,
   onNavigate,
-  recording,
   collapsed,
   onToggleSidebar,
   onPalette,
-  onStopRecording,
   material,
   children,
 }: AppShellProps) {
@@ -307,24 +301,6 @@ export function AppShell({
               <PanelLeftClose className="size-4" strokeWidth={1.75} />
             )}
           </IconButton>
-
-          <div className="ml-auto flex items-center gap-2">
-            {recording.active ? (
-              <button
-                type="button"
-                onClick={() => onNavigate({ name: "record" })}
-                className="flex items-center gap-2 rounded-full border border-recording/25 bg-recording/5 py-1 pr-2.5 pl-2 text-2xs font-medium text-recording"
-              >
-                <span className="relative flex size-1.5">
-                  <span className="absolute inline-flex size-1.5 animate-ping rounded-full bg-recording/70" />
-                  <span className="relative inline-flex size-1.5 rounded-full bg-recording" />
-                </span>
-                <span className="font-mono tabular-nums">
-                  {formatTimestamp(recording.elapsedMs)}
-                </span>
-              </button>
-            ) : null}
-          </div>
         </header>
 
         <div className="flex min-h-0 flex-1">
@@ -715,43 +691,6 @@ export function AppShell({
                 collapsed ? "px-2 pb-4" : "px-3 pb-4"
               )}
             >
-              {recording.active ? (
-                collapsed ? (
-                  <div
-                    className="flex justify-center"
-                    role="status"
-                    aria-label={t("record.recording")}
-                  >
-                    <span className="relative flex size-2.5">
-                      <span className="absolute inline-flex size-2.5 animate-ping rounded-full bg-recording/70" />
-                      <span className="relative inline-flex size-2.5 rounded-full bg-recording" />
-                    </span>
-                  </div>
-                ) : (
-                  <div className="rounded-lg border border-recording/25 bg-recording/5 px-3 py-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-2xs font-semibold tracking-wide text-recording uppercase">
-                        <span className="relative flex size-1.5">
-                          <span className="absolute inline-flex size-1.5 animate-ping rounded-full bg-recording/70" />
-                          <span className="relative inline-flex size-1.5 rounded-full bg-recording" />
-                        </span>
-                        {t("record.recording")}
-                      </span>
-                      <IconButton
-                        label={t("record.stop")}
-                        onClick={onStopRecording}
-                        className="size-6 text-recording hover:bg-recording/10 hover:text-recording"
-                      >
-                        <Square className="size-3" strokeWidth={2.5} />
-                      </IconButton>
-                    </div>
-                    <div className="mt-1 font-mono text-lg font-medium tabular-nums">
-                      {formatTimestamp(recording.elapsedMs)}
-                    </div>
-                  </div>
-                )
-              ) : null}
-
               {collapsed ? (
                 <RailTooltip label={`${t("nav.settings")} · ⌘3`}>
                   <button

@@ -346,11 +346,9 @@ function DesktopApp() {
       <AppShell
         view={view}
         onNavigate={navigate}
-        recording={recording.status}
         collapsed={collapsed}
         onToggleSidebar={toggleSidebar}
         onPalette={() => setPaletteOpen(true)}
-        onStopRecording={() => void stopAndOpen()}
         material={materialApplied}
       >
         <div key={dataVersion} className="contents">

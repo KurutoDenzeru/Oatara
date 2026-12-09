@@ -3,25 +3,14 @@ import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
 import { AppShell, type AppShellProps } from "@/components/app-shell"
-import type { RecordingStatus } from "@/lib/types"
-
-const idle: RecordingStatus = {
-  active: false,
-  meetingId: null,
-  elapsedMs: 0,
-  micLevel: 0,
-  systemLevel: 0,
-}
 
 function props(overrides: Partial<AppShellProps> = {}): AppShellProps {
   return {
     view: { name: "meetings" },
     onNavigate: vi.fn(),
-    recording: idle,
     collapsed: false,
     onToggleSidebar: vi.fn(),
     onPalette: vi.fn(),
-    onStopRecording: vi.fn(),
     material: false,
     children: <p>content</p>,
     ...overrides,
@@ -97,46 +86,5 @@ describe("AppShell", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Search" }))
     expect(onPalette).toHaveBeenCalled()
-  })
-
-  it("shows the live recording with a stop control", async () => {
-    const onStopRecording = vi.fn()
-    render(
-      <AppShell
-        {...props({
-          recording: {
-            ...idle,
-            active: true,
-            meetingId: "m1",
-            elapsedMs: 125_000,
-          },
-          onStopRecording,
-        })}
-      />
-    )
-
-    expect(screen.getAllByText("2:05").length).toBeGreaterThan(0)
-    await userEvent.click(screen.getByRole("button", { name: "Stop and save" }))
-    expect(onStopRecording).toHaveBeenCalled()
-  })
-
-  it("keeps a recording dot visible while collapsed", () => {
-    render(
-      <AppShell
-        {...props({
-          collapsed: true,
-          recording: {
-            ...idle,
-            active: true,
-            meetingId: "m1",
-            elapsedMs: 5_000,
-          },
-        })}
-      />
-    )
-
-    // The rail keeps a dot, and the header keeps the time.
-    expect(screen.getByLabelText("Recording")).toBeInTheDocument()
-    expect(screen.getByText("0:05")).toBeInTheDocument()
   })
 })
