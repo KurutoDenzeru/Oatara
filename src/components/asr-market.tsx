@@ -413,7 +413,7 @@ export function AsrModelsList({
     return (
       <div
         key={model.id}
-        className="flex items-center gap-3 py-5 first:pt-0 last:pb-0"
+        className="flex items-center gap-3 py-4 first:pt-0 last:pb-0"
       >
         <span className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
           <ModelMark family={model.family} className="size-4" />
@@ -438,7 +438,7 @@ export function AsrModelsList({
           <p className="text-xs text-muted-foreground">
             {t("settings.license")}: {model.license}
           </p>
-          <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground tabular-nums">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
             <span>
               {model.installed
                 ? t("settings.sizeOnDisk", {
@@ -455,10 +455,12 @@ export function AsrModelsList({
                 })}
               </span>
             ) : null}
-            {updated ? (
-              <span>{t("settings.asrUpdated", { date: updated })}</span>
-            ) : null}
           </div>
+          {updated ? (
+            <p className="text-xs text-muted-foreground">
+              {t("settings.asrUpdated", { date: updated })}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex shrink-0 items-center">
@@ -559,7 +561,7 @@ export function AsrModelsList({
     return (
       <div
         key={model.id}
-        className="relative flex items-center gap-3 py-5 first:pt-0 last:pb-0"
+        className="relative flex items-center gap-3 py-4 first:pt-0 last:pb-0"
       >
         {hasVendorMark(model.id) ? (
           <span className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
@@ -596,7 +598,7 @@ export function AsrModelsList({
             {model.author}
             {model.library ? ` · ${model.library}` : ""}
           </p>
-          <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted-foreground tabular-nums">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
             {model.sizeBytes > 0 ? (
               <span>
                 {t("settings.sizeDownload", {
@@ -610,10 +612,12 @@ export function AsrModelsList({
             <span>
               {t("settings.asrLikes", { count: compact(model.likes) })}
             </span>
-            {updated ? (
-              <span>{t("settings.asrUpdated", { date: updated })}</span>
-            ) : null}
           </div>
+          {updated ? (
+            <p className="text-xs text-muted-foreground">
+              {t("settings.asrUpdated", { date: updated })}
+            </p>
+          ) : null}
         </div>
         <div className="flex shrink-0 items-center overflow-hidden rounded-full border border-border">
           {downloaded.has(model.id) ? (
