@@ -106,9 +106,9 @@ fn is_gated(gated: &Option<serde_json::Value>) -> bool {
     }
 }
 
-/// Whether sherpa-onnx can run this repo as-is: ONNX encoder and decoder (or a
-/// single model file) plus a tokens text file. Safetensors and GGUF repos
-/// stay downloadable references only.
+/// Whether this app can run the repo as-is: a sherpa-onnx ONNX layout
+/// (encoder and decoder, or one model file, plus tokens) or a ggml Whisper
+/// binary. Safetensors repos stay downloadable references only.
 fn runnable(siblings: &[HubSibling]) -> bool {
     let has_onnx = |needle: &str| {
         siblings.iter().any(|sibling| {
@@ -120,7 +120,11 @@ fn runnable(siblings: &[HubSibling]) -> bool {
         let name = sibling.rfilename.to_lowercase();
         !name.contains('/') && name.ends_with(".txt") && name.contains("token")
     });
-    has_tokens && ((has_onnx("encoder") && has_onnx("decoder")) || has_onnx("model"))
+    let has_ggml = siblings.iter().any(|sibling| {
+        let name = sibling.rfilename.to_lowercase();
+        !name.contains('/') && name.starts_with("ggml") && name.ends_with(".bin")
+    });
+    has_ggml || (has_tokens && ((has_onnx("encoder") && has_onnx("decoder")) || has_onnx("model")))
 }
 
 fn to_market(model: HubModel) -> Option<AsrMarketModel> {
@@ -570,6 +574,7 @@ mod tests {
         ];
         assert!(runnable(&onnx));
         assert!(runnable(&[sibling("model.onnx"), sibling("tokens.txt")]));
+        assert!(runnable(&[sibling("ggml-tiny.bin")]));
         assert!(!runnable(&[
             sibling("model.safetensors"),
             sibling("tokenizer.json"),

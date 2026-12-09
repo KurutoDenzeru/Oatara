@@ -5,6 +5,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::Serialize;
 use sherpa_onnx::{
@@ -392,6 +393,121 @@ pub fn transcribe(
     }
 
     Ok(dedupe_seams(segments))
+}
+
+#[derive(Debug)]
+/// A resolved model: sherpa-onnx ONNX files, or one ggml Whisper file.
+pub enum EngineFiles {
+    Sherpa(ModelFiles),
+    Ggml(PathBuf),
+}
+
+/// First root-level ggml Whisper model file in a folder, if any.
+pub fn ggml_model(dir: &Path) -> Option<PathBuf> {
+    let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension().is_some_and(|ext| ext == "bin")
+                && path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.to_lowercase().starts_with("ggml"))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().next()
+}
+
+/// Downloaded market repo holding a ggml Whisper model, if any.
+pub fn ggml_in_market(root: &Path) -> Option<PathBuf> {
+    let authors = std::fs::read_dir(root.join("market")).ok()?;
+    let mut repos: Vec<PathBuf> = Vec::new();
+    for author in authors.flatten() {
+        let Ok(names) = std::fs::read_dir(author.path()) else {
+            continue;
+        };
+        for name in names.flatten() {
+            if name.path().is_dir()
+                && name
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|value| value.to_lowercase().contains("whisper"))
+            {
+                repos.push(name.path());
+            }
+        }
+    }
+    repos.sort();
+    repos.into_iter().find_map(|dir| ggml_model(&dir))
+}
+
+/// Transcribe a mono 16 kHz WAV with a ggml Whisper model.
+pub fn transcribe_ggml(
+    wav: &Path,
+    model: &Path,
+    language: &str,
+    progress: &Arc<dyn Fn(u32, u32) + Send + Sync>,
+) -> Result<Vec<RawSegment>> {
+    let (sample_rate, samples) = crate::audio::wav::read_mono(wav)?;
+    if samples.is_empty() {
+        return Err(Error::Audio("Recording is empty".into()));
+    }
+    let samples = if sample_rate == TARGET_RATE {
+        samples
+    } else {
+        crate::audio::resample::resample(&samples, sample_rate, TARGET_RATE)
+    };
+
+    let load_error = |error: whisper_rs::WhisperError| {
+        Error::Model(format!(
+            "whisper.cpp could not load the ggml model: {error}"
+        ))
+    };
+    let ctx = whisper_rs::WhisperContext::new_with_params(
+        model,
+        whisper_rs::WhisperContextParameters::default(),
+    )
+    .map_err(load_error)?;
+    let mut state = ctx.create_state().map_err(load_error)?;
+
+    let mut params = whisper_rs::FullParams::new(whisper_rs::SamplingStrategy::BeamSearch {
+        beam_size: 5,
+        patience: -1.0,
+    });
+    let whisper_language = registry::whisper_language(language);
+    params.set_language(whisper_language.as_deref());
+    params.set_n_threads(4);
+    params.set_print_progress(false);
+    params.set_print_realtime(false);
+    let progress_cb = progress.clone();
+    params.set_progress_callback_safe(move |percent: i32| {
+        progress_cb((percent.max(0) as u32).min(100), 100);
+    });
+
+    state
+        .full(params, &samples)
+        .map_err(|error| Error::Model(format!("whisper.cpp failed: {error}")))?;
+    progress(100, 100);
+
+    Ok(state
+        .as_iter()
+        .filter_map(|segment| {
+            let text = segment
+                .to_str_lossy()
+                .map(|value| value.trim().to_string())
+                .unwrap_or_default();
+            if text.is_empty() {
+                return None;
+            }
+            Some(RawSegment {
+                start_ms: (segment.start_timestamp() * 10).max(0) as u64,
+                end_ms: (segment.end_timestamp() * 10).max(0) as u64,
+                text,
+            })
+        })
+        .collect())
 }
 
 /// One long-lived recognizer for the live panel. Building it takes seconds, so

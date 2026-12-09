@@ -391,7 +391,7 @@ pub fn start_recording(
         Option<LiveOptions>,
         Option<Arc<dyn Fn(LiveSegment) + Send + Sync>>,
     ) = match live_engine {
-        Some((family, files)) => {
+        Some((family, engine::EngineFiles::Sherpa(files))) => {
             let handle = app.clone();
             let meeting_id = id.clone();
             (
@@ -413,7 +413,7 @@ pub fn start_recording(
                 })),
             )
         }
-        None => (None, None),
+        _ => (None, None),
     };
 
     let recorder_started = Recorder::start(RecordingOptions {
@@ -669,12 +669,20 @@ async fn run_transcription(
     let lang = language.clone();
     let base = PathBuf::from(&dir);
     let segments = tauri::async_runtime::spawn_blocking(move || {
-        let raw = engine::transcribe(&mixed, &files, family, &lang, &|done, total| {
+        let progress_cb: Arc<dyn Fn(u32, u32) + Send + Sync> = Arc::new(move |done, total| {
             let _ = handle.emit(
                 "transcription:progress",
                 serde_json::json!({ "meetingId": meeting_id, "done": done, "total": total }),
             );
-        })?;
+        });
+        let raw = match &files {
+            engine::EngineFiles::Sherpa(sherpa) => {
+                engine::transcribe(&mixed, sherpa, family, &lang, &*progress_cb)?
+            }
+            engine::EngineFiles::Ggml(model) => {
+                engine::transcribe_ggml(&mixed, model, &lang, &progress_cb)?
+            }
+        };
 
         let timeline = speaker_timeline(&base);
         let mut segments: Vec<TranscriptSegment> = raw
@@ -750,16 +758,25 @@ fn resolve_engine(
     models_root: &std::path::Path,
     language: &str,
     force: Option<Family>,
-) -> Result<(Family, engine::ModelFiles)> {
+) -> Result<(Family, engine::EngineFiles)> {
     let preferred = registry::family_for(language, force);
-    let load = |family: Family| {
+    let load = |family: Family| -> Result<engine::EngineFiles> {
         let dir = models_root.join(family.id());
-        engine::resolve(&dir, family).or_else(|_| {
-            market::family_dirs(models_root, family)
-                .iter()
-                .find_map(|repo| engine::resolve(repo, family).ok())
-                .ok_or_else(|| not_installed(family))
-        })
+        if let Ok(files) = engine::resolve(&dir, family) {
+            return Ok(engine::EngineFiles::Sherpa(files));
+        }
+        if let Some(files) = market::family_dirs(models_root, family)
+            .iter()
+            .find_map(|repo| engine::resolve(repo, family).ok())
+        {
+            return Ok(engine::EngineFiles::Sherpa(files));
+        }
+        if family == Family::Whisper {
+            if let Some(model) = engine::ggml_in_market(models_root) {
+                return Ok(engine::EngineFiles::Ggml(model));
+            }
+        }
+        Err(not_installed(family))
     };
 
     if let Ok(files) = load(preferred) {
@@ -1932,6 +1949,14 @@ fn family_status(models_root: &std::path::Path) -> Vec<FamilyStatus> {
                 bytes += install::dir_size(&repo);
             }
         }
+        if family == Family::Whisper {
+            if let Some(model) = engine::ggml_in_market(models_root) {
+                installed = true;
+                bytes += std::fs::metadata(&model)
+                    .map(|meta| meta.len())
+                    .unwrap_or(0);
+            }
+        }
         (installed, bytes)
     })
 }
@@ -2522,6 +2547,25 @@ mod tests {
             .find(|entry| entry.family == Family::CohereTranscribe)
             .unwrap();
         assert!(cohere.installed);
+    }
+
+    #[test]
+    fn falls_back_to_a_ggml_whisper_market_repo() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("market/ggerganov/whisper.cpp");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ggml-tiny.bin"), "").unwrap();
+
+        let (family, files) = resolve_engine(root.path(), "en", None).unwrap();
+        assert_eq!(family, Family::Whisper);
+        assert!(matches!(files, engine::EngineFiles::Ggml(_)));
+
+        let status = family_status(root.path());
+        let whisper = status
+            .iter()
+            .find(|entry| entry.family == Family::Whisper)
+            .unwrap();
+        assert!(whisper.installed);
     }
 
     #[test]

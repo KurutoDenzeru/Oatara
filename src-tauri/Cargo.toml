@@ -26,6 +26,7 @@ serde_json = "1"
 rusqlite = { version = "0.43", features = ["bundled"] }
 cpal = "0.18"
 sherpa-onnx = "2.0.3"
+whisper-rs = "0.16"
 fastembed = "7.8"
 # Same hub client fastembed uses; the app fetches the files itself so it can
 # show byte progress instead of a silent multi-minute pause.

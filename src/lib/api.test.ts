@@ -47,8 +47,16 @@ describe("api", () => {
         { options: { mic: true } },
       ],
       [api.stopRecording(), "stop_recording"],
-      [api.transcribe("m1"), "transcribe", { id: "m1", language: null }],
-      [api.transcribe("m1", "es"), "transcribe", { id: "m1", language: "es" }],
+      [
+        api.transcribe("m1"),
+        "transcribe",
+        { id: "m1", language: null, family: null },
+      ],
+      [
+        api.transcribe("m1", "es"),
+        "transcribe",
+        { id: "m1", language: "es", family: null },
+      ],
       [api.summarize("m1"), "summarize", { id: "m1", recipeId: null }],
       [
         api.summarize("m1", "actions"),
