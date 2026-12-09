@@ -1,4 +1,12 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import {
   CalendarDays,
   Mic,
@@ -44,7 +52,9 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
-import { LevelMeter as AudioLevelMeter } from "@/components/ui/level-meter"
+import { LiveWaveform } from "@/components/ui/live-waveform"
+import { createFrameEmitter, type FrameEmitter } from "@/lib/audio/frame-source"
+import type { VisualFrame } from "@/lib/audio/types"
 import {
   Select,
   SelectContent,
@@ -67,6 +77,7 @@ import {
 import type {
   CalendarEvent,
   DetectedMeeting,
+  Family,
   LiveSegment,
   MeetingListItem,
   Settings,
@@ -115,7 +126,7 @@ export function RecordView({
   const recent = useQuery(() => api.listMeetings(""), [])
   const stats = useQuery(api.stats, [recent.data])
   const models = useQuery(api.models, [])
-  const languages = useQuery(api.languages, [])
+  const aiModels = useQuery(() => api.aiModelsFor(settings), [settings])
   const [title, setTitle] = useState("")
   const [mic, setMic] = useState(settings.recordMic)
   const [system, setSystem] = useState(settings.recordSystem)
@@ -348,28 +359,27 @@ export function RecordView({
     onSaved(result.meeting.id)
   }, [notes, onSaved, recording])
 
-  const asrLabel = ((): string | null => {
-    const list = models.data ?? []
-    if (settings.forceFamily) {
-      return (
-        list.find((model) => model.family === settings.forceFamily)?.label ??
-        settings.forceFamily
-      )
+  const installedFamilies = (models.data ?? []).filter(
+    (model) => model.installed
+  )
+  const micVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
+  const systemVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
+  const micHistory = useRef(levelHistory())
+  const systemHistory = useRef(levelHistory())
+
+  useEffect(() => {
+    if (!active) {
+      return
     }
-    const preferredFamily =
-      settings.meetingLanguage === "auto"
-        ? "whisper"
-        : ((languages.data ?? []).find(
-            (language) => language.code === settings.meetingLanguage
-          )?.family ?? "whisper")
-    const preferred = list.find(
-      (model) => model.family === preferredFamily && model.installed
-    )
-    if (preferred) {
-      return preferred.label
-    }
-    return list.find((model) => model.installed)?.label ?? null
-  })()
+    pushLevel(micHistory.current, recording.status.micLevel, micVisual)
+    pushLevel(systemHistory.current, recording.status.systemLevel, systemVisual)
+  }, [
+    active,
+    micVisual,
+    recording.status.micLevel,
+    recording.status.systemLevel,
+    systemVisual,
+  ])
 
   return (
     <div className="animate-rise mx-auto flex w-full max-w-5xl flex-col gap-2 px-6 py-8 pb-28">
@@ -394,15 +404,65 @@ export function RecordView({
           {models.data ? (
             <>
               <MetaDot />
-              <span>
-                {t("record.asrModel")}: {asrLabel ?? t("record.noAsrModel")}
-              </span>
+              {installedFamilies.length > 0 ? (
+                <Select
+                  value={settings.forceFamily ?? "auto"}
+                  onValueChange={(value) =>
+                    void onSettings({
+                      ...settings,
+                      forceFamily: value === "auto" ? null : (value as Family),
+                    })
+                  }
+                >
+                  <SelectTrigger
+                    aria-label={t("record.asrModel")}
+                    className="h-7 gap-1.5 text-xs"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">{t("record.asrAuto")}</SelectItem>
+                    {installedFamilies.map((model) => (
+                      <SelectItem key={model.family} value={model.family}>
+                        {model.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <span>
+                  {t("record.asrModel")}: {t("record.noAsrModel")}
+                </span>
+              )}
             </>
           ) : null}
           <MetaDot />
-          <span>
-            {t("record.aiModel")}: {settings.aiModel || t("record.noAiModel")}
-          </span>
+          {aiModels.data && aiModels.data.length > 0 ? (
+            <Select
+              value={settings.aiModel}
+              onValueChange={(value) =>
+                void onSettings({ ...settings, aiModel: value })
+              }
+            >
+              <SelectTrigger
+                aria-label={t("record.aiModel")}
+                className="h-7 gap-1.5 text-xs"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {aiModels.data.map((model) => (
+                  <SelectItem key={model.id} value={model.id}>
+                    {model.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          ) : (
+            <span>
+              {t("record.aiModel")}: {settings.aiModel || t("record.noAiModel")}
+            </span>
+          )}
         </p>
       </header>
 
@@ -522,10 +582,12 @@ export function RecordView({
             <LevelMeter
               label={t("record.mic")}
               value={recording.status.micLevel}
+              source={micVisual}
             />
             <LevelMeter
               label={t("record.system")}
               value={recording.status.systemLevel}
+              source={systemVisual}
             />
           </div>
 
@@ -1016,7 +1078,40 @@ function SourceRow({
   )
 }
 
-function LevelMeter({ label, value }: { label: string; value: number }) {
+function levelHistory() {
+  return { ring: new Float32Array(120), pos: 0, count: 0 }
+}
+
+function pushLevel(
+  state: ReturnType<typeof levelHistory>,
+  level: number,
+  emitter: FrameEmitter<VisualFrame>
+) {
+  const db = 20 * Math.log10(Math.max(level, 1e-6))
+  const scaled = Math.min(1, Math.max(0, (db + 60) / 48))
+  state.ring[state.pos] = scaled
+  state.pos = (state.pos + 1) % state.ring.length
+  state.count = Math.min(state.count + 1, state.ring.length)
+  emitter.emit({
+    bands: new Float32Array(0),
+    history: state.ring,
+    historyStart: state.count < state.ring.length ? 0 : state.pos,
+    historyLength: state.count,
+    historyUpdatedAt: performance.now(),
+    historyIntervalMs: 800,
+    peakDb: db,
+  })
+}
+
+function LevelMeter({
+  label,
+  value,
+  source,
+}: {
+  label: string
+  value: number
+  source: FrameEmitter<VisualFrame>
+}) {
   // RMS is linear, and quiet speech sits around 0.02. A dB curve is what makes
   // the bar move with the voice instead of hugging zero: -60 dB is silence and
   // -12 dB is a healthy speaking level.
@@ -1031,11 +1126,11 @@ function LevelMeter({ label, value }: { label: string; value: number }) {
           {Math.round(scaled * 100)}
         </span>
       </div>
-      <AudioLevelMeter
+      <LiveWaveform
         aria-label={label}
-        peakDb={db}
-        variant="segmented"
-        className="w-full"
+        className="h-12 w-full"
+        mode="scrolling"
+        source={source}
       />
     </div>
   )

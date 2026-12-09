@@ -67,6 +67,9 @@ vi.mock("@/lib/api", () => ({
         quality: "high",
       },
     ]),
+    aiModelsFor: vi.fn(async () => [
+      { id: "gpt-4o-mini", name: "gpt-4o-mini" },
+    ]),
   },
   events: {
     transcriptionProgress: vi.fn(async () => () => {}),
@@ -221,9 +224,11 @@ describe("RecordView", () => {
   it("shows the current speech and AI notes models", async () => {
     setup()
     expect(
-      await screen.findByText("Speech model: Whisper small")
+      await screen.findByRole("combobox", { name: "Speech model" })
     ).toBeInTheDocument()
-    expect(screen.getByText("AI notes model: gpt-4o-mini")).toBeInTheDocument()
+    expect(
+      screen.getByRole("combobox", { name: "AI notes model" })
+    ).toBeInTheDocument()
   })
   it("requires at least one audio source", async () => {
     setup()

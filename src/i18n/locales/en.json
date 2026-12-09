@@ -18,6 +18,7 @@
   "record": {
     "subtitle": "Captures this Mac's microphone and system audio. No bot joins the call.",
     "asrModel": "Speech model",
+    "asrAuto": "Automatic",
     "noAsrModel": "None installed",
     "aiModel": "AI notes model",
     "noAiModel": "Not set",
