@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { SettingsView } from "@/components/settings-view"
 import { ThemeProvider } from "@/components/theme-provider"
 import type {
+  AsrMarketModel,
   FamilyStatus,
   Language,
   Settings,
@@ -18,10 +19,10 @@ const mocks = vi.hoisted(() => ({
   installModel: vi.fn(),
   uninstallModel: vi.fn(),
   recipes: vi.fn(async () => []),
-  downloadedMarketModels: vi.fn(async () => []),
+  downloadedMarketModels: vi.fn(async (): Promise<string[]> => []),
   downloadMarketModel: vi.fn(async () => []),
   removeMarketModel: vi.fn(async () => []),
-  asrMarket: vi.fn(async () => []),
+  asrMarket: vi.fn(async (): Promise<AsrMarketModel[]> => []),
   calendarStatus: vi.fn(),
   requestCalendarAccess: vi.fn(),
   openCalendarSettings: vi.fn(),
@@ -376,6 +377,45 @@ describe("SettingsView", () => {
     )
     await waitFor(() =>
       expect(mocks.uninstallModel).toHaveBeenCalledWith("parakeet")
+    )
+  })
+
+  it("confirms before it uninstalls downloaded market files", async () => {
+    mocks.asrMarket.mockResolvedValue([
+      {
+        id: "acme/acme-voice-base",
+        author: "acme",
+        name: "acme-voice-base",
+        downloads: 1200,
+        likes: 12,
+        lastModified: "2026-12-07T00:00:00.000Z",
+        createdAt: null,
+        trendingScore: null,
+        sizeBytes: 250_000_000,
+        license: "apache-2.0",
+        library: null,
+        url: "https://huggingface.co/acme/acme-voice-base",
+        avatarUrl: "",
+      },
+    ])
+    mocks.downloadedMarketModels.mockResolvedValue(["acme/acme-voice-base"])
+    setup()
+    await openTab("Models")
+
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Uninstall: acme/acme-voice-base",
+      })
+    )
+    expect(mocks.removeMarketModel).not.toHaveBeenCalled()
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Uninstall" })
+    )
+    await waitFor(() =>
+      expect(mocks.removeMarketModel).toHaveBeenCalledWith(
+        "acme/acme-voice-base"
+      )
     )
   })
 

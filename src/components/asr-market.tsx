@@ -19,6 +19,16 @@ import { toast } from "sonner"
 
 import { AiModelMark, ModelMark } from "@/components/brand-icon"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -343,14 +353,22 @@ export function AsrModelsList({
   }
 
   const removeDownloaded = async (model: AsrMarketModel) => {
+    setRemovingId(model.id)
     try {
       setDownloadedExtra(await api.removeMarketModel(model.id))
     } catch {
       toast.error(t("settings.asrMarketError"))
+    } finally {
+      setRemovingId(null)
     }
   }
 
   const [pausedIds, setPausedIds] = useState<ReadonlySet<string>>(new Set())
+
+  const [confirmRemove, setConfirmRemove] = useState<AsrMarketModel | null>(
+    null
+  )
+  const [removingId, setRemovingId] = useState<string | null>(null)
 
   const togglePause = async (model: AsrMarketModel) => {
     const paused = !pausedIds.has(model.id)
@@ -620,13 +638,18 @@ export function AsrModelsList({
           ) : null}
         </div>
         <div className="flex shrink-0 items-center overflow-hidden rounded-full border border-border">
-          {downloaded.has(model.id) ? (
+          {removingId === model.id ? (
+            <span className="flex h-8 items-center gap-1.5 rounded-l-full px-3 text-xs font-medium">
+              <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
+              {t("settings.asrUninstalling")}
+            </span>
+          ) : downloaded.has(model.id) ? (
             <button
               type="button"
               className="flex h-8 items-center gap-1.5 rounded-l-full px-3 text-xs font-medium transition-colors hover:bg-accent"
               aria-label={`${t("settings.asrRemove")}: ${model.id}`}
               title={t("settings.asrRemove")}
-              onClick={() => void removeDownloaded(model)}
+              onClick={() => setConfirmRemove(model)}
             >
               <Trash2 className="size-3.5" strokeWidth={1.75} />
               {t("settings.asrRemove")}
@@ -696,6 +719,11 @@ export function AsrModelsList({
             }
             className="absolute right-0 bottom-0 left-0 h-1 rounded-none"
           />
+        ) : null}
+        {removingId === model.id ? (
+          <div className="absolute right-0 bottom-0 left-0 h-1 overflow-hidden bg-muted">
+            <div className="animate-remove-slide h-full w-1/3 bg-primary" />
+          </div>
         ) : null}
       </div>
     )
@@ -853,6 +881,43 @@ export function AsrModelsList({
           </Button>
         </div>
       ) : null}
+
+      <AlertDialog
+        open={confirmRemove !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfirmRemove(null)
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("settings.uninstallTitle", {
+                model: confirmRemove ? marketTitle(confirmRemove) : "",
+              })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("settings.uninstallBody")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={
+                confirmRemove !== null && removingId === confirmRemove.id
+              }
+              onClick={() => {
+                if (confirmRemove) {
+                  void removeDownloaded(confirmRemove)
+                }
+              }}
+            >
+              {t("settings.asrRemove")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
