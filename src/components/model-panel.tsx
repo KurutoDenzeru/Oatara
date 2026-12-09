@@ -76,6 +76,24 @@ type Catalog = {
 // Reopening paints from here; a stale entry refreshes in the background.
 const CATALOG_TTL_MS = 5 * 60_000
 const catalogCache = new Map<string, { at: number; value: Catalog }>()
+
+const SOURCE_STORAGE_KEY = "muesli:model-source"
+
+function storedSource(): Source | null {
+  try {
+    return decodeSource(localStorage.getItem(SOURCE_STORAGE_KEY) ?? "")
+  } catch {
+    return null
+  }
+}
+
+function rememberSource(source: Source) {
+  try {
+    localStorage.setItem(SOURCE_STORAGE_KEY, encodeSource(source))
+  } catch {
+    // Storage can be unavailable in some webviews.
+  }
+}
 const nowMs = () => Date.now()
 
 export function ModelPanel({
@@ -109,6 +127,11 @@ export function ModelPanel({
   const [favoritesView, setFavoritesView] = useState(false)
 
   const providers = customProvidersOf(settings)
+  // A stock migrated entry (no name, no key) is not a user provider.
+  const railProviders = providers.filter(
+    (entry) =>
+      !(entry.id === "default" && !entry.name.trim() && !entry.apiKey.trim())
+  )
   const currentSource: Source =
     settings.aiProvider === "acp"
       ? { kind: "agent", command: settings.aiAcpCommand }
@@ -116,10 +139,37 @@ export function ModelPanel({
           kind: "provider",
           provider:
             settings.activeCustomProviderId ??
-            providers[0]?.id ??
+            railProviders[0]?.id ??
             settings.aiProvider,
         }
-  const [active, setActive] = useState<Source>(currentSource)
+  const [active, setActive] = useState<Source>(() => {
+    const stored = storedSource()
+    if (
+      stored?.kind === "provider" &&
+      railProviders.some((entry) => entry.id === stored.provider)
+    ) {
+      return stored
+    }
+    const agents = visibleAgents(settings.enabledAgents)
+    if (
+      stored?.kind === "agent" &&
+      agents.some((agent) => agent.command === stored.command)
+    ) {
+      return stored
+    }
+    if (
+      currentSource.kind === "provider" &&
+      !railProviders.some((entry) => entry.id === currentSource.provider)
+    ) {
+      if (railProviders[0]) {
+        return { kind: "provider", provider: railProviders[0].id }
+      }
+      if (agents[0]) {
+        return { kind: "agent", command: agents[0].command }
+      }
+    }
+    return currentSource
+  })
   const activeKey = sourceKey(active)
   const favorites = useMemo(
     () => settings.favoriteModels ?? [],
@@ -323,6 +373,7 @@ export function ModelPanel({
             aria-label={label}
             onClick={() => {
               setActive(source)
+              rememberSource(source)
               setFavoritesView(false)
               setQuery("")
               void load(source)
@@ -378,7 +429,7 @@ export function ModelPanel({
         <PopoverContent
           align="end"
           side="top"
-          className="w-[min(620px,94vw)] overflow-hidden p-0"
+          className="w-[min(440px,94vw)] overflow-hidden p-0"
           onKeyDown={(event) => {
             if (!event.metaKey) {
               return
@@ -429,14 +480,18 @@ export function ModelPanel({
                 {t("home.askFavorites")}
               </TooltipContent>
             </Tooltip>
-            <span className="mx-1 h-6 w-px shrink-0 bg-border" />
-            {providers.map((entry) =>
-              railItem(
-                { kind: "provider", provider: entry.id },
-                entry.name || entry.id,
-                <ProviderMark provider={entry.shape} className="size-4" />
-              )
-            )}
+            {railProviders.length > 0 ? (
+              <>
+                <span className="mx-1 h-6 w-px shrink-0 bg-border" />
+                {railProviders.map((entry) =>
+                  railItem(
+                    { kind: "provider", provider: entry.id },
+                    entry.name || entry.id,
+                    <ProviderMark provider={entry.shape} className="size-4" />
+                  )
+                )}
+              </>
+            ) : null}
             <span className="mx-1 h-6 w-px shrink-0 bg-border" />
             {enabledAgents.map((agent) =>
               railItem(

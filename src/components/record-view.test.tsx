@@ -227,7 +227,7 @@ describe("RecordView", () => {
       await screen.findByRole("combobox", { name: "Speech model" })
     ).toBeInTheDocument()
     expect(
-      screen.getByRole("combobox", { name: "AI notes model" })
+      screen.getByRole("button", { name: "AI notes model" })
     ).toBeInTheDocument()
 
     await userEvent.click(

@@ -53,9 +53,11 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { LiveWaveform } from "@/components/ui/live-waveform"
+import { ModelPanel } from "@/components/model-panel"
 import { createFrameEmitter, type FrameEmitter } from "@/lib/audio/frame-source"
 import type { VisualFrame } from "@/lib/audio/types"
 import { levelHistory, pushLevel } from "@/lib/level-history"
+import { applyProviderSelection } from "@/lib/ai"
 import {
   Select,
   SelectContent,
@@ -127,22 +129,6 @@ export function RecordView({
   const recent = useQuery(() => api.listMeetings(""), [])
   const stats = useQuery(api.stats, [recent.data])
   const models = useQuery(api.models, [])
-  const aiSource = useQuery(async () => {
-    if (settings.aiProvider === "acp") {
-      const catalog = await api.aiCatalog(settings)
-      return { models: catalog.models, acp: true }
-    }
-    const models = await api.aiModelsFor(settings)
-    if (models.length > 0 || !settings.aiAcpCommand) {
-      return { models, acp: false }
-    }
-    const catalog = await api.aiCatalog({
-      ...settings,
-      aiProvider: "acp",
-      aiModel: "",
-    })
-    return { models: catalog.models, acp: true }
-  }, [settings])
   const [title, setTitle] = useState("")
   const [mic, setMic] = useState(settings.recordMic)
   const [system, setSystem] = useState(settings.recordSystem)
@@ -378,8 +364,6 @@ export function RecordView({
   const installedFamilies = (models.data ?? []).filter(
     (model) => model.installed
   )
-  const aiOptions = aiSource.data?.models ?? []
-  const aiFromAcp = aiSource.data?.acp ?? false
   const micVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
   const systemVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
   const micHistory = useRef(levelHistory())
@@ -424,88 +408,6 @@ export function RecordView({
               </span>
             </>
           ) : null}
-          {models.data ? (
-            <>
-              <MetaDot />
-              <span className="flex items-center gap-1.5">
-                <span>{t("record.asrModel")}</span>
-                <Select
-                  value={settings.forceFamily ?? "auto"}
-                  onValueChange={(value) =>
-                    void onSettings({
-                      ...settings,
-                      forceFamily: value === "auto" ? null : (value as Family),
-                    })
-                  }
-                >
-                  <SelectTrigger
-                    aria-label={t("record.asrModel")}
-                    className="h-7 gap-1.5 rounded-full text-xs"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="auto">{t("record.asrAuto")}</SelectItem>
-                    {installedFamilies.map((model) => (
-                      <SelectItem key={model.family} value={model.family}>
-                        {model.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </span>
-            </>
-          ) : null}
-          <MetaDot />
-          <span className="flex items-center gap-1.5">
-            <span>{t("record.aiModel")}</span>
-            {aiOptions.length > 0 ? (
-              <Select
-                value={settings.aiModel}
-                onValueChange={(value) =>
-                  void onSettings({
-                    ...settings,
-                    aiProvider: aiFromAcp ? "acp" : settings.aiProvider,
-                    aiModel: value,
-                  })
-                }
-              >
-                <SelectTrigger
-                  aria-label={t("record.aiModel")}
-                  className="h-7 gap-1.5 rounded-full text-xs"
-                >
-                  <SelectValue placeholder={t("record.noAiModel")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {settings.aiModel &&
-                  !aiOptions.some((model) => model.id === settings.aiModel) ? (
-                    <SelectItem value={settings.aiModel}>
-                      {settings.aiModel}
-                    </SelectItem>
-                  ) : null}
-                  {aiOptions.map((model) => (
-                    <SelectItem key={model.id} value={model.id}>
-                      {model.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            ) : (
-              <Select value="__none__" disabled>
-                <SelectTrigger
-                  aria-label={t("record.aiModel")}
-                  className="h-7 gap-1.5 rounded-full text-xs"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__" disabled>
-                    {settings.aiModel || t("record.noAiModel")}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            )}
-          </span>
         </p>
       </header>
 
@@ -797,6 +699,99 @@ export function RecordView({
                     onChange={setSystem}
                     disabled={!systemAudioAvailable}
                   />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs font-medium tracking-wide text-muted-foreground">
+                  {t("record.modelsGroup")}
+                </p>
+                <div className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border/70">
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">
+                        {t("record.asrModel")}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {t("record.asrModelHint")}
+                      </p>
+                    </div>
+                    {models.data ? (
+                      <Select
+                        value={settings.forceFamily ?? "auto"}
+                        onValueChange={(value) =>
+                          void onSettings({
+                            ...settings,
+                            forceFamily:
+                              value === "auto" ? null : (value as Family),
+                          })
+                        }
+                      >
+                        <SelectTrigger
+                          aria-label={t("record.asrModel")}
+                          className="h-8 w-52 rounded-full text-xs"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="auto">
+                            {t("record.asrAuto")}
+                          </SelectItem>
+                          {installedFamilies.map((model) => (
+                            <SelectItem key={model.family} value={model.family}>
+                              {model.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        {t("record.noAsrModel")}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium">
+                        {t("record.aiModel")}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {t("record.aiModelHint")}
+                      </p>
+                    </div>
+                    <ModelPanel
+                      settings={settings}
+                      label={t("record.aiModel")}
+                      triggerClassName="h-8 w-52 justify-between rounded-full border border-border px-3 text-xs hover:bg-accent/60"
+                      onSelect={async ({ provider, command, modelId }) => {
+                        await onSettings(
+                          provider === "acp"
+                            ? {
+                                ...settings,
+                                aiProvider: "acp" as const,
+                                aiAcpCommand: command ?? settings.aiAcpCommand,
+                                aiModel: modelId,
+                              }
+                            : applyProviderSelection(
+                                settings,
+                                provider,
+                                modelId
+                              )
+                        )
+                      }}
+                      onEffort={async (effort) => {
+                        await onSettings({
+                          ...settings,
+                          thinkingEffort: effort,
+                        })
+                      }}
+                      onFavorites={async (favorites) => {
+                        await onSettings({
+                          ...settings,
+                          favoriteModels: favorites,
+                        })
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
 
