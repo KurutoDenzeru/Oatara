@@ -111,6 +111,14 @@ fn to_market(model: HubModel) -> Option<AsrMarketModel> {
     })
 }
 
+fn sort_trending(models: &mut [AsrMarketModel]) {
+    models.sort_by(|a, b| {
+        b.trending_score
+            .partial_cmp(&a.trending_score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+}
+
 /// Notable open-weight models the download ranking misses. Each id is
 /// fetched on its own and merged in; a failed fetch never blocks the list.
 const CURATED: &[&str] = &[
@@ -127,11 +135,11 @@ pub async fn fetch_market(query: Option<&str>) -> Result<Vec<AsrMarketModel>> {
     let client = reqwest::Client::builder()
         .user_agent("muesli/0.1")
         .build()?;
-    // `full=true` carries lastModified and gated; the plain list omits them.
+    // No `sort` param: the Hub default order is trending, and explicit
+    // sorts reject `trending` and drop the score. `full=true` carries
+    // lastModified, gated, and trendingScore.
     let mut request = client.get(HUB_API).query(&[
         ("pipeline_tag", "automatic-speech-recognition"),
-        ("sort", "trending"),
-        ("direction", "-1"),
         ("limit", "100"),
         ("full", "true"),
     ]);
@@ -170,6 +178,7 @@ pub async fn fetch_market(query: Option<&str>) -> Result<Vec<AsrMarketModel>> {
             market.push(model);
         }
     }
+    sort_trending(&mut market);
     Ok(market)
 }
 
@@ -209,5 +218,22 @@ mod tests {
         assert!(to_market(hub(&["license:mit"], Some(serde_json::json!("auto")))).is_none());
         assert!(to_market(hub(&["license:other"], None)).is_none());
         assert!(to_market(hub(&[], None)).is_none());
+    }
+
+    #[test]
+    fn trending_sort_puts_highest_first_and_missing_last() {
+        let mut low = to_market(hub(&["license:mit"], None)).unwrap();
+        low.id = "a/low".into();
+        low.trending_score = Some(1.0);
+        let mut high = to_market(hub(&["license:mit"], None)).unwrap();
+        high.id = "b/high".into();
+        high.trending_score = Some(99.0);
+        let mut none = to_market(hub(&["license:mit"], None)).unwrap();
+        none.id = "c/none".into();
+        none.trending_score = None;
+        let mut models = vec![low, none, high];
+        sort_trending(&mut models);
+        let ids: Vec<&str> = models.iter().map(|model| model.id.as_str()).collect();
+        assert_eq!(ids, ["b/high", "a/low", "c/none"]);
     }
 }
