@@ -1977,8 +1977,11 @@ pub async fn install_model(
 
 /// Open-weight ASR models from the Hugging Face Hub, most downloaded first.
 #[tauri::command]
-pub async fn asr_market(query: Option<String>) -> Result<Vec<market::AsrMarketModel>> {
-    market::fetch_market(query.as_deref()).await
+pub async fn asr_market(
+    state: State<'_, AppState>,
+    query: Option<String>,
+) -> Result<Vec<market::AsrMarketModel>> {
+    market::fetch_market(query.as_deref(), &state.models_root).await
 }
 
 /// Repo ids already downloaded from the market.

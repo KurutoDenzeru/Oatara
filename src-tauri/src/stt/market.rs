@@ -181,7 +181,10 @@ const CURATED: &[&str] = &[
 ];
 
 /// Fetch trending open-weight ASR models from the Hub.
-pub async fn fetch_market(query: Option<&str>) -> Result<Vec<AsrMarketModel>> {
+pub async fn fetch_market(
+    query: Option<&str>,
+    root: &std::path::Path,
+) -> Result<Vec<AsrMarketModel>> {
     let client = reqwest::Client::builder()
         .user_agent("muesli/0.1")
         .build()?;
@@ -228,8 +231,16 @@ pub async fn fetch_market(query: Option<&str>) -> Result<Vec<AsrMarketModel>> {
             market.push(model);
         }
     }
+    // Only repos sherpa-onnx can run belong in the list. A downloaded repo
+    // stays listed so its row can remove the files.
+    let downloaded: std::collections::HashSet<String> = downloaded_ids(root).into_iter().collect();
+    market.retain(|model| listed(model, &downloaded));
     sort_trending(&mut market);
     Ok(market)
+}
+
+fn listed(model: &AsrMarketModel, downloaded: &std::collections::HashSet<String>) -> bool {
+    model.runnable || downloaded.contains(&model.id)
 }
 
 /// Folder for one downloaded market repo: `market/<author>/<name>`.
@@ -568,5 +579,18 @@ mod tests {
             sibling("decoder.onnx")
         ]));
         assert!(!runnable(&[]));
+    }
+
+    #[test]
+    fn listed_keeps_runnable_or_downloaded() {
+        let mut model = to_market(hub(&["license:mit"], None)).unwrap();
+        let empty = std::collections::HashSet::new();
+        assert!(!listed(&model, &empty));
+        model.runnable = true;
+        assert!(listed(&model, &empty));
+        model.runnable = false;
+        let downloaded: std::collections::HashSet<String> =
+            [model.id.clone()].into_iter().collect();
+        assert!(listed(&model, &downloaded));
     }
 }
