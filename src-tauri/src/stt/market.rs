@@ -8,6 +8,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
+use crate::stt::registry::Family;
 
 const HUB_API: &str = "https://huggingface.co/api/models";
 const HUB_PAGE: &str = "https://huggingface.co";
@@ -252,6 +253,53 @@ pub fn downloaded_ids(root: &std::path::Path) -> Vec<String> {
     }
     ids.sort();
     ids
+}
+
+/// Whether a Hub repo name belongs to a family the engine can run.
+fn matches_family(family: Family, name: &str) -> bool {
+    match family {
+        Family::Parakeet => name.contains("parakeet") && !name.contains("-v2"),
+        Family::ParakeetV2 => name.contains("parakeet") && name.contains("-v2"),
+        Family::SenseVoice => name.contains("sensevoice"),
+        Family::Whisper => name.starts_with("whisper-small") || name == "whisper",
+        Family::WhisperMedium => name.starts_with("whisper-medium"),
+        Family::WhisperTiny => name.starts_with("whisper-tiny"),
+        Family::WhisperBase => name.starts_with("whisper-base"),
+        Family::WhisperLarge => name == "whisper-large-v3",
+        Family::WhisperTurbo => {
+            name.contains("whisper-large-v3-turbo") || name.starts_with("whisper-turbo")
+        }
+        Family::DistilWhisper => name.contains("distil-whisper"),
+        Family::CohereTranscribe => name.contains("cohere"),
+        Family::CanaryFlash => name.contains("canary-180m-flash"),
+        Family::MoonshineTiny => name.contains("moonshine-tiny"),
+        Family::Qwen3Asr => name.contains("qwen3-asr") || name.contains("qwen3_asr"),
+    }
+}
+
+/// Downloaded market folders whose repo a family can run.
+pub fn family_dirs(root: &std::path::Path, family: Family) -> Vec<std::path::PathBuf> {
+    let mut dirs = Vec::new();
+    let Ok(authors) = std::fs::read_dir(root.join("market")) else {
+        return dirs;
+    };
+    for author in authors.flatten() {
+        let Ok(repos) = std::fs::read_dir(author.path()) else {
+            continue;
+        };
+        for repo in repos.flatten() {
+            if repo.path().is_dir()
+                && repo
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| matches_family(family, &name.to_lowercase()))
+            {
+                dirs.push(repo.path());
+            }
+        }
+    }
+    dirs.sort();
+    dirs
 }
 
 #[derive(Debug, Deserialize)]

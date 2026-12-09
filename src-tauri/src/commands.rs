@@ -749,7 +749,15 @@ fn resolve_engine(
     force: Option<Family>,
 ) -> Result<(Family, engine::ModelFiles)> {
     let preferred = registry::family_for(language, force);
-    let load = |family: Family| engine::resolve(&models_root.join(family.id()), family);
+    let load = |family: Family| {
+        let dir = models_root.join(family.id());
+        engine::resolve(&dir, family).or_else(|_| {
+            market::family_dirs(models_root, family)
+                .iter()
+                .find_map(|repo| engine::resolve(repo, family).ok())
+                .ok_or_else(|| not_installed(family))
+        })
+    };
 
     if let Ok(files) = load(preferred) {
         return Ok((preferred, files));
@@ -1909,15 +1917,19 @@ pub fn models_status(state: State<'_, AppState>) -> Vec<FamilyStatus> {
 fn family_status(models_root: &std::path::Path) -> Vec<FamilyStatus> {
     registry::family_status(&|family| {
         let dir = models_root.join(family.id());
-        let installed = engine::is_installed(&dir, family);
-        (
-            installed,
-            if installed {
-                install::dir_size(&dir)
-            } else {
-                0
-            },
-        )
+        let mut installed = engine::is_installed(&dir, family);
+        let mut bytes = if installed {
+            install::dir_size(&dir)
+        } else {
+            0
+        };
+        for repo in market::family_dirs(models_root, family) {
+            if engine::is_installed(&repo, family) {
+                installed = true;
+                bytes += install::dir_size(&repo);
+            }
+        }
+        (installed, bytes)
     })
 }
 
@@ -1935,6 +1947,9 @@ pub fn uninstall_model(state: State<'_, AppState>, family: Family) -> Result<Vec
     let dir = root.join(family.id());
     if dir.exists() {
         std::fs::remove_dir_all(&dir)?;
+    }
+    for repo in market::family_dirs(root, family) {
+        let _ = std::fs::remove_dir_all(&repo);
     }
     let _ = std::fs::remove_file(root.join(format!("{}.tar.bz2", family.id())));
     Ok(family_status(root))
@@ -2433,6 +2448,28 @@ mod tests {
         // A forced family is a deliberate choice, so it never falls back.
         let error = resolve_engine(root.path(), "en", Some(Family::Parakeet)).unwrap_err();
         assert!(error.to_string().contains("Parakeet"));
+    }
+
+    #[test]
+    fn falls_back_to_a_market_repo_for_the_family() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root
+            .path()
+            .join("market/CohereLabs/cohere-transcribe-2.0-nano-onnx");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("tokens.txt"), "a").unwrap();
+        std::fs::write(dir.join("encoder.onnx"), "").unwrap();
+        std::fs::write(dir.join("decoder.onnx"), "").unwrap();
+
+        let (family, _) = resolve_engine(root.path(), "en", None).unwrap();
+        assert_eq!(family, Family::CohereTranscribe);
+
+        let status = family_status(root.path());
+        let cohere = status
+            .iter()
+            .find(|entry| entry.family == Family::CohereTranscribe)
+            .unwrap();
+        assert!(cohere.installed);
     }
 
     #[test]
