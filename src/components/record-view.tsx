@@ -127,7 +127,22 @@ export function RecordView({
   const recent = useQuery(() => api.listMeetings(""), [])
   const stats = useQuery(api.stats, [recent.data])
   const models = useQuery(api.models, [])
-  const aiModels = useQuery(() => api.aiModelsFor(settings), [settings])
+  const aiSource = useQuery(async () => {
+    if (settings.aiProvider === "acp") {
+      const catalog = await api.aiCatalog(settings)
+      return { models: catalog.models, acp: true }
+    }
+    const models = await api.aiModelsFor(settings)
+    if (models.length > 0 || !settings.aiAcpCommand) {
+      return { models, acp: false }
+    }
+    const catalog = await api.aiCatalog({
+      ...settings,
+      aiProvider: "acp",
+      aiModel: "",
+    })
+    return { models: catalog.models, acp: true }
+  }, [settings])
   const [title, setTitle] = useState("")
   const [mic, setMic] = useState(settings.recordMic)
   const [system, setSystem] = useState(settings.recordSystem)
@@ -363,6 +378,8 @@ export function RecordView({
   const installedFamilies = (models.data ?? []).filter(
     (model) => model.installed
   )
+  const aiOptions = aiSource.data?.models ?? []
+  const aiFromAcp = aiSource.data?.acp ?? false
   const micVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
   const systemVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
   const micHistory = useRef(levelHistory())
@@ -442,29 +459,31 @@ export function RecordView({
           <MetaDot />
           <span className="flex items-center gap-1.5">
             <span>{t("record.aiModel")}</span>
-            {aiModels.data && aiModels.data.length > 0 ? (
+            {aiOptions.length > 0 ? (
               <Select
                 value={settings.aiModel}
                 onValueChange={(value) =>
-                  void onSettings({ ...settings, aiModel: value })
+                  void onSettings({
+                    ...settings,
+                    aiProvider: aiFromAcp ? "acp" : settings.aiProvider,
+                    aiModel: value,
+                  })
                 }
               >
                 <SelectTrigger
                   aria-label={t("record.aiModel")}
                   className="h-7 gap-1.5 rounded-full text-xs"
                 >
-                  <SelectValue />
+                  <SelectValue placeholder={t("record.noAiModel")} />
                 </SelectTrigger>
                 <SelectContent>
                   {settings.aiModel &&
-                  !aiModels.data.some(
-                    (model) => model.id === settings.aiModel
-                  ) ? (
+                  !aiOptions.some((model) => model.id === settings.aiModel) ? (
                     <SelectItem value={settings.aiModel}>
                       {settings.aiModel}
                     </SelectItem>
                   ) : null}
-                  {aiModels.data.map((model) => (
+                  {aiOptions.map((model) => (
                     <SelectItem key={model.id} value={model.id}>
                       {model.name}
                     </SelectItem>
