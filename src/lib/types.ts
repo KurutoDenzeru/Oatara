@@ -202,13 +202,20 @@ export interface DashboardStats {
 }
 
 export type AiProvider =
-  | "ollama"
-  | "lmStudio"
   | "openai"
   | "openaiResponses"
   | "anthropic"
   | "gemini"
   | "acp"
+
+/** One user-added API endpoint. `shape` picks the wire format. */
+export interface CustomProvider {
+  id: string
+  name: string
+  baseUrl: string
+  apiKey: string
+  shape: AiProvider
+}
 
 /** One model a provider offers. `id` is what the provider expects back. */
 export interface AiModel {
@@ -278,6 +285,9 @@ export interface Settings {
   aiApiKey: string
   aiModel: string
   aiAcpCommand: string
+  /** User-added API endpoints. */
+  customProviders?: CustomProvider[]
+  activeCustomProviderId?: string | null
   /** Agent ids the model picker offers. */
   enabledAgents?: string[]
   /** True once the user touched the toggles, even to turn every agent off. */

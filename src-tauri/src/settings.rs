@@ -128,6 +128,17 @@ pub struct FavoriteModel {
     pub name: String,
 }
 
+/// One user-added API endpoint. `shape` picks the wire format.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomProvider {
+    pub id: String,
+    pub name: String,
+    pub base_url: String,
+    pub api_key: String,
+    pub shape: AiProvider,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
@@ -151,6 +162,9 @@ pub struct Settings {
     /// Binary and arguments of a CLI agent. The prompt is appended as one argument.
     /// Command that launches an ACP agent over stdio.
     pub ai_acp_command: String,
+    /// User-added API endpoints. The active one drives the legacy fields.
+    pub custom_providers: Vec<CustomProvider>,
+    pub active_custom_provider_id: Option<String>,
     /// Agent ids the model picker offers. Empty with `agents_configured` set
     /// means the user turned them all off.
     pub enabled_agents: Vec<String>,
@@ -202,7 +216,7 @@ impl Default for Settings {
             force_family: None,
             ollama_url: "http://127.0.0.1:11434".into(),
             ollama_model: "llama3.2".into(),
-            ai_provider: AiProvider::Ollama,
+            ai_provider: AiProvider::Openai,
             ai_base_url: "https://api.openai.com/v1".into(),
             ai_api_key: String::new(),
             ai_model: "gpt-4o-mini".into(),
@@ -216,6 +230,14 @@ impl Default for Settings {
                 .collect(),
             agents_configured: false,
             favorite_models: Vec::new(),
+            custom_providers: vec![CustomProvider {
+                id: "default".into(),
+                name: "Custom provider".into(),
+                base_url: "https://api.openai.com/v1".into(),
+                api_key: String::new(),
+                shape: AiProvider::Openai,
+            }],
+            active_custom_provider_id: Some("default".into()),
             thinking_effort: "medium".into(),
             record_mic: true,
             record_system: true,
@@ -235,6 +257,95 @@ impl Default for Settings {
             keep_audio: false,
             calendar_enabled: true,
             calendar_ids: None,
+        }
+    }
+}
+
+impl Settings {
+    pub fn active_custom(&self) -> Option<&CustomProvider> {
+        self.custom_providers
+            .iter()
+            .find(|entry| Some(&entry.id) == self.active_custom_provider_id.as_ref())
+    }
+
+    /// Legacy fields synced from the active custom provider, for routing.
+    pub fn effective_settings(&self) -> Settings {
+        let mut effective = self.clone();
+        if let Some(entry) = self.active_custom() {
+            effective.ai_provider = entry.shape;
+            effective.ai_base_url = entry.base_url.clone();
+            effective.ai_api_key = entry.api_key.clone();
+        } else if self.ai_provider == AiProvider::LmStudio {
+            effective.ai_provider = AiProvider::Openai;
+            effective.ai_base_url = self.lm_studio_url.clone();
+            effective.ai_api_key = String::new();
+        }
+        effective
+    }
+
+    /// One-time moves: local providers become custom entries, the single
+    /// API fields become the default entry, old favorites follow along.
+    pub fn normalize_providers(&mut self) {
+        if self.custom_providers.is_empty() {
+            let migrated = match self.ai_provider {
+                AiProvider::Ollama => {
+                    let root = self.ollama_url.trim().trim_end_matches('/');
+                    let base = if root.ends_with("/v1") {
+                        root.to_string()
+                    } else {
+                        format!("{root}/v1")
+                    };
+                    self.ai_model = self.ollama_model.clone();
+                    CustomProvider {
+                        id: "ollama".into(),
+                        name: "Ollama".into(),
+                        base_url: base,
+                        api_key: String::new(),
+                        shape: AiProvider::Openai,
+                    }
+                }
+                AiProvider::LmStudio => CustomProvider {
+                    id: "lm-studio".into(),
+                    name: "LM Studio".into(),
+                    base_url: self.lm_studio_url.clone(),
+                    api_key: String::new(),
+                    shape: AiProvider::Openai,
+                },
+                AiProvider::Acp => CustomProvider {
+                    id: "default".into(),
+                    name: "Custom provider".into(),
+                    base_url: self.ai_base_url.clone(),
+                    api_key: self.ai_api_key.clone(),
+                    shape: AiProvider::Openai,
+                },
+                shape => CustomProvider {
+                    id: "default".into(),
+                    name: "Custom provider".into(),
+                    base_url: self.ai_base_url.clone(),
+                    api_key: self.ai_api_key.clone(),
+                    shape,
+                },
+            };
+            if self.ai_provider != AiProvider::Acp {
+                self.ai_provider = migrated.shape;
+            }
+            self.ai_base_url = migrated.base_url.clone();
+            self.ai_api_key = migrated.api_key.clone();
+            self.active_custom_provider_id = Some(migrated.id.clone());
+            self.custom_providers.push(migrated);
+        }
+        if !self
+            .custom_providers
+            .iter()
+            .any(|entry| Some(&entry.id) == self.active_custom_provider_id.as_ref())
+        {
+            self.active_custom_provider_id =
+                self.custom_providers.first().map(|entry| entry.id.clone());
+        }
+        for favorite in &mut self.favorite_models {
+            if favorite.source == "p:lmStudio" {
+                favorite.source = "p:lm-studio".into();
+            }
         }
     }
 }
@@ -266,6 +377,7 @@ pub fn load(path: &Path) -> Settings {
     if value.get("onboarded").is_none() && settings.consent_seen {
         settings.onboarded = true;
     }
+    settings.normalize_providers();
     settings
 }
 
@@ -304,7 +416,12 @@ mod tests {
     fn defaults_are_usable() {
         let settings = Settings::default();
         assert_eq!(settings.meeting_language, "en");
-        assert_eq!(settings.ai_provider, AiProvider::Ollama);
+        assert_eq!(settings.ai_provider, AiProvider::Openai);
+        assert_eq!(settings.custom_providers.len(), 1);
+        assert_eq!(
+            settings.active_custom_provider_id.as_deref(),
+            Some("default")
+        );
         assert!(settings.ai_acp_command.contains("agent-acp"));
         assert!(settings.record_mic);
         assert!(settings.calendar_enabled);

@@ -106,7 +106,7 @@ const SETTINGS: Settings = {
   forceFamily: null,
   ollamaUrl: "http://127.0.0.1:11434",
   ollamaModel: "llama3.2",
-  aiProvider: "ollama",
+  aiProvider: "openai",
   aiBaseUrl: "https://api.openai.com/v1",
   aiApiKey: "",
   aiModel: "gpt-4o-mini",
@@ -393,22 +393,20 @@ describe("SettingsView", () => {
     expect(screen.getByText("System default")).toBeInTheDocument()
   })
 
-  it("checks the Ollama connection", async () => {
+  it("adds a System One custom provider", async () => {
     setup()
     await openTab("Models")
     await userEvent.click(
-      await screen.findByRole("button", { name: /check connection/i })
+      await screen.findByRole("button", { name: "Add System One" })
     )
-    expect(mocks.ollamaStatus).toHaveBeenCalled()
-    expect(await screen.findByText(/Ollama is reachable/)).toBeInTheDocument()
+    expect(
+      await screen.findByDisplayValue("https://api.typesafe.ai/v1")
+    ).toBeInTheDocument()
   })
 
   it("tests a custom OpenAI-compatible provider", async () => {
     setup()
     await openTab("Models")
-    await userEvent.click(
-      await screen.findByRole("tab", { name: "Custom provider" })
-    )
     const key = await screen.findByLabelText("API key")
     await userEvent.type(key, "sk-test")
     await userEvent.click(screen.getByRole("button", { name: "Test" }))
@@ -484,13 +482,13 @@ describe("SettingsView", () => {
   it("saves edited settings", async () => {
     const { onSave } = setup()
     await openTab("Models")
-    const url = await screen.findByLabelText("Ollama URL")
+    const url = await screen.findByLabelText("API base URL")
     await userEvent.clear(url)
     await userEvent.type(url, "http://localhost:11434")
     // The field saves itself after the typing pause.
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith(
-        expect.objectContaining({ ollamaUrl: "http://localhost:11434" })
+        expect.objectContaining({ aiBaseUrl: "http://localhost:11434" })
       )
     )
   })
@@ -511,7 +509,7 @@ describe("SettingsView", () => {
     await userEvent.click(await screen.findByText("Qwen 2.5 14B"))
 
     expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ ollamaModel: "qwen2.5:14b" })
+      expect.objectContaining({ aiModel: "qwen2.5:14b" })
     )
   })
 })

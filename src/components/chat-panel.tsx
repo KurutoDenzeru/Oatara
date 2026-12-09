@@ -64,6 +64,7 @@ import type {
   Settings,
   StoredTurn,
 } from "@/lib/types"
+import { applyProviderSelection } from "@/lib/ai"
 
 interface MessageRecord {
   role: "user" | "assistant"
@@ -801,13 +802,7 @@ export function ChatPanel({
                       aiAcpCommand: command ?? settings.aiAcpCommand,
                       aiModel: modelId,
                     }
-                  : provider === "ollama"
-                    ? {
-                        ...settings,
-                        aiProvider: provider,
-                        ollamaModel: modelId,
-                      }
-                    : { ...settings, aiProvider: provider, aiModel: modelId }
+                  : applyProviderSelection(settings, provider, modelId)
               await onSettings(next)
             }}
             onEffort={async (effort) => {

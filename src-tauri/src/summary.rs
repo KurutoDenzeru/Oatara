@@ -225,11 +225,18 @@ async fn notes_completion(
     messages: &[(&str, String)],
     json: bool,
 ) -> Result<String> {
-    match settings.ai_provider {
+    let effective = settings.effective_settings();
+    match effective.ai_provider {
         AiProvider::Ollama => {
-            ollama_chat(&settings.ollama_url, &settings.ollama_model, messages, json).await
+            ollama_chat(
+                &effective.ollama_url,
+                &effective.ollama_model,
+                messages,
+                json,
+            )
+            .await
         }
-        _ => complete(settings, messages).await,
+        _ => complete(&effective, messages).await,
     }
 }
 
@@ -517,6 +524,8 @@ async fn stream_answer(
     on_delta: &crate::acp::DeltaSink,
     on_trace: &Option<crate::acp::TraceSink>,
 ) -> Result<String> {
+    let effective = settings.effective_settings();
+    let settings = &effective;
     match settings.ai_provider {
         AiProvider::Ollama => {
             let url = format!("{}/api/chat", settings.ollama_url.trim_end_matches('/'));
@@ -909,6 +918,8 @@ pub async fn ask(
 
 /// Send one prompt to the configured backend.
 async fn complete(settings: &Settings, messages: &[(&str, String)]) -> Result<String> {
+    let effective = settings.effective_settings();
+    let settings = &effective;
     match settings.ai_provider {
         AiProvider::Ollama => {
             ollama_chat(
@@ -939,6 +950,8 @@ async fn complete(settings: &Settings, messages: &[(&str, String)]) -> Result<St
 
 /// Models and reasoning levels for the picker, from one agent session.
 pub async fn catalog(settings: &Settings) -> crate::acp::Catalog {
+    let effective = settings.effective_settings();
+    let settings = &effective;
     match settings.ai_provider {
         AiProvider::Acp => crate::acp::catalog(&settings.ai_acp_command, &acp_workdir())
             .await
@@ -977,6 +990,8 @@ pub struct AiModel {
 /// Every provider call can fail (offline, bad key); an empty list then means
 /// "keep the model you have" rather than an error, so the menu still opens.
 pub async fn models(settings: &Settings) -> Vec<AiModel> {
+    let effective = settings.effective_settings();
+    let settings = &effective;
     let client = match reqwest::Client::builder()
         .timeout(Duration::from_secs(4))
         .build()

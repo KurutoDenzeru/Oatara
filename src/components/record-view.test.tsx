@@ -60,7 +60,7 @@ const SETTINGS: Settings = {
   forceFamily: null,
   ollamaUrl: "http://127.0.0.1:11434",
   ollamaModel: "llama3.2",
-  aiProvider: "ollama",
+  aiProvider: "openai",
   aiBaseUrl: "https://api.openai.com/v1",
   aiApiKey: "",
   aiModel: "gpt-4o-mini",

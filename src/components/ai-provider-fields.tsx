@@ -1,24 +1,31 @@
-import { useEffect, useState } from "react"
-import { Check } from "lucide-react"
+import { useEffect, useRef, useState } from "react"
+import { Check, Plus, Trash2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
-import { CliPresetMark, ProviderMark } from "@/components/brand-icon"
+import { CliPresetMark } from "@/components/brand-icon"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { ACP_AGENTS } from "@/lib/ai"
+import { ACP_AGENTS, CUSTOM_PROVIDERS, customProvidersOf } from "@/lib/ai"
 import { api } from "@/lib/api"
-import type { OllamaStatus, Settings } from "@/lib/types"
+import type { AiProvider, CustomProvider, Settings } from "@/lib/types"
 
 /**
  * Provider setup shared by onboarding and Settings.
  *
- * Local is Ollama or LM Studio, API is the OpenAI shapes, and Agent is ACP.
- * The model list is whatever the backend reported, so nobody types an id from
- * memory.
+ * Custom providers are user-added endpoints, each with its own API shape.
+ * The Agent tab carries ACP presets. The model is chosen once, in the
+ * Active model popout above these fields.
  */
 export function AiProviderFields({
   draft,
@@ -34,32 +41,106 @@ export function AiProviderFields({
   idPrefix: string
 }) {
   const { t } = useTranslation()
-  const [ollama, setOllama] = useState<OllamaStatus | null>(null)
-  const [checking, setChecking] = useState(false)
   const [installed, setInstalled] = useState<Record<string, boolean>>({})
 
   const id = (name: string) => `${idPrefix}-${name}`
   const provider = draft.aiProvider
-  const group =
-    provider === "ollama" || provider === "lmStudio"
-      ? "local"
-      : provider === "acp"
-        ? "agent"
-        : "api"
+  const group = provider === "acp" ? "agent" : "api"
 
-  const choose = (next: Settings["aiProvider"]) =>
-    onChange({ ...draft, aiProvider: next, aiModel: "" })
+  const providers = customProvidersOf(draft)
+  const active =
+    providers.find((entry) => entry.id === draft.activeCustomProviderId) ??
+    providers[0]
 
   const chooseGroup = (next: string) => {
-    if (next === "local") {
-      choose(group === "local" ? provider : "ollama")
+    if (next === "agent") {
+      onChange({ ...draft, aiProvider: "acp", aiModel: "" })
       return
     }
-    if (next === "api") {
-      choose(group === "api" ? provider : "openai")
-      return
+    if (active) {
+      onChange({
+        ...draft,
+        aiProvider: active.shape,
+        activeCustomProviderId: active.id,
+        aiBaseUrl: active.baseUrl,
+        aiApiKey: active.apiKey,
+      })
     }
-    choose("acp")
+  }
+
+  const patchProvider = (
+    entry: CustomProvider,
+    patch: Partial<CustomProvider>
+  ) => {
+    const updated = { ...entry, ...patch }
+    const list = providers.map((candidate) =>
+      candidate.id === entry.id ? updated : candidate
+    )
+    onChange({
+      ...draft,
+      customProviders: list,
+      ...(active?.id === entry.id
+        ? {
+            aiProvider: updated.shape,
+            aiBaseUrl: updated.baseUrl,
+            aiApiKey: updated.apiKey,
+          }
+        : {}),
+    })
+  }
+
+  const selectProvider = (entry: CustomProvider) => {
+    onChange({
+      ...draft,
+      customProviders: providers,
+      activeCustomProviderId: entry.id,
+      aiProvider: entry.shape,
+      aiBaseUrl: entry.baseUrl,
+      aiApiKey: entry.apiKey,
+      aiModel: "",
+    })
+  }
+
+  const providerSeq = useRef(0)
+  const blankProvider = (): CustomProvider => {
+    providerSeq.current += 1
+    return {
+      id: `custom-${providerSeq.current}`,
+      name: "",
+      baseUrl: "https://",
+      apiKey: "",
+      shape: "openai",
+    }
+  }
+
+  const addProvider = (preset?: { name: string; baseUrl: string }) => {
+    const entry: CustomProvider = preset
+      ? { ...blankProvider(), name: preset.name, baseUrl: preset.baseUrl }
+      : blankProvider()
+    onChange({
+      ...draft,
+      customProviders: [...providers, entry],
+      activeCustomProviderId: entry.id,
+      aiProvider: entry.shape,
+      aiBaseUrl: entry.baseUrl,
+      aiApiKey: entry.apiKey,
+      aiModel: "",
+    })
+  }
+
+  const removeProvider = (entry: CustomProvider) => {
+    const remaining = providers.filter((candidate) => candidate.id !== entry.id)
+    const next = remaining[0] ?? blankProvider()
+    const list = remaining.length > 0 ? remaining : [next]
+    onChange({
+      ...draft,
+      customProviders: list,
+      activeCustomProviderId: next.id,
+      aiProvider: next.shape,
+      aiBaseUrl: next.baseUrl,
+      aiApiKey: next.apiKey,
+      aiModel: "",
+    })
   }
 
   // Only the agent tab needs the installed lookups, so skip them elsewhere.
@@ -86,153 +167,128 @@ export function AiProviderFields({
     }
   }, [group])
 
-  const checkOllama = async () => {
-    setChecking(true)
-    try {
-      setOllama(await api.ollamaStatus(draft.ollamaUrl))
-    } catch (error) {
-      setOllama({ reachable: false, models: [], detail: String(error) })
-    } finally {
-      setChecking(false)
-    }
-  }
-
-  // The model is chosen once, in the Active model popout above these fields.
-  // This panel only carries connection settings.
-
   return (
     <div className="flex flex-col gap-5">
       <Tabs value={group} onValueChange={chooseGroup}>
         <TabsList>
-          <TabsTrigger value="local">{t("settings.aiLocal")}</TabsTrigger>
           <TabsTrigger value="api">{t("settings.aiApi")}</TabsTrigger>
           <TabsTrigger value="agent">{t("settings.aiAgent")}</TabsTrigger>
         </TabsList>
       </Tabs>
 
-      {group === "local" ? (
-        <Tabs
-          value={provider}
-          onValueChange={(value) => choose(value as Settings["aiProvider"])}
-        >
-          <TabsList>
-            <TabsTrigger value="ollama" className="gap-1.5">
-              <ProviderMark provider="ollama" className="size-3.5" />
-              {t("settings.aiOllama")}
-            </TabsTrigger>
-            <TabsTrigger value="lmStudio" className="gap-1.5">
-              <ProviderMark provider="lmStudio" className="size-3.5" />
-              {t("settings.aiLmStudio")}
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-      ) : null}
-
       {group === "api" ? (
-        <Tabs
-          value={provider}
-          onValueChange={(value) => choose(value as Settings["aiProvider"])}
-        >
-          <TabsList>
-            <TabsTrigger value="openai">{t("settings.aiOpenai")}</TabsTrigger>
-            <TabsTrigger value="openaiResponses">
-              {t("settings.aiResponses")}
-            </TabsTrigger>
-            <TabsTrigger value="anthropic">
-              {t("settings.aiAnthropic")}
-            </TabsTrigger>
-            <TabsTrigger value="gemini">{t("settings.aiGemini")}</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      ) : null}
+        <div className="flex flex-col gap-3">
+          {providers.map((entry) => {
+            const isActive = active?.id === entry.id
+            return (
+              <div
+                key={entry.id}
+                className="space-y-3 rounded-xl border border-border/70 p-3"
+              >
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={entry.name}
+                    onChange={(event) =>
+                      patchProvider(entry, { name: event.target.value })
+                    }
+                    placeholder={t("settings.customProviderName")}
+                    aria-label={t("settings.customProviderName")}
+                    className="h-8 min-w-0 flex-1 text-sm"
+                  />
+                  <Select
+                    value={entry.shape}
+                    onValueChange={(value) =>
+                      patchProvider(entry, {
+                        shape: value as AiProvider,
+                      })
+                    }
+                  >
+                    <SelectTrigger
+                      className="h-8 w-44 shrink-0"
+                      aria-label={t("settings.aiShape")}
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {CUSTOM_PROVIDERS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {t(option.labelKey)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={t("settings.customDelete")}
+                    title={t("settings.customDelete")}
+                    onClick={() => removeProvider(entry)}
+                  >
+                    <Trash2 className="size-3.5" strokeWidth={1.75} />
+                  </Button>
+                </div>
+                <Field>
+                  <FieldLabel htmlFor={id(`base-url-${entry.id}`)}>
+                    {t("settings.aiBaseUrl")}
+                  </FieldLabel>
+                  <Input
+                    id={id(`base-url-${entry.id}`)}
+                    value={entry.baseUrl}
+                    onChange={(event) =>
+                      patchProvider(entry, { baseUrl: event.target.value })
+                    }
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={id(`api-key-${entry.id}`)}>
+                    {t("settings.aiApiKey")}
+                  </FieldLabel>
+                  <Input
+                    id={id(`api-key-${entry.id}`)}
+                    type="password"
+                    autoComplete="off"
+                    value={entry.apiKey}
+                    onChange={(event) =>
+                      patchProvider(entry, { apiKey: event.target.value })
+                    }
+                  />
+                  <FieldDescription>
+                    {t("settings.aiApiKeyHint")}
+                  </FieldDescription>
+                </Field>
+                <Button
+                  size="sm"
+                  variant={isActive ? "default" : "outline"}
+                  disabled={isActive}
+                  onClick={() => selectProvider(entry)}
+                >
+                  {isActive
+                    ? t("settings.customActive")
+                    : t("settings.customUse")}
+                </Button>
+              </div>
+            )
+          })}
 
-      {provider === "ollama" ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel htmlFor={id("ollama-url")}>
-              {t("settings.ollamaUrl")}
-            </FieldLabel>
-            <Input
-              id={id("ollama-url")}
-              value={draft.ollamaUrl}
-              onChange={(event) =>
-                onChange({ ...draft, ollamaUrl: event.target.value })
-              }
-            />
-          </Field>
-          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => addProvider()}>
+              <Plus className="size-3.5" strokeWidth={1.75} />
+              {t("settings.customAdd")}
+            </Button>
             <Button
               size="sm"
               variant="outline"
-              disabled={checking}
-              onClick={() => void checkOllama()}
+              onClick={() =>
+                addProvider({
+                  name: "System One",
+                  baseUrl: "https://api.typesafe.ai/v1",
+                })
+              }
             >
-              {t("settings.ollamaCheck")}
+              <Plus className="size-3.5" strokeWidth={1.75} />
+              {t("settings.systemOneAdd")}
             </Button>
-            {ollama ? (
-              <span
-                className={
-                  ollama.reachable
-                    ? "text-xs text-success"
-                    : "text-xs text-destructive"
-                }
-              >
-                {ollama.reachable
-                  ? `${t("settings.ollamaOk")} · ${ollama.models.slice(0, 4).join(", ")}`
-                  : `${t("settings.ollamaDown")} — ${ollama.detail}`}
-              </span>
-            ) : null}
           </div>
-        </div>
-      ) : null}
-
-      {provider === "lmStudio" ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel htmlFor={id("lm-studio-url")}>
-              {t("settings.lmStudioUrl")}
-            </FieldLabel>
-            <Input
-              id={id("lm-studio-url")}
-              value={draft.lmStudioUrl}
-              onChange={(event) =>
-                onChange({ ...draft, lmStudioUrl: event.target.value })
-              }
-            />
-            <FieldDescription>{t("settings.lmStudioHint")}</FieldDescription>
-          </Field>
-        </div>
-      ) : null}
-
-      {group === "api" ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field>
-            <FieldLabel htmlFor={id("ai-base-url")}>
-              {t("settings.aiBaseUrl")}
-            </FieldLabel>
-            <Input
-              id={id("ai-base-url")}
-              value={draft.aiBaseUrl}
-              onChange={(event) =>
-                onChange({ ...draft, aiBaseUrl: event.target.value })
-              }
-            />
-          </Field>
-          <Field className="sm:col-span-2">
-            <FieldLabel htmlFor={id("ai-api-key")}>
-              {t("settings.aiApiKey")}
-            </FieldLabel>
-            <Input
-              id={id("ai-api-key")}
-              type="password"
-              autoComplete="off"
-              value={draft.aiApiKey}
-              onChange={(event) =>
-                onChange({ ...draft, aiApiKey: event.target.value })
-              }
-            />
-            <FieldDescription>{t("settings.aiApiKeyHint")}</FieldDescription>
-          </Field>
         </div>
       ) : null}
 
@@ -242,7 +298,7 @@ export function AiProviderFields({
           <div className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border/70">
             {ACP_AGENTS.map((preset) => {
               const enabledAgents = draft.enabledAgents ?? []
-              const active = draft.aiAcpCommand === preset.command
+              const activeAgent = draft.aiAcpCommand === preset.command
               return (
                 <div
                   key={preset.id}
@@ -270,7 +326,7 @@ export function AiProviderFields({
                         {t("onboarding.agents.installed")}
                       </Badge>
                     ) : null}
-                    {active ? (
+                    {activeAgent ? (
                       <Check className="size-3.5 shrink-0" strokeWidth={2} />
                     ) : null}
                   </button>

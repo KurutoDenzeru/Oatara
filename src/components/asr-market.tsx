@@ -322,7 +322,7 @@ export function AsrModelsList({
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center">
           {progress !== null ? (
             <div className="w-40 space-y-1">
               <Progress value={progress} />
@@ -339,41 +339,75 @@ export function AsrModelsList({
             </div>
           ) : model.installed ? (
             onUninstall ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => onUninstall(model)}
-              >
-                {t("settings.uninstall")}
-              </Button>
+              <div className="flex items-center overflow-hidden rounded-full border border-border">
+                <button
+                  type="button"
+                  className="flex h-8 items-center rounded-l-full px-3 text-xs font-medium transition-colors hover:bg-accent"
+                  onClick={() => onUninstall(model)}
+                >
+                  {t("settings.uninstall")}
+                </button>
+                {entry.market ? (
+                  <>
+                    <span aria-hidden className="h-5 w-px bg-border" />
+                    <button
+                      type="button"
+                      className="flex h-8 w-9 items-center justify-center transition-colors hover:bg-accent"
+                      aria-label={`${t("settings.asrView")}: ${entry.market.id}`}
+                      title={t("settings.asrView")}
+                      onClick={() => market && open(market.url)}
+                    >
+                      <ExternalLink className="size-3.5" strokeWidth={1.75} />
+                    </button>
+                  </>
+                ) : null}
+              </div>
             ) : (
-              <Badge variant="secondary" className="gap-1 text-2xs">
-                <CheckCircle2 className="size-3" strokeWidth={2} />
-                {t("settings.modelInstalled")}
-              </Badge>
+              <div className="flex items-center gap-1">
+                <Badge variant="secondary" className="gap-1 text-2xs">
+                  <CheckCircle2 className="size-3" strokeWidth={2} />
+                  {t("settings.modelInstalled")}
+                </Badge>
+                {entry.market ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`${t("settings.asrView")}: ${entry.market.id}`}
+                    title={t("settings.asrView")}
+                    onClick={() => market && open(market.url)}
+                  >
+                    <ExternalLink className="size-3.5" strokeWidth={1.75} />
+                  </Button>
+                ) : null}
+              </div>
             )
           ) : (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={installing !== null}
-              onClick={() => onInstall(model.family)}
-            >
-              <Download className="size-3.5" strokeWidth={1.75} />
-              {t("settings.install")}
-            </Button>
+            <div className="flex items-center overflow-hidden rounded-full border border-border">
+              <button
+                type="button"
+                className="flex h-8 items-center gap-1.5 rounded-l-full px-3 text-xs font-medium transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
+                disabled={installing !== null}
+                onClick={() => onInstall(model.family)}
+              >
+                <Download className="size-3.5" strokeWidth={1.75} />
+                {t("settings.install")}
+              </button>
+              {entry.market ? (
+                <>
+                  <span aria-hidden className="h-5 w-px bg-border" />
+                  <button
+                    type="button"
+                    className="flex h-8 w-9 items-center justify-center transition-colors hover:bg-accent"
+                    aria-label={`${t("settings.asrView")}: ${entry.market.id}`}
+                    title={t("settings.asrView")}
+                    onClick={() => market && open(market.url)}
+                  >
+                    <ExternalLink className="size-3.5" strokeWidth={1.75} />
+                  </button>
+                </>
+              ) : null}
+            </div>
           )}
-          {entry.market ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={`${t("settings.asrView")}: ${entry.market.id}`}
-              title={t("settings.asrView")}
-              onClick={() => market && open(market.url)}
-            >
-              <ExternalLink className="size-3.5" strokeWidth={1.75} />
-            </Button>
-          ) : null}
         </div>
       </div>
     )
@@ -454,18 +488,13 @@ export function AsrModelsList({
             className="h-8 pl-8 text-xs"
           />
         </div>
-        <Button
-          size="sm"
-          variant="ghost"
-          aria-label={t("settings.asrRetry")}
-          title={t("settings.asrRetry")}
-          onClick={() => market.reload()}
-        >
-          <RefreshCw className="size-3.5" strokeWidth={1.75} />
-        </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" className="shrink-0">
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-9 shrink-0 rounded-full px-4 text-xs"
+            >
               {sortLabel}
               <ChevronDown className="size-3.5" strokeWidth={1.75} />
             </Button>
@@ -500,6 +529,15 @@ export function AsrModelsList({
             </DropdownMenuCheckboxItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={t("settings.asrRetry")}
+          title={t("settings.asrRetry")}
+          onClick={() => market.reload()}
+        >
+          <RefreshCw className="size-3.5" strokeWidth={1.75} />
+        </Button>
       </div>
 
       <ScrollArea

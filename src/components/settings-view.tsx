@@ -103,6 +103,7 @@ import type {
   Settings,
   UpdateCheck,
 } from "@/lib/types"
+import { applyProviderSelection } from "@/lib/ai"
 
 interface SettingsViewProps {
   settings: Settings
@@ -1050,17 +1051,11 @@ export function SettingsView({
                                     aiAcpCommand: command ?? draft.aiAcpCommand,
                                     aiModel: modelId,
                                   }
-                                : provider === "ollama"
-                                  ? {
-                                      ...draft,
-                                      aiProvider: provider,
-                                      ollamaModel: modelId,
-                                    }
-                                  : {
-                                      ...draft,
-                                      aiProvider: provider,
-                                      aiModel: modelId,
-                                    }
+                                : applyProviderSelection(
+                                    draft,
+                                    provider,
+                                    modelId
+                                  )
                             setDraft(next)
                             await saveImmediate(next)
                           }}
@@ -1081,40 +1076,38 @@ export function SettingsView({
                         idPrefix="settings"
                       />
 
-                      {draft.aiProvider !== "ollama" ? (
-                        <div className="flex flex-wrap items-center gap-3">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={testingAi}
-                            onClick={() => void runAiTest()}
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={testingAi}
+                          onClick={() => void runAiTest()}
+                        >
+                          {testingAi ? (
+                            <Loader2
+                              className="size-3.5 animate-spin"
+                              strokeWidth={1.75}
+                            />
+                          ) : (
+                            <RefreshCcw
+                              className="size-3.5"
+                              strokeWidth={1.75}
+                            />
+                          )}
+                          {t("settings.aiTest")}
+                        </Button>
+                        {aiTest ? (
+                          <span
+                            className={
+                              aiTest.ok
+                                ? "text-xs text-success"
+                                : "text-xs text-destructive"
+                            }
                           >
-                            {testingAi ? (
-                              <Loader2
-                                className="size-3.5 animate-spin"
-                                strokeWidth={1.75}
-                              />
-                            ) : (
-                              <RefreshCcw
-                                className="size-3.5"
-                                strokeWidth={1.75}
-                              />
-                            )}
-                            {t("settings.aiTest")}
-                          </Button>
-                          {aiTest ? (
-                            <span
-                              className={
-                                aiTest.ok
-                                  ? "text-xs text-success"
-                                  : "text-xs text-destructive"
-                              }
-                            >
-                              {aiTest.text}
-                            </span>
-                          ) : null}
-                        </div>
-                      ) : null}
+                            {aiTest.text}
+                          </span>
+                        ) : null}
+                      </div>
                     </div>
                   </Group>
                 </div>

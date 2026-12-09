@@ -26,27 +26,14 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { Slider } from "@/components/ui/slider"
-import { ACP_AGENTS, visibleAgents } from "@/lib/ai"
+import { ACP_AGENTS, customProvidersOf, visibleAgents } from "@/lib/ai"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import type { AiModel, AiProvider, FavoriteModel, Settings } from "@/lib/types"
+import type { AiModel, FavoriteModel, Settings } from "@/lib/types"
 
 type Source =
-  | { kind: "provider"; provider: AiProvider }
+  | { kind: "provider"; provider: string }
   | { kind: "agent"; command: string }
-
-/** Custom API shapes are set up in Settings, not offered as model sources. */
-const LOCAL_PROVIDERS: { provider: AiProvider; labelKey: string }[] = [
-  { provider: "ollama", labelKey: "settings.aiOllama" },
-  { provider: "lmStudio", labelKey: "settings.aiLmStudio" },
-]
-
-const API_PROVIDERS: AiProvider[] = [
-  "openai",
-  "openaiResponses",
-  "anthropic",
-  "gemini",
-]
 
 /** Fallback levels when the provider names no reasoning control. */
 const EFFORTS = ["low", "medium", "high"]
@@ -70,19 +57,14 @@ function decodeSource(value: string): Source | null {
   if (!value.startsWith("p:")) {
     return null
   }
-  const provider = value.slice(2) as AiProvider
-  const known = [
-    ...LOCAL_PROVIDERS.map((entry) => entry.provider),
-    ...API_PROVIDERS,
-  ]
-  return known.includes(provider) ? { kind: "provider", provider } : null
+  const provider = value.slice(2)
+  return provider ? { kind: "provider", provider } : null
 }
 
 /**
  * Model selection in the shape editors use: a source rail, a searchable list,
- * and the reasoning level beside it. The rail holds the local providers and
- * the agents switched on in Settings, so a custom endpoint never shows up as
- * a model source here.
+ * and the reasoning level beside it. The rail holds the custom providers and
+ * the agents switched on in Settings.
  */
 type Catalog = {
   models: AiModel[]
@@ -94,6 +76,7 @@ type Catalog = {
 // Reopening paints from here; a stale entry refreshes in the background.
 const CATALOG_TTL_MS = 5 * 60_000
 const catalogCache = new Map<string, { at: number; value: Catalog }>()
+const nowMs = () => Date.now()
 
 export function ModelPanel({
   settings,
@@ -105,7 +88,7 @@ export function ModelPanel({
 }: {
   settings: Settings
   onSelect: (next: {
-    provider: AiProvider
+    provider: string
     command?: string
     modelId: string
   }) => void | Promise<void>
@@ -125,10 +108,17 @@ export function ModelPanel({
   const [loadingKey, setLoadingKey] = useState<string | null>(null)
   const [favoritesView, setFavoritesView] = useState(false)
 
+  const providers = customProvidersOf(settings)
   const currentSource: Source =
     settings.aiProvider === "acp"
       ? { kind: "agent", command: settings.aiAcpCommand }
-      : { kind: "provider", provider: settings.aiProvider }
+      : {
+          kind: "provider",
+          provider:
+            settings.activeCustomProviderId ??
+            providers[0]?.id ??
+            settings.aiProvider,
+        }
   const [active, setActive] = useState<Source>(currentSource)
   const activeKey = sourceKey(active)
   const favorites = useMemo(
@@ -138,8 +128,7 @@ export function ModelPanel({
 
   const enabledAgents = visibleAgents(settings.enabledAgents)
 
-  const currentModel =
-    settings.aiProvider === "ollama" ? settings.ollamaModel : settings.aiModel
+  const currentModel = settings.aiModel
   const currentLabel =
     cache[sourceKey(currentSource)]?.find((model) => model.id === currentModel)
       ?.name ||
@@ -150,15 +139,16 @@ export function ModelPanel({
     source.kind === "agent"
       ? (ACP_AGENTS.find((agent) => agent.command === source.command)?.label ??
         source.command)
-      : source.provider === "ollama"
-        ? t("settings.aiOllama")
-        : source.provider === "lmStudio"
-          ? t("settings.aiLmStudio")
-          : source.provider
+      : (providers.find((entry) => entry.id === source.provider)?.name ??
+        source.provider)
 
   const load = useCallback(
     async (source: Source) => {
       const key = sourceKey(source)
+      const entry =
+        source.kind === "provider"
+          ? providers.find((candidate) => candidate.id === source.provider)
+          : undefined
       const payload =
         source.kind === "agent"
           ? {
@@ -167,7 +157,21 @@ export function ModelPanel({
               aiAcpCommand: source.command,
               aiModel: "",
             }
-          : { ...settings, aiProvider: source.provider, aiModel: "" }
+          : entry
+            ? {
+                ...settings,
+                aiProvider: entry.shape,
+                activeCustomProviderId: entry.id,
+                aiBaseUrl: entry.baseUrl,
+                aiApiKey: entry.apiKey,
+                aiModel: "",
+              }
+            : {
+                ...settings,
+                aiProvider: source.provider as Settings["aiProvider"],
+                activeCustomProviderId: null,
+                aiModel: "",
+              }
       const memo = catalogCache.get(key)
       if (memo) {
         setCache((current) => ({ ...current, [key]: memo.value.models }))
@@ -178,7 +182,7 @@ export function ModelPanel({
             current: memo.value.currentEffort,
           },
         }))
-        if (Date.now() - memo.at < CATALOG_TTL_MS) {
+        if (nowMs() - memo.at < CATALOG_TTL_MS) {
           return
         }
       }
@@ -194,7 +198,7 @@ export function ModelPanel({
                 efforts: EFFORTS,
                 currentEffort: settings.thinkingEffort,
               }
-        catalogCache.set(key, { at: Date.now(), value: catalog })
+        catalogCache.set(key, { at: nowMs(), value: catalog })
         setCache((current) => ({ ...current, [key]: catalog.models }))
         setEffortCache((current) => ({
           ...current,
@@ -254,20 +258,8 @@ export function ModelPanel({
     )
   }, [favorites, query])
 
-  const isCurrent = (source: Source, id: string) => {
-    const provider = source.kind === "agent" ? "acp" : source.provider
-    if (settings.aiProvider !== provider) {
-      return false
-    }
-    if (source.kind === "agent" && settings.aiAcpCommand !== source.command) {
-      return false
-    }
-    return (
-      (source.kind === "provider" && source.provider === "ollama"
-        ? settings.ollamaModel
-        : settings.aiModel) === id
-    )
-  }
+  const isCurrent = (source: Source, id: string) =>
+    sourceKey(source) === sourceKey(currentSource) && currentModel === id
 
   const close = () => {
     setOpen(false)
@@ -438,11 +430,11 @@ export function ModelPanel({
               </TooltipContent>
             </Tooltip>
             <span className="mx-1 h-6 w-px shrink-0 bg-border" />
-            {LOCAL_PROVIDERS.map((source) =>
+            {providers.map((entry) =>
               railItem(
-                { kind: "provider", provider: source.provider },
-                t(source.labelKey),
-                <ProviderMark provider={source.provider} className="size-4" />
+                { kind: "provider", provider: entry.id },
+                entry.name || entry.id,
+                <ProviderMark provider={entry.shape} className="size-4" />
               )
             )}
             <span className="mx-1 h-6 w-px shrink-0 bg-border" />
@@ -525,7 +517,7 @@ export function ModelPanel({
                               {sourceLabel(
                                 decodeSource(favorite.source) ?? {
                                   kind: "provider",
-                                  provider: "ollama",
+                                  provider: providers[0]?.id ?? "openai",
                                 }
                               )}
                             </span>

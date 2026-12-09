@@ -1,3 +1,4 @@
+import type { AiProvider, CustomProvider, Settings } from "@/lib/types"
 /** API shapes that live behind a custom base URL. */
 export const CUSTOM_PROVIDERS = [
   { value: "openai", labelKey: "settings.aiOpenai" },
@@ -5,6 +6,62 @@ export const CUSTOM_PROVIDERS = [
   { value: "anthropic", labelKey: "settings.aiAnthropic" },
   { value: "gemini", labelKey: "settings.aiGemini" },
 ] as const
+
+/** The user's custom endpoints, or the legacy single fields as one entry. */
+export function customProvidersOf(settings: Settings): CustomProvider[] {
+  if (settings.customProviders && settings.customProviders.length > 0) {
+    return settings.customProviders
+  }
+  const shape: AiProvider =
+    settings.aiProvider === "acp" ? "openai" : settings.aiProvider
+  return [
+    {
+      id: "default",
+      name: "Custom provider",
+      baseUrl: settings.aiBaseUrl,
+      apiKey: settings.aiApiKey,
+      shape,
+    },
+  ]
+}
+
+export function activeCustomProvider(
+  settings: Settings
+): CustomProvider | null {
+  const list = customProvidersOf(settings)
+  return (
+    list.find((entry) => entry.id === settings.activeCustomProviderId) ??
+    list[0] ??
+    null
+  )
+}
+
+/** Settings patch for choosing `modelId` on custom provider `providerId`. */
+export function applyProviderSelection(
+  settings: Settings,
+  providerId: string,
+  modelId: string
+): Settings {
+  const entry = customProvidersOf(settings).find(
+    (candidate) => candidate.id === providerId
+  )
+  if (entry) {
+    return {
+      ...settings,
+      aiProvider: entry.shape,
+      activeCustomProviderId: entry.id,
+      aiBaseUrl: entry.baseUrl,
+      aiApiKey: entry.apiKey,
+      aiModel: modelId,
+    }
+  }
+  return {
+    ...settings,
+    aiProvider: providerId as AiProvider,
+    activeCustomProviderId: null,
+    aiModel: modelId,
+  }
+}
 
 /**
  * Commands that launch an ACP agent over stdio. These speak JSON-RPC, so the

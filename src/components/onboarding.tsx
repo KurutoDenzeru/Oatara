@@ -35,7 +35,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useQuery } from "@/hooks/use-query"
-import { ACP_AGENTS, TOP_AGENT_IDS } from "@/lib/ai"
+import { ACP_AGENTS, TOP_AGENT_IDS, applyProviderSelection } from "@/lib/ai"
 import { api, events } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type { Family, Language, Settings } from "@/lib/types"
@@ -472,13 +472,7 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
                             aiAcpCommand: command ?? draft.aiAcpCommand,
                             aiModel: modelId,
                           }
-                        : provider === "ollama"
-                          ? {
-                              ...draft,
-                              aiProvider: provider,
-                              ollamaModel: modelId,
-                            }
-                          : { ...draft, aiProvider: provider, aiModel: modelId }
+                        : applyProviderSelection(draft, provider, modelId)
                     )
                   }}
                   onEffort={async (effort) =>
@@ -495,37 +489,35 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
                 idPrefix="onboarding"
               />
 
-              {draft.aiProvider === "ollama" ? null : (
-                <div className="flex flex-wrap items-center gap-3">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={testingAi}
-                    onClick={() => void runAiTest()}
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={testingAi}
+                  onClick={() => void runAiTest()}
+                >
+                  {testingAi ? (
+                    <Loader2
+                      className="size-3.5 animate-spin"
+                      strokeWidth={1.75}
+                    />
+                  ) : (
+                    <RefreshCcw className="size-3.5" strokeWidth={1.75} />
+                  )}
+                  {t("settings.aiTest")}
+                </Button>
+                {aiTest ? (
+                  <span
+                    className={
+                      aiTest.ok
+                        ? "text-xs text-success"
+                        : "text-xs text-destructive"
+                    }
                   >
-                    {testingAi ? (
-                      <Loader2
-                        className="size-3.5 animate-spin"
-                        strokeWidth={1.75}
-                      />
-                    ) : (
-                      <RefreshCcw className="size-3.5" strokeWidth={1.75} />
-                    )}
-                    {t("settings.aiTest")}
-                  </Button>
-                  {aiTest ? (
-                    <span
-                      className={
-                        aiTest.ok
-                          ? "text-xs text-success"
-                          : "text-xs text-destructive"
-                      }
-                    >
-                      {aiTest.text}
-                    </span>
-                  ) : null}
-                </div>
-              )}
+                    {aiTest.text}
+                  </span>
+                ) : null}
+              </div>
 
               <FieldDescription>
                 {t("onboarding.notes.optional")}

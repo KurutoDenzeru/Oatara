@@ -27,6 +27,7 @@ import {
 import { listen } from "@tauri-apps/api/event"
 import { api, events } from "@/lib/api"
 import type { ChatSource, Settings } from "@/lib/types"
+import { applyProviderSelection } from "@/lib/ai"
 
 interface Answer {
   question: string
@@ -320,13 +321,7 @@ export function AskDock({
                         aiAcpCommand: command ?? settings.aiAcpCommand,
                         aiModel: modelId,
                       }
-                    : provider === "ollama"
-                      ? {
-                          ...settings,
-                          aiProvider: provider,
-                          ollamaModel: modelId,
-                        }
-                      : { ...settings, aiProvider: provider, aiModel: modelId }
+                    : applyProviderSelection(settings, provider, modelId)
                 setSettings(await api.saveSettings(next))
               }}
               onEffort={async (effort) => {

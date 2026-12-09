@@ -7,7 +7,24 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 
 const BASE = {
   enabledAgents: ["pi", "codex", "claude", "omp", "deepseek", "opencode"],
-  aiProvider: "ollama",
+  aiProvider: "openai",
+  customProviders: [
+    {
+      id: "default",
+      name: "Custom provider",
+      baseUrl: "https://api.openai.com/v1",
+      apiKey: "",
+      shape: "openai",
+    },
+    {
+      id: "lm-studio",
+      name: "LM Studio",
+      baseUrl: "http://127.0.0.1:1234/v1",
+      apiKey: "",
+      shape: "openai",
+    },
+  ],
+  activeCustomProviderId: "default",
   ollamaUrl: "http://127.0.0.1:11434",
   ollamaModel: "llama3.2",
   aiModel: "gpt-4o-mini",
@@ -100,7 +117,7 @@ describe("AskDock", () => {
     ).toBeInTheDocument()
   })
 
-  it("offers local providers and agents, not API base shapes", async () => {
+  it("offers custom providers and agents, not API base shapes", async () => {
     render(
       <TooltipProvider>
         <AskDock />
@@ -110,7 +127,7 @@ describe("AskDock", () => {
     await userEvent.click(await screen.findByLabelText("Model"))
 
     expect(
-      await screen.findByRole("button", { name: "Ollama (local)" })
+      await screen.findByRole("button", { name: "Custom provider" })
     ).toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "LM Studio" })
@@ -140,7 +157,8 @@ describe("AskDock", () => {
     await waitFor(() =>
       expect(mocks.save).toHaveBeenCalledWith(
         expect.objectContaining({
-          aiProvider: "lmStudio",
+          aiProvider: "openai",
+          activeCustomProviderId: "lm-studio",
           aiModel: "qwen2.5:14b",
         })
       )
@@ -262,7 +280,7 @@ describe("AskDock", () => {
     )
   })
 
-  it("saves the Ollama model in its own field", async () => {
+  it("saves the chosen model in aiModel", async () => {
     render(
       <TooltipProvider>
         <AskDock />
@@ -274,11 +292,11 @@ describe("AskDock", () => {
 
     await waitFor(() =>
       expect(mocks.save).toHaveBeenCalledWith(
-        expect.objectContaining({ ollamaModel: "qwen2.5:14b" })
+        expect.objectContaining({ aiModel: "qwen2.5:14b" })
       )
     )
     expect(mocks.save).not.toHaveBeenCalledWith(
-      expect.objectContaining({ aiModel: "qwen2.5:14b" })
+      expect.objectContaining({ ollamaModel: "qwen2.5:14b" })
     )
   })
 
