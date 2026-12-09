@@ -929,6 +929,26 @@ export function SettingsView({
                     title={t("settings.asrCardTitle")}
                     description={t("settings.modelsHint")}
                   >
+                    {installing && installing.total > 0 ? (
+                      <div className="mb-3 space-y-1">
+                        <Progress
+                          value={Math.round(
+                            (installing.done / installing.total) * 100
+                          )}
+                          className="h-1"
+                        />
+                        <p className="text-2xs text-muted-foreground tabular-nums">
+                          {models.data?.find(
+                            (model) => model.id === installing.family
+                          )?.label ?? installing.family}{" "}
+                          ·{" "}
+                          {Math.round(
+                            (installing.done / installing.total) * 100
+                          )}
+                          %
+                        </p>
+                      </div>
+                    ) : null}
                     <AsrModelsList
                       families={models.data ?? []}
                       installing={installing}

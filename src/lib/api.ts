@@ -250,8 +250,19 @@ export const events = {
     listen<SemanticProgress>("semantic:progress", (event) =>
       handler(event.payload)
     ),
-  modelProgress: (handler: (payload: ModelProgress) => void) =>
-    listen<ModelProgress>("model:progress", (event) => handler(event.payload)),
+  modelProgress: (handler: (payload: ModelProgress) => void) => {
+    const lastByFamily = new Map<string, number>()
+    return listen<ModelProgress>("model:progress", (event) => {
+      const { family, done, total } = event.payload
+      const now = performance.now()
+      const finished = total > 0 && done >= total
+      if (!finished && now - (lastByFamily.get(family) ?? 0) < 200) {
+        return
+      }
+      lastByFamily.set(family, now)
+      handler(event.payload)
+    })
+  },
   liveSegment: (handler: (payload: LiveSegment) => void) =>
     listen<LiveSegment>("live:segment", (event) => handler(event.payload)),
 }
