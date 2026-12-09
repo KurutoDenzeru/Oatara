@@ -380,6 +380,10 @@ function DesktopApp() {
                 window.localStorage.setItem("muesli:settings-tab", "models")
                 navigate({ name: "settings" })
               }}
+              onOpenAi={() => {
+                window.localStorage.setItem("muesli:settings-tab", "general")
+                navigate({ name: "settings" })
+              }}
               onMeetings={() => navigate({ name: "meetings" })}
               focusSignal={focusTitle}
             />

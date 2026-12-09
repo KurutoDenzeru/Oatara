@@ -177,6 +177,7 @@ function setup(
   const onSettings = vi.fn(async (next: Settings) => next)
   const onOpenMeeting = vi.fn()
   const onOpenModels = vi.fn()
+  const onOpenAi = vi.fn()
   const onMeetings = vi.fn()
   render(
     <RecordView
@@ -186,6 +187,7 @@ function setup(
       onSettings={onSettings}
       onOpenMeeting={onOpenMeeting}
       onOpenModels={onOpenModels}
+      onOpenAi={onOpenAi}
       onMeetings={onMeetings}
     />
   )
@@ -195,6 +197,7 @@ function setup(
     onSettings,
     onOpenMeeting,
     onOpenModels,
+    onOpenAi,
     onMeetings,
   }
 }
@@ -262,6 +265,17 @@ describe("RecordView", () => {
       screen.getByRole("button", { name: "Download a model" })
     )
     expect(onOpenModels).toHaveBeenCalled()
+  })
+
+  it("prompts AI setup when nothing is enabled", async () => {
+    const { onOpenAi } = setup({
+      settings: { aiModel: "", enabledAgents: [], aiApiKey: "" },
+    })
+    expect(
+      await screen.findByText("No AI model enabled yet.")
+    ).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Set up AI" }))
+    expect(onOpenAi).toHaveBeenCalled()
   })
   it("requires at least one audio source", async () => {
     setup()

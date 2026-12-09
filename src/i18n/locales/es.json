@@ -22,6 +22,8 @@
     "noAsrModel": "Ninguno instalado",
     "noAsrModelPrompt": "Aún no hay modelo de voz instalado.",
     "downloadAsrModel": "Descargar un modelo",
+    "noAiModelPrompt": "Aún no hay modelo de IA habilitado.",
+    "setupAiModel": "Configurar IA",
     "aiModel": "Modelo de notas IA",
     "noAiModel": "Sin configurar",
     "modelsGroup": "Modelos",

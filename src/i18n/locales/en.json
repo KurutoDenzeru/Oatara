@@ -22,6 +22,8 @@
     "noAsrModel": "None installed",
     "noAsrModelPrompt": "No speech model installed yet.",
     "downloadAsrModel": "Download a model",
+    "noAiModelPrompt": "No AI model enabled yet.",
+    "setupAiModel": "Set up AI",
     "aiModel": "AI notes model",
     "noAiModel": "Not set",
     "modelsGroup": "Models",

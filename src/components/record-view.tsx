@@ -57,7 +57,11 @@ import { ModelPanel } from "@/components/model-panel"
 import { createFrameEmitter, type FrameEmitter } from "@/lib/audio/frame-source"
 import type { VisualFrame } from "@/lib/audio/types"
 import { levelHistory, pushLevel } from "@/lib/level-history"
-import { applyProviderSelection } from "@/lib/ai"
+import {
+  activeCustomProvider,
+  applyProviderSelection,
+  visibleAgents,
+} from "@/lib/ai"
 import {
   Select,
   SelectContent,
@@ -93,6 +97,7 @@ interface RecordViewProps {
   onSettings: (next: Settings) => Promise<Settings>
   onOpenMeeting: (meetingId: string) => void
   onOpenModels?: () => void
+  onOpenAi?: () => void
   onMeetings: () => void
   /** Bumped by the menu or a shortcut to focus the title field. */
   focusSignal?: number
@@ -114,6 +119,7 @@ export function RecordView({
   onOpenMeeting,
   onMeetings,
   onOpenModels,
+  onOpenAi,
   focusSignal = 0,
 }: RecordViewProps) {
   const { t, i18n } = useTranslation()
@@ -366,6 +372,11 @@ export function RecordView({
   const installedFamilies = (models.data ?? []).filter(
     (model) => model.installed
   )
+  const aiEnabled =
+    settings.aiModel.trim() !== "" ||
+    visibleAgents(settings.enabledAgents).length > 0 ||
+    (activeCustomProvider(settings)?.apiKey.trim() ?? "") !== "" ||
+    settings.aiApiKey.trim() !== ""
   const micVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
   const systemVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
   const micHistory = useRef(levelHistory())
@@ -781,39 +792,58 @@ export function RecordView({
                         {t("record.aiModelHint")}
                       </p>
                     </div>
-                    <ModelPanel
-                      settings={settings}
-                      label={t("record.aiModel")}
-                      triggerClassName="h-8 w-52 justify-between rounded-full border border-border px-3 text-xs hover:bg-accent/60"
-                      onSelect={async ({ provider, command, modelId }) => {
-                        await onSettings(
-                          provider === "acp"
-                            ? {
-                                ...settings,
-                                aiProvider: "acp" as const,
-                                aiAcpCommand: command ?? settings.aiAcpCommand,
-                                aiModel: modelId,
-                              }
-                            : applyProviderSelection(
-                                settings,
-                                provider,
-                                modelId
-                              )
-                        )
-                      }}
-                      onEffort={async (effort) => {
-                        await onSettings({
-                          ...settings,
-                          thinkingEffort: effort,
-                        })
-                      }}
-                      onFavorites={async (favorites) => {
-                        await onSettings({
-                          ...settings,
-                          favoriteModels: favorites,
-                        })
-                      }}
-                    />
+                    {aiEnabled ? (
+                      <ModelPanel
+                        settings={settings}
+                        label={t("record.aiModel")}
+                        triggerClassName="h-8 w-52 justify-between rounded-full border border-border px-3 text-xs hover:bg-accent/60"
+                        onSelect={async ({ provider, command, modelId }) => {
+                          await onSettings(
+                            provider === "acp"
+                              ? {
+                                  ...settings,
+                                  aiProvider: "acp" as const,
+                                  aiAcpCommand:
+                                    command ?? settings.aiAcpCommand,
+                                  aiModel: modelId,
+                                }
+                              : applyProviderSelection(
+                                  settings,
+                                  provider,
+                                  modelId
+                                )
+                          )
+                        }}
+                        onEffort={async (effort) => {
+                          await onSettings({
+                            ...settings,
+                            thinkingEffort: effort,
+                          })
+                        }}
+                        onFavorites={async (favorites) => {
+                          await onSettings({
+                            ...settings,
+                            favoriteModels: favorites,
+                          })
+                        }}
+                      />
+                    ) : (
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs text-muted-foreground">
+                          {t("record.noAiModelPrompt")}
+                        </span>
+                        {onOpenAi ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 rounded-full px-3 text-xs"
+                            onClick={onOpenAi}
+                          >
+                            {t("record.setupAiModel")}
+                          </Button>
+                        ) : null}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
