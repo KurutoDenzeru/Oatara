@@ -222,13 +222,20 @@ describe("RecordView", () => {
   })
 
   it("shows the current speech and AI notes models", async () => {
-    setup()
+    const { onSettings } = setup()
     expect(
       await screen.findByRole("combobox", { name: "Speech model" })
     ).toBeInTheDocument()
     expect(
       screen.getByRole("combobox", { name: "AI notes model" })
     ).toBeInTheDocument()
+
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Whisper small" })
+    )
+    expect(onSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ forceFamily: "whisper" })
+    )
   })
   it("requires at least one audio source", async () => {
     setup()

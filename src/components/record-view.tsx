@@ -360,9 +360,7 @@ export function RecordView({
     onSaved(result.meeting.id)
   }, [notes, onSaved, recording])
 
-  const installedFamilies = (models.data ?? []).filter(
-    (model) => model.installed
-  )
+  const allFamilies = models.data ?? []
   const micVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
   const systemVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
   const micHistory = useRef(levelHistory())
@@ -410,7 +408,8 @@ export function RecordView({
           {models.data ? (
             <>
               <MetaDot />
-              {installedFamilies.length > 0 ? (
+              <span className="flex items-center gap-1.5">
+                <span>{t("record.asrModel")}</span>
                 <Select
                   value={settings.forceFamily ?? "auto"}
                   onValueChange={(value) =>
@@ -422,37 +421,35 @@ export function RecordView({
                 >
                   <SelectTrigger
                     aria-label={t("record.asrModel")}
-                    className="h-7 gap-1.5 text-xs"
+                    className="h-7 gap-1.5 rounded-full text-xs"
                   >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="auto">{t("record.asrAuto")}</SelectItem>
-                    {installedFamilies.map((model) => (
-                      <SelectItem key={model.family} value={model.family}>
+                    {allFamilies.map((model) => (
+                      <SelectItem
+                        key={model.family}
+                        value={model.family}
+                        disabled={!model.installed}
+                      >
                         {model.label}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              ) : (
-                <span>
-                  {t("record.asrModel")}: {t("record.noAsrModel")}
-                </span>
-              )}
+              </span>
             </>
           ) : null}
           <MetaDot />
-          {aiModels.data && aiModels.data.length > 0 ? (
-            <Select
-              value={settings.aiModel}
-              onValueChange={(value) =>
-                void onSettings({ ...settings, aiModel: value })
-              }
-            >
-              <SelectTrigger
-                aria-label={t("record.aiModel")}
-                className="h-7 gap-1.5 text-xs"
+          <span className="flex items-center gap-1.5">
+            <span>{t("record.aiModel")}</span>
+            {aiModels.data && aiModels.data.length > 0 ? (
+              <Select
+                value={settings.aiModel}
+                onValueChange={(value) =>
+                  void onSettings({ ...settings, aiModel: value })
+                }
               >
                 <SelectValue />
               </SelectTrigger>
@@ -461,14 +458,10 @@ export function RecordView({
                   <SelectItem key={model.id} value={model.id}>
                     {model.name}
                   </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : (
-            <span>
-              {t("record.aiModel")}: {settings.aiModel || t("record.noAiModel")}
-            </span>
-          )}
+                </SelectContent>
+              </Select>
+            )}
+          </span>
         </p>
       </header>
 

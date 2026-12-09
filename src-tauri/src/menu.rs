@@ -68,7 +68,7 @@ pub fn create_panel(app: &AppHandle) -> tauri::Result<WebviewWindow<Wry>> {
         .visible(false)
         .skip_taskbar(true)
         .always_on_top(true)
-        .focused(true)
+        .focused(false)
         .build()
 }
 
@@ -84,6 +84,12 @@ pub fn show_panel(app: &AppHandle, anchor: Option<tauri::Rect>) -> tauri::Result
         Some(panel) => panel,
         None => create_panel(app)?,
     };
+
+    // Menu bar extra pattern: the panel is the face. Showing it must never
+    // front the main window, so a hidden main window stays hidden.
+    if let Some(main) = app.get_webview_window("main") {
+        let _ = main.hide();
+    }
 
     let monitors = app.available_monitors()?.to_vec();
     let primary_scale = app
