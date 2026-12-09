@@ -53,6 +53,7 @@ export interface AsrMarketModel {
   lastModified: string | null
   createdAt: string | null
   trendingScore: number | null
+  sizeBytes: number
   license: string
   library: string | null
   url: string

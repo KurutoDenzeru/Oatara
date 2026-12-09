@@ -45,6 +45,7 @@ pub struct AsrMarketModel {
     pub created_at: Option<String>,
     pub trending_score: Option<f64>,
     pub url: String,
+    pub size_bytes: u64,
     /// Hub organization or user avatar. The endpoint redirects to the image.
     pub avatar_url: String,
 }
@@ -68,6 +69,22 @@ struct HubModel {
     created_at: Option<String>,
     #[serde(default, rename = "trendingScore")]
     trending_score: Option<f64>,
+    #[serde(default)]
+    siblings: Vec<HubSibling>,
+}
+
+#[derive(Debug, Deserialize)]
+struct HubSibling {
+    #[serde(default)]
+    size: Option<u64>,
+    #[serde(default)]
+    lfs: Option<HubLfs>,
+}
+
+#[derive(Debug, Deserialize)]
+struct HubLfs {
+    #[serde(default)]
+    size: Option<u64>,
 }
 
 fn license_of(tags: &[String]) -> Option<&str> {
@@ -95,6 +112,15 @@ fn to_market(model: HubModel) -> Option<AsrMarketModel> {
     };
     let avatar_url = format!("{HUB_PAGE}/api/avatars/{author}");
     let url = format!("{HUB_PAGE}/{}", model.id);
+    let size_bytes = model
+        .siblings
+        .iter()
+        .filter_map(|sibling| {
+            sibling
+                .size
+                .or_else(|| sibling.lfs.as_ref().and_then(|lfs| lfs.size))
+        })
+        .sum();
     Some(AsrMarketModel {
         id: model.id,
         author,
@@ -107,6 +133,7 @@ fn to_market(model: HubModel) -> Option<AsrMarketModel> {
         trending_score: model.trending_score,
         library: model.library_name,
         url,
+        size_bytes,
         avatar_url,
     })
 }
@@ -197,6 +224,7 @@ mod tests {
             last_modified: Some("2026-01-01T00:00:00.000Z".into()),
             created_at: Some("2025-01-01T00:00:00.000Z".into()),
             trending_score: Some(12.0),
+            siblings: Vec::new(),
         }
     }
 

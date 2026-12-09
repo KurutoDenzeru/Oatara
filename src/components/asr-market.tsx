@@ -282,6 +282,18 @@ export function AsrModelsList({
     })
   }
 
+  const formatUpdated = (model: AsrMarketModel) => {
+    const raw = model.lastModified ?? model.createdAt
+    if (!raw) {
+      return null
+    }
+    return new Intl.DateTimeFormat(i18n.language, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }).format(new Date(raw))
+  }
+
   const localRow = (entry: Extract<Entry, { kind: "local" }>) => {
     const model = entry.family
     const market = entry.market
@@ -291,17 +303,17 @@ export function AsrModelsList({
         : null
     const recommended =
       recommendedFamily !== null && model.family === recommendedFamily
+    const updated = market ? formatUpdated(market) : null
     return (
       <div
         key={model.id}
-        className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-0 last:pb-0"
+        className="flex items-center gap-3 py-3.5 first:pt-0 last:pb-0"
       >
-        <div className="min-w-0 space-y-1">
+        <span className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
+          <ModelMark family={model.family} className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <ModelMark
-              family={model.family}
-              className="size-3.5 text-muted-foreground"
-            />
             <span className="text-sm font-medium">{model.label}</span>
             {recommended ? (
               <Badge variant="secondary" className="text-2xs">
@@ -340,6 +352,9 @@ export function AsrModelsList({
               ? ` · ${t("settings.asrDownloads", {
                   count: compact(entry.market.downloads),
                 })}`
+              : null}
+            {updated
+              ? ` · ${t("settings.asrUpdated", { date: updated })}`
               : null}
           </p>
         </div>
@@ -437,14 +452,7 @@ export function AsrModelsList({
 
   const marketRow = (entry: Extract<Entry, { kind: "market" }>) => {
     const model = entry.model
-    const updatedRaw = model.lastModified ?? model.createdAt
-    const updated = updatedRaw
-      ? new Intl.DateTimeFormat(i18n.language, {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        }).format(new Date(updatedRaw))
-      : null
+    const updated = formatUpdated(model)
     return (
       <div
         key={model.id}
@@ -485,6 +493,7 @@ export function AsrModelsList({
             {model.author}
             {model.library ? ` · ${model.library}` : ""}
             {updated ? ` · ${t("settings.asrUpdated", { date: updated })}` : ""}
+            {model.sizeBytes > 0 ? ` · ≈ ${formatBytes(model.sizeBytes)}` : ""}
           </p>
         </div>
         <div className="shrink-0 space-y-0.5 text-right">
