@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { api } from "@/lib/api"
 import type { RecordingStatus, StartOptions, StopResult } from "@/lib/types"
@@ -9,6 +9,27 @@ const IDLE: RecordingStatus = {
   elapsedMs: 0,
   micLevel: 0,
   systemLevel: 0,
+}
+
+const POLL_TIMEOUT_MS = 3000
+const START_SETTLE_MS = 5000
+
+/** One status poll. A wedged native call must not stall the poll chain. */
+async function pollStatus(): Promise<RecordingStatus> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      api.recordingStatus(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("recording status timed out")),
+          POLL_TIMEOUT_MS
+        )
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export interface RecordingController {
@@ -26,14 +47,44 @@ export function useRecording(): RecordingController {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  const pendingRef = useRef<{
+    op: "start" | "stop"
+    at: number
+    seq: number
+  } | null>(null)
+  const pollSeqRef = useRef(0)
+
+  // The poll reports backend truth. If a start or stop call wedges, the
+  // poll still lands the state and frees the buttons.
+  const settleFrom = (next: RecordingStatus, pollSeq: number) => {
+    const pending = pendingRef.current
+    if (!pending) {
+      return
+    }
+    if (pollSeq <= pending.seq) {
+      return
+    }
+    const landed =
+      (pending.op === "stop" && !next.active) ||
+      (pending.op === "start" && next.active) ||
+      (pending.op === "start" &&
+        !next.active &&
+        Date.now() - pending.at > START_SETTLE_MS)
+    if (landed) {
+      pendingRef.current = null
+      setBusy(false)
+    }
+  }
   useEffect(() => {
     let alive = true
     let timer: ReturnType<typeof setTimeout>
     const poll = async () => {
+      const seq = ++pollSeqRef.current
       try {
-        const next = await api.recordingStatus()
+        const next = await pollStatus()
         if (alive) {
           setStatus(next)
+          settleFrom(next, seq)
         }
       } catch {
         // A failed poll is not worth an error banner; the next tick retries.
@@ -50,6 +101,12 @@ export function useRecording(): RecordingController {
   }, [])
 
   const start = useCallback(async (options: StartOptions) => {
+    const pending = {
+      op: "start" as const,
+      at: Date.now(),
+      seq: pollSeqRef.current,
+    }
+    pendingRef.current = pending
     setBusy(true)
     setError(null)
     try {
@@ -59,11 +116,20 @@ export function useRecording(): RecordingController {
       setError(String(failure))
       return false
     } finally {
-      setBusy(false)
+      if (pendingRef.current === pending) {
+        pendingRef.current = null
+        setBusy(false)
+      }
     }
   }, [])
 
   const stop = useCallback(async (): Promise<StopResult | null> => {
+    const pending = {
+      op: "stop" as const,
+      at: Date.now(),
+      seq: pollSeqRef.current,
+    }
+    pendingRef.current = pending
     setBusy(true)
     setError(null)
     try {
@@ -74,7 +140,10 @@ export function useRecording(): RecordingController {
       setError(String(failure))
       return null
     } finally {
-      setBusy(false)
+      if (pendingRef.current === pending) {
+        pendingRef.current = null
+        setBusy(false)
+      }
     }
   }, [])
 

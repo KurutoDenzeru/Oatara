@@ -141,4 +141,36 @@ describe("useRecording", () => {
     act(() => result.current.clearError())
     expect(result.current.error).toBeNull()
   })
+
+  it("frees busy from the poll when a start call never settles", async () => {
+    mocks.startRecording.mockReturnValue(new Promise(() => {}))
+    const { result } = renderHook(() => useRecording())
+    await act(async () => {
+      void result.current.start({ mic: true })
+    })
+    expect(result.current.busy).toBe(true)
+
+    mocks.recordingStatus.mockResolvedValue({
+      ...IDLE,
+      active: true,
+      meetingId: "m1",
+    })
+    await waitFor(() => expect(result.current.busy).toBe(false), {
+      timeout: 3000,
+    })
+    expect(result.current.status.active).toBe(true)
+  })
+
+  it("frees busy from the poll when a stop call never settles", async () => {
+    mocks.stopRecording.mockReturnValue(new Promise(() => {}))
+    const { result } = renderHook(() => useRecording())
+    await act(async () => {
+      void result.current.stop()
+    })
+    expect(result.current.busy).toBe(true)
+
+    await waitFor(() => expect(result.current.busy).toBe(false), {
+      timeout: 3000,
+    })
+  })
 })

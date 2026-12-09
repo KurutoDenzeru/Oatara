@@ -437,6 +437,7 @@ pub fn start_recording(
 
     *slot = Some(recorder);
     *state.active.lock().expect("active lock") = Some(ActiveRecording { id: id.clone() });
+    drop(slot);
     let _ = crate::menu::refresh_tray(&app, true);
     crate::notify(
         &app,
