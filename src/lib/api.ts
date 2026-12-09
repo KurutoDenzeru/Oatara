@@ -239,6 +239,17 @@ export const events = {
     listen<{ meetingId: string }>("summary:done", (event) =>
       handler(event.payload)
     ),
+  summaryDelta: (
+    handler: (payload: {
+      meetingId: string
+      kind: string
+      text: string
+    }) => void
+  ) =>
+    listen<{ meetingId: string; kind: string; text: string }>(
+      "summary:delta",
+      (event) => handler(event.payload)
+    ),
   settingsChanged: (handler: (settings: Settings) => void) =>
     listen<Settings>("settings:changed", (event) => handler(event.payload)),
   transcriptionDone: (handler: (payload: { meetingId: string }) => void) =>

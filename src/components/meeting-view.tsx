@@ -94,6 +94,27 @@ interface MeetingViewProps {
   onBack: () => void
 }
 
+/** Plain summary text with a word-by-word fade when new text lands. */
+function StreamedText({ text }: { text: string }) {
+  return (
+    <div className="space-y-3 text-sm leading-relaxed">
+      {text.split(/\n\n+/).map((paragraph, pIndex) => (
+        <p key={pIndex}>
+          {paragraph.split(" ").map((word, index) => (
+            <span
+              key={index}
+              className="animate-stream"
+              style={{ animationDelay: `${Math.min(index * 25, 900)}ms` }}
+            >
+              {word}{" "}
+            </span>
+          ))}
+        </p>
+      ))}
+    </div>
+  )
+}
+
 export function MeetingView({
   meetingId,
   languages,
@@ -118,6 +139,8 @@ export function MeetingView({
   const headerRef = useRef<HTMLElement>(null)
   const [stuck, setStuck] = useState(false)
   const [variant, setVariant] = useState<"default" | "enhanced">("default")
+  const [liveEnhanced, setLiveEnhanced] = useState("")
+  const liveEnhancedMeeting = useRef<string | null>(null)
   const [notesDraft, setNotesDraft] = useState<string | null>(null)
   const [notesSaved, setNotesSaved] = useState(false)
   const notesTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
@@ -191,6 +214,30 @@ export function MeetingView({
   }, [meetingId, reloadMeeting])
 
   const detail = meeting.data
+
+  const [enhancedSeenFor, setEnhancedSeenFor] = useState<string | null>(null)
+  if (detail?.enhancedSummary && enhancedSeenFor !== meetingId) {
+    setEnhancedSeenFor(meetingId)
+    setVariant("enhanced")
+    setLiveEnhanced("")
+  }
+
+  useEffect(() => {
+    const unlisten = events.summaryDelta((payload) => {
+      if (payload.meetingId === meetingId && payload.kind === "enhanced") {
+        if (liveEnhancedMeeting.current !== meetingId) {
+          liveEnhancedMeeting.current = meetingId
+          setLiveEnhanced(payload.text)
+        } else {
+          setLiveEnhanced((current) => current + payload.text)
+        }
+        setVariant("enhanced")
+      }
+    })
+    return () => {
+      void unlisten.then((stop) => stop())
+    }
+  }, [meetingId])
   // One list drives both the count and the Enter cycle.
   const matchIndexes = useMemo(() => {
     const needle = transcriptQuery.trim().toLowerCase()
@@ -259,6 +306,11 @@ export function MeetingView({
     ) => {
       setPending(kind)
       setActionError(null)
+      if (kind === "enhance") {
+        setVariant("enhanced")
+        liveEnhancedMeeting.current = meetingId
+        setLiveEnhanced("")
+      }
       setProgress(null)
       const toastId = "ai-notes-processing"
       toast.loading(
@@ -691,7 +743,7 @@ export function MeetingView({
         )}
       >
         <div className="space-y-8">
-          {!transcriptOpen && detail.segments.length > 0 ? (
+          {detail.segments.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
               <div className="min-w-0 flex-1">
                 <AudioPlayer
@@ -826,7 +878,11 @@ export function MeetingView({
                 }
               >
                 {variant === "enhanced" ? (
-                  detail.enhancedSummary ? (
+                  liveEnhanced ? (
+                    <div className="text-sm leading-relaxed">
+                      <NoteBody source={liveEnhanced} />
+                    </div>
+                  ) : detail.enhancedSummary ? (
                     <div className="text-sm leading-relaxed">
                       <NoteBody source={detail.enhancedSummary} />
                     </div>
@@ -836,9 +892,10 @@ export function MeetingView({
                     </p>
                   )
                 ) : detail.summary ? (
-                  <div className="text-sm leading-relaxed">
-                    <NoteBody source={detail.summary} />
-                  </div>
+                  <StreamedText
+                    key={`${meetingId}:${detail.summary.length}`}
+                    text={detail.summary}
+                  />
                 ) : (
                   <p className="max-w-[72ch] text-sm leading-relaxed text-muted-foreground">
                     {t("meeting.noSummary")}
@@ -945,19 +1002,6 @@ export function MeetingView({
                   </Badge>
                 ) : null}
               </p>
-              <div className="flex items-center gap-1">
-                {detail.segments.length > 0 ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7"
-                    onClick={() => setSpeakersOpen(true)}
-                  >
-                    <Users className="size-3.5" strokeWidth={1.75} />
-                    {t("meeting.speakers")}
-                  </Button>
-                ) : null}
-              </div>
             </div>
 
             <>
@@ -998,11 +1042,6 @@ export function MeetingView({
                   {t("meeting.transcriptHint")}
                 </p>
               ) : null}
-              <AudioPlayer
-                meetingId={meetingId}
-                seekMs={display.segments[selected]?.startMs ?? 0}
-                seekKey={selected}
-              />
               <div className="mt-3 max-h-[min(560px,calc(100svh-340px))] overflow-y-auto pr-1">
                 <TranscriptView
                   segments={display.segments}

@@ -240,6 +240,22 @@ async fn notes_completion(
     }
 }
 
+/// Streaming variant of `notes_completion` for plain-text answers (the
+/// Enhanced note). JSON summary calls stay on the non-streaming path:
+/// partial JSON cannot paint as words.
+async fn notes_completion_stream(
+    settings: &Settings,
+    messages: &[(&str, String)],
+    on_delta: crate::acp::DeltaSink,
+) -> Result<String> {
+    match messages {
+        [(_, system), (_, question)] => {
+            ask_stream(settings, system, &[], question, on_delta, None).await
+        }
+        _ => notes_completion(settings, messages, false).await,
+    }
+}
+
 /// Ask the configured provider for notes. `transcript` is the speaker-labelled text.
 /// Long meetings are summarized in parts, then the parts are merged, so the tail
 /// of a two-hour recording is not silently dropped.
@@ -360,9 +376,9 @@ pub fn enhance_prompt(language: &str, instructions: &str) -> String {
     text
 }
 
-/// Rewrite the first note and transcript into the Enhanced, formatted variant.
-/// Long meetings are drafted in parts, then merged into one document.
-pub async fn enhance(
+/// Rewrite the first note and transcript into the Enhanced variant, streaming
+/// each fragment to `on_delta` as it arrives.
+pub async fn enhance_streaming(
     settings: &Settings,
     language: &str,
     transcript: &str,
@@ -370,6 +386,30 @@ pub async fn enhance(
     items: &str,
     notes: Option<&str>,
     instructions: &str,
+    on_delta: crate::acp::DeltaSink,
+) -> Result<String> {
+    enhance_inner(
+        settings,
+        language,
+        transcript,
+        base_summary,
+        items,
+        notes,
+        instructions,
+        Some(on_delta),
+    )
+    .await
+}
+
+async fn enhance_inner(
+    settings: &Settings,
+    language: &str,
+    transcript: &str,
+    base_summary: &str,
+    items: &str,
+    notes: Option<&str>,
+    instructions: &str,
+    on_delta: Option<crate::acp::DeltaSink>,
 ) -> Result<String> {
     if transcript.trim().is_empty() {
         return Err(Error::Invalid("Transcript is empty".into()));
@@ -409,7 +449,11 @@ pub async fn enhance(
 
     if parts.len() == 1 {
         let body = body_for(&parts[0], "");
-        let content = notes_completion(settings, &messages(body), false).await?;
+        let msgs = messages(body);
+        let content = match &on_delta {
+            Some(sink) => notes_completion_stream(settings, &msgs, sink.clone()).await?,
+            None => notes_completion(settings, &msgs, false).await?,
+        };
         let trimmed = content.trim();
         if trimmed.is_empty() {
             return Err(Error::Invalid("The model returned an empty note".into()));
@@ -456,10 +500,42 @@ pub async fn enhance(
                 .collect::<String>(),
         ),
     ];
-    match notes_completion(settings, &reduce_messages, false).await {
+    let merged_result = match &on_delta {
+        Some(sink) => notes_completion_stream(settings, &reduce_messages, sink.clone()).await,
+        None => notes_completion(settings, &reduce_messages, false).await,
+    };
+    match merged_result {
         Ok(content) if !content.trim().is_empty() => Ok(content.trim().to_string()),
         _ => Ok(combined),
     }
+}
+
+/// One concise title from a finished summary. Best effort: an empty return
+/// means the caller keeps the existing title.
+pub async fn title(settings: &Settings, language: &str, summary_text: &str) -> Result<String> {
+    let name = registry::language(language)
+        .map(|entry| entry.label.to_string())
+        .unwrap_or_else(|| "the meeting language".to_string());
+    let messages = vec![
+        (
+            "system",
+            format!(
+                "Write one concise title for a meeting from its summary. At most 8 words. No quotes. No trailing period. Reply with the title only. Write in {name}."
+        )),
+        (
+            "user",
+            summary_text.chars().take(1500).collect::<String>(),
+        ),
+    ];
+    let content = notes_completion(settings, &messages, false).await?;
+    let first = content.lines().next().unwrap_or("").trim();
+    let cleaned = first
+        .trim_matches(|c| matches!(c, '"' | '\'' | '#' | '“' | '”'))
+        .trim()
+        .trim_end_matches('.')
+        .trim();
+    let words: Vec<&str> = cleaned.split_whitespace().take(8).collect();
+    Ok(words.join(" "))
 }
 
 /// One turn of a chat about the notes.

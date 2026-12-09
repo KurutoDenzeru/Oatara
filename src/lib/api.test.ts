@@ -123,6 +123,7 @@ describe("api", () => {
           history: [],
           folderId: null,
           conversation: "c1",
+          token: null,
         },
       ],
       [api.chatHistory("c1"), "chat_history", { conversation: "c1" }],

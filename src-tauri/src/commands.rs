@@ -934,7 +934,17 @@ async fn enhance_for(
     let transcript = transcript_text(&detail);
     let notes = (!detail.user_notes.trim().is_empty()).then_some(detail.user_notes.as_str());
 
-    let enhanced = summary::enhance(
+    let sink: crate::acp::DeltaSink = {
+        let app = app.clone();
+        let id = id.to_string();
+        std::sync::Arc::new(move |text: &str| {
+            let _ = app.emit(
+                "summary:delta",
+                serde_json::json!({ "meetingId": id, "kind": "enhanced", "text": text }),
+            );
+        })
+    };
+    let enhanced = summary::enhance_streaming(
         &settings,
         &detail.language,
         &transcript,
@@ -942,6 +952,7 @@ async fn enhance_for(
         &items,
         notes,
         &instructions,
+        sink,
     )
     .await?;
 
@@ -1009,12 +1020,26 @@ async fn run_summary(
         });
     }
 
-    let detail = {
+    let mut detail = {
         let store = state.store.lock().expect("store lock");
         store.replace_items(id, &items)?;
         store.set_summary(id, &summary.summary)?;
         store.detail(id)?
     };
+
+    if detail.title == default_title(&detail.started_at) {
+        if let Ok(title) = summary::title(&settings, &detail.language, &summary.summary).await {
+            if !title.is_empty() {
+                let renamed = {
+                    let store = state.store.lock().expect("store lock");
+                    store.rename_meeting(id, &title).is_ok()
+                };
+                if renamed {
+                    detail.title = title;
+                }
+            }
+        }
+    }
 
     refresh_semantics(&state, &id);
     let _ = app.emit("summary:done", serde_json::json!({ "meetingId": id }));

@@ -48,6 +48,7 @@ vi.mock("@/lib/api", () => ({
     transcriptionProgress: mocks.transcriptionProgress,
     transcriptionDone: mocks.transcriptionDone,
     summaryDone: vi.fn(async () => () => {}),
+    summaryDelta: vi.fn(async () => () => {}),
     modelProgress: vi.fn(async () => () => {}),
   },
 }))
@@ -166,9 +167,9 @@ describe("MeetingView", () => {
     expect(await screen.findByText("Q3 planning sync")).toBeInTheDocument()
     // The language picker and the metadata both name the language.
     expect(screen.getAllByText("English").length).toBeGreaterThan(0)
-    expect(
-      screen.getByText("The team reviewed the beta scope.")
-    ).toBeInTheDocument()
+    expect(document.body.textContent).toContain(
+      "The team reviewed the beta scope."
+    )
     expect(
       screen.getAllByText("Write the migration note").length
     ).toBeGreaterThan(0)
