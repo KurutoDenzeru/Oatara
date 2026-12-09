@@ -10,6 +10,8 @@ import {
   Trash2,
   Heart,
   Loader2,
+  Pause,
+  Play,
   RefreshCw,
   Search,
 } from "lucide-react"
@@ -349,6 +351,38 @@ export function AsrModelsList({
     }
   }
 
+  const [pausedIds, setPausedIds] = useState<ReadonlySet<string>>(new Set())
+
+  const togglePause = async (model: AsrMarketModel) => {
+    const paused = !pausedIds.has(model.id)
+    setPausedIds((current) => {
+      const next = new Set(current)
+      if (paused) {
+        next.add(model.id)
+      } else {
+        next.delete(model.id)
+      }
+      return next
+    })
+    try {
+      if (paused) {
+        await api.pauseMarketDownload(model.id)
+      } else {
+        await api.resumeMarketDownload(model.id)
+      }
+    } catch {
+      setPausedIds((current) => {
+        const next = new Set(current)
+        if (paused) {
+          next.delete(model.id)
+        } else {
+          next.add(model.id)
+        }
+        return next
+      })
+    }
+  }
+
   const open = (url: string) => {
     api.openUrl(url).catch(() => {
       toast.error(t("settings.asrMarketError"))
@@ -519,6 +553,7 @@ export function AsrModelsList({
   const marketRow = (entry: Extract<Entry, { kind: "market" }>) => {
     const model = entry.model
     const updated = formatUpdated(model)
+    const paused = pausedIds.has(model.id)
     return (
       <div
         key={model.id}
@@ -585,19 +620,33 @@ export function AsrModelsList({
               {t("settings.asrRemove")}
             </button>
           ) : marketProgress?.id === model.id ? (
-            <span className="flex h-8 items-center gap-1.5 px-3 text-xs font-medium tabular-nums">
-              <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
-              {marketProgress.total > 0
-                ? t("settings.asrDownloading", {
-                    percent: Math.min(
-                      100,
-                      Math.round(
-                        (marketProgress.done / marketProgress.total) * 100
-                      )
-                    ),
-                  })
-                : t("settings.asrInstalling")}
-            </span>
+            <button
+              type="button"
+              className="flex h-8 items-center gap-1.5 rounded-l-full px-3 text-xs font-medium tabular-nums transition-colors hover:bg-accent"
+              aria-label={
+                paused ? t("settings.asrResume") : t("settings.asrPause")
+              }
+              title={paused ? t("settings.asrResume") : t("settings.asrPause")}
+              onClick={() => void togglePause(model)}
+            >
+              {paused ? (
+                <Play className="size-3.5" strokeWidth={1.75} />
+              ) : (
+                <Pause className="size-3.5" strokeWidth={1.75} />
+              )}
+              {paused
+                ? t("settings.asrPaused")
+                : marketProgress.total > 0
+                  ? t("settings.asrDownloading", {
+                      percent: Math.min(
+                        100,
+                        Math.round(
+                          (marketProgress.done / marketProgress.total) * 100
+                        )
+                      ),
+                    })
+                  : t("settings.asrInstalling")}
+            </button>
           ) : (
             <button
               type="button"

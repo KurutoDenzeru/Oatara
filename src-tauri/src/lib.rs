@@ -198,6 +198,8 @@ pub fn run() {
             commands::downloaded_market_models,
             commands::download_market_model,
             commands::remove_market_model,
+            commands::pause_market_download,
+            commands::resume_market_download,
             commands::ollama_status,
             commands::ai_models,
             commands::ai_models_for,

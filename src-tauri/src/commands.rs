@@ -1991,6 +1991,18 @@ pub async fn download_market_model(
     Ok(market::downloaded_ids(&root))
 }
 
+/// Pause an in-flight market repo download.
+#[tauri::command]
+pub fn pause_market_download(id: String) {
+    market::set_paused(&id, true);
+}
+
+/// Resume a paused market repo download.
+#[tauri::command]
+pub fn resume_market_download(id: String) {
+    market::set_paused(&id, false);
+}
+
 /// Delete one downloaded market repo folder.
 #[tauri::command]
 pub fn remove_market_model(state: State<'_, AppState>, id: String) -> Result<Vec<String>> {

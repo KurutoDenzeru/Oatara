@@ -254,6 +254,63 @@ pub fn downloaded_ids(root: &std::path::Path) -> Vec<String> {
     ids
 }
 
+#[derive(Debug, Deserialize)]
+struct HubTreeEntry {
+    path: String,
+    #[serde(default)]
+    size: Option<u64>,
+    #[serde(default)]
+    lfs: Option<HubLfs>,
+}
+
+/// File sizes from the tree endpoint. The single-model endpoint omits
+/// sizes, so progress needs this upfront total to stay accurate.
+async fn repo_sizes(client: &reqwest::Client, id: &str) -> std::collections::HashMap<String, u64> {
+    let mut sizes = std::collections::HashMap::new();
+    let Ok(response) = client
+        .get(format!("{HUB_API}/{id}/tree/main"))
+        .query(&[("recursive", "true")])
+        .send()
+        .await
+    else {
+        return sizes;
+    };
+    if !response.status().is_success() {
+        return sizes;
+    }
+    let Ok(entries) = response.json::<Vec<HubTreeEntry>>().await else {
+        return sizes;
+    };
+    for entry in entries {
+        if let Some(size) = entry
+            .size
+            .or_else(|| entry.lfs.as_ref().and_then(|lfs| lfs.size))
+        {
+            sizes.insert(entry.path, size);
+        }
+    }
+    sizes
+}
+
+static PAUSED: std::sync::LazyLock<
+    std::sync::Mutex<
+        std::collections::HashMap<String, std::sync::Arc<std::sync::atomic::AtomicBool>>,
+    >,
+> = std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+
+fn paused_flag(id: &str) -> std::sync::Arc<std::sync::atomic::AtomicBool> {
+    PAUSED
+        .lock()
+        .expect("pause registry lock")
+        .entry(id.to_string())
+        .or_insert_with(|| std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)))
+        .clone()
+}
+
+pub fn set_paused(id: &str, paused: bool) {
+    paused_flag(id).store(paused, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Download every repo file (except test wavs) into the market folder.
 pub async fn download_repo(
     root: &std::path::Path,
@@ -284,26 +341,35 @@ pub async fn download_repo(
                 && !sibling.rfilename.split('/').any(|part| part == "..")
         })
         .collect();
+    let sizes = repo_sizes(&client, id).await;
     let mut total: u64 = files
         .iter()
         .filter_map(|sibling| {
-            sibling
-                .size
-                .or_else(|| sibling.lfs.as_ref().and_then(|lfs| lfs.size))
+            sizes.get(&sibling.rfilename).copied().or_else(|| {
+                sibling
+                    .size
+                    .or_else(|| sibling.lfs.as_ref().and_then(|lfs| lfs.size))
+            })
         })
         .sum();
     let mut done: u64 = 0;
+    let paused = paused_flag(id);
     std::fs::create_dir_all(&dir)?;
     for sibling in files {
+        while paused.load(std::sync::atomic::Ordering::Relaxed) {
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        }
         let path = dir.join(&sibling.rfilename);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
         let url = format!("{HUB_PAGE}/{id}/resolve/main/{}", sibling.rfilename);
         let response = client.get(&url).send().await?.error_for_status()?;
-        let known = sibling
-            .size
-            .or_else(|| sibling.lfs.as_ref().and_then(|lfs| lfs.size));
+        let known = sizes.get(&sibling.rfilename).copied().or_else(|| {
+            sibling
+                .size
+                .or_else(|| sibling.lfs.as_ref().and_then(|lfs| lfs.size))
+        });
         if known.is_none() {
             if let Some(len) = response.content_length() {
                 total += len;
@@ -312,11 +378,19 @@ pub async fn download_repo(
         on_progress(done, total);
         let mut stream = response.bytes_stream();
         let mut file = std::fs::File::create(&path)?;
-        while let Some(chunk) = stream.next().await {
-            let chunk = chunk?;
-            file.write_all(&chunk)?;
-            done += chunk.len() as u64;
-            on_progress(done, total);
+        loop {
+            while paused.load(std::sync::atomic::Ordering::Relaxed) {
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            }
+            match stream.next().await {
+                None => break,
+                Some(chunk) => {
+                    let chunk = chunk?;
+                    file.write_all(&chunk)?;
+                    done += chunk.len() as u64;
+                    on_progress(done, total);
+                }
+            }
         }
     }
     on_progress(done, done.max(total));
@@ -389,5 +463,14 @@ mod tests {
         sort_trending(&mut models);
         let ids: Vec<&str> = models.iter().map(|model| model.id.as_str()).collect();
         assert_eq!(ids, ["b/high", "a/low", "c/none"]);
+    }
+
+    #[test]
+    fn pause_flag_toggles_per_model() {
+        set_paused("a/low", true);
+        assert!(paused_flag("a/low").load(std::sync::atomic::Ordering::Relaxed));
+        assert!(!paused_flag("b/high").load(std::sync::atomic::Ordering::Relaxed));
+        set_paused("a/low", false);
+        assert!(!paused_flag("a/low").load(std::sync::atomic::Ordering::Relaxed));
     }
 }

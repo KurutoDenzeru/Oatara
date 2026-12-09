@@ -192,6 +192,10 @@ export const api = {
     invoke<string[]>("download_market_model", { id }),
   removeMarketModel: (id: string) =>
     invoke<string[]>("remove_market_model", { id }),
+  pauseMarketDownload: (id: string) =>
+    invoke<void>("pause_market_download", { id }),
+  resumeMarketDownload: (id: string) =>
+    invoke<void>("resume_market_download", { id }),
   ollamaStatus: (url?: string) =>
     invoke<OllamaStatus>("ollama_status", { url: url ?? null }),
   aiModels: () => invoke<AiModel[]>("ai_models"),
