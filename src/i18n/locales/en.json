@@ -20,6 +20,8 @@
     "asrModel": "Speech model",
     "asrAuto": "Automatic",
     "noAsrModel": "None installed",
+    "noAsrModelPrompt": "No speech model installed yet.",
+    "downloadAsrModel": "Download a model",
     "aiModel": "AI notes model",
     "noAiModel": "Not set",
     "modelsGroup": "Models",

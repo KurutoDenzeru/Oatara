@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   platform: vi.fn(),
   updateCalendarEvent: vi.fn(),
   deleteCalendarEvent: vi.fn(),
+  models: vi.fn(),
 }))
 
 vi.mock("@/lib/api", () => ({
@@ -46,18 +47,7 @@ vi.mock("@/lib/api", () => ({
       languages: ["en"],
     })),
     microphones: vi.fn(async () => ["MacBook Pro Microphone"]),
-    models: vi.fn(async () => [
-      {
-        id: "whisper-small",
-        family: "whisper",
-        label: "Whisper small",
-        license: "MIT (OpenAI Whisper)",
-        installed: true,
-        sizeBytes: 500_000_000,
-        diskBytes: 500_000_000,
-        languages: [],
-      },
-    ]),
+    models: mocks.models,
     languages: vi.fn(async () => [
       {
         code: "en",
@@ -186,6 +176,7 @@ function setup(
   const onSaved = vi.fn()
   const onSettings = vi.fn(async (next: Settings) => next)
   const onOpenMeeting = vi.fn()
+  const onOpenModels = vi.fn()
   const onMeetings = vi.fn()
   render(
     <RecordView
@@ -194,10 +185,18 @@ function setup(
       onSaved={onSaved}
       onSettings={onSettings}
       onOpenMeeting={onOpenMeeting}
+      onOpenModels={onOpenModels}
       onMeetings={onMeetings}
     />
   )
-  return { recording, onSaved, onSettings, onOpenMeeting, onMeetings }
+  return {
+    recording,
+    onSaved,
+    onSettings,
+    onOpenMeeting,
+    onOpenModels,
+    onMeetings,
+  }
 }
 
 describe("RecordView", () => {
@@ -219,6 +218,18 @@ describe("RecordView", () => {
     mocks.listMeetings.mockResolvedValue([])
     mocks.setMeetingNotes.mockResolvedValue(undefined)
     mocks.liveSegment.mockResolvedValue(() => {})
+    mocks.models.mockResolvedValue([
+      {
+        id: "whisper-small",
+        family: "whisper",
+        label: "Whisper small",
+        license: "MIT (OpenAI Whisper)",
+        installed: true,
+        sizeBytes: 500_000_000,
+        diskBytes: 500_000_000,
+        languages: [],
+      },
+    ])
   })
 
   it("shows the current speech and AI notes models", async () => {
@@ -239,6 +250,18 @@ describe("RecordView", () => {
     expect(onSettings).toHaveBeenCalledWith(
       expect.objectContaining({ forceFamily: "whisper" })
     )
+  })
+
+  it("prompts a download when no speech model is installed", async () => {
+    mocks.models.mockResolvedValue([])
+    const { onOpenModels } = setup()
+    expect(
+      await screen.findByText("No speech model installed yet.")
+    ).toBeInTheDocument()
+    await userEvent.click(
+      screen.getByRole("button", { name: "Download a model" })
+    )
+    expect(onOpenModels).toHaveBeenCalled()
   })
   it("requires at least one audio source", async () => {
     setup()

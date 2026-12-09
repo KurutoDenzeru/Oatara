@@ -20,6 +20,8 @@
     "asrModel": "Modelo de voz",
     "asrAuto": "Automático",
     "noAsrModel": "Ninguno instalado",
+    "noAsrModelPrompt": "Aún no hay modelo de voz instalado.",
+    "downloadAsrModel": "Descargar un modelo",
     "aiModel": "Modelo de notas IA",
     "noAiModel": "Sin configurar",
     "modelsGroup": "Modelos",

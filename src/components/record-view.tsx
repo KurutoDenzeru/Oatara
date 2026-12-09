@@ -92,6 +92,7 @@ interface RecordViewProps {
   onSaved: (meetingId: string) => void
   onSettings: (next: Settings) => Promise<Settings>
   onOpenMeeting: (meetingId: string) => void
+  onOpenModels?: () => void
   onMeetings: () => void
   /** Bumped by the menu or a shortcut to focus the title field. */
   focusSignal?: number
@@ -112,6 +113,7 @@ export function RecordView({
   onSettings,
   onOpenMeeting,
   onMeetings,
+  onOpenModels,
   focusSignal = 0,
 }: RecordViewProps) {
   const { t, i18n } = useTranslation()
@@ -716,33 +718,54 @@ export function RecordView({
                       </p>
                     </div>
                     {models.data ? (
-                      <Select
-                        value={settings.forceFamily ?? "auto"}
-                        onValueChange={(value) =>
-                          void onSettings({
-                            ...settings,
-                            forceFamily:
-                              value === "auto" ? null : (value as Family),
-                          })
-                        }
-                      >
-                        <SelectTrigger
-                          aria-label={t("record.asrModel")}
-                          className="h-8 w-52 rounded-full text-xs"
+                      installedFamilies.length > 0 ? (
+                        <Select
+                          value={settings.forceFamily ?? "auto"}
+                          onValueChange={(value) =>
+                            void onSettings({
+                              ...settings,
+                              forceFamily:
+                                value === "auto" ? null : (value as Family),
+                            })
+                          }
                         >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="auto">
-                            {t("record.asrAuto")}
-                          </SelectItem>
-                          {installedFamilies.map((model) => (
-                            <SelectItem key={model.family} value={model.family}>
-                              {model.label}
+                          <SelectTrigger
+                            aria-label={t("record.asrModel")}
+                            className="h-8 w-52 rounded-full text-xs"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="auto">
+                              {t("record.asrAuto")}
                             </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                            {installedFamilies.map((model) => (
+                              <SelectItem
+                                key={model.family}
+                                value={model.family}
+                              >
+                                {model.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs text-muted-foreground">
+                            {t("record.noAsrModelPrompt")}
+                          </span>
+                          {onOpenModels ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 rounded-full px-3 text-xs"
+                              onClick={onOpenModels}
+                            >
+                              {t("record.downloadAsrModel")}
+                            </Button>
+                          ) : null}
+                        </span>
+                      )
                     ) : (
                       <span className="text-xs text-muted-foreground">
                         {t("record.noAsrModel")}

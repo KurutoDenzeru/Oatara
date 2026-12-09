@@ -376,6 +376,10 @@ function DesktopApp() {
               }
               onSettings={saveSettings}
               onOpenMeeting={(id) => setView({ name: "meeting", id })}
+              onOpenModels={() => {
+                window.localStorage.setItem("muesli:settings-tab", "models")
+                navigate({ name: "settings" })
+              }}
               onMeetings={() => navigate({ name: "meetings" })}
               focusSignal={focusTitle}
             />
