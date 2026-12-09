@@ -17,6 +17,10 @@
   },
   "record": {
     "subtitle": "Graba el microfono y el audio del sistema de este Mac. Ningun bot entra a la llamada.",
+    "asrModel": "Modelo de voz",
+    "noAsrModel": "Ninguno instalado",
+    "aiModel": "Modelo de notas IA",
+    "noAiModel": "Sin configurar",
     "detected": "Reunion detectada en {{app}}",
     "detectedHint": "Inicia la grabacion para capturarla.",
     "titleLabel": "Titulo de la reunion",

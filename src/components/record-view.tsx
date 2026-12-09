@@ -114,6 +114,8 @@ export function RecordView({
   const calendar = useQuery(api.calendarStatus, [])
   const recent = useQuery(() => api.listMeetings(""), [])
   const stats = useQuery(api.stats, [recent.data])
+  const models = useQuery(api.models, [])
+  const languages = useQuery(api.languages, [])
   const [title, setTitle] = useState("")
   const [mic, setMic] = useState(settings.recordMic)
   const [system, setSystem] = useState(settings.recordSystem)
@@ -346,6 +348,29 @@ export function RecordView({
     onSaved(result.meeting.id)
   }, [notes, onSaved, recording])
 
+  const asrLabel = ((): string | null => {
+    const list = models.data ?? []
+    if (settings.forceFamily) {
+      return (
+        list.find((model) => model.family === settings.forceFamily)?.label ??
+        settings.forceFamily
+      )
+    }
+    const preferredFamily =
+      settings.meetingLanguage === "auto"
+        ? "whisper"
+        : ((languages.data ?? []).find(
+            (language) => language.code === settings.meetingLanguage
+          )?.family ?? "whisper")
+    const preferred = list.find(
+      (model) => model.family === preferredFamily && model.installed
+    )
+    if (preferred) {
+      return preferred.label
+    }
+    return list.find((model) => model.installed)?.label ?? null
+  })()
+
   return (
     <div className="animate-rise mx-auto flex w-full max-w-5xl flex-col gap-2 px-6 py-8 pb-28">
       <header className="space-y-3">
@@ -366,6 +391,18 @@ export function RecordView({
               </span>
             </>
           ) : null}
+          {models.data ? (
+            <>
+              <MetaDot />
+              <span>
+                {t("record.asrModel")}: {asrLabel ?? t("record.noAsrModel")}
+              </span>
+            </>
+          ) : null}
+          <MetaDot />
+          <span>
+            {t("record.aiModel")}: {settings.aiModel || t("record.noAiModel")}
+          </span>
         </p>
       </header>
 

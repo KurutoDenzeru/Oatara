@@ -46,6 +46,27 @@ vi.mock("@/lib/api", () => ({
       languages: ["en"],
     })),
     microphones: vi.fn(async () => ["MacBook Pro Microphone"]),
+    models: vi.fn(async () => [
+      {
+        id: "whisper-small",
+        family: "whisper",
+        label: "Whisper small",
+        license: "MIT (OpenAI Whisper)",
+        installed: true,
+        sizeBytes: 500_000_000,
+        diskBytes: 500_000_000,
+        languages: [],
+      },
+    ]),
+    languages: vi.fn(async () => [
+      {
+        code: "en",
+        label: "English",
+        nativeLabel: "English",
+        family: "whisper",
+        quality: "high",
+      },
+    ]),
   },
   events: {
     transcriptionProgress: vi.fn(async () => () => {}),
@@ -197,6 +218,13 @@ describe("RecordView", () => {
     mocks.liveSegment.mockResolvedValue(() => {})
   })
 
+  it("shows the current speech and AI notes models", async () => {
+    setup()
+    expect(
+      await screen.findByText("Speech model: Whisper small")
+    ).toBeInTheDocument()
+    expect(screen.getByText("AI notes model: gpt-4o-mini")).toBeInTheDocument()
+  })
   it("requires at least one audio source", async () => {
     setup()
     const switches = await screen.findAllByRole("switch")

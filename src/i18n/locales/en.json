@@ -17,6 +17,10 @@
   },
   "record": {
     "subtitle": "Captures this Mac's microphone and system audio. No bot joins the call.",
+    "asrModel": "Speech model",
+    "noAsrModel": "None installed",
+    "aiModel": "AI notes model",
+    "noAiModel": "Not set",
     "detected": "Meeting detected in {{app}}",
     "detectedHint": "Start recording to capture it.",
     "titleLabel": "Meeting title",
