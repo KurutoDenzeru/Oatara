@@ -339,6 +339,7 @@
     "asrDownloadFiles": "Instalar archivos",
     "asrRemove": "Eliminar archivos",
     "asrDownloading": "Instalando {{percent}}%",
+    "asrInstalling": "Instalando",
     "aiTestOk": "Respondió",
     "tabGeneral": "General",
     "tabModels": "Modelos",

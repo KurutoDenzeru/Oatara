@@ -522,7 +522,7 @@ export function AsrModelsList({
     return (
       <div
         key={model.id}
-        className="flex items-center gap-3 py-3.5 first:pt-0 last:pb-0"
+        className="relative flex items-center gap-3 py-3.5 first:pt-0 last:pb-0"
       >
         {hasVendorMark(model.id) ? (
           <span className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
@@ -585,14 +585,18 @@ export function AsrModelsList({
               {t("settings.asrRemove")}
             </button>
           ) : marketProgress?.id === model.id ? (
-            <span className="flex h-8 items-center px-3 text-xs font-medium tabular-nums">
+            <span className="flex h-8 items-center gap-1.5 px-3 text-xs font-medium tabular-nums">
+              <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
               {marketProgress.total > 0
                 ? t("settings.asrDownloading", {
-                    percent: Math.round(
-                      (marketProgress.done / marketProgress.total) * 100
+                    percent: Math.min(
+                      100,
+                      Math.round(
+                        (marketProgress.done / marketProgress.total) * 100
+                      )
                     ),
                   })
-                : t("settings.asrDownload")}
+                : t("settings.asrInstalling")}
             </span>
           ) : (
             <button
@@ -617,6 +621,21 @@ export function AsrModelsList({
             <ExternalLink className="size-3.5" strokeWidth={1.75} />
           </button>
         </div>
+        {marketProgress?.id === model.id ? (
+          <Progress
+            value={
+              marketProgress.total > 0
+                ? Math.min(
+                    100,
+                    Math.round(
+                      (marketProgress.done / marketProgress.total) * 100
+                    )
+                  )
+                : null
+            }
+            className="absolute right-0 bottom-0 left-0 h-1 rounded-none"
+          />
+        ) : null}
       </div>
     )
   }

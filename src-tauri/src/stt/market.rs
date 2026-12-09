@@ -284,7 +284,7 @@ pub async fn download_repo(
                 && !sibling.rfilename.split('/').any(|part| part == "..")
         })
         .collect();
-    let total: u64 = files
+    let mut total: u64 = files
         .iter()
         .filter_map(|sibling| {
             sibling
@@ -301,6 +301,15 @@ pub async fn download_repo(
         }
         let url = format!("{HUB_PAGE}/{id}/resolve/main/{}", sibling.rfilename);
         let response = client.get(&url).send().await?.error_for_status()?;
+        let known = sibling
+            .size
+            .or_else(|| sibling.lfs.as_ref().and_then(|lfs| lfs.size));
+        if known.is_none() {
+            if let Some(len) = response.content_length() {
+                total += len;
+            }
+        }
+        on_progress(done, total);
         let mut stream = response.bytes_stream();
         let mut file = std::fs::File::create(&path)?;
         while let Some(chunk) = stream.next().await {
