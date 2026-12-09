@@ -1,0 +1,5 @@
+# Vendored and generated content. Reinstall with pod install and the
+# ONNX Runtime fetch for modules/muesli-core/third_party.
+Pods/
+macos/build/
+modules/muesli-core/third_party/
