@@ -1,15 +1,81 @@
 import { useMemo, useState } from "react"
-import { ExternalLink, Loader2, RefreshCw, Search } from "lucide-react"
+import {
+  CheckCircle2,
+  ChevronDown,
+  Download,
+  ExternalLink,
+  Loader2,
+  RefreshCw,
+  Search,
+} from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
+import { ModelMark } from "@/components/brand-icon"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { useQuery } from "@/hooks/use-query"
 import { api } from "@/lib/api"
+import { formatBytes } from "@/lib/format"
+import type { AsrMarketModel, Family, FamilyStatus } from "@/lib/types"
+
+type SortKey = "best" | "downloads" | "likes" | "recent"
+
+type Entry =
+  | { kind: "local"; family: FamilyStatus; market: AsrMarketModel | null }
+  | { kind: "market"; model: AsrMarketModel }
+
+const KNOWN_WORDS: Record<string, string> = {
+  whisper: "Whisper",
+  parakeet: "Parakeet",
+  sensevoice: "SenseVoice",
+  moonshine: "Moonshine",
+  voxtral: "Voxtral",
+  canary: "Canary",
+  qwen3: "Qwen3",
+  granite: "Granite",
+  nemotron: "Nemotron",
+  tdt: "TDT",
+  asr: "ASR",
+  llm: "LLM",
+  gguf: "GGUF",
+  wav2vec2: "Wav2vec2",
+}
+
+/** Proper title label for a Hub repo, in place of the raw model id. */
+export function marketTitle(model: AsrMarketModel): string {
+  return model.name
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((word) => {
+      const known = KNOWN_WORDS[word.toLowerCase()]
+      if (known) {
+        return known
+      }
+      if (/^[\d.]/.test(word)) {
+        return word.toUpperCase()
+      }
+      if (/^v\d/.test(word)) {
+        return word.toUpperCase()
+      }
+      return word.charAt(0).toUpperCase() + word.slice(1)
+    })
+    .join(" ")
+}
 
 function compact(count: number): string {
   return new Intl.NumberFormat(undefined, {
@@ -18,34 +84,306 @@ function compact(count: number): string {
   }).format(count)
 }
 
+/** A Hub repo that a sherpa-onnx family installs from its own release. */
+function matchesFamily(family: string, model: AsrMarketModel): boolean {
+  const name = model.name.toLowerCase()
+  switch (family) {
+    case "parakeet":
+      return name.includes("parakeet")
+    case "sense_voice":
+      return name.includes("sensevoice")
+    case "whisper":
+      return name.startsWith("whisper-small") || name === "whisper"
+    case "whisper_medium":
+      return name.startsWith("whisper-medium")
+    default:
+      return false
+  }
+}
+
+function downloadsOf(entry: Entry): number {
+  return entry.kind === "local"
+    ? (entry.market?.downloads ?? 0)
+    : entry.model.downloads
+}
+
+function likesOf(entry: Entry): number {
+  return entry.kind === "local" ? (entry.market?.likes ?? 0) : entry.model.likes
+}
+
+function recentOf(entry: Entry): string {
+  const value =
+    entry.kind === "local"
+      ? entry.market?.lastModified
+      : entry.model.lastModified
+  return value ?? ""
+}
+
+interface AsrModelsListProps {
+  families: FamilyStatus[]
+  installing: { family: string; done: number; total: number } | null
+  onInstall: (family: Family) => void
+  onUninstall?: (model: FamilyStatus) => void
+  recommendedFamily?: Family | null
+  showTips?: boolean
+  bordered?: boolean
+  scrollClassName?: string
+}
+
 /**
- * Open-weight ASR models from the Hugging Face Hub. Browsing only: Muesli
- * installs its sherpa-onnx families, and rows link to the Hub page.
+ * One list for speech models: the installable families Muesli manages, then
+ * open-weight market models from Hugging Face. Local rows always render, so
+ * an installed model stays manageable when a market listing fails or a Hub
+ * repo is delisted. Market rows open the Hub page.
  */
-export function AsrMarket() {
+export function AsrModelsList({
+  families,
+  installing,
+  onInstall,
+  onUninstall,
+  recommendedFamily = null,
+  showTips = false,
+  bordered = false,
+  scrollClassName = "h-80",
+}: AsrModelsListProps) {
   const { t } = useTranslation()
   const market = useQuery(() => api.asrMarket(), [])
   const [filter, setFilter] = useState("")
+  const [sort, setSort] = useState<SortKey>("best")
+  const [installableOnly, setInstallableOnly] = useState(false)
 
-  const models = useMemo(() => {
+  const entries = useMemo<Entry[]>(() => {
+    const catalog = market.data ?? []
+    const used = new Set<string>()
+    const locals: Entry[] = families.map((family) => {
+      const match =
+        catalog.find(
+          (model) => !used.has(model.id) && matchesFamily(family.family, model)
+        ) ?? null
+      if (match) {
+        used.add(match.id)
+      }
+      return { kind: "local", family, market: match }
+    })
+    const marketOnly: Entry[] = catalog
+      .filter((model) => !used.has(model.id))
+      .map((model) => ({ kind: "market" as const, model }))
+
     const needle = filter.trim().toLowerCase()
-    const all = market.data ?? []
-    if (!needle) {
-      return all
+    const matchesFilter = (entry: Entry) => {
+      if (!needle) {
+        return true
+      }
+      const haystack =
+        entry.kind === "local"
+          ? [
+              entry.family.label,
+              entry.family.family,
+              entry.family.license,
+              entry.market?.id ?? "",
+            ]
+          : [
+              marketTitle(entry.model),
+              entry.model.id,
+              entry.model.author,
+              entry.model.license,
+              entry.model.library ?? "",
+            ]
+      return haystack.some((value) => value.toLowerCase().includes(needle))
     }
-    return all.filter(
-      (model) =>
-        model.id.toLowerCase().includes(needle) ||
-        model.author.toLowerCase().includes(needle) ||
-        model.license.toLowerCase().includes(needle) ||
-        (model.library ?? "").toLowerCase().includes(needle)
-    )
-  }, [market.data, filter])
+
+    let all = [...locals, ...marketOnly].filter(matchesFilter)
+    if (installableOnly) {
+      all = all.filter((entry) => entry.kind === "local")
+    }
+    switch (sort) {
+      case "downloads":
+        return all.sort((a, b) => downloadsOf(b) - downloadsOf(a))
+      case "likes":
+        return all.sort((a, b) => likesOf(b) - likesOf(a))
+      case "recent":
+        return all.sort((a, b) => recentOf(b).localeCompare(recentOf(a)))
+      default:
+        return [
+          ...all.filter((entry) => entry.kind === "local"),
+          ...all
+            .filter((entry) => entry.kind === "market")
+            .sort((a, b) => downloadsOf(b) - downloadsOf(a)),
+        ]
+    }
+  }, [market.data, families, filter, installableOnly, sort])
+
+  const sortLabel =
+    sort === "downloads"
+      ? t("settings.asrSortDownloads")
+      : sort === "likes"
+        ? t("settings.asrSortLikes")
+        : sort === "recent"
+          ? t("settings.asrSortRecent")
+          : t("settings.asrSortBest")
 
   const open = (url: string) => {
     api.openUrl(url).catch(() => {
       toast.error(t("settings.asrMarketError"))
     })
+  }
+
+  const localRow = (entry: Extract<Entry, { kind: "local" }>) => {
+    const model = entry.family
+    const progress =
+      installing?.family === model.id && installing.total > 0
+        ? Math.round((installing.done / installing.total) * 100)
+        : null
+    const recommended =
+      recommendedFamily !== null && model.family === recommendedFamily
+    return (
+      <div
+        key={model.id}
+        className="flex flex-wrap items-center justify-between gap-3 py-3.5 first:pt-0 last:pb-0"
+      >
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <ModelMark
+              family={model.family}
+              className="size-3.5 text-muted-foreground"
+            />
+            <span className="text-sm font-medium">{model.label}</span>
+            {recommended ? (
+              <Badge variant="secondary" className="text-2xs">
+                {t("onboarding.model.recommended")}
+              </Badge>
+            ) : null}
+            {model.installed ? (
+              <Badge variant="secondary" className="gap-1 text-2xs">
+                <CheckCircle2 className="size-3" strokeWidth={2} />
+                {t("settings.modelInstalled")}
+              </Badge>
+            ) : (
+              <Badge variant="outline" className="text-2xs">
+                {t("settings.modelMissing")}
+              </Badge>
+            )}
+          </div>
+          {showTips ? (
+            <p className="max-w-[52ch] text-xs leading-relaxed text-muted-foreground">
+              {t(`onboarding.model.tips.${model.family}`)}
+            </p>
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            {t("settings.license")}: {model.license}
+            <span aria-hidden className="px-1.5 text-border">
+              ·
+            </span>
+            {model.installed
+              ? t("settings.sizeOnDisk", {
+                  size: formatBytes(model.diskBytes),
+                })
+              : t("settings.sizeDownload", {
+                  size: formatBytes(model.sizeBytes),
+                })}
+            {entry.market
+              ? ` · ${t("settings.asrDownloads", {
+                  count: compact(entry.market.downloads),
+                })}`
+              : null}
+          </p>
+        </div>
+
+        {progress !== null ? (
+          <div className="w-40 space-y-1">
+            <Progress value={progress} />
+            <p className="text-2xs text-muted-foreground tabular-nums">
+              {t("settings.installingSize", {
+                percent: progress,
+                done: formatBytes(installing?.done ?? 0),
+                total:
+                  installing && installing.total > 0
+                    ? formatBytes(installing.total)
+                    : "…",
+              })}
+            </p>
+          </div>
+        ) : model.installed ? (
+          onUninstall ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => onUninstall(model)}
+            >
+              {t("settings.uninstall")}
+            </Button>
+          ) : (
+            <Badge variant="secondary" className="gap-1 text-2xs">
+              <CheckCircle2 className="size-3" strokeWidth={2} />
+              {t("settings.modelInstalled")}
+            </Badge>
+          )
+        ) : (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={installing !== null}
+            onClick={() => onInstall(model.family)}
+          >
+            <Download className="size-3.5" strokeWidth={1.75} />
+            {t("settings.install")}
+          </Button>
+        )}
+      </div>
+    )
+  }
+
+  const marketRow = (entry: Extract<Entry, { kind: "market" }>) => {
+    const model = entry.model
+    return (
+      <div
+        key={model.id}
+        className="flex items-center gap-3 py-3.5 first:pt-0 last:pb-0"
+      >
+        <Avatar className="size-8 shrink-0">
+          <AvatarImage
+            src={model.avatarUrl}
+            alt={model.author}
+            className={model.author === "openai" ? "dark:invert" : undefined}
+          />
+          <AvatarFallback className="text-2xs">
+            {model.author.slice(0, 1).toUpperCase()}
+          </AvatarFallback>
+        </Avatar>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="min-w-0 truncate text-sm font-medium">
+              {marketTitle(model)}
+            </span>
+            <Badge variant="outline" className="text-2xs">
+              {t("settings.asrOpenWeights")}
+            </Badge>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {t("settings.license")}: {model.license}
+            <span aria-hidden className="px-1.5 text-border">
+              ·
+            </span>
+            {model.author}
+            <span aria-hidden className="px-1.5 text-border">
+              ·
+            </span>
+            {t("settings.asrDownloads", {
+              count: compact(model.downloads),
+            })}
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={`${t("settings.asrView")}: ${model.id}`}
+          title={t("settings.asrView")}
+          onClick={() => open(model.url)}
+        >
+          <ExternalLink className="size-3.5" strokeWidth={1.75} />
+        </Button>
+      </div>
+    )
   }
 
   return (
@@ -73,71 +411,78 @@ export function AsrMarket() {
         >
           <RefreshCw className="size-3.5" strokeWidth={1.75} />
         </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="sm" variant="outline" className="shrink-0">
+              {sortLabel}
+              <ChevronDown className="size-3.5" strokeWidth={1.75} />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuLabel>{t("settings.asrSort")}</DropdownMenuLabel>
+            <DropdownMenuRadioGroup
+              value={sort}
+              onValueChange={(value) => setSort(value as SortKey)}
+            >
+              <DropdownMenuRadioItem value="best">
+                {t("settings.asrSortBest")}
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="downloads">
+                {t("settings.asrSortDownloads")}
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="likes">
+                {t("settings.asrSortLikes")}
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="recent">
+                {t("settings.asrSortRecent")}
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuCheckboxItem
+              checked={installableOnly}
+              onCheckedChange={(checked) =>
+                setInstallableOnly(checked === true)
+              }
+            >
+              {t("settings.asrOnlyInstallable")}
+            </DropdownMenuCheckboxItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
-      {market.loading ? (
-        <p className="flex h-40 items-center justify-center gap-2 text-xs text-muted-foreground">
-          <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
-          {t("settings.asrLoading")}
-        </p>
-      ) : market.error ? (
-        <div className="flex h-40 flex-col items-center justify-center gap-3 text-center">
-          <p className="text-xs text-destructive">
+      <ScrollArea
+        className={`${scrollClassName} ${
+          bordered ? "rounded-xl border border-border/70 px-3" : ""
+        }`}
+      >
+        <div className="divide-y divide-border/60 pr-3">
+          {entries.map((entry) =>
+            entry.kind === "local" ? localRow(entry) : marketRow(entry)
+          )}
+          {entries.length === 0 ? (
+            <p className="py-6 text-xs text-muted-foreground">
+              {t("settings.asrFilterEmpty")}
+            </p>
+          ) : null}
+          {market.loading ? (
+            <p className="flex items-center gap-2 py-4 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
+              {t("settings.asrLoading")}
+            </p>
+          ) : null}
+        </div>
+      </ScrollArea>
+
+      {market.error ? (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-2xs text-destructive">
             {t("settings.asrMarketError")}
           </p>
-          <Button size="sm" variant="outline" onClick={() => market.reload()}>
+          <Button size="sm" variant="ghost" onClick={() => market.reload()}>
             {t("settings.asrRetry")}
           </Button>
         </div>
-      ) : models.length === 0 ? (
-        <p className="flex h-40 items-center justify-center text-xs text-muted-foreground">
-          {t("settings.asrMarketEmpty")}
-        </p>
-      ) : (
-        <ScrollArea className="h-72 rounded-lg border border-border/60">
-          <div className="divide-y divide-border/60">
-            {models.map((model) => (
-              <div
-                key={model.id}
-                className="flex items-center gap-3 px-3 py-2.5"
-              >
-                <Avatar className="size-8 shrink-0">
-                  <AvatarImage src={model.avatarUrl} alt={model.author} />
-                  <AvatarFallback className="text-2xs">
-                    {model.author.slice(0, 1).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="min-w-0 flex-1 space-y-1">
-                  <p className="truncate text-xs font-medium">{model.id}</p>
-                  <div className="flex flex-wrap items-center gap-1.5 text-2xs text-muted-foreground">
-                    <Badge variant="outline" className="text-2xs">
-                      {model.license}
-                    </Badge>
-                    {model.library ? <span>{model.library}</span> : null}
-                    <span className="tabular-nums">
-                      {t("settings.asrDownloads", {
-                        count: compact(model.downloads),
-                      })}
-                    </span>
-                    <span className="tabular-nums">
-                      ♥ {compact(model.likes)}
-                    </span>
-                  </div>
-                </div>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={`${t("settings.asrView")}: ${model.id}`}
-                  title={t("settings.asrView")}
-                  onClick={() => open(model.url)}
-                >
-                  <ExternalLink className="size-3.5" strokeWidth={1.75} />
-                </Button>
-              </div>
-            ))}
-          </div>
-        </ScrollArea>
-      )}
+      ) : null}
     </div>
   )
 }

@@ -5,7 +5,6 @@ import {
   Loader2,
   Languages,
   RefreshCcw,
-  Search,
   ListChecks,
   MonitorSpeaker,
   ShieldCheck,
@@ -15,7 +14,7 @@ import { useTranslation } from "react-i18next"
 
 import { AiProviderFields } from "@/components/ai-provider-fields"
 import { ModelPanel } from "@/components/model-panel"
-import { AsrMarket } from "@/components/asr-market"
+import { AsrModelsList } from "@/components/asr-market"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -27,9 +26,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
-import { ScrollArea } from "@/components/ui/scroll-area"
-import { Progress } from "@/components/ui/progress"
 import { Switch } from "@/components/ui/switch"
 import {
   Select,
@@ -41,7 +37,6 @@ import {
 import { useQuery } from "@/hooks/use-query"
 import { ACP_AGENTS, TOP_AGENT_IDS } from "@/lib/ai"
 import { api, events } from "@/lib/api"
-import { formatBytes } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import type { Family, Language, Settings } from "@/lib/types"
 import { MuesliMark } from "@/components/muesli-mark"
@@ -68,7 +63,6 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
   const microphones = useQuery(api.microphones, [])
   const calendar = useQuery(api.calendarStatus, [])
   const [calendarBusy, setCalendarBusy] = useState(false)
-  const [modelFilter, setModelFilter] = useState("")
 
   const connectCalendar = useCallback(async () => {
     setCalendarBusy(true)
@@ -176,14 +170,6 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
   )
   const family: Family = language?.family ?? "whisper"
   const model = models.data?.find((entry) => entry.family === family)
-  const modelNeedle = modelFilter.trim().toLowerCase()
-  const filteredEntries = (models.data ?? []).filter(
-    (entry) =>
-      !modelNeedle ||
-      entry.label.toLowerCase().includes(modelNeedle) ||
-      entry.license.toLowerCase().includes(modelNeedle) ||
-      entry.family.toLowerCase().includes(modelNeedle)
-  )
   const install = useCallback(
     async (target: Family) => {
       setError(null)
@@ -444,107 +430,15 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
                 {t("onboarding.model.body")}
               </p>
 
-              <div className="relative">
-                <Search
-                  className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-                  strokeWidth={1.75}
-                />
-                <Input
-                  value={modelFilter}
-                  onChange={(event) => setModelFilter(event.target.value)}
-                  placeholder={t("settings.asrFilter")}
-                  aria-label={t("settings.asrFilter")}
-                  className="h-8 pl-8 text-xs"
-                />
-              </div>
-
-              <ScrollArea className="h-[26rem]">
-                <div className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border/70">
-                  {filteredEntries.map((entry) => {
-                    const recommended = entry.family === family
-                    const percent =
-                      installing?.family === entry.id && installing.total > 0
-                        ? Math.round((installing.done / installing.total) * 100)
-                        : null
-                    return (
-                      <div
-                        key={entry.id}
-                        className="flex flex-wrap items-start justify-between gap-3 p-4"
-                      >
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <p className="text-sm font-medium">{entry.label}</p>
-                            {recommended ? (
-                              <Badge variant="secondary" className="text-2xs">
-                                {t("onboarding.model.recommended")}
-                              </Badge>
-                            ) : null}
-                          </div>
-                          <p className="max-w-[52ch] text-xs leading-relaxed text-muted-foreground">
-                            {t(`onboarding.model.tips.${entry.family}`)}
-                          </p>
-                          <p className="text-2xs text-muted-foreground">
-                            {entry.installed
-                              ? t("settings.sizeOnDisk", {
-                                  size: formatBytes(entry.diskBytes),
-                                })
-                              : t("settings.sizeDownload", {
-                                  size: formatBytes(entry.sizeBytes),
-                                })}{" "}
-                            · {entry.license}
-                          </p>
-                          {percent !== null ? (
-                            <div className="w-44 space-y-1 pt-1">
-                              <Progress value={percent} />
-                              <p className="text-2xs text-muted-foreground tabular-nums">
-                                {t("settings.installingSize", {
-                                  percent,
-                                  done: formatBytes(installing?.done ?? 0),
-                                  total:
-                                    installing && installing.total > 0
-                                      ? formatBytes(installing.total)
-                                      : "…",
-                                })}
-                              </p>
-                            </div>
-                          ) : null}
-                        </div>
-                        {entry.installed ? (
-                          <Badge variant="secondary" className="gap-1 text-2xs">
-                            <Check className="size-3" strokeWidth={2.5} />
-                            {t("settings.modelInstalled")}
-                          </Badge>
-                        ) : (
-                          <Button
-                            size="sm"
-                            disabled={installing !== null}
-                            onClick={() => void install(entry.family)}
-                          >
-                            {installing?.family === entry.id
-                              ? t("onboarding.model.downloading")
-                              : t("settings.install")}
-                          </Button>
-                        )}
-                      </div>
-                    )
-                  })}
-                  {filteredEntries.length === 0 ? (
-                    <p className="p-4 text-xs text-muted-foreground">
-                      {t("settings.asrFilterEmpty")}
-                    </p>
-                  ) : null}
-                </div>
-              </ScrollArea>
-
-              <div className="space-y-3">
-                <h2 className="text-sm font-medium">
-                  {t("settings.asrMarket")}
-                </h2>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {t("settings.asrMarketHint")}
-                </p>
-                <AsrMarket />
-              </div>
+              <AsrModelsList
+                families={models.data ?? []}
+                installing={installing}
+                onInstall={(target) => void install(target)}
+                recommendedFamily={family}
+                showTips
+                bordered
+                scrollClassName="h-[26rem]"
+              />
 
               <p className="text-xs text-muted-foreground">
                 {t("onboarding.model.skip")}

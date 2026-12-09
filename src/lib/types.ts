@@ -36,6 +36,7 @@ export interface AsrMarketModel {
   name: string
   downloads: number
   likes: number
+  lastModified: string | null
   license: string
   library: string | null
   url: string

@@ -246,7 +246,7 @@ describe("SettingsView", () => {
 
   it("lists model families with their license state", async () => {
     setup()
-    await openTab("ASR")
+    await openTab("Models")
     expect(await screen.findByText("Whisper small")).toBeInTheDocument()
     expect(screen.getByText("NVIDIA Parakeet v3")).toBeInTheDocument()
     expect(screen.getByText(/MIT \(OpenAI Whisper\)/)).toBeInTheDocument()
@@ -263,8 +263,8 @@ describe("SettingsView", () => {
       }
     )
     setup()
-    // The index row sits on the ASR tab, not the landing tab.
-    await userEvent.click(await screen.findByRole("tab", { name: "ASR" }))
+    // The index row sits on the Models tab, not the landing tab.
+    await userEvent.click(await screen.findByRole("tab", { name: "Models" }))
     await screen.findByRole("button", { name: /build index/i })
     act(() => {
       fire?.({
@@ -300,7 +300,7 @@ describe("SettingsView", () => {
       }
     )
     setup()
-    await userEvent.click(await screen.findByRole("tab", { name: "ASR" }))
+    await userEvent.click(await screen.findByRole("tab", { name: "Models" }))
     act(() => {
       fire?.({
         running: true,
@@ -357,7 +357,7 @@ describe("SettingsView", () => {
       )
     )
     setup()
-    await openTab("ASR")
+    await openTab("Models")
 
     expect(await screen.findByText(/620 MB on disk/)).toBeInTheDocument()
     expect(screen.getByText(/≈ 500 MB download/)).toBeInTheDocument()
@@ -373,7 +373,7 @@ describe("SettingsView", () => {
 
   it("installs a model and shows the new state", async () => {
     setup()
-    await openTab("ASR")
+    await openTab("Models")
     await screen.findByText("Whisper small")
 
     const buttons = screen.getAllByRole("button", { name: "Install" })
@@ -393,7 +393,7 @@ describe("SettingsView", () => {
 
   it("checks the Ollama connection", async () => {
     setup()
-    await openTab("ASR")
+    await openTab("Models")
     await userEvent.click(
       await screen.findByRole("button", { name: /check connection/i })
     )
@@ -403,7 +403,7 @@ describe("SettingsView", () => {
 
   it("tests a custom OpenAI-compatible provider", async () => {
     setup()
-    await openTab("ASR")
+    await openTab("Models")
     await userEvent.click(
       await screen.findByRole("tab", { name: "Custom provider" })
     )
@@ -469,7 +469,7 @@ describe("SettingsView", () => {
     expect(general).toHaveAttribute("aria-selected", "true")
     expect(screen.getAllByRole("tabpanel")).toHaveLength(1)
 
-    await userEvent.click(screen.getByRole("tab", { name: "ASR" }))
+    await userEvent.click(screen.getByRole("tab", { name: "Models" }))
     expect(await screen.findByText("Whisper small")).toBeInTheDocument()
 
     await userEvent.keyboard("{ArrowRight}")
@@ -481,7 +481,7 @@ describe("SettingsView", () => {
 
   it("saves edited settings", async () => {
     const { onSave } = setup()
-    await openTab("ASR")
+    await openTab("Models")
     const url = await screen.findByLabelText("Ollama URL")
     await userEvent.clear(url)
     await userEvent.type(url, "http://localhost:11434")
@@ -498,7 +498,7 @@ describe("SettingsView", () => {
       { id: "qwen2.5:14b", name: "Qwen 2.5 14B" },
     ])
     const { onSave } = setup()
-    await openTab("ASR")
+    await openTab("Models")
 
     // One model control: the same popout the Ask bar uses. There is no
     // second picker inside the provider form.

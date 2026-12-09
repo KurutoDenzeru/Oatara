@@ -41,6 +41,7 @@ pub struct AsrMarketModel {
     pub likes: u64,
     pub license: String,
     pub library: Option<String>,
+    pub last_modified: Option<String>,
     pub url: String,
     /// Hub organization or user avatar. The endpoint redirects to the image.
     pub avatar_url: String,
@@ -59,6 +60,8 @@ struct HubModel {
     library_name: Option<String>,
     #[serde(default)]
     gated: Option<serde_json::Value>,
+    #[serde(default, rename = "lastModified")]
+    last_modified: Option<String>,
 }
 
 fn license_of(tags: &[String]) -> Option<&str> {
@@ -93,6 +96,7 @@ fn to_market(model: HubModel) -> Option<AsrMarketModel> {
         downloads: model.downloads,
         likes: model.likes,
         license,
+        last_modified: model.last_modified,
         library: model.library_name,
         url,
         avatar_url,
@@ -136,6 +140,7 @@ mod tests {
             tags: tags.iter().map(|tag| tag.to_string()).collect(),
             library_name: Some("transformers".into()),
             gated,
+            last_modified: Some("2026-01-01T00:00:00.000Z".into()),
         }
     }
 
