@@ -16,6 +16,7 @@ Issue: https://github.com/KurutoDenzeru/Muesli/issues/16
 - MCP ported: `mcp.go` serves tools over stdio with `--mcp`. Protocol 2024-11-05, four read tools.
 - Backup ported: `backup.go`, `store_backup.go`. Zip archives, Argon2id plus ChaCha20-Poly1305 encryption, folder, WebDAV, S3, and GitHub uploads.
 - OS integration ported: `permissions.go`, `notifications.go`, `calendar*.go`, `detect*.go`, `menu.go`. EventKit, screen recording, window list, tray, and panel run natively on macOS.
+- Command flows ported: `store_full.go`, `analytics.go`, `diarize.go`, `recipes.go`, `chat.go`, `export.go`, `commands.go`, `flows.go`, `chat_flows.go`. Market commands and frontend rewiring remain.
 
 ## Run
 
@@ -41,9 +42,9 @@ wails3 dev
 ## Phases
 
 1. Shell spike — done. Window, embed, identity.
-2. Core services in Go — done. Settings, store slice, audio, STT, summary, semantic, ACP, MCP, and backup ported. macOS system audio, GGML, market, and diarization remain.
+2. Core services in Go — done. Settings, store, audio, STT, summary, semantic, ACP, MCP, and backup ported. macOS system audio, GGML, and market remain.
 3. OS integration — done. Menus, tray plus panel, calendar, permissions, detection, and notifications ported. Windows and Linux calendar stay unsupported, same as Rust.
-4. Frontend parity — bindings replace Tauri `invoke`; asset serving replaces `protocol-asset`.
+4. Frontend parity — in progress. Store complete. Recording, pipeline, chat, notes, models, and backup flows bound as services. ASR market commands and the frontend binding swap remain.
 5. Data migration — existing DB/settings/meetings/models migrate in place.
 6. Release — signing, notarization, icons, CI Go jobs.
 7. Cutover — delete `src-tauri/` and Rust CI.

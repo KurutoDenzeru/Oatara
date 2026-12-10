@@ -334,15 +334,26 @@ func parseSpeakers(raw string) map[string]string {
 	if raw == "" {
 		return out
 	}
-	_ = json.Unmarshal([]byte(raw), &out)
+	parsed := map[string]string{}
+	_ = json.Unmarshal([]byte(raw), &parsed)
+	for label, name := range parsed {
+		if strings.TrimSpace(label) != "" && strings.TrimSpace(name) != "" {
+			out[label] = name
+		}
+	}
 	return out
 }
 
 func canRecover(dir, status string) bool {
-	if status == statusRecording || status == "transcribing" || status == "summarizing" {
-		return true
+	if status != statusFailed && status != statusRecording {
+		return false
 	}
-	return false
+	mixed := filepath.Join(dir, "mixed.wav")
+	if fileExists(mixed) {
+		declared, err := DeclaredDataBytes(mixed)
+		return err == nil && declared == 0
+	}
+	return fileExists(filepath.Join(dir, "mic.wav")) || fileExists(filepath.Join(dir, "system.wav"))
 }
 
 func (s *Store) Detail(id string) (MeetingDetail, error) {

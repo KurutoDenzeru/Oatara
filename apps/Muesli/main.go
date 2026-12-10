@@ -42,13 +42,19 @@ func main() {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		log.Fatal(err)
 	}
-	settingsSvc := NewSettingsService(filepath.Join(dataDir, "settings.json"))
+	settingsPath := filepath.Join(dataDir, "settings.json")
 	store, err := openStore(filepath.Join(dataDir, "muesli.db"))
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer store.db.Close()
 	storeSvc := &StoreService{store: store}
+	initialSettings := loadSettings(settingsPath)
+	hydrateSecrets(&initialSettings)
+	appState := NewAppState(store, initialSettings, settingsPath,
+		filepath.Join(dataDir, "models"),
+		filepath.Join(dataDir, "meetings"),
+		dataDir)
 
 	// Create a new Wails application by providing the necessary options.
 	// Variables 'Name' and 'Description' are for application metadata.
@@ -60,8 +66,8 @@ func main() {
 		Description: "Local meeting notes",
 		Services: []application.Service{
 			application.NewService(&GreetService{}),
-			application.NewService(settingsSvc),
 			application.NewService(storeSvc),
+			application.NewService(appState),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -76,7 +82,7 @@ func main() {
 	// 'Mac' options tailor the window when running on macOS.
 	// 'BackgroundColour' is the background colour of the window.
 	// 'URL' is the URL that will be loaded into the webview.
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	mainWindow := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  "Muesli",
 		Width:  1280,
 		Height: 840,
@@ -105,7 +111,18 @@ func main() {
 		}
 	}
 	app.Menu.SetApplicationMenu(BuildAppMenu(onMenuCommand))
-	_ = SetupTray(app, trayIcon, panel, func() bool { return false }, onMenuCommand)
+	tray := SetupTray(app, trayIcon, panel, func() bool { return false }, onMenuCommand)
+	appState.Emit = func(event string, payload any) {
+		app.Event.Emit(event, payload)
+	}
+	appState.Panel = panel
+	appState.MainWindow = func() {
+		mainWindow.Show()
+		mainWindow.Focus()
+	}
+	appState.TrayRefresh = func(recording bool) {
+		RefreshTrayMenu(tray, recording, onMenuCommand)
+	}
 
 	// Create a goroutine that emits an event containing the current time every second.
 	// The frontend can listen to this event and update the UI accordingly.
