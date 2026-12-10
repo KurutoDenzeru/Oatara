@@ -193,6 +193,7 @@ func SetupTray(app *application.App, icon []byte, panel *PanelController, record
 	if len(icon) > 0 {
 		tray.SetIcon(icon)
 	}
+	tray.SetTooltip("Muesli")
 	tray.SetMenu(TrayMenu(recording != nil && recording(), onCommand))
 	tray.OnClick(func() {
 		if panel != nil {

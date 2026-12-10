@@ -21,6 +21,8 @@ Issue: https://github.com/KurutoDenzeru/Muesli/issues/16
 - Frontend swap done: `src/lib/api.ts` calls generated Wails bindings. Events ride the Wails runtime. Tauri packages left package.json.
 - Data migration verified: `migrate.go` moves the legacy meetscribe folder and recovers unfinished recordings at startup. Tests read a copy of the real Tauri library.
 - Release ready: real app icon through icons.icns and icon.ico. CI runs Go vet and tests on macOS and Linux. Release builds all three platforms through Wails.
+- Cutover audit done: all 96 Tauri commands map to Go bindings. Single-instance flock, tray tooltip and template icon, macOS close-to-hide, and CSP header now match the Rust shell. Launch screenshot confirms the frontend renders under the CSP.
+- Cutover stays blocked: GGML transcription and system-audio capture (ScreenCaptureKit, WASAPI loopback, PulseAudio monitor) have no Go implementation yet. `src-tauri/` deletes only after those land.
 
 ## Run
 
@@ -51,6 +53,6 @@ wails3 dev
 4. Frontend parity — done. Store complete. Commands bound as services. Frontend calls Wails bindings and events. GGML transcription remains.
 5. Data migration — done. Legacy folder moves at startup. Unfinished recordings recover in the background. Real-library tests cover store, settings, models, backup, and MCP reads.
 6. Release — done. Real icon packaged. CI covers frontend plus Go on macOS and Linux. Release workflow builds macOS, Windows, and Linux through Wails with an optional signing step.
-7. Cutover — delete `src-tauri/` and Rust CI.
+7. Cutover — audit done. Command surface matches 96 of 96. Setup behaviors match (single instance, tray, close-to-hide, CSP). Deletion waits on GGML transcription and system-audio capture.
 
 See the issue body for the full module inventory.

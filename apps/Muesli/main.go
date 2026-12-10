@@ -6,10 +6,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 // Wails uses Go's `embed` package to embed the frontend files into the binary.
@@ -20,7 +22,7 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
-//go:embed build/appicon.png
+//go:embed build/darwin/tray-template.png
 var trayIcon []byte
 
 func init() {
@@ -41,6 +43,7 @@ func appDataDir() string {
 func meetingAudioMiddleware(meetingsRoot string) application.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss: https://api.github.com; media-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
 			id, ok := strings.CutPrefix(r.URL.Path, "/meeting-audio/")
 			if !ok || id == "" || strings.ContainsAny(id, "/\\") || id == "." || id == ".." {
 				next.ServeHTTP(w, r)
@@ -62,6 +65,10 @@ func main() {
 	dataDir := appDataDir()
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		log.Fatal(err)
+	}
+	if !acquireInstanceLock(dataDir) {
+		log.Println("another Muesli instance is running; exiting")
+		return
 	}
 	migrateDataDir(dataDir)
 	settingsPath := filepath.Join(dataDir, "settings.json")
@@ -96,7 +103,9 @@ func main() {
 			Middleware: meetingAudioMiddleware(filepath.Join(dataDir, "meetings")),
 		},
 		Mac: application.MacOptions{
-			ApplicationShouldTerminateAfterLastWindowClosed: true,
+			// macOS hides the main window on close (tray keeps the app alive),
+			// so the app must not terminate when the last window closes.
+			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
 	})
 
@@ -118,6 +127,15 @@ func main() {
 		BackgroundColour: application.NewRGB(6, 7, 15),
 		URL:              "/",
 	})
+
+	// macOS parity with the Tauri shell: closing the main window hides it and
+	// the tray keeps the app reachable. The panel closes normally.
+	if runtime.GOOS == "darwin" {
+		mainWindow.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+			event.Cancel()
+			mainWindow.Hide()
+		})
+	}
 
 	panel := CreatePanel(app)
 	onMenuCommand := func(id string) {
