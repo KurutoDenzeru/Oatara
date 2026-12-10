@@ -5,7 +5,7 @@ Verdict: core parity is strong. Ecosystem parity lags.
 | Section                | Score | Lacking                                   | Improve                                   |
 | ---------------------- | ----- | ----------------------------------------- | ----------------------------------------- |
 | Capture                | 8/10  | No phone capture for in-person talk       | Mobile companion client                   |
-| Transcription          | 7/10  | Local model ceiling; manual speaker names | Bigger model jobs; voice ID with consent  |
+| Transcription          | 7/10  | No voice ID; hard-audio accuracy ceiling  | Voice ID with consent                     |
 | Chat memory            | 8/10  | Single-device memory                      | Encrypted sync of chat index              |
 | Library                | 8/10  | No shared folders or comments             | Shared folders with roles                 |
 | Share/integrations     | 3/10  | No Slack, Notion, Linear, CRM pushes      | Native Slack, Notion, Linear connectors   |
@@ -15,17 +15,17 @@ Verdict: core parity is strong. Ecosystem parity lags.
 
 - Core loop average: 8/10.
 - Full average: 7.8/10. Granola = 10 baseline.
-- Priority order: signing secrets first. Locale review second. Sync backend third.
+- Priority order: locale review first. Sync backend second. Voice ID third.
 
 ## What each section needs
 
 - **Capture:** Audio capture already matches Granola on desktop.
-  System audio runs on macOS today. Windows and Linux paths build in CI; on-hardware checks pending.
+  System audio runs on macOS today. Windows and Linux on-hardware checks pending.
   Gap: no phone app for in-person talk.
   Fix: mobile companion client with background audio limits per OS.
 - **Transcription:** Local sherpa-onnx and GGML whisper.cpp models run fully offline.
-  Gap: accuracy ceiling on hard audio; speaker names stay manual.
-  Fix: bigger model jobs; optional voice ID behind explicit consent.
+  Gap: accuracy ceiling on hard audio; no voice identity across meetings.
+  Fix: optional voice ID behind explicit consent.
 - **Chat memory:** Ask across meetings works well on one device.
   Gap: memory stops at this Mac.
   Fix: encrypted sync of the chat index; server stores ciphertext only.
@@ -39,8 +39,8 @@ Verdict: core parity is strong. Ecosystem parity lags.
   Gap: no mobile app, web app, or cloud sync exists.
   Fix: optional encrypted sync; web library view second.
 - **Language/accessibility:** 22 UI languages with RTL support ship.
-  Gap: native-speaker review pending for new locales.
-  Fix: review pass per locale. Checklist: docs/locale-review.md.
+  Gap: native-speaker review pending for new locales. Structural audit passed 2026-12-11.
+  Fix: native review pass per locale. Checklist: docs/locale-review.md.
 - **Polish:** Release builds verified green on macOS, Windows, and Linux.
   Packages are self-contained: 63 MB macOS bundle, 53 MB Windows install, 62 MB Linux install.
   A signed release path exists behind repository secrets.
