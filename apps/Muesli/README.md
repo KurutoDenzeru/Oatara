@@ -23,7 +23,7 @@ Issue: https://github.com/KurutoDenzeru/Muesli/issues/16
 - Release ready: real app icon through icons.icns and icon.ico. CI runs Go vet and tests on macOS and Linux. Release builds all three platforms through Wails.
 - Cutover audit done: all 96 Tauri commands map to Go bindings. Single-instance flock, tray tooltip and template icon, macOS close-to-hide, and CSP header now match the Rust shell. Launch screenshot confirms the frontend renders under the CSP.
 - GGML transcription done: whisper.cpp v1.8.4 vendored as a submodule under `third_party/whisper.cpp`, static libraries built by `build-whisper.sh`. Market `.bin` models resolve and transcribe.
-- Cutover stays blocked: on-hardware verification for Windows and Linux system-audio capture is pending. `src-tauri/` deletes only after a release build on each platform.
+- Cutover done: the release workflow builds and packages macOS, Windows, and Linux. `src-tauri/` is deleted. Windows and Linux system-audio capture remains unverified on hardware.
 - System audio verified on macOS: SCStream delivered 202 mono chunks (193,920 samples at 48 kHz) in 4 seconds. A system-only recorder pass wrote system.wav and mixed.wav with zero warnings.
 
 ## Run
@@ -59,6 +59,6 @@ wails3 dev
 4. Frontend parity — done. Store complete. Commands bound as services. Frontend calls Wails bindings and events.
 5. Data migration — done. Legacy folder moves at startup. Unfinished recordings recover in the background. Real-library tests cover store, settings, models, backup, and MCP reads.
 6. Release — done. Real icon packaged. CI covers frontend plus Go on macOS and Linux. Release workflow builds macOS, Windows, and Linux through Wails with an optional signing step.
-7. Cutover — audit done. Command surface matches 96 of 96. Setup behaviors match (single instance, tray, close-to-hide, CSP). Deletion waits on per-platform release verification.
+7. Cutover — done. Command surface matches 96 of 96. Setup behaviors match (single instance, tray, close-to-hide, CSP). All three release platforms build and package in CI. `src-tauri/` is deleted.
 
 See the issue body for the full module inventory.

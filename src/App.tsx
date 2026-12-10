@@ -53,9 +53,9 @@ function DesktopApp() {
   )
   // The intro covers the first paint, including the settings read.
   const [splash, setSplash] = useState(() => !splashPlayed())
-  // True only after the OS accepts the effect. A refused effect must fall back
-  // to the opaque surface, or the window turns into a washed-out grey.
-  const [materialApplied, setMaterialApplied] = useState(false)
+  // The dataset flag mirrors the derived material state below. The Go shell
+  // sets the native backdrop at window creation, so no async accept step
+  // gates the CSS fallback layering.
 
   const settings = useQuery(api.getSettings, [])
   const languages = useQuery(api.languages, [])
@@ -67,6 +67,7 @@ function DesktopApp() {
   // setting falls back to the opaque surface elsewhere instead of a broken window.
   const glassSupported = os === "macos" || os === "windows"
   const materialEnabled = windowStyle === "glass" && glassSupported
+  const materialApplied = isDesktopShell() ? materialEnabled : false
   const accent = settings.data?.accent ?? "ink"
   const fontSize = settings.data?.fontSize ?? "default"
   const dyslexicFont = settings.data?.dyslexicFont ?? false
@@ -109,15 +110,6 @@ function DesktopApp() {
     return suppressWebviewMenu()
   }, [])
 
-  useEffect(() => {
-    if (!isDesktopShell()) {
-      setMaterialApplied(false)
-      return
-    }
-    // The Go shell sets the native backdrop at window creation (translucent
-    // on macOS). The dataset flag only drives the CSS fallback layering.
-    setMaterialApplied(materialEnabled)
-  }, [materialEnabled])
 
   const { setData: setSettingsData } = settings
   const saveSettings = useCallback(

@@ -3,11 +3,11 @@
 # 🥣 Muesli — Local Meeting Notes
 
 [![macOS](https://shieldcn.dev/badge/macOS-13%2B-111111.svg?variant=branded&size=xs&logo=apple)](https://www.apple.com/macos)
-[![Tauri](https://shieldcn.dev/badge/Tauri-2-24c8db.svg?variant=branded&size=xs&logo=tauri)](https://tauri.app)
+[![Wails](https://shieldcn.dev/badge/Wails-3-eb4969.svg?variant=branded&size=xs&logo=wails)](https://wails.io)
 [![Bun](https://shieldcn.dev/badge/Bun-1.2%2B-fbf0df.svg?variant=branded&size=xs&logo=bun)](https://bun.sh)
 [![Apache-2.0](https://shieldcn.dev/badge/license-Apache--2.0-2563eb.svg?variant=branded&size=xs&logo=opensourceinitiative)](./LICENSE)
 
-[![Rust](https://shieldcn.dev/badge/Rust-1.82%2B-000000.svg?variant=branded&size=xs&logo=rust)](https://www.rust-lang.org)
+[![Go](https://shieldcn.dev/badge/Go-1.26-00add8.svg?variant=branded&size=xs&logo=go)](https://go.dev)
 [![React](https://shieldcn.dev/badge/React-19-61dafb.svg?variant=branded&size=xs&logo=react)](https://react.dev)
 [![TypeScript](https://shieldcn.dev/badge/TypeScript-6-3178c6.svg?variant=branded&size=xs&logo=typescript)](https://www.typescriptlang.org)
 [![SQLite](https://shieldcn.dev/badge/SQLite-local-003b57.svg?variant=branded&size=xs&logo=sqlite)](https://sqlite.org)
@@ -64,22 +64,25 @@ vendor's retention policy. Muesli does none of that:
 | 🎨 **Appearance**    | Sage, ink, ocean, amber, or plum accent, four text sizes, dyslexia font, high contrast, and Glass or Classic window surfaces.                                                                                                                                                                                                          |
 | 🌗 **Ask dock**      | One Ask bar that follows the page, with meeting, folder, and library scope.                                                                                                                                                                                                                                                            |
 
+
 ## ⚡ Getting Started
 
-Bun and Rust are the whole toolchain. Tauri uses the system webview, so there is
+Bun and Go are the whole toolchain. Wails uses the system webview, so there is
 no bundled browser.
 
 ```bash
 git clone https://github.com/KurutoDenzeru/Muesli.git
 cd Muesli
 bun install
-bun tauri dev
+source apps/Muesli/build-whisper.sh
+cd apps/Muesli && wails3 dev
 ```
 
 Release build:
 
 ```bash
-bun tauri build
+source apps/Muesli/build-whisper.sh
+cd apps/Muesli && wails3 build
 ```
 
 The release app is unsigned. macOS asks for confirmation the first time you open
@@ -89,14 +92,15 @@ it. Signing and notarization need an Apple Developer account.
 
 | Need     | Detail                                                                |
 | -------- | --------------------------------------------------------------------- |
-| OS       | macOS 13 (Ventura) or later. Built and run on macOS.                  |
-| Rust     | 1.89 or later, through [rustup](https://rustup.rs).                   |
+| OS       | macOS 14 or later, Windows 10 or later, or Linux with GTK 4.          |
+| Go       | 1.26 or later, through [go.dev](https://go.dev/dl/).                  |
 | Bun      | 1.2 or later, through [bun.sh](https://bun.sh).                       |
 | Ollama   | Optional. Notes and chat need it; recording and transcription do not. |
 | Xcode 26 | Optional. Only the macOS 26 Liquid Glass icon compile needs `actool`. |
 
-Tauri starts its own Vite server through `beforeDevCommand`. Do not run
+Wails dev mode starts its own Vite server through the taskfile. Do not run
 `bun run dev` at the same time, or the second server fails with `EADDRINUSE`.
+
 
 ## 🎙️ Speech models
 
@@ -151,16 +155,15 @@ bun run lint          # oxlint, the oxc linter
 bun run format        # oxfmt, the oxc formatter
 bun run format:check  # fail when a file is unformatted
 bun run typecheck     # tsc -b, the project build check
-cargo test --manifest-path src-tauri/Cargo.toml
+source apps/Muesli/build-whisper.sh && go test ./...   # in apps/Muesli
 ```
 
-The frontend tests mock the Tauri commands, so they run without the Rust backend.
-The Rust tests cover resampling, mixing, silence detection, storage, model
+The frontend tests mock the desktop bindings, so they run without the Go backend.
+The Go tests cover resampling, mixing, silence detection, storage, model
 resolution, summary parsing, and the JSON contract the webview reads.
 
-The app is built and run on macOS. The Windows and Linux audio backends are
-type-checked for their own targets; record a meeting there before you trust
-them.
+Release builds run on macOS, Windows, and Linux in CI. Record a meeting on
+Windows or Linux hardware before you trust those audio backends.
 
 ## 🗂️ Files
 
@@ -189,23 +192,24 @@ src/                          React UI
     ask-dock.tsx              Sticky Ask bar on every page
   components/ui/              shadcn primitives, code block, context menu
   hooks/                      Recording controller, async query helper, hotkeys
-  lib/api.ts                  Typed wrappers for every Tauri command
+  lib/api.ts                  Typed wrappers for every desktop command
   lib/analytics.ts            Chart and flow derivation, unit tested
   i18n/                       English and Spanish strings
-src-tauri/src/
-  audio/                      cpal microphone, system audio per OS
+apps/Muesli/                  Go desktop shell (Wails v3)
+  audio, recorder, mix        Microphone and system audio per OS
                               (ScreenCaptureKit, WASAPI loopback, PulseAudio
                               monitor), resampler, WAV writer, recorder
-  stt/                        Model catalog, sherpa-onnx engine, model installer
-  menu.rs                     Native menu, tray menu, and the popover panel
-  store.rs                    SQLite schema and queries
-  summary.rs                  Provider prompts, SSE streaming, JSON parsing
-  semantic.rs                 Local embeddings, chunking, and the usearch index
-  diarize.rs                  Per-source speaker clustering
-  chat.rs                     Transcript and library context for questions
-  acp.rs                      ACP agent client: models, effort, prompts
-  detect.rs                   Window list and meeting classification
-  commands.rs                 Tauri command surface
+  engine, registry, market    Model catalog, sherpa-onnx and GGML engines,
+                              model installer and ASR market
+  menu, tray, panel           Native menu, tray menu, and the popover panel
+  store                       SQLite schema and queries
+  summary, chat               Provider prompts, SSE streaming, JSON parsing
+  semantic                    Local embeddings, chunking, and the search index
+  diarize                     Per-source speaker clustering
+  acp                         ACP agent client: models, effort, prompts
+  detect                      Window list and meeting classification
+  flows, commands             Desktop command surface
+  third_party/whisper.cpp     Vendored whisper.cpp for GGML models
 scripts/build-icons.sh        Rebuilds every icon from the layered bundle
 docs/                         README banner
 ```
@@ -215,7 +219,7 @@ docs/                         README banner
 Security reports go through [SECURITY.md](./SECURITY.md), not public issues.
 
 Issues and pull requests are welcome. Run `bun run lint`, `bun run test`, and
-`cargo test` before you open one.
+`go test ./...` in `apps/Muesli` before you open one.
 
 ## ⚖️ License
 
