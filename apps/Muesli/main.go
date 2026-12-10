@@ -2,9 +2,10 @@ package main
 
 import (
 	"embed"
-
 	"log"
+	"os"
 	"time"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -18,16 +19,30 @@ import (
 var assets embed.FS
 
 func init() {
-	// Register a custom event whose associated data type is string.
-	// This is not required, but the binding generator will pick up registered events
-	// and provide a strongly typed JS/TS API for them.
 	application.RegisterEvent[string]("time")
 }
 
-// main function serves as the application's entry point. It initializes the application, creates a window,
-// and starts a goroutine that emits a time-based event every second. It subsequently runs the application and
-// logs any error that might occur.
+// appDataDir mirrors the Tauri data folder so existing libraries migrate.
+func appDataDir() string {
+	if override := os.Getenv("MUESLI_DATA_DIR"); override != "" {
+		return override
+	}
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, "Library", "Application Support", "com.muesli.app")
+}
+
 func main() {
+	dataDir := appDataDir()
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		log.Fatal(err)
+	}
+	settingsSvc := NewSettingsService(filepath.Join(dataDir, "settings.json"))
+	store, err := openStore(filepath.Join(dataDir, "muesli.db"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer store.db.Close()
+	storeSvc := &StoreService{store: store}
 
 	// Create a new Wails application by providing the necessary options.
 	// Variables 'Name' and 'Description' are for application metadata.
@@ -39,6 +54,8 @@ func main() {
 		Description: "Local meeting notes",
 		Services: []application.Service{
 			application.NewService(&GreetService{}),
+			application.NewService(settingsSvc),
+			application.NewService(storeSvc),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -77,10 +94,10 @@ func main() {
 	}()
 
 	// Run the application. This blocks until the application has been exited.
-	err := app.Run()
+	runErr := app.Run()
 
 	// If an error occurred while running the application, log it and exit.
-	if err != nil {
-		log.Fatal(err)
+	if runErr != nil {
+		log.Fatal(runErr)
 	}
 }
