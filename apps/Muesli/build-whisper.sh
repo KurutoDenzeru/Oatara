@@ -22,16 +22,16 @@ if [ ! -f "$_whisper_root/build_go/src/libwhisper.a" ]; then
 		;;
 	*)
 		cmake -S "$_whisper_root" -B "$_whisper_root/build_go" \
+			-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF >/dev/null
+		;;
+	esac
+	cmake --build "$_whisper_root/build_go" --target whisper -j >/dev/null
 	# Platform generators scatter the ggml libraries (Windows puts them in
 	# per-backend subdirs). Collect every archive next to libwhisper.a so
 	# the -L paths in ggml.go always resolve.
 	find "$_whisper_root/build_go" -name "libggml*.a" -exec cp -n {} "$_whisper_root/build_go/ggml/src/" \;
 	find "$_whisper_root/build_go" -name "libwhisper.a" -exec cp -n {} "$_whisper_root/build_go/src/" \;
 	ls "$_whisper_root/build_go/src" "$_whisper_root/build_go/ggml/src" | head -n 30
-			-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF >/dev/null
-		;;
-	esac
-	cmake --build "$_whisper_root/build_go" --target whisper -j >/dev/null
 fi
 
 case "$(uname -s)" in
