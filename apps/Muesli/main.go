@@ -63,6 +63,7 @@ func main() {
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		log.Fatal(err)
 	}
+	migrateDataDir(dataDir)
 	settingsPath := filepath.Join(dataDir, "settings.json")
 	store, err := openStore(filepath.Join(dataDir, "muesli.db"))
 	if err != nil {
@@ -147,6 +148,7 @@ func main() {
 	appState.TrayRefresh = func(recording bool) {
 		RefreshTrayMenu(tray, recording, onMenuCommand)
 	}
+	go recoverUnfinished(appState)
 
 	// Create a goroutine that emits an event containing the current time every second.
 	// The frontend can listen to this event and update the UI accordingly.
