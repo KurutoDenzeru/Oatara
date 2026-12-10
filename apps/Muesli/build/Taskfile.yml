@@ -30,18 +30,17 @@ tasks:
       - npm install
 
   install:frontend:deps:bun:
-    dir: frontend
+    dir: ../..
     sources:
       - package.json
       - bun.lock
-      - bun.lockb
     generates:
       - node_modules
     preconditions:
       - sh: bun --version
         msg: "bun not found"
     cmds:
-      - bun install
+      - bun install --frozen-lockfile
 
   install:frontend:deps:pnpm:
     dir: frontend
@@ -71,17 +70,15 @@ tasks:
 
   build:frontend:
     label: build:frontend (DEV={{.DEV}} RUNNER={{.PACKAGE_MANAGER}})
-    summary: Build the frontend project
-    # darwin:build:universal runs its per-arch builds as parallel deps, each of
-    # which depends on this task. Without run:once the two executions race:
-    # one regenerates frontend/bindings (-clean deletes it first) while the
-    # other's bundler is reading it, failing intermittently with
-    # 'Could not resolve "./bindings/<pkg>"' (#4637).
+    summary: Build the frontend project (repo-root app, copied into the embed path)
     run: once
-    dir: frontend
+    dir: ../..
     sources:
-      - "**/*"
-      - exclude: node_modules/**/*
+      - src/**/*
+      - index.html
+      - package.json
+      - bun.lock
+      - vite.config.ts
     generates:
       - dist/**/*
     deps:
@@ -95,10 +92,12 @@ tasks:
     cmds:
       - task: frontend:run
         vars:
-          SCRIPT: '{{if eq .DEV "true"}}build:dev{{else}}build{{end}}'
+          SCRIPT: '{{if eq .DEV "true"}}dev{{else}}build{{end}}'
+      - rm -rf apps/Muesli/frontend/dist
+      - cp -R dist apps/Muesli/frontend/dist
+      - touch apps/Muesli/frontend/dist/.gitkeep
     env:
       PRODUCTION: '{{if eq .DEV "true"}}false{{else}}true{{end}}'
-
   frontend:run:
     summary: Run a frontend script with selected runner
     cmds:
@@ -130,7 +129,7 @@ tasks:
       SCRIPT: "{{.SCRIPT}}"
 
   frontend:run:bun:
-    dir: frontend
+    dir: ../..
     cmds:
       - bun run {{.SCRIPT}}
     vars:
@@ -174,21 +173,21 @@ tasks:
 
 
   generate:bindings:
-    summary: Generates bindings for the frontend
+    summary: Generates bindings for the frontend (repo-root src/lib/bindings)
     run: once
     deps:
       - task: go:mod:tidy
     sources:
       - "**/*.[jt]s"
       - exclude: frontend/**/*
-      - frontend/bindings/**/*  # Rerun when switching between dev/production mode causes changes in output
+      - "../../src/lib/bindings/**/*"
       - "**/*.go"
       - go.mod
       - go.sum
     generates:
-      - frontend/bindings/**/*
+      - "../../src/lib/bindings/**/*"
     cmds:
-      - wails3 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true{{if eq .OBFUSCATED "true"}} -obfuscated{{end}} -ts -i
+      - wails3 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true{{if eq .OBFUSCATED "true"}} -obfuscated{{end}} -names -d ../../src/lib/bindings
 
   generate:icons:
     summary: Generates Windows `.ico` and Mac `.icns` from an image; on macOS, `-iconcomposerinput appicon.icon -macassetdir darwin` also produces `Assets.car` from a `.icon` file (skipped on other platforms).

@@ -161,6 +161,11 @@ func testRuntimeLib(t *testing.T) string {
 		t.Skipf("no cache dir: %v", err)
 	}
 	dest := filepath.Join(cacheRoot, "muesli-onnxruntime-test")
+	_, libName, _, _ := onnxRuntimeAsset()
+	cached := filepath.Join(dest, "onnxruntime", onnxRuntimeVersion, libName)
+	if _, err := os.Stat(cached); err != nil && os.Getenv("CI") != "" {
+		t.Skip("onnxruntime not cached; skipping download in CI")
+	}
 	libPath, err := EnsureOnnxRuntime(dest, nil)
 	if err != nil {
 		t.Skipf("onnxruntime provision failed: %v", err)

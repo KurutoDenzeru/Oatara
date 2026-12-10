@@ -20,6 +20,7 @@ Issue: https://github.com/KurutoDenzeru/Muesli/issues/16
 - ASR market ported: `market.go`, `market_commands.go`. Hub listing filters gated and closed licenses. Downloads pause and resume per repo.
 - Frontend swap done: `src/lib/api.ts` calls generated Wails bindings. Events ride the Wails runtime. Tauri packages left package.json.
 - Data migration verified: `migrate.go` moves the legacy meetscribe folder and recovers unfinished recordings at startup. Tests read a copy of the real Tauri library.
+- Release ready: real app icon through icons.icns and icon.ico. CI runs Go vet and tests on macOS and Linux. Release builds all three platforms through Wails.
 
 ## Run
 
@@ -49,7 +50,7 @@ wails3 dev
 3. OS integration — done. Menus, tray plus panel, calendar, permissions, detection, and notifications ported. Windows and Linux calendar stay unsupported, same as Rust.
 4. Frontend parity — done. Store complete. Commands bound as services. Frontend calls Wails bindings and events. GGML transcription remains.
 5. Data migration — done. Legacy folder moves at startup. Unfinished recordings recover in the background. Real-library tests cover store, settings, models, backup, and MCP reads.
-6. Release — signing, notarization, icons, CI Go jobs.
+6. Release — done. Real icon packaged. CI covers frontend plus Go on macOS and Linux. Release workflow builds macOS, Windows, and Linux through Wails with an optional signing step.
 7. Cutover — delete `src-tauri/` and Rust CI.
 
 See the issue body for the full module inventory.

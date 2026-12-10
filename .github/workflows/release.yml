@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       sign:
-        description: Build signed artifacts when secrets are present
+        description: Sign artifacts when signing secrets and config are present
         type: boolean
         default: false
 
@@ -21,58 +21,66 @@ jobs:
           - os: macos-latest
             artifact: macos-app
           - os: windows-latest
-            artifact: windows-msi
+            artifact: windows-build
           - os: ubuntu-latest
-            artifact: linux-deb
+            artifact: linux-build
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c86421857d6 # v2
-      - name: Linux Tauri dependencies
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - uses: actions/setup-go@40f1582b8be1f6a7a5b309b5771e90e5029e0ea8 # v5
+        with:
+          go-version-file: apps/Muesli/go.mod
+          cache-dependency-path: apps/Muesli/go.sum
+      - name: Linux Wails dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev pkg-config
-      - name: Detect signing secrets
-        id: signing
-        shell: bash
-        run: |
-          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$APPLE_CERTIFICATE" ] && [ -n "$APPLE_ID" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "Signing secrets absent. Unsigned build only."
-          fi
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config gcc
+      - name: Windows GCC for cgo
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@f535db3f3c37bf787c901cebbde10a77b6a98120 # v2
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-pkg-config
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@latest
       - name: Bun install
         run: bun install --frozen-lockfile
-      - name: Install Tauri CLI
-        run: bun add -g @tauri-apps/cli
-      - name: Build unsigned artifacts
-        if: steps.signing.outputs.enabled != 'true' || inputs.sign != true
-        run: bunx tauri build --no-sign
-      - name: Build signed artifacts
-        if: steps.signing.outputs.enabled == 'true' && inputs.sign == true
+      - name: Build frontend and app
+        working-directory: apps/Muesli
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            export PATH="/c/msys64/mingw64/bin:$PATH"
+          fi
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          wails3 build
+      - name: Package app
+        working-directory: apps/Muesli
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            export PATH="/c/msys64/mingw64/bin:$PATH"
+          fi
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          wails3 package
+      - name: Sign package when configured
+        if: inputs.sign == true && env.APPLE_ID != ''
+        working-directory: apps/Muesli
+        shell: bash
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: bunx tauri build
+        run: |
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          wails3 sign
       - name: Upload artifacts
         uses: actions/upload-artifact@ea165f8d0b89804e16f86b84d8a68f03ba3a5a # v4
         with:
           name: ${{ matrix.artifact }}
-          path: src-tauri/target/release/bundle/
+          path: apps/Muesli/bin/
           if-no-files-found: warn
