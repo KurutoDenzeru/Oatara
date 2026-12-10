@@ -5,24 +5,47 @@
 #
 #   source apps/Muesli/build-whisper.sh
 #
-# Safe to source repeatedly; the cmake build is incremental.
+# Safe to source repeatedly; the cmake build is incremental. Under CI the
+# include flags also land in `go env -w` because the wails3 Taskfile does
+# not pass C_INCLUDE_PATH through to the compiler.
 set -euo pipefail
 
 _whisper_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/third_party/whisper.cpp"
 
 if [ ! -f "$_whisper_root/build_go/src/libwhisper.a" ]; then
-	_gen_args=()
 	case "$(uname -s)" in
 	MINGW*|MSYS*)
 		# Without this cmake picks the Visual Studio generator and emits
 		# .lib files under a Release subdir the Go linker cannot find.
-		_gen_args=(-G "MinGW Makefiles")
+		cmake -S "$_whisper_root" -B "$_whisper_root/build_go" \
+			-G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF >/dev/null
+		;;
+	*)
+		cmake -S "$_whisper_root" -B "$_whisper_root/build_go" \
+			-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF >/dev/null
 		;;
 	esac
-	cmake -S "$_whisper_root" -B "$_whisper_root/build_go" \
-		"${_gen_args[@]}" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF >/dev/null
 	cmake --build "$_whisper_root/build_go" --target whisper -j >/dev/null
 fi
+
+case "$(uname -s)" in
+MINGW*|MSYS*)
+	_wroot="$(cygpath -m "$_whisper_root")"
+	export C_INCLUDE_PATH="${_wroot}/include;${_wroot}/ggml/include"
+	export CGO_CFLAGS="-I${_wroot}/include -I${_wroot}/ggml/include${CGO_CFLAGS:+ $CGO_CFLAGS}"
+	if [ -n "${CI:-}" ]; then
+		go env -w "CGO_CFLAGS=-I${_wroot}/include -I${_wroot}/ggml/include"
+	fi
+	;;
+*)
+	export C_INCLUDE_PATH="$_whisper_root/include:$_whisper_root/ggml/include${C_INCLUDE_PATH:+:$C_INCLUDE_PATH}"
+	export CGO_CFLAGS="-I$_whisper_root/include -I$_whisper_root/ggml/include${CGO_CFLAGS:+ $CGO_CFLAGS}"
+	if [ -n "${CI:-}" ] && command -v go >/dev/null 2>&1; then
+		go env -w "CGO_CFLAGS=-I$_whisper_root/include -I$_whisper_root/ggml/include"
+	fi
+	;;
+esac
+
 if [ "$(uname -s)" = "Darwin" ]; then
 	export GGML_METAL_PATH_RESOURCES="${GGML_METAL_PATH_RESOURCES:-$_whisper_root}"
 fi
