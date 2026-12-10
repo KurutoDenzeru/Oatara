@@ -7,7 +7,8 @@ Issue: https://github.com/KurutoDenzeru/Muesli/issues/16
 
 - Branch: `wails-migration`
 - Shell builds and launches. Frontend embed serves the React app.
-- Go services still hold the template `GreetService`. Real services land per phase.
+- Phase 2 started. `settings.go` and `store.go` hold real services.
+- Bindings: `GetSettings`, `SaveSettings`, `ListMeetings`, `GetMeeting`, `ListFolders`.
 
 ## Run
 
@@ -33,7 +34,7 @@ wails3 dev
 ## Phases
 
 1. Shell spike — done. Window, embed, identity.
-2. Core services in Go — store, settings, audio, STT, semantic, summary, backup, ACP, MCP.
+2. Core services in Go — settings and store done. Audio, STT, semantic, summary, backup, ACP, MCP remain.
 3. OS integration — menus, tray, calendar, permissions, detection, notifications.
 4. Frontend parity — bindings replace Tauri `invoke`; asset serving replaces `protocol-asset`.
 5. Data migration — existing DB/settings/meetings/models migrate in place.
