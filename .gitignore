@@ -34,3 +34,5 @@ coverage
 bin/
 .task/
 third_party/whisper.cpp/build_go/
+frontend/dist/*
+!frontend/dist/.gitkeep

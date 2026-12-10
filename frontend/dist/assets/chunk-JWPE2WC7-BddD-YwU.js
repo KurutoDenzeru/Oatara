@@ -1,1 +1,0 @@
-import{$t as e}from"./mermaid.core-BVIU4d4C.js";function t(e,t){if(e.accDescr){var n;(n=t.setAccDescription)==null||n.call(t,e.accDescr)}if(e.accTitle){var r;(r=t.setAccTitle)==null||r.call(t,e.accTitle)}if(e.title){var i;(i=t.setDiagramTitle)==null||i.call(t,e.title)}}e(t,`populateCommonDb`);export{t};
