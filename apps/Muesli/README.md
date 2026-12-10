@@ -10,8 +10,9 @@ Issue: https://github.com/KurutoDenzeru/Muesli/issues/16
 - Phase 2 started. `settings.go` and `store.go` hold real services.
 - Audio ported: `wav.go`, `resample.go`, `mix.go`, `recorder.go`, mic capture via miniaudio. macOS system audio pending.
 - STT ported: `registry.go`, `install.go`, `engine.go`, `live.go` on sherpa-onnx-go. GGML, market, and diarization remain.
-- Summary ported: `summary.go`, `providers.go`, `effective.go`. Ollama, OpenAI, Responses, Anthropic, and Gemini clients included. ACP provider pending.
+- Summary ported: `summary.go`, `providers.go`, `effective.go`. Ollama, OpenAI, Responses, Anthropic, and Gemini clients included.
 - Semantic embedder ported: `embedder.go`, `tokenizer.go`, `semantic_service.go`. ONNX Runtime downloads into the data folder. Index persists as JSON vectors.
+- ACP ported: `acp.go` runs agents over stdio JSON-RPC with streamed deltas, tool traces, model and effort options, and empty-answer retry.
 
 ## Run
 
@@ -37,7 +38,7 @@ wails3 dev
 ## Phases
 
 1. Shell spike — done. Window, embed, identity.
-2. Core services in Go — settings, store, audio, STT, summary, and semantic done. Backup, ACP, MCP remain. macOS system audio, GGML, market, and diarization remain.
+2. Core services in Go — settings, store, audio, STT, summary, semantic, and ACP done. Backup and MCP remain. macOS system audio, GGML, market, and diarization remain.
 3. OS integration — menus, tray, calendar, permissions, detection, notifications.
 4. Frontend parity — bindings replace Tauri `invoke`; asset serving replaces `protocol-asset`.
 5. Data migration — existing DB/settings/meetings/models migrate in place.

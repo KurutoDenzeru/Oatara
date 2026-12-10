@@ -2,8 +2,7 @@ package main
 
 // AI provider HTTP clients. Port of the provider half of
 // src-tauri/src/summary.rs: Ollama, OpenAI-compatible, Responses, Anthropic,
-// Gemini, plus SSE streaming. The ACP agent provider lands with the ACP
-// service in a later slice; calls to it return an explicit error.
+// Gemini, plus SSE streaming. ACP agents run through acp.go.
 
 import (
 	"bufio"
@@ -433,8 +432,6 @@ func GeminiChat(s Settings, messages []chatMessage) (string, error) {
 	return text.String(), nil
 }
 
-var errAcpPending = fmt.Errorf("The ACP agent provider is not wired in the Go build yet")
-
 // complete sends one prompt to the configured backend.
 func complete(s Settings, messages []chatMessage) (string, error) {
 	effective := s.Effective()
@@ -452,10 +449,18 @@ func complete(s Settings, messages []chatMessage) (string, error) {
 	case "lmStudio":
 		return OpenAICompatible(effective.LMStudioURL, "", effective.AIModel, messages)
 	case "acp":
-		return "", errAcpPending
+		system, body := SystemAndBody(messages)
+		return AcpPrompt(effective.AIACPCommand, AcpWorkdir(), system, body, optionalField(effective.AIModel), optionalField(effective.ThinkingEffort))
 	default:
 		return OpenAICompatible(effective.AIBaseURL, effective.AIAPIKey, effective.AIModel, messages)
 	}
+}
+
+func optionalField(value string) *string {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	return &value
 }
 
 func notesCompletion(s Settings, messages []chatMessage, jsonMode bool) (string, error) {
@@ -658,7 +663,12 @@ func streamAnswer(s Settings, messages []chatMessage, onDelta DeltaSink, onTrace
 	case "openaiResponses":
 		return responsesChatStream(effective, messages, onDelta)
 	case "acp":
-		return "", errAcpPending
+		system, body := SystemAndBody(messages)
+		var trace TraceSink
+		if onTrace != nil {
+			trace = *onTrace
+		}
+		return AcpPromptStream(effective.AIACPCommand, AcpWorkdir(), system, body, optionalField(effective.AIModel), optionalField(effective.ThinkingEffort), onDelta, trace)
 	default:
 		return "", fmt.Errorf("Unknown AI provider: %s", effective.AIProvider)
 	}
@@ -666,12 +676,6 @@ func streamAnswer(s Settings, messages []chatMessage, onDelta DeltaSink, onTrace
 
 // AiModel is one model the configured provider offers.
 type AiModel struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-// AcpModel mirrors the ACP catalog model shape.
-type AcpModel struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
@@ -684,11 +688,15 @@ type AiCatalog struct {
 }
 
 // Catalog returns models and reasoning levels for the picker. The ACP
-// branch lands with the ACP service; it returns an empty catalog now.
+// branch reads one agent session and falls back to an empty catalog.
 func Catalog(s Settings) AiCatalog {
 	effective := s.Effective()
 	if effective.AIProvider == "acp" {
-		return AiCatalog{Models: []AcpModel{}, Efforts: []string{}, CurrentEffort: ""}
+		catalog, err := AcpCatalogFull(effective.AIACPCommand, AcpWorkdir())
+		if err != nil {
+			return AiCatalog{Models: []AcpModel{}, Efforts: []string{}, CurrentEffort: ""}
+		}
+		return catalog
 	}
 	models := []AcpModel{}
 	for _, model := range Models(effective) {
@@ -720,7 +728,15 @@ func Models(s Settings) []AiModel {
 		}
 		return out
 	case "acp":
-		return []AiModel{}
+		models, err := AcpModels(effective.AIACPCommand, AcpWorkdir())
+		if err != nil {
+			return []AiModel{}
+		}
+		out := []AiModel{}
+		for _, model := range models {
+			out = append(out, AiModel{ID: model.ID, Name: model.Name})
+		}
+		return out
 	case "lmStudio":
 		root := strings.TrimSuffix(strings.TrimSpace(effective.LMStudioURL), "/")
 		if root == "" {
