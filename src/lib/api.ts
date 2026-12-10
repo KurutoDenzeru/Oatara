@@ -50,10 +50,8 @@ export const api = {
   openScreenRecordingSettings: () =>
     AppState.OpenScreenRecordingSettings() as Promise<Permissions>,
   openCalendarSettings: () => AppState.OpenCalendarSettings() as Promise<void>,
-  openInternetAccounts: () =>
-    AppState.OpenInternetAccounts() as Promise<void>,
-  calendarStatus: () =>
-    AppState.CalendarStatus() as Promise<CalendarStatus>,
+  openInternetAccounts: () => AppState.OpenInternetAccounts() as Promise<void>,
+  calendarStatus: () => AppState.CalendarStatus() as Promise<CalendarStatus>,
   requestCalendarAccess: () =>
     AppState.RequestCalendarAccess() as Promise<CalendarStatus>,
   upcomingEvents: (limit = 4) =>
@@ -91,8 +89,7 @@ export const api = {
     AppState.ReorderFoldersCmd(ids) as Promise<void>,
   renameFolder: (id: string, name: string) =>
     AppState.RenameFolderCmd(id, name) as Promise<void>,
-  deleteFolder: (id: string) =>
-    AppState.DeleteFolderCmd(id) as Promise<void>,
+  deleteFolder: (id: string) => AppState.DeleteFolderCmd(id) as Promise<void>,
   setMeetingFolder: (id: string, folder: string | null) =>
     AppState.SetMeetingFolderCmd(id, folder) as Promise<MeetingDetail>,
   getMeeting: (id: string) =>
@@ -160,8 +157,7 @@ export const api = {
       conversation ?? null,
       token ?? null
     ) as Promise<ChatAnswer>,
-  cancelChat: (token: string) =>
-    AppState.CancelChatCmd(token) as Promise<void>,
+  cancelChat: (token: string) => AppState.CancelChatCmd(token) as Promise<void>,
   /** Save a file the webview produced; returns the chosen path or null. */
   saveText: (fileName: string, contents: string, extension: string) =>
     AppState.SaveTextCmd(fileName, contents, extension) as Promise<
@@ -173,10 +169,9 @@ export const api = {
   chatTruncate: (conversation: string, keep: number) =>
     AppState.ChatTruncateCmd(conversation, keep) as Promise<void>,
   chatConversations: (meetingId: string | null, folderId?: string | null) =>
-    AppState.ChatConversationsCmd(
-      meetingId,
-      folderId ?? null
-    ) as Promise<Conversation[]>,
+    AppState.ChatConversationsCmd(meetingId, folderId ?? null) as Promise<
+      Conversation[]
+    >,
   renameChatConversation: (id: string, title: string) =>
     AppState.RenameChatConversationCmd(id, title) as Promise<void>,
   pinChatConversation: (id: string, pinned: boolean) =>
@@ -191,8 +186,7 @@ export const api = {
     AppState.SetNoteFolderCmd(id, folderId) as Promise<void>,
   deleteChatConversation: (conversation: string) =>
     AppState.DeleteChatConversationCmd(conversation) as Promise<void>,
-  deleteMeeting: (id: string) =>
-    AppState.DeleteMeetingCmd(id) as Promise<void>,
+  deleteMeeting: (id: string) => AppState.DeleteMeetingCmd(id) as Promise<void>,
   renameMeeting: (id: string, title: string) =>
     AppState.RenameMeetingCmd(id, title) as Promise<MeetingDetail>,
   setItemDone: (id: string, itemId: number, done: boolean) =>
@@ -240,8 +234,7 @@ export const api = {
   deleteNote: (id: string) => AppState.DeleteNoteCmd(id) as Promise<void>,
   meetingMarkdown: (id: string) =>
     AppState.MeetingMarkdownCmd(id) as Promise<string>,
-  noteMarkdown: (id: string) =>
-    AppState.NoteMarkdownCmd(id) as Promise<string>,
+  noteMarkdown: (id: string) => AppState.NoteMarkdownCmd(id) as Promise<string>,
   exportNoteHtml: (id: string) =>
     AppState.ExportNoteHtmlCmd(id) as Promise<string | null>,
   exportMeetingHtml: (id: string) =>
@@ -250,12 +243,14 @@ export const api = {
     const path = (await AppState.MeetingAudioCmd(id)) as string | null
     return path ? `/meeting-audio/${id}` : null
   },
-  backupFolders: () =>
-    AppState.BackupFoldersCmd() as Promise<BackupFolder[]>,
+  backupFolders: () => AppState.BackupFoldersCmd() as Promise<BackupFolder[]>,
   backupNow: (settings: Settings) =>
     AppState.BackupNowCmd(settings) as Promise<BackupResult>,
   restoreBackup: (path: string, passphrase?: string) =>
-    AppState.RestoreBackupCmd(path, passphrase ?? null) as Promise<RestoreOutcome>,
+    AppState.RestoreBackupCmd(
+      path,
+      passphrase ?? null
+    ) as Promise<RestoreOutcome>,
 }
 
 export const events = {

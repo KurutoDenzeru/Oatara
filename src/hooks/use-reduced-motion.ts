@@ -1,27 +1,27 @@
-"use client";
+"use client"
 
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react"
 
-const QUERY = "(prefers-reduced-motion: reduce)";
+const QUERY = "(prefers-reduced-motion: reduce)"
 
 const subscribe = (onChange: () => void) => {
   if (typeof window === "undefined" || !window.matchMedia) {
     return () => {
       // Nothing to unsubscribe on the server.
-    };
+    }
   }
-  const media = window.matchMedia(QUERY);
-  media.addEventListener("change", onChange);
+  const media = window.matchMedia(QUERY)
+  media.addEventListener("change", onChange)
   return () => {
-    media.removeEventListener("change", onChange);
-  };
-};
+    media.removeEventListener("change", onChange)
+  }
+}
 
 const getSnapshot = () =>
-  typeof window !== "undefined" && Boolean(window.matchMedia?.(QUERY).matches);
+  typeof window !== "undefined" && Boolean(window.matchMedia?.(QUERY).matches)
 
-const getServerSnapshot = () => false;
+const getServerSnapshot = () => false
 
 /** True when the user asked the system to reduce motion. */
 export const useReducedMotion = (): boolean =>
-  useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)

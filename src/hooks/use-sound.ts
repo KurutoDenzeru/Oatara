@@ -1,95 +1,95 @@
-"use client";
+"use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-import { useAudioContext } from "@/hooks/use-audio-context";
-import { useGainNode } from "@/hooks/use-gain-node";
-import { subscribeFrame } from "@/lib/audio/frame-loop";
-import { createFrameEmitter } from "@/lib/audio/frame-source";
-import type { FrameSource } from "@/lib/audio/types";
+import { useAudioContext } from "@/hooks/use-audio-context"
+import { useGainNode } from "@/hooks/use-gain-node"
+import { subscribeFrame } from "@/lib/audio/frame-loop"
+import { createFrameEmitter } from "@/lib/audio/frame-source"
+import type { FrameSource } from "@/lib/audio/types"
 
-const RAMP_SECONDS = 0.005;
+const RAMP_SECONDS = 0.005
 
 export interface UseSoundOptions {
   /** 0..1 gain. Default 1. */
-  volume?: number;
+  volume?: number
   /** Default 1. */
-  playbackRate?: number;
-  loop?: boolean;
+  playbackRate?: number
+  loop?: boolean
   /** Restart instead of layering when played again. Default true. */
-  interrupt?: boolean;
+  interrupt?: boolean
   /** Most simultaneous voices when not interrupting. Default 4. */
-  maxVoices?: number;
+  maxVoices?: number
   /**
    * Where the sound goes. Default: the speakers. Pass `null` to route
    * `output` yourself, for example into a mixer.
    */
-  destination?: AudioNode | null;
+  destination?: AudioNode | null
 }
 
 export interface SoundController {
-  play: () => void;
-  stop: () => void;
-  isPlaying: boolean;
-  isLoaded: boolean;
-  error: Error | null;
-  duration: number;
+  play: () => void
+  stop: () => void
+  isPlaying: boolean
+  isLoaded: boolean
+  error: Error | null
+  duration: number
   /** Playback progress, 0..1, on every animation frame while playing. */
-  progress: FrameSource<number>;
+  progress: FrameSource<number>
   /** The sound's output node. */
-  output: AudioNode | null;
+  output: AudioNode | null
 }
 
 const bufferCache = new WeakMap<
   BaseAudioContext,
   Map<string, Promise<AudioBuffer>>
->();
+>()
 
 const fetchAndDecode = async (context: BaseAudioContext, src: string) => {
-  const response = await fetch(src);
+  const response = await fetch(src)
   if (!response.ok) {
-    throw new Error(`Could not load ${src}: ${response.status}`);
+    throw new Error(`Could not load ${src}: ${response.status}`)
   }
-  const data = await response.arrayBuffer();
-  return context.decodeAudioData(data);
-};
+  const data = await response.arrayBuffer()
+  return context.decodeAudioData(data)
+}
 
 /** Fetches and decodes a sound once per context. */
 export const loadAudioBuffer = (
   context: BaseAudioContext,
   src: string
 ): Promise<AudioBuffer> => {
-  let cache = bufferCache.get(context);
+  let cache = bufferCache.get(context)
   if (!cache) {
-    cache = new Map();
-    bufferCache.set(context, cache);
+    cache = new Map()
+    bufferCache.set(context, cache)
   }
-  const cached = cache.get(src);
+  const cached = cache.get(src)
   if (cached) {
-    return cached;
+    return cached
   }
-  const loading = fetchAndDecode(context, src);
-  cache.set(src, loading);
+  const loading = fetchAndDecode(context, src)
+  cache.set(src, loading)
   const forgetOnFailure = async () => {
     try {
-      await loading;
+      await loading
     } catch {
-      cache?.delete(src);
+      cache?.delete(src)
     }
-  };
-  forgetOnFailure();
-  return loading;
-};
+  }
+  forgetOnFailure()
+  return loading
+}
 
 interface Voice {
-  node: AudioBufferSourceNode;
-  startedAt: number;
+  node: AudioBufferSourceNode
+  startedAt: number
 }
 
 interface LoadResult {
-  src: string;
-  buffer: AudioBuffer | null;
-  failure: Error | null;
+  src: string
+  buffer: AudioBuffer | null
+  failure: Error | null
 }
 
 /** Loads a sound by URL, or passes an `AudioBuffer` straight through. */
@@ -97,18 +97,18 @@ const useSoundBuffer = (
   context: AudioContext | null,
   src: string | AudioBuffer | null
 ) => {
-  const [result, setResult] = useState<LoadResult | null>(null);
+  const [result, setResult] = useState<LoadResult | null>(null)
 
   useEffect(() => {
     if (!(context && typeof src === "string")) {
-      return;
+      return
     }
-    let cancelled = false;
+    let cancelled = false
     const load = async () => {
       try {
-        const buffer = await loadAudioBuffer(context, src);
+        const buffer = await loadAudioBuffer(context, src)
         if (!cancelled) {
-          setResult({ buffer, failure: null, src });
+          setResult({ buffer, failure: null, src })
         }
       } catch (error) {
         if (!cancelled) {
@@ -116,27 +116,27 @@ const useSoundBuffer = (
             buffer: null,
             failure: error instanceof Error ? error : new Error(String(error)),
             src,
-          });
+          })
         }
       }
-    };
-    load();
+    }
+    load()
     return () => {
-      cancelled = true;
-    };
-  }, [context, src]);
+      cancelled = true
+    }
+  }, [context, src])
 
   if (!src) {
-    return { buffer: null, failure: null };
+    return { buffer: null, failure: null }
   }
   if (typeof src !== "string") {
-    return { buffer: src, failure: null };
+    return { buffer: src, failure: null }
   }
   if (result?.src !== src) {
-    return { buffer: null, failure: null };
+    return { buffer: null, failure: null }
   }
-  return { buffer: result.buffer, failure: result.failure };
-};
+  return { buffer: result.buffer, failure: result.failure }
+}
 
 /** Low-latency playback of a short sound, decoded into memory. */
 export const useSound = (
@@ -150,61 +150,61 @@ export const useSound = (
     destination,
   }: UseSoundOptions = {}
 ): SoundController => {
-  const { context } = useAudioContext();
-  const { buffer, failure } = useSoundBuffer(context, src);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const voicesRef = useRef<Voice[]>([]);
-  const progress = useMemo(() => createFrameEmitter<number>(), []);
+  const { context } = useAudioContext()
+  const { buffer, failure } = useSoundBuffer(context, src)
+  const [isPlaying, setIsPlaying] = useState(false)
+  const voicesRef = useRef<Voice[]>([])
+  const progress = useMemo(() => createFrameEmitter<number>(), [])
   const output = useGainNode({
     destination,
     gain: volume,
     timeConstant: RAMP_SECONDS,
-  });
+  })
 
   const stop = useCallback(() => {
     for (const voice of voicesRef.current) {
       try {
-        voice.node.stop();
+        voice.node.stop()
       } catch {
         // Already stopped.
       }
     }
-    voicesRef.current = [];
-    setIsPlaying(false);
-  }, []);
+    voicesRef.current = []
+    setIsPlaying(false)
+  }, [])
 
   const play = useCallback(() => {
     if (!(context && buffer && output)) {
-      return;
+      return
     }
     if (context.state === "suspended") {
-      context.resume();
+      context.resume()
     }
     if (interrupt) {
-      stop();
+      stop()
     } else if (voicesRef.current.length >= maxVoices) {
-      voicesRef.current.shift()?.node.stop();
+      voicesRef.current.shift()?.node.stop()
     }
-    const node = context.createBufferSource();
-    node.buffer = buffer;
-    node.loop = loop;
-    node.playbackRate.value = playbackRate;
-    node.connect(output);
-    const voice: Voice = { node, startedAt: context.currentTime };
+    const node = context.createBufferSource()
+    node.buffer = buffer
+    node.loop = loop
+    node.playbackRate.value = playbackRate
+    node.connect(output)
+    const voice: Voice = { node, startedAt: context.currentTime }
     node.addEventListener(
       "ended",
       () => {
-        voicesRef.current = voicesRef.current.filter((item) => item !== voice);
+        voicesRef.current = voicesRef.current.filter((item) => item !== voice)
         if (voicesRef.current.length === 0) {
-          setIsPlaying(false);
-          progress.emit(0);
+          setIsPlaying(false)
+          progress.emit(0)
         }
       },
       { once: true }
-    );
-    node.start();
-    voicesRef.current.push(voice);
-    setIsPlaying(true);
+    )
+    node.start()
+    voicesRef.current.push(voice)
+    setIsPlaying(true)
   }, [
     buffer,
     context,
@@ -215,30 +215,30 @@ export const useSound = (
     playbackRate,
     progress,
     stop,
-  ]);
+  ])
 
   useEffect(() => {
     if (!(isPlaying && context)) {
-      return;
+      return
     }
     return subscribeFrame(() => {
       // A voice keeps the loop and rate it started with.
-      const latest = voicesRef.current.at(-1);
-      const played = latest?.node.buffer;
+      const latest = voicesRef.current.at(-1)
+      const played = latest?.node.buffer
       if (!(latest && played)) {
-        return;
+        return
       }
       const elapsed =
         (context.currentTime - latest.startedAt) *
-        latest.node.playbackRate.value;
+        latest.node.playbackRate.value
       const value = latest.node.loop
         ? (elapsed % played.duration) / played.duration
-        : Math.min(1, elapsed / played.duration);
-      progress.emit(value);
-    });
-  }, [context, isPlaying, progress]);
+        : Math.min(1, elapsed / played.duration)
+      progress.emit(value)
+    })
+  }, [context, isPlaying, progress])
 
-  useEffect(() => stop, [stop]);
+  useEffect(() => stop, [stop])
 
   return {
     duration: buffer?.duration ?? 0,
@@ -249,5 +249,5 @@ export const useSound = (
     play,
     progress,
     stop,
-  };
-};
+  }
+}

@@ -1,11 +1,11 @@
-import { clamp } from "@/lib/audio/decibels";
+import { clamp } from "@/lib/audio/decibels"
 
 /** `AnalyserNode.minDecibels` default. */
-export const SPECTRUM_MIN_DB = -100;
+export const SPECTRUM_MIN_DB = -100
 /** `AnalyserNode.maxDecibels` default. */
-export const SPECTRUM_MAX_DB = -30;
+export const SPECTRUM_MAX_DB = -30
 
-const POWER_DB_FACTOR = 10;
+const POWER_DB_FACTOR = 10
 
 /** `count + 1` band edges in Hz, spaced evenly on a log scale. */
 export const logBandEdges = (
@@ -13,17 +13,17 @@ export const logBandEdges = (
   minHz: number,
   maxHz: number
 ): Float32Array => {
-  const edges = new Float32Array(count + 1);
-  const ratio = maxHz / minHz;
+  const edges = new Float32Array(count + 1)
+  const ratio = maxHz / minHz
   for (let index = 0; index <= count; index += 1) {
-    edges[index] = minHz * ratio ** (index / count);
+    edges[index] = minHz * ratio ** (index / count)
   }
-  return edges;
-};
+  return edges
+}
 
 export interface BandsFromSpectrumOptions {
-  minDb?: number;
-  maxDb?: number;
+  minDb?: number
+  maxDb?: number
 }
 
 /**
@@ -40,27 +40,24 @@ export const bandsFromSpectrum = (
     maxDb = SPECTRUM_MAX_DB,
   }: BandsFromSpectrumOptions = {}
 ): Float32Array => {
-  const binCount = spectrumDb.length;
-  const hzPerBin = sampleRate / 2 / binCount;
-  const bandCount = Math.min(out.length, edges.length - 1);
+  const binCount = spectrumDb.length
+  const hzPerBin = sampleRate / 2 / binCount
+  const bandCount = Math.min(out.length, edges.length - 1)
 
   for (let band = 0; band < bandCount; band += 1) {
-    const low = Math.floor((edges[band] ?? 0) / hzPerBin);
-    const high = Math.max(
-      low + 1,
-      Math.ceil((edges[band + 1] ?? 0) / hzPerBin)
-    );
-    const first = clamp(low, 0, binCount - 1);
-    const last = clamp(high, first + 1, binCount);
-    let power = 0;
+    const low = Math.floor((edges[band] ?? 0) / hzPerBin)
+    const high = Math.max(low + 1, Math.ceil((edges[band + 1] ?? 0) / hzPerBin))
+    const first = clamp(low, 0, binCount - 1)
+    const last = clamp(high, first + 1, binCount)
+    let power = 0
     for (let bin = first; bin < last; bin += 1) {
-      power += 10 ** ((spectrumDb[bin] ?? minDb) / POWER_DB_FACTOR);
+      power += 10 ** ((spectrumDb[bin] ?? minDb) / POWER_DB_FACTOR)
     }
-    const meanDb = POWER_DB_FACTOR * Math.log10(power / (last - first));
-    out[band] = clamp((meanDb - minDb) / (maxDb - minDb), 0, 1);
+    const meanDb = POWER_DB_FACTOR * Math.log10(power / (last - first))
+    out[band] = clamp((meanDb - minDb) / (maxDb - minDb), 0, 1)
   }
-  return out;
-};
+  return out
+}
 
 /**
  * Fits `length` values from a ring buffer, starting at `start`, into
@@ -72,25 +69,25 @@ export const resampleLevels = (
   length: number,
   out: Float32Array
 ): Float32Array => {
-  const size = source.length;
-  const count = out.length;
+  const size = source.length
+  const count = out.length
 
   if (size === 0 || length <= 0 || count === 0) {
-    out.fill(0);
-    return out;
+    out.fill(0)
+    return out
   }
 
   for (let index = 0; index < count; index += 1) {
-    const from = Math.floor((index * length) / count);
-    const to = Math.max(from + 1, Math.floor(((index + 1) * length) / count));
-    let loudest = 0;
+    const from = Math.floor((index * length) / count)
+    const to = Math.max(from + 1, Math.floor(((index + 1) * length) / count))
+    let loudest = 0
     for (let offset = from; offset < to; offset += 1) {
-      const value = source[(start + offset) % size] ?? 0;
+      const value = source[(start + offset) % size] ?? 0
       if (value > loudest) {
-        loudest = value;
+        loudest = value
       }
     }
-    out[index] = loudest;
+    out[index] = loudest
   }
-  return out;
-};
+  return out
+}

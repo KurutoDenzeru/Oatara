@@ -23,7 +23,6 @@ const mocks = vi.hoisted(() => ({
   models: vi.fn(),
 }))
 
-
 vi.mock("@/lib/api", () => ({
   api: {
     folders: vi.fn(async () => []),

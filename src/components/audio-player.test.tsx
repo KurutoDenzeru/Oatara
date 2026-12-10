@@ -6,7 +6,6 @@ import { AudioPlayer } from "@/components/audio-player"
 
 const mocks = vi.hoisted(() => ({ meetingAudio: vi.fn() }))
 
-
 vi.mock("@/lib/api", () => ({ api: { meetingAudio: mocks.meetingAudio } }))
 
 describe("AudioPlayer", () => {

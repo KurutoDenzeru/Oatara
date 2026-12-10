@@ -15,9 +15,9 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 async function boot() {
   let isPanel = false
   try {
-    const CurrentWindow = Window as unknown as new (
-      name?: string
-    ) => { Name(): Promise<string> }
+    const CurrentWindow = Window as unknown as new (name?: string) => {
+      Name(): Promise<string>
+    }
     isPanel = (await new CurrentWindow().Name()) === "panel"
   } catch {
     // A plain browser has no window API; it is never the panel.

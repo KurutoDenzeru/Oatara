@@ -24,30 +24,30 @@ name, a loanword, or a technical invariant, except Tagalog: 29 matches
 found, 12 plain-English sentences since translated. The rest are brand
 names and loanwords. Native-speaker review still closes the gap per locale.
 
-| Locale | Code | Reviewer | Date | Notes |
-| --- | --- | --- | --- | --- |
-| English | en | — | — | Source |
-| Spanish | es | pending | — | |
-| Portuguese | pt | pending | — | |
-| French | fr | pending | — | |
-| German | de | pending | — | |
-| Italian | it | pending | — | |
-| Japanese | ja | pending | — | |
-| Korean | ko | pending | — | |
-| Chinese | zh | pending | — | |
-| Hindi | hi | pending | — | |
-| Indonesian | id | pending | — | |
-| Russian | ru | pending | — | |
-| Vietnamese | vi | pending | — | |
-| Turkish | tr | pending | — | |
-| Polish | pl | pending | — | |
-| Ukrainian | uk | pending | — | |
-| Tagalog | tl | pending | — | Structural audit done; English leftovers translated 2026-12-11 |
-| Bengali | bn | pending | — | |
-| Arabic | ar | pending | — | RTL |
-| Persian | fa | pending | — | RTL |
-| Hebrew | he | pending | — | RTL |
-| Urdu | ur | pending | — | RTL |
+| Locale     | Code | Reviewer | Date | Notes                                                          |
+| ---------- | ---- | -------- | ---- | -------------------------------------------------------------- |
+| English    | en   | —        | —    | Source                                                         |
+| Spanish    | es   | pending  | —    |                                                                |
+| Portuguese | pt   | pending  | —    |                                                                |
+| French     | fr   | pending  | —    |                                                                |
+| German     | de   | pending  | —    |                                                                |
+| Italian    | it   | pending  | —    |                                                                |
+| Japanese   | ja   | pending  | —    |                                                                |
+| Korean     | ko   | pending  | —    |                                                                |
+| Chinese    | zh   | pending  | —    |                                                                |
+| Hindi      | hi   | pending  | —    |                                                                |
+| Indonesian | id   | pending  | —    |                                                                |
+| Russian    | ru   | pending  | —    |                                                                |
+| Vietnamese | vi   | pending  | —    |                                                                |
+| Turkish    | tr   | pending  | —    |                                                                |
+| Polish     | pl   | pending  | —    |                                                                |
+| Ukrainian  | uk   | pending  | —    |                                                                |
+| Tagalog    | tl   | pending  | —    | Structural audit done; English leftovers translated 2026-12-11 |
+| Bengali    | bn   | pending  | —    |                                                                |
+| Arabic     | ar   | pending  | —    | RTL                                                            |
+| Persian    | fa   | pending  | —    | RTL                                                            |
+| Hebrew     | he   | pending  | —    | RTL                                                            |
+| Urdu       | ur   | pending  | —    | RTL                                                            |
 
 ## How to submit fixes
 

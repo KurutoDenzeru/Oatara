@@ -1,12 +1,12 @@
-"use client";
+"use client"
 
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent } from "react"
 
-import type { FrameSource } from "@/lib/audio/types";
+import type { FrameSource } from "@/lib/audio/types"
 
 export interface UseFrameSourceOptions {
   /** Pause the subscription without unmounting. Default true. */
-  enabled?: boolean;
+  enabled?: boolean
 }
 
 /**
@@ -18,14 +18,14 @@ export const useFrameSource = <T>(
   onFrame: (frame: T) => void,
   { enabled = true }: UseFrameSourceOptions = {}
 ): void => {
-  const handleFrame = useEffectEvent(onFrame);
+  const handleFrame = useEffectEvent(onFrame)
 
   useEffect(() => {
     if (!(source && enabled)) {
-      return;
+      return
     }
     return source.subscribe((frame) => {
-      handleFrame(frame);
-    });
-  }, [source, enabled]);
-};
+      handleFrame(frame)
+    })
+  }, [source, enabled])
+}

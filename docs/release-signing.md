@@ -6,13 +6,13 @@ build and upload unsigned artifacts exactly as before.
 
 ## macOS secrets
 
-| Secret | Value |
-| --- | --- |
-| `APPLE_CERTIFICATE_P12` | Developer ID Application certificate, PKCS#12, base64-encoded |
-| `APPLE_CERTIFICATE_PASSWORD` | Password for that .p12 file |
-| `APPLE_ID` | Apple ID email for notarization |
-| `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password for `notarytool` |
-| `APPLE_TEAM_ID` | Apple Developer team ID (10 characters) |
+| Secret                        | Value                                                         |
+| ----------------------------- | ------------------------------------------------------------- |
+| `APPLE_CERTIFICATE_P12`       | Developer ID Application certificate, PKCS#12, base64-encoded |
+| `APPLE_CERTIFICATE_PASSWORD`  | Password for that .p12 file                                   |
+| `APPLE_ID`                    | Apple ID email for notarization                               |
+| `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password for `notarytool`                        |
+| `APPLE_TEAM_ID`               | Apple Developer team ID (10 characters)                       |
 
 Create the certificate: Xcode → Settings → Accounts → Manage
 Certificates → + → Developer ID Application. Export it as .p12 from
@@ -24,10 +24,10 @@ The workflow imports the certificate into a temporary keychain, signs
 
 ## Windows secrets
 
-| Secret | Value |
-| --- | --- |
-| `WINDOWS_PFX_BASE64` | Code-signing certificate (.pfx), base64-encoded |
-| `WINDOWS_PFX_PASSWORD` | Password for that .pfx file |
+| Secret                 | Value                                           |
+| ---------------------- | ----------------------------------------------- |
+| `WINDOWS_PFX_BASE64`   | Code-signing certificate (.pfx), base64-encoded |
+| `WINDOWS_PFX_PASSWORD` | Password for that .pfx file                     |
 
 The workflow decodes the .pfx and runs `signtool` (SHA-256, DigiCert
 timestamp) over `muesli.exe` and the NSIS installer.

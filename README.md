@@ -64,7 +64,6 @@ vendor's retention policy. Muesli does none of that:
 | 🎨 **Appearance**    | Sage, ink, ocean, amber, or plum accent, four text sizes, dyslexia font, high contrast, and Glass or Classic window surfaces.                                                                                                                                                                                                          |
 | 🌗 **Ask dock**      | One Ask bar that follows the page, with meeting, folder, and library scope.                                                                                                                                                                                                                                                            |
 
-
 ## ⚡ Getting Started
 
 Bun and Go are the whole toolchain. Wails uses the system webview, so there is
@@ -100,7 +99,6 @@ it. Signing and notarization need an Apple Developer account.
 
 Wails dev mode starts its own Vite server through the taskfile. Do not run
 `bun run dev` at the same time, or the second server fails with `EADDRINUSE`.
-
 
 ## 🎙️ Speech models
 

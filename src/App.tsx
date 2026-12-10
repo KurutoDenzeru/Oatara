@@ -110,7 +110,6 @@ function DesktopApp() {
     return suppressWebviewMenu()
   }, [])
 
-
   const { setData: setSettingsData } = settings
   const saveSettings = useCallback(
     async (next: Settings) => {

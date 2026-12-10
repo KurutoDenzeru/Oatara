@@ -1,10 +1,10 @@
-import type { FrameSource } from "@/lib/audio/types";
+import type { FrameSource } from "@/lib/audio/types"
 
 export interface FrameEmitter<T> extends FrameSource<T> {
   /** Sends a frame to every subscriber. */
-  emit: (frame: T) => void;
+  emit: (frame: T) => void
   /** The last frame emitted, if any. */
-  readonly latest: T | undefined;
+  readonly latest: T | undefined
 }
 
 /**
@@ -12,31 +12,31 @@ export interface FrameEmitter<T> extends FrameSource<T> {
  * native bridge or a test.
  */
 export const createFrameEmitter = <T>(): FrameEmitter<T> => {
-  const subscribers = new Set<(frame: T) => void>();
-  let latest: T | undefined;
+  const subscribers = new Set<(frame: T) => void>()
+  let latest: T | undefined
 
   return {
     emit: (frame) => {
-      latest = frame;
+      latest = frame
       for (const subscriber of subscribers) {
-        subscriber(frame);
+        subscriber(frame)
       }
     },
     get latest() {
-      return latest;
+      return latest
     },
     subscribe: (listener) => {
-      subscribers.add(listener);
+      subscribers.add(listener)
       return () => {
-        subscribers.delete(listener);
-      };
+        subscribers.delete(listener)
+      }
     },
-  };
-};
+  }
+}
 
 export interface FrameRelay<T> extends FrameSource<T> {
   /** Forwards frames from `source`. Subscribers stay attached when it changes. */
-  setSource: (source: FrameSource<T> | null) => void;
+  setSource: (source: FrameSource<T> | null) => void
 }
 
 /**
@@ -44,45 +44,45 @@ export interface FrameRelay<T> extends FrameSource<T> {
  * subscription while the audio behind it is rebuilt.
  */
 export const createFrameRelay = <T>(): FrameRelay<T> => {
-  const subscribers = new Set<(frame: T) => void>();
-  let source: FrameSource<T> | null = null;
-  let detach: (() => void) | null = null;
+  const subscribers = new Set<(frame: T) => void>()
+  let source: FrameSource<T> | null = null
+  let detach: (() => void) | null = null
 
   const forward = (frame: T) => {
     for (const subscriber of subscribers) {
-      subscriber(frame);
+      subscriber(frame)
     }
-  };
+  }
 
   const attach = () => {
     if (!detach && source && subscribers.size > 0) {
-      detach = source.subscribe(forward);
+      detach = source.subscribe(forward)
     }
-  };
+  }
 
   const release = () => {
-    detach?.();
-    detach = null;
-  };
+    detach?.()
+    detach = null
+  }
 
   return {
     setSource: (next) => {
       if (next === source) {
-        return;
+        return
       }
-      release();
-      source = next;
-      attach();
+      release()
+      source = next
+      attach()
     },
     subscribe: (listener) => {
-      subscribers.add(listener);
-      attach();
+      subscribers.add(listener)
+      attach()
       return () => {
-        subscribers.delete(listener);
+        subscribers.delete(listener)
         if (subscribers.size === 0) {
-          release();
+          release()
         }
-      };
+      }
     },
-  };
-};
+  }
+}
