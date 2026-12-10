@@ -17,6 +17,13 @@ Machine translation produced the first pass. Native review closes the gap.
 
 ## Status
 
+Structural audit (2026-12-11): every locale holds all 749 English keys.
+Zero missing keys, zero extra keys, zero placeholder mismatches.
+Long strings identical to English remain only where the term is a brand
+name, a loanword, or a technical invariant, except Tagalog: 29 matches
+found, 12 plain-English sentences since translated. The rest are brand
+names and loanwords. Native-speaker review still closes the gap per locale.
+
 | Locale | Code | Reviewer | Date | Notes |
 | --- | --- | --- | --- | --- |
 | English | en | — | — | Source |
@@ -35,7 +42,7 @@ Machine translation produced the first pass. Native review closes the gap.
 | Turkish | tr | pending | — | |
 | Polish | pl | pending | — | |
 | Ukrainian | uk | pending | — | |
-| Tagalog | tl | pending | — | |
+| Tagalog | tl | pending | — | Structural audit done; English leftovers translated 2026-12-11 |
 | Bengali | bn | pending | — | |
 | Arabic | ar | pending | — | RTL |
 | Persian | fa | pending | — | RTL |

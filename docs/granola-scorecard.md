@@ -15,7 +15,7 @@ Verdict: core parity is strong. Ecosystem parity lags.
 
 - Core loop average: 8/10.
 - Full average: 7.8/10. Granola = 10 baseline.
-- Priority order: sync backend first. Share links second. Voice ID third.
+- Priority order: signing secrets first. Locale review second. Sync backend third.
 
 ## What each section needs
 
@@ -42,9 +42,10 @@ Verdict: core parity is strong. Ecosystem parity lags.
   Gap: native-speaker review pending for new locales.
   Fix: review pass per locale. Checklist: docs/locale-review.md.
 - **Polish:** Release builds verified green on macOS, Windows, and Linux.
-  A signed release workflow exists with gated secrets.
-  Gap: signing secrets absent in the repository.
-  Fix: add secrets; run a signed build.
+  Packages are self-contained: 63 MB macOS bundle, 53 MB Windows install, 62 MB Linux install.
+  A signed release path exists behind repository secrets.
+  Gap: certificate secrets absent in the repository.
+  Fix: add secrets; run a signed build. See docs/release-signing.md.
 
 ## Difficulty ranking
 

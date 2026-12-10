@@ -1,0 +1,41 @@
+# Release signing
+
+The release workflow signs only when you dispatch it with `sign` checked
+and the secrets below exist in repository settings. Without them, jobs
+build and upload unsigned artifacts exactly as before.
+
+## macOS secrets
+
+| Secret | Value |
+| --- | --- |
+| `APPLE_CERTIFICATE_P12` | Developer ID Application certificate, PKCS#12, base64-encoded |
+| `APPLE_CERTIFICATE_PASSWORD` | Password for that .p12 file |
+| `APPLE_ID` | Apple ID email for notarization |
+| `APPLE_APP_SPECIFIC_PASSWORD` | App-specific password for `notarytool` |
+| `APPLE_TEAM_ID` | Apple Developer team ID (10 characters) |
+
+Create the certificate: Xcode → Settings → Accounts → Manage
+Certificates → + → Developer ID Application. Export it as .p12 from
+Keychain Access, then encode: `base64 -i cert.p12 | pbcopy`.
+
+The workflow imports the certificate into a temporary keychain, signs
+`bin/muesli.app` with the hardened runtime, submits the zip to
+`notarytool`, and staples the ticket.
+
+## Windows secrets
+
+| Secret | Value |
+| --- | --- |
+| `WINDOWS_PFX_BASE64` | Code-signing certificate (.pfx), base64-encoded |
+| `WINDOWS_PFX_PASSWORD` | Password for that .pfx file |
+
+The workflow decodes the .pfx and runs `signtool` (SHA-256, DigiCert
+timestamp) over `muesli.exe` and the NSIS installer.
+
+Azure Trusted Signing works too, but needs a different step shape
+(`azure/trusted-signing-action`). Add it when the account exists.
+
+## Linux
+
+No signing step. `.deb` and `.rpm` packages ship unsigned. Add GPG
+package signing only if distribution channels require it.
