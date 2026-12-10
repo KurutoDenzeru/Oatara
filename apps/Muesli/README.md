@@ -22,7 +22,8 @@ Issue: https://github.com/KurutoDenzeru/Muesli/issues/16
 - Data migration verified: `migrate.go` moves the legacy meetscribe folder and recovers unfinished recordings at startup. Tests read a copy of the real Tauri library.
 - Release ready: real app icon through icons.icns and icon.ico. CI runs Go vet and tests on macOS and Linux. Release builds all three platforms through Wails.
 - Cutover audit done: all 96 Tauri commands map to Go bindings. Single-instance flock, tray tooltip and template icon, macOS close-to-hide, and CSP header now match the Rust shell. Launch screenshot confirms the frontend renders under the CSP.
-- Cutover stays blocked: GGML transcription and system-audio capture (ScreenCaptureKit, WASAPI loopback, PulseAudio monitor) have no Go implementation yet. `src-tauri/` deletes only after those land.
+- Cutover stays blocked: GGML transcription has no Go implementation yet. `src-tauri/` deletes only after it lands. Windows and Linux system-audio capture is code-complete through miniaudio loopback and monitor sources; on-hardware verification is pending.
+- System audio verified on macOS: SCStream delivered 202 mono chunks (193,920 samples at 48 kHz) in 4 seconds. A system-only recorder pass wrote system.wav and mixed.wav with zero warnings.
 
 ## Run
 
@@ -48,7 +49,7 @@ wails3 dev
 ## Phases
 
 1. Shell spike — done. Window, embed, identity.
-2. Core services in Go — done. Settings, store, audio, STT, summary, semantic, ACP, MCP, backup, and market ported. macOS system audio and GGML remain.
+2. Core services in Go — done. Settings, store, audio, STT, summary, semantic, ACP, MCP, backup, and market ported. macOS system audio (ScreenCaptureKit) done and live-tested. GGML remains.
 3. OS integration — done. Menus, tray plus panel, calendar, permissions, detection, and notifications ported. Windows and Linux calendar stay unsupported, same as Rust.
 4. Frontend parity — done. Store complete. Commands bound as services. Frontend calls Wails bindings and events. GGML transcription remains.
 5. Data migration — done. Legacy folder moves at startup. Unfinished recordings recover in the background. Real-library tests cover store, settings, models, backup, and MCP reads.
