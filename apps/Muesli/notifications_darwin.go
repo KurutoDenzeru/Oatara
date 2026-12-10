@@ -1,0 +1,36 @@
+//go:build darwin
+
+package main
+
+/*
+#cgo CFLAGS: -x objective-c -fobjc-arc
+#cgo LDFLAGS: -framework UserNotifications -framework Foundation
+#import <Foundation/Foundation.h>
+#import <UserNotifications/UserNotifications.h>
+#include <stdlib.h>
+
+static void muesliNotify(const char *title, const char *body) {
+	@autoreleasepool {
+		UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
+		[center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
+			completionHandler:nil];
+		UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
+		content.title = [NSString stringWithUTF8String:title];
+		content.body = [NSString stringWithUTF8String:body];
+		content.sound = [UNNotificationSound defaultSound];
+		NSString *identifier = [NSString stringWithFormat:@"muesli-%f", [[NSDate date] timeIntervalSince1970]];
+		UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:identifier content:content trigger:nil];
+		[center addNotificationRequest:request withCompletionHandler:nil];
+	}
+}
+*/
+import "C"
+import "unsafe"
+
+func notifyDarwin(title, body string) {
+	cTitle := C.CString(title)
+	defer C.free(unsafe.Pointer(cTitle))
+	cBody := C.CString(body)
+	defer C.free(unsafe.Pointer(cBody))
+	C.muesliNotify(cTitle, cBody)
+}

@@ -18,6 +18,9 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+//go:embed build/appicon.png
+var trayIcon []byte
+
 func init() {
 	application.RegisterEvent[string]("time")
 }
@@ -85,6 +88,24 @@ func main() {
 		BackgroundColour: application.NewRGB(6, 7, 15),
 		URL:              "/",
 	})
+
+	panel := CreatePanel(app)
+	onMenuCommand := func(id string) {
+		switch id {
+		case "tray-quit":
+			app.Quit()
+		case "panel":
+			panel.TogglePanel()
+		case "open-app":
+			panel.HidePanel()
+			app.Event.Emit("menu", id)
+		default:
+			panel.HidePanel()
+			app.Event.Emit("menu", id)
+		}
+	}
+	app.Menu.SetApplicationMenu(BuildAppMenu(onMenuCommand))
+	_ = SetupTray(app, trayIcon, panel, func() bool { return false }, onMenuCommand)
 
 	// Create a goroutine that emits an event containing the current time every second.
 	// The frontend can listen to this event and update the UI accordingly.
