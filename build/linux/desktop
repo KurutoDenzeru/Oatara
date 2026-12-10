@@ -1,7 +1,7 @@
 [Desktop Entry]
 Version=1.0
-Name=My Product
-Comment=A Muesli application
+Name=Muesli
+Comment=Record meetings from device audio, transcribe locally, and write AI notes
 # The Exec line includes %u to pass the URL to the application
 Exec=/usr/local/bin/muesli %u
 Terminal=false

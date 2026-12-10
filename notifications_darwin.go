@@ -4,16 +4,17 @@ package main
 
 /*
 #cgo CFLAGS: -x objective-c -fobjc-arc
-#cgo LDFLAGS: -framework UserNotifications -framework Foundation
+#cgo LDFLAGS: -framework UserNotifications -framework Foundation -Wl,-sectcreate,__TEXT,__info_plist,${SRCDIR}/build/darwin/Info.plist
 #import <Foundation/Foundation.h>
 #import <UserNotifications/UserNotifications.h>
 #include <stdlib.h>
 
 static void muesliNotify(const char *title, const char *body) {
 	@autoreleasepool {
-		// Bare binaries (go test, wails dev) run without an app bundle.
-		// UNUserNotificationCenter aborts the process there instead of
-		// returning an error, so skip delivery when no identity exists.
+		// The __info_plist section embedded at link time gives even bare
+		// binaries a bundle identity. UNUserNotificationCenter aborts the
+		// process without one instead of returning an error, so skip
+		// delivery when no identity exists anyway.
 		NSString *bundleID = [NSBundle mainBundle].bundleIdentifier;
 		if (bundleID == nil || bundleID.length == 0) return;
 		@try {

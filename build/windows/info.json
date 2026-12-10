@@ -5,11 +5,11 @@
 	"info": {
 		"0409": {
 			"ProductVersion": "0.1.0",
-			"CompanyName": "My Company",
-			"FileDescription": "A Muesli application",
-			"LegalCopyright": "© 2026, My Company",
-			"ProductName": "My Product",
-			"Comments": "This is a comment"
+			"CompanyName": "KurutoDenzeru",
+			"FileDescription": "Record meetings from device audio, transcribe locally, and write AI notes",
+			"LegalCopyright": "(c) 2026, KurutoDenzeru",
+			"ProductName": "Muesli",
+			"Comments": "Local meeting notes"
 		}
 	}
 }
