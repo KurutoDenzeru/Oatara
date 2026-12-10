@@ -1,8 +1,8 @@
 package main
 
 // One recording session: start capture streams, stream to disk, then mix
-// the result into a single 16 kHz file. Port of recorder.rs minus the live
-// transcript hook, which lands with the speech recognition service.
+// the result into a single 16 kHz file. Port of recorder.rs, live hook
+// included.
 
 import (
 	"fmt"
@@ -27,6 +27,10 @@ type RecordingOptions struct {
 	Mic       bool
 	System    bool
 	MicDevice *string
+	// Live is present when the live panel can run: the model is installed
+	// and the setting is on.
+	Live   *LiveOptions
+	OnLive func(LiveSegment)
 }
 
 // Recording is the outcome of a finished session.
@@ -147,6 +151,18 @@ func runRecorder(options RecordingOptions, stop *atomic.Bool, levels *Levels) (R
 		return Recording{}, err
 	}
 
+	liveStop := &atomic.Bool{}
+	liveDone := make(chan error, 1)
+	hasLive := false
+	if options.Live != nil && options.OnLive != nil {
+		hasLive = true
+		liveOpts := *options.Live
+		emit := options.OnLive
+		go func() {
+			liveDone <- RunLive(rec.micPath, rec.systemPath, liveOpts, mixGain, liveStop, emit)
+		}()
+	}
+
 	for {
 		if stop.Load() {
 			break
@@ -154,6 +170,7 @@ func runRecorder(options RecordingOptions, stop *atomic.Bool, levels *Levels) (R
 		select {
 		case chunk := <-tx:
 			if err := sink.push(chunk); err != nil {
+				liveStop.Store(true)
 				stopCaptures(stopMic, stopSystem)
 				sink.finish()
 				return Recording{}, err
@@ -167,6 +184,7 @@ drain:
 		select {
 		case chunk := <-tx:
 			if err := sink.push(chunk); err != nil {
+				liveStop.Store(true)
 				stopCaptures(stopMic, stopSystem)
 				sink.finish()
 				return Recording{}, err
@@ -174,6 +192,12 @@ drain:
 		default:
 			break drain
 		}
+	}
+
+	// Stop the preview before the writers flush their last block.
+	if hasLive {
+		liveStop.Store(true)
+		<-liveDone
 	}
 
 	stopCaptures(stopMic, stopSystem)
