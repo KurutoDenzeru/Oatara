@@ -58,6 +58,10 @@ tasks:
         msg: "garble is required for obfuscated builds. Install it with: go install mvdan.cc/garble@v0.16.0 (requires Go 1.24+). See https://github.com/burrowers/garble/releases for version/toolchain compatibility."
     cmds:
       - '{{if eq .OBFUSCATED "true"}}garble {{.GARBLE_ARGS}} build{{else}}go build{{end}} {{.BUILD_FLAGS}} -o {{.OUTPUT}}'
+      # sherpa-onnx and onnxruntime ship as shared libraries in the Go
+      # module cache. Copy them beside the binary; the binary carries
+      # $ORIGIN rpaths (see the env below) so packaged layouts resolve them
+      - cp "$(go env GOMODCACHE)/github.com/k2-fsa/sherpa-onnx-go-linux@$(go list -m github.com/k2-fsa/sherpa-onnx-go-linux | awk '{print $2}')/lib/$(uname -m)-unknown-linux-gnu/"*.so* "{{.BIN_DIR}}/"
     vars:
       BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if .EXTRA_TAGS}},{{end}}{{end}}{{.EXTRA_TAGS}} {{end}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production{{if eq .OBFUSCATED "true"}},wails_obfuscated{{end}}{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}} -trimpath -buildvcs=false -ldflags="-w -s"{{end}}'
       DEFAULT_OUTPUT: '{{.BIN_DIR}}/{{.APP_NAME}}'
@@ -66,6 +70,10 @@ tasks:
       GOOS: linux
       CGO_ENABLED: 1
       GOARCH: '{{.ARCH | default ARCH}}'
+      # $ORIGIN rpaths ride the env: cgo directives reject -Wl,-rpath.
+      # Packaged layouts resolve sherpa libraries beside the binary
+      # (AppImage, bare bin/) or under ../lib/muesli (deb/rpm/aur).
+      CGO_LDFLAGS: "-Wl,-rpath,$ORIGIN -Wl,-rpath,$ORIGIN/../lib/muesli"
 
   build:docker:
     summary: Builds for Linux using Docker (for non-Linux hosts or when no C compiler available)
@@ -117,6 +125,7 @@ tasks:
       - task: generate:dotdesktop
     cmds:
       - cp "{{.APP_BINARY}}" "{{.APP_NAME}}"
+      - cp ../../../bin/lib*.so* .
       - cp ../../appicon.png "{{.APP_NAME}}.png"
       - wails3 generate appimage -binary "{{.APP_NAME}}" -icon {{.ICON}} -desktopfile {{.DESKTOP_FILE}} -outputdir {{.OUTPUT_DIR}} -builddir {{.ROOT_DIR}}/build/linux/appimage/build
     vars:

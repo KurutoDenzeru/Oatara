@@ -52,6 +52,11 @@ tasks:
         vars:
           ARCH: '{{.ARCH}}'
       - '{{if eq .OBFUSCATED "true"}}garble {{.GARBLE_ARGS}} build{{else}}go build{{end}} {{.BUILD_FLAGS}} -o "{{.BIN_DIR}}/{{.APP_NAME}}.exe"'
+      # sherpa-onnx and onnxruntime ship as DLLs in the Go module cache.
+      # Windows searches the executable directory, so the DLLs sit beside
+      # the exe in bin/ and the NSIS installer picks them up from there.
+      - cmd: cp "$(go env GOMODCACHE)/github.com/k2-fsa/sherpa-onnx-go-windows@$(go list -m github.com/k2-fsa/sherpa-onnx-go-windows | awk '{print $2}')/lib/$(echo {{.ARCH | default "amd64"}} | sed 's/amd64/x86_64/;s/arm64/aarch64/')-pc-windows-gnu/"*.dll "{{.BIN_DIR}}/"
+        platforms: [windows]
       - cmd: powershell Remove-item *.syso
         platforms: [windows]
       - cmd: rm -f *.syso

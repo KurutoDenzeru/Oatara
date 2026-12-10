@@ -90,6 +90,9 @@ Section
     !insertmacro wails.webview2runtime
 
     SetOutPath $INSTDIR
+    File "..\..\..\bin\onnxruntime.dll"
+    File "..\..\..\bin\sherpa-onnx-c-api.dll"
+    File "..\..\..\bin\sherpa-onnx-cxx-api.dll"
     
     !insertmacro wails.files
 

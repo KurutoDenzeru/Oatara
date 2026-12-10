@@ -52,7 +52,11 @@ tasks:
       CGO_ENABLED: 1
       GOARCH: '{{.ARCH | default ARCH}}'
       CGO_CFLAGS: "-mmacosx-version-min=12.0"
-      CGO_LDFLAGS: "-mmacosx-version-min=12.0"
+      # Frameworks rpath must ride the env: the cgo flag allowlist rejects
+      # -Wl,-rpath in #cgo directives. Packaged apps resolve sherpa and
+      # onnxruntime from Contents/Frameworks; dev binaries fall through
+      # to the module-cache rpath sherpa ships.
+      CGO_LDFLAGS: "-mmacosx-version-min=12.0 -Wl,-rpath,@executable_path/../Frameworks"
       MACOSX_DEPLOYMENT_TARGET: "12.0"
 
   build:docker:
@@ -164,6 +168,13 @@ tasks:
       - test -n "{{.BIN_DIR}}" && test -n "{{.APP_NAME}}" && rm -rf -- "{{.BIN_DIR}}/{{.APP_NAME}}.app"
       - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
       - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
+      - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Frameworks"
+      # sherpa-onnx and onnxruntime ship as dylibs in the Go module cache.
+      # The binary carries an @executable_path/../Frameworks rpath (see the
+      # build:native env below), so the packaged app loads them from inside
+      # the bundle on any machine. Universal builds copy host-arch only.
+      - cp "$(go env GOMODCACHE)/github.com/k2-fsa/sherpa-onnx-go-macos@$(go list -m github.com/k2-fsa/sherpa-onnx-go-macos | awk '{print $2}')/lib/$(uname -m | sed 's/arm64/aarch64/')-apple-darwin/"*.dylib "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Frameworks/"
+      - chmod u+w "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Frameworks/"*.dylib
       - cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
       - |
         if [ -f build/darwin/Assets.car ]; then
