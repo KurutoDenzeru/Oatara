@@ -20,9 +20,10 @@ Verdict: core parity is strong. Ecosystem parity lags.
 ## What each section needs
 
 - **Capture:** Audio capture already matches Granola on desktop.
+  System audio runs on macOS today. Windows and Linux paths build in CI; on-hardware checks pending.
   Gap: no phone app for in-person talk.
   Fix: mobile companion client with background audio limits per OS.
-- **Transcription:** Local sherpa-onnx runs fully offline.
+- **Transcription:** Local sherpa-onnx and GGML whisper.cpp models run fully offline.
   Gap: accuracy ceiling on hard audio; speaker names stay manual.
   Fix: bigger model jobs; optional voice ID behind explicit consent.
 - **Chat memory:** Ask across meetings works well on one device.
@@ -40,8 +41,7 @@ Verdict: core parity is strong. Ecosystem parity lags.
 - **Language/accessibility:** 22 UI languages with RTL support ship.
   Gap: native-speaker review pending for new locales.
   Fix: review pass per locale. Checklist: docs/locale-review.md.
-- **Polish:** macOS builds mature. Windows/Linux code paths exist.
-  Full test runs cover all three operating systems in CI.
+- **Polish:** Release builds verified green on macOS, Windows, and Linux.
   A signed release workflow exists with gated secrets.
   Gap: signing secrets absent in the repository.
   Fix: add secrets; run a signed build.
