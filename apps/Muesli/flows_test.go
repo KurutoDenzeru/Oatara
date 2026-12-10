@@ -437,7 +437,7 @@ func TestFlowsGuardRails(t *testing.T) {
 	if _, err := state.DraftEmailCmd("m1"); err == nil || !strings.Contains(err.Error(), "Write the notes") {
 		t.Fatalf("draft err = %v", err)
 	}
-	if _, _, err := state.resolveEngine("en", nil); err == nil {
+	if _, err := state.resolveEngine("en", nil); err == nil {
 		t.Fatal("resolve without models succeeded")
 	} else if !strings.Contains(err.Error(), "not installed") {
 		t.Fatalf("resolve err = %v", err)
@@ -465,12 +465,30 @@ func TestFlowsGuardRails(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	family, files, err := state.resolveEngine("th", nil)
+	resolved, err := state.resolveEngine("th", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if family != FamilyWhisper || files == nil || files.Encoder == "" {
-		t.Fatalf("resolved = %v %+v", family, files)
+	if resolved.family != FamilyWhisper || resolved.files == nil || resolved.files.Encoder == "" {
+		t.Fatalf("resolved = %+v", resolved)
+	}
+	// Without sherpa whisper files, a ggml market model resolves instead.
+	if err := os.RemoveAll(whisperDir); err != nil {
+		t.Fatal(err)
+	}
+	ggmlDir := filepath.Join(dir, "models", "market", "ggerganov", "whisper.cpp")
+	if err := os.MkdirAll(ggmlDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ggmlDir, "ggml-tiny.en.bin"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err = state.resolveEngine("en", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved.family != FamilyWhisper || resolved.files != nil || !strings.HasSuffix(resolved.ggml, "ggml-tiny.en.bin") {
+		t.Fatalf("ggml resolved = %+v", resolved)
 	}
 }
 

@@ -38,13 +38,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          submodules: recursive
       - uses: actions/setup-go@40f1582b8be1f6a7a5b309b5771e90e5029e0ea8 # v5
         with:
           go-version-file: apps/Muesli/go.mod
           cache-dependency-path: apps/Muesli/go.sum
-      - name: Go vet and test
+      - name: Build whisper.cpp and run Go vet and tests
         working-directory: apps/Muesli
+        shell: bash
         run: |
+          source ./build-whisper.sh
           go vet ./...
           go test ./...
 
@@ -56,6 +59,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          submodules: recursive
       - uses: actions/setup-go@40f1582b8be1f6a7a5b309b5771e90e5029e0ea8 # v5
         with:
           go-version-file: apps/Muesli/go.mod
@@ -64,8 +68,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config gcc
-      - name: Go vet and test
+      - name: Build whisper.cpp and run Go vet and tests
         working-directory: apps/Muesli
+        shell: bash
         run: |
+          source ./build-whisper.sh
           go vet ./...
           go test ./...

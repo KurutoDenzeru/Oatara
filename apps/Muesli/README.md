@@ -22,7 +22,8 @@ Issue: https://github.com/KurutoDenzeru/Muesli/issues/16
 - Data migration verified: `migrate.go` moves the legacy meetscribe folder and recovers unfinished recordings at startup. Tests read a copy of the real Tauri library.
 - Release ready: real app icon through icons.icns and icon.ico. CI runs Go vet and tests on macOS and Linux. Release builds all three platforms through Wails.
 - Cutover audit done: all 96 Tauri commands map to Go bindings. Single-instance flock, tray tooltip and template icon, macOS close-to-hide, and CSP header now match the Rust shell. Launch screenshot confirms the frontend renders under the CSP.
-- Cutover stays blocked: GGML transcription has no Go implementation yet. `src-tauri/` deletes only after it lands. Windows and Linux system-audio capture is code-complete through miniaudio loopback and monitor sources; on-hardware verification is pending.
+- GGML transcription done: whisper.cpp v1.8.4 vendored as a submodule under `third_party/whisper.cpp`, static libraries built by `build-whisper.sh`. Market `.bin` models resolve and transcribe.
+- Cutover stays blocked: on-hardware verification for Windows and Linux system-audio capture is pending. `src-tauri/` deletes only after a release build on each platform.
 - System audio verified on macOS: SCStream delivered 202 mono chunks (193,920 samples at 48 kHz) in 4 seconds. A system-only recorder pass wrote system.wav and mixed.wav with zero warnings.
 
 ## Run
@@ -34,6 +35,9 @@ bun run build
 # copy the build into the embed path (Go embed rejects symlinks)
 cp -R dist apps/Muesli/frontend/dist
 
+# build whisper.cpp libraries once, then export link paths in this shell
+source apps/Muesli/build-whisper.sh
+
 # build and run the shell
 go build -C apps/Muesli -o /tmp/muesli-wails .
 /tmp/muesli-wails
@@ -43,17 +47,18 @@ Dev mode with hot reload uses the Wails dev server:
 
 ```sh
 cd apps/Muesli
+source ./build-whisper.sh
 wails3 dev
 ```
 
 ## Phases
 
 1. Shell spike — done. Window, embed, identity.
-2. Core services in Go — done. Settings, store, audio, STT, summary, semantic, ACP, MCP, backup, and market ported. macOS system audio (ScreenCaptureKit) done and live-tested. GGML remains.
+2. Core services in Go — done. Settings, store, audio, STT (sherpa and GGML), summary, semantic, ACP, MCP, backup, and market ported. macOS system audio (ScreenCaptureKit) done and live-tested.
 3. OS integration — done. Menus, tray plus panel, calendar, permissions, detection, and notifications ported. Windows and Linux calendar stay unsupported, same as Rust.
-4. Frontend parity — done. Store complete. Commands bound as services. Frontend calls Wails bindings and events. GGML transcription remains.
+4. Frontend parity — done. Store complete. Commands bound as services. Frontend calls Wails bindings and events.
 5. Data migration — done. Legacy folder moves at startup. Unfinished recordings recover in the background. Real-library tests cover store, settings, models, backup, and MCP reads.
 6. Release — done. Real icon packaged. CI covers frontend plus Go on macOS and Linux. Release workflow builds macOS, Windows, and Linux through Wails with an optional signing step.
-7. Cutover — audit done. Command surface matches 96 of 96. Setup behaviors match (single instance, tray, close-to-hide, CSP). Deletion waits on GGML transcription and system-audio capture.
+7. Cutover — audit done. Command surface matches 96 of 96. Setup behaviors match (single instance, tray, close-to-hide, CSP). Deletion waits on per-platform release verification.
 
 See the issue body for the full module inventory.

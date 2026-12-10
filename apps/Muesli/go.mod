@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/gen2brain/malgo v0.11.28
+	github.com/ggerganov/whisper.cpp/bindings/go v0.0.0-00010101000000-000000000000
 	github.com/k2-fsa/sherpa-onnx-go v1.13.8
 	github.com/wailsapp/wails/v3 v3.0.0
 	github.com/yalue/onnxruntime_go v1.38.0
@@ -33,3 +34,5 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
+
+replace github.com/ggerganov/whisper.cpp/bindings/go => ./third_party/whisper.cpp/bindings/go

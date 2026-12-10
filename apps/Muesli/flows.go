@@ -76,9 +76,8 @@ func (s *AppState) StartRecordingCmd(options StartOptions) (RecordingStatus, err
 
 	var live *LiveOptions
 	if settings.LiveTranscript {
-		if family, files, err := s.resolveEngine(language, forceFamily); err == nil && files != nil {
-			_ = family
-			live = &LiveOptions{Files: *files, Family: family, Language: language}
+		if resolved, err := s.resolveEngine(language, forceFamily); err == nil && resolved.files != nil {
+			live = &LiveOptions{Files: *resolved.files, Family: resolved.family, Language: language}
 		}
 	}
 	var onLive func(LiveSegment)
@@ -303,7 +302,7 @@ func (s *AppState) autoFinish(id string) bool {
 		return false
 	}
 	settings := s.currentSettings()
-	if _, _, err := s.resolveEngine(language, familyFromSettings(settings.ForceFamily)); err != nil {
+	if _, err := s.resolveEngine(language, familyFromSettings(settings.ForceFamily)); err != nil {
 		return false
 	}
 	go func() {
@@ -429,10 +428,11 @@ func (s *AppState) runTranscription(id string, languageOverride *string, familyO
 	if err != nil {
 		return MeetingDetail{}, err
 	}
-	family, files, err := s.resolveEngine(language, force)
+	resolved, err := s.resolveEngine(language, force)
 	if err != nil {
 		return MeetingDetail{}, err
 	}
+	family := resolved.family
 	if err := s.withStore(func(st *Store) error {
 		if err := st.SetLanguage(id, language); err != nil {
 			return err
@@ -457,7 +457,12 @@ func (s *AppState) runTranscription(id string, languageOverride *string, familyO
 			"meetingId": id, "done": done, "total": total,
 		})
 	}
-	raw, err := Transcribe(mixed, *files, family, language, progress)
+	var raw []RawSegment
+	if resolved.ggml != "" {
+		raw, err = TranscribeGgml(mixed, resolved.ggml, language, progress)
+	} else {
+		raw, err = Transcribe(mixed, *resolved.files, family, language, progress)
+	}
 	if err != nil {
 		return MeetingDetail{}, err
 	}
@@ -535,27 +540,40 @@ func speakerTimeline(dir string) []SpeakerSegment {
 	return SpeakerTimeline(mic, system, TargetRate)
 }
 
+// resolvedEngine is the model that runs a meeting: sherpa ONNX files, or
+// one ggml Whisper file when no sherpa whisper download exists.
+type resolvedEngine struct {
+	family Family
+	files  *ModelFiles
+	ggml   string
+}
+
 // resolveEngine picks the model that runs a meeting: the language family
 // first, then any installed family that covers the language.
-func (s *AppState) resolveEngine(language string, force *Family) (Family, *ModelFiles, error) {
+func (s *AppState) resolveEngine(language string, force *Family) (resolvedEngine, error) {
 	preferred := FamilyFor(language, force)
-	load := func(family Family) (*ModelFiles, error) {
+	load := func(family Family) (resolvedEngine, error) {
 		dir := filepath.Join(s.ModelsRoot, family.ID())
 		if files, err := ResolveModelFiles(dir, family); err == nil {
-			return &files, nil
+			return resolvedEngine{family: family, files: &files}, nil
 		}
 		for _, repo := range MarketFamilyDirs(s.ModelsRoot, family) {
 			if files, err := ResolveModelFiles(repo, family); err == nil {
-				return &files, nil
+				return resolvedEngine{family: family, files: &files}, nil
 			}
 		}
-		return nil, fmt.Errorf("The %s model is not installed. Install it in Settings.", family.Label())
+		if family == FamilyWhisper {
+			if model, ok := GgmlInMarket(s.ModelsRoot); ok {
+				return resolvedEngine{family: family, ggml: model}, nil
+			}
+		}
+		return resolvedEngine{family: preferred}, fmt.Errorf("The %s model is not installed. Install it in Settings.", family.Label())
 	}
-	if files, err := load(preferred); err == nil {
-		return preferred, files, nil
+	if resolved, err := load(preferred); err == nil {
+		return resolved, nil
 	}
 	if force != nil {
-		return preferred, nil, fmt.Errorf("The %s model is not installed. Install it in Settings.", preferred.Label())
+		return resolvedEngine{family: preferred}, fmt.Errorf("The %s model is not installed. Install it in Settings.", preferred.Label())
 	}
 	candidates := AllFamilies()
 	sort.SliceStable(candidates, func(i, j int) bool {
@@ -574,11 +592,11 @@ func (s *AppState) resolveEngine(language string, force *Family) (Family, *Model
 		if family == preferred || !Supports(family, language) {
 			continue
 		}
-		if files, err := load(family); err == nil {
-			return family, files, nil
+		if resolved, err := load(family); err == nil {
+			return resolved, nil
 		}
 	}
-	return preferred, nil, fmt.Errorf("The %s model is not installed. Install it in Settings.", preferred.Label())
+	return resolvedEngine{family: preferred}, fmt.Errorf("The %s model is not installed. Install it in Settings.", preferred.Label())
 }
 
 // --- Summary and enhance ---
@@ -781,6 +799,14 @@ func (s *AppState) ModelsStatusCmd() []FamilyStatus {
 			if ModelInstalled(repo, family) {
 				installed = true
 				bytes += DirSize(repo)
+			}
+		}
+		if family == FamilyWhisper {
+			if model, ok := GgmlInMarket(s.ModelsRoot); ok {
+				installed = true
+				if info, err := os.Stat(model); err == nil {
+					bytes += uint64(info.Size())
+				}
 			}
 		}
 		return installed, bytes
