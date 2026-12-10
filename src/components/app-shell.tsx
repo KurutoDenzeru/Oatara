@@ -295,12 +295,18 @@ export function AppShell({
           <IconButton
             label={collapsed ? t("nav.expand") : t("nav.collapse")}
             onClick={onToggleSidebar}
-            className="-ml-1 shrink-0 hover:bg-accent hover:text-foreground"
+            className="-ms-1 shrink-0 hover:bg-accent hover:text-foreground"
           >
             {collapsed ? (
-              <PanelLeftOpen className="size-4" strokeWidth={1.75} />
+              <PanelLeftOpen
+                className="size-4 rtl:-scale-x-100"
+                strokeWidth={1.75}
+              />
             ) : (
-              <PanelLeftClose className="size-4" strokeWidth={1.75} />
+              <PanelLeftClose
+                className="size-4 rtl:-scale-x-100"
+                strokeWidth={1.75}
+              />
             )}
           </IconButton>
         </header>
@@ -308,7 +314,7 @@ export function AppShell({
         <div className="flex min-h-0 flex-1">
           <aside
             className={cn(
-              "flex shrink-0 flex-col border-r border-sidebar-border/70 transition-[width] duration-200",
+              "flex shrink-0 flex-col border-e border-sidebar-border/70 transition-[width] duration-200",
               collapsed ? "w-16" : "w-60"
             )}
           >
@@ -488,8 +494,8 @@ export function AppShell({
                         className={cn(
                           "group/folder flex h-9 w-full items-center rounded-lg text-sidebar-foreground transition-colors",
                           depth > 0 && "w-[calc(100%-0.75rem)]",
-                          depth === 1 && "ml-3",
-                          depth >= 2 && "ml-6",
+                          depth === 1 && "ms-3",
+                          depth >= 2 && "ms-6",
                           dragged === folder.id && "opacity-40",
                           Boolean(dragged) &&
                             dropTarget === folder.id &&
@@ -515,7 +521,7 @@ export function AppShell({
                             onPointerMove={trackDrag}
                             onPointerUp={endDrag}
                             onPointerCancel={endDrag}
-                            className="-mr-1 ml-1 flex h-7 w-4 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground/40 opacity-0 transition-opacity group-hover/folder:opacity-100 active:cursor-grabbing"
+                            className="ms-1 -me-1 flex h-7 w-4 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground/40 opacity-0 transition-opacity group-hover/folder:opacity-100 active:cursor-grabbing"
                           >
                             <GripVertical
                               className="size-3.5"
@@ -534,7 +540,7 @@ export function AppShell({
                           aria-label={folder.name}
                           className={cn(
                             "flex min-w-0 flex-1 items-center gap-2.5 text-sm font-medium",
-                            collapsed ? "justify-center" : "pl-0.5"
+                            collapsed ? "justify-center" : "ps-0.5"
                           )}
                         >
                           <TagIcon
@@ -544,7 +550,7 @@ export function AppShell({
                           />
                           {collapsed ? null : (
                             <>
-                              <span className="min-w-0 flex-1 truncate text-left">
+                              <span className="min-w-0 flex-1 truncate text-start">
                                 {folder.name}
                               </span>
                               <span className="shrink-0 text-2xs tabular-nums opacity-60">
@@ -561,7 +567,7 @@ export function AppShell({
                                 aria-label={t("folders.options", {
                                   name: folder.name,
                                 })}
-                                className="mr-1 flex size-6 shrink-0 items-center justify-center rounded opacity-0 transition-opacity group-hover/folder:opacity-100 focus-visible:opacity-100"
+                                className="me-1 flex size-6 shrink-0 items-center justify-center rounded opacity-0 transition-opacity group-hover/folder:opacity-100 focus-visible:opacity-100"
                               >
                                 <MoreHorizontal
                                   className="size-3.5"

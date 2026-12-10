@@ -992,6 +992,36 @@ pub async fn ask(
     Ok(answer)
 }
 
+/// Draft a follow-up email from a finished note. Plain text, subject first.
+pub async fn draft_email(
+    settings: &Settings,
+    language: &str,
+    title: &str,
+    summary: &str,
+    items: &[String],
+) -> Result<String> {
+    let system = format!(
+        "Write a concise follow-up email based only on the meeting material. \
+         Start with a 'Subject:' line, then a blank line, then a short body. \
+         Plain text only. Write in this language: {language}."
+    );
+    let mut body = format!("Meeting: {title}\n\nSummary:\n{summary}");
+    if !items.is_empty() {
+        body.push_str("\n\nAction items and decisions:\n");
+        for item in items {
+            body.push_str(&format!("- {item}\n"));
+        }
+    }
+    let draft = complete(settings, &[("system", system), ("user", body)])
+        .await?
+        .trim()
+        .to_string();
+    if draft.is_empty() {
+        return Err(Error::Invalid("The model returned an empty draft".into()));
+    }
+    Ok(draft)
+}
+
 /// Send one prompt to the configured backend.
 async fn complete(settings: &Settings, messages: &[(&str, String)]) -> Result<String> {
     let effective = settings.effective_settings();

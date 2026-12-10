@@ -94,6 +94,13 @@ impl Family {
             Family::Qwen3Asr => "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2",
         }
     }
+    /// Pinned SHA-256 of the release archive. Empty means unpinned: the
+    /// hash still computes, but no value gates the install yet.
+    pub fn archive_sha256(self) -> &'static str {
+        match self {
+            _ => "",
+        }
+    }
 
     /// Approximate size of the release archive. Exact usage is measured from
     /// the extracted folder once installed.

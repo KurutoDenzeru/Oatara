@@ -37,6 +37,7 @@ import {
 import { useQuery } from "@/hooks/use-query"
 import { ACP_AGENTS, TOP_AGENT_IDS, applyProviderSelection } from "@/lib/ai"
 import { api, events } from "@/lib/api"
+import { UI_LANGUAGES } from "@/i18n"
 import { cn } from "@/lib/utils"
 import type { Family, Language, Settings } from "@/lib/types"
 import { MuesliMark } from "@/components/muesli-mark"
@@ -733,15 +734,30 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
  * it is still the shipped default, so a returning user keeps their choice.
  */
 function localised(settings: Settings): Settings {
-  const language = navigator.language.toLowerCase().split("-")[0]
-  const supported = ["en", "es", "hi", "ja", "ko", "zh", "fr", "de", "pt", "it"]
-  if (!supported.includes(language)) {
+  const raw = navigator.language.toLowerCase().split("-")[0]
+  const language = raw === "fil" ? "tl" : raw
+  const meetingSupported = [
+    "en",
+    "es",
+    "hi",
+    "ja",
+    "ko",
+    "zh",
+    "fr",
+    "de",
+    "pt",
+    "it",
+  ]
+  const uiSupported: string[] = UI_LANGUAGES.map((item) => item.code)
+  if (!meetingSupported.includes(language) && !uiSupported.includes(language)) {
     return settings
   }
   return {
     ...settings,
     meetingLanguage:
-      settings.meetingLanguage === "en" ? language : settings.meetingLanguage,
-    uiLanguage: language === "es" ? "es" : settings.uiLanguage,
+      settings.meetingLanguage === "en" && meetingSupported.includes(language)
+        ? language
+        : settings.meetingLanguage,
+    uiLanguage: uiSupported.includes(language) ? language : settings.uiLanguage,
   }
 }

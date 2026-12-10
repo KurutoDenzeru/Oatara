@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   Download,
+  Mail,
   Loader2,
   MoreHorizontal,
   PanelRightClose,
@@ -68,6 +69,7 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { Progress } from "@/components/ui/progress"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
@@ -137,6 +139,23 @@ export function MeetingView({
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [speakersOpen, setSpeakersOpen] = useState(false)
   const [transcriptOpen, setTranscriptOpen] = useState(true)
+  const [emailOpen, setEmailOpen] = useState(false)
+  const [emailText, setEmailText] = useState("")
+  const [emailBusy, setEmailBusy] = useState(false)
+  const openEmailDraft = useCallback(async () => {
+    setEmailOpen(true)
+    setEmailBusy(true)
+    try {
+      setEmailText(await api.draftEmail(meetingId))
+    } catch (error) {
+      setEmailOpen(false)
+      toast.error(t("meeting.draftEmailFailed"), {
+        description: String(error),
+      })
+    } finally {
+      setEmailBusy(false)
+    }
+  }, [meetingId, t])
   const headerRef = useRef<HTMLElement>(null)
   const [stuck, setStuck] = useState(false)
   const [variant, setVariant] = useState<"default" | "enhanced">("default")
@@ -518,9 +537,9 @@ export function MeetingView({
           variant="ghost"
           size="sm"
           onClick={onBack}
-          className="-ml-2 h-7"
+          className="-ms-2 h-7"
         >
-          <ArrowLeft className="size-3.5" strokeWidth={1.75} />
+          <ArrowLeft className="size-3.5 rtl:-scale-x-100" strokeWidth={1.75} />
           {t("meeting.back")}
         </Button>
 
@@ -669,6 +688,17 @@ export function MeetingView({
                 )}
               </Button>
             ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!detail.summary}
+              onClick={() => void openEmailDraft()}
+            >
+              <Mail className="size-3.5" strokeWidth={1.75} />
+              <span className="hidden md:inline">
+                {t("meeting.draftEmail")}
+              </span>
+            </Button>
             <ShareMenu target={{ kind: "meeting", id: meetingId }} />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -1055,7 +1085,7 @@ export function MeetingView({
               {detail.segments.length > 0 ? (
                 <div className="mt-3 flex items-center gap-2">
                   <div className="relative min-w-0 flex-1">
-                    <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       ref={transcriptSearch}
                       value={transcriptQuery}
@@ -1070,7 +1100,7 @@ export function MeetingView({
                       }}
                       placeholder={t("meeting.searchTranscript")}
                       aria-label={t("meeting.searchTranscript")}
-                      className="h-8 pl-8 text-xs"
+                      className="h-8 ps-8 text-xs"
                     />
                   </div>
                   {transcriptQuery.trim() ? (
@@ -1089,7 +1119,7 @@ export function MeetingView({
                   {t("meeting.transcriptHint")}
                 </p>
               ) : null}
-              <div className="mt-3 max-h-[min(560px,calc(100svh-340px))] overflow-y-auto pr-1">
+              <div className="mt-3 max-h-[min(560px,calc(100svh-340px))] overflow-y-auto pe-1">
                 <TranscriptView
                   segments={display.segments}
                   selected={selected}
@@ -1146,6 +1176,69 @@ export function MeetingView({
         names={detail.speakers}
         onSave={saveSpeakers}
       />
+
+      <Dialog open={emailOpen} onOpenChange={setEmailOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t("meeting.draftEmailTitle")}</DialogTitle>
+            <DialogDescription>{t("meeting.draftEmail")}</DialogDescription>
+          </DialogHeader>
+          {emailBusy ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" strokeWidth={1.75} />
+              {t("common.loading")}
+            </p>
+          ) : (
+            <Textarea
+              value={emailText}
+              onChange={(event) => setEmailText(event.currentTarget.value)}
+              rows={12}
+              aria-label={t("meeting.draftEmailTitle")}
+            />
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEmailOpen(false)}>
+              {t("common.close")}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={emailBusy}
+              onClick={() => void openEmailDraft()}
+            >
+              {t("meeting.draftEmailAgain")}
+            </Button>
+            <Button
+              disabled={emailBusy || !emailText}
+              onClick={() => {
+                const [first, ...rest] = emailText.split("\n")
+                const subject = first.startsWith("Subject:")
+                  ? first.slice("Subject:".length).trim()
+                  : t("meeting.draftEmailTitle")
+                const body = first.startsWith("Subject:")
+                  ? rest.join("\n").replace(/^\s*\n/, "")
+                  : emailText
+                const href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+                window.location.assign(href)
+              }}
+            >
+              {t("settings.draftEmailOpen")}
+            </Button>
+            <Button
+              disabled={emailBusy || !emailText}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(emailText)
+                  toast.success(t("share.copied"))
+                } catch {
+                  toast.error(t("share.copyFailed"))
+                }
+              }}
+            >
+              {t("share.copyNote")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>
@@ -1293,7 +1386,7 @@ function EditableTitle({
         type="button"
         onClick={() => setEditing(true)}
         title={t("meeting.title")}
-        className="group flex max-w-full items-center gap-2 text-left"
+        className="group flex max-w-full items-center gap-2 text-start"
       >
         <h1 className="line-clamp-2 font-serif text-3xl font-normal tracking-[-0.015em]">
           {value}

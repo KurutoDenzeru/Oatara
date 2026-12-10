@@ -8,5 +8,15 @@
   <string>Muesli lists your upcoming meetings so you can start a recording with one click.</string>
   <key>NSCalendarsFullAccessUsageDescription</key>
   <string>Muesli lists your upcoming meetings so you can start a recording with one click.</string>
+  <key>CFBundleIconFile</key>
+  <string>icon</string>
+  <key>CFBundleName</key>
+  <string>Muesli</string>
+  <key>CFBundleDisplayName</key>
+  <string>Muesli</string>
+  <key>CFBundleShortVersionString</key>
+  <string>0.1.0</string>
+  <key>CFBundleVersion</key>
+  <string>0.1.0</string>
 </dict>
 </plist>

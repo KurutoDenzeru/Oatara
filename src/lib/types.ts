@@ -250,6 +250,7 @@ export interface BackupSettings {
   githubPath: string
   lastBackupAt: string | null
   lastBackupDetail: string | null
+  passphrase?: string
 }
 
 /** Newest published release, compared with this build. */
@@ -317,6 +318,7 @@ export interface Settings {
   recipes: Recipe[]
   calendarEnabled: boolean
   calendarIds: string[] | null
+  calendarReminderMinutes?: number
 }
 
 export interface BackupFolder {

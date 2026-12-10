@@ -264,6 +264,9 @@ export function AiProviderFields({
                   <FieldDescription>
                     {t("settings.aiApiKeyHint")}
                   </FieldDescription>
+                  <FieldDescription>
+                    {t("settings.keychainStored")}
+                  </FieldDescription>
                 </Field>
                 <Button
                   size="sm"

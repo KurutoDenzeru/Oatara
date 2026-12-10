@@ -237,6 +237,9 @@ describe("RecordView", () => {
 
   it("shows the current speech and AI notes models", async () => {
     const { onSettings } = setup()
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Models/i })
+    )
     expect(
       await screen.findByRole("combobox", { name: "Speech model" })
     ).toBeInTheDocument()
@@ -258,6 +261,9 @@ describe("RecordView", () => {
   it("prompts a download when no speech model is installed", async () => {
     mocks.models.mockResolvedValue([])
     const { onOpenModels } = setup()
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Models/i })
+    )
     expect(
       await screen.findByText("No speech model installed yet.")
     ).toBeInTheDocument()
@@ -271,6 +277,9 @@ describe("RecordView", () => {
     const { onOpenAi } = setup({
       settings: { aiModel: "", enabledAgents: [], aiApiKey: "" },
     })
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Models/i })
+    )
     expect(
       await screen.findByText("No AI model enabled yet.")
     ).toBeInTheDocument()

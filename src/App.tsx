@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useState } from "react"
 import { listen } from "@tauri-apps/api/event"
 import { Effect, EffectState, getCurrentWindow } from "@tauri-apps/api/window"
 import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
 
 import { AppShell, type View } from "@/components/app-shell"
 import { ChatPanel } from "@/components/chat-panel"
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button"
 import { useHotkeys } from "@/hooks/use-hotkeys"
 import { useQuery } from "@/hooks/use-query"
 import { useRecording } from "@/hooks/use-recording"
+import { useCalendarReminders } from "@/hooks/use-calendar-reminders"
 import { setUiLanguage } from "@/i18n"
 import { api } from "@/lib/api"
 import { suppressWebviewMenu } from "@/lib/native-menu"
@@ -77,6 +79,8 @@ function DesktopApp() {
       setUiLanguage(settings.data.uiLanguage)
     }
   }, [settings.data])
+
+  useCalendarReminders(settings.data, recording.status.active)
 
   useEffect(() => {
     window.localStorage.setItem(
@@ -159,6 +163,45 @@ function DesktopApp() {
     setPaletteOpen(false)
     setShortcutsOpen(false)
   }, [])
+  useEffect(() => {
+    if (recording.status.active) {
+      return
+    }
+    let stopped = false
+    const check = async () => {
+      try {
+        const found = await api.detectMeeting()
+        if (!found || stopped || recording.status.active) {
+          return
+        }
+        toast(t("settings.meetingPromptTitle"), {
+          description: t("settings.meetingPromptBody", { app: found.app }),
+          action: {
+            label: t("settings.meetingPromptAction"),
+            onClick: () => {
+              const current = settings.data
+              void recording.start({
+                title: found.window || found.app,
+                app: found.app,
+                language: current?.meetingLanguage ?? null,
+                mic: current?.recordMic ?? true,
+                system: current?.recordSystem ?? true,
+              })
+            },
+          },
+          duration: 15000,
+        })
+      } catch {
+        // Detection unavailable; the next tick retries quietly.
+      }
+    }
+    void check()
+    const timer = window.setInterval(() => void check(), 60_000)
+    return () => {
+      stopped = true
+      window.clearInterval(timer)
+    }
+  }, [recording.status.active, navigate, t])
 
   const toggleSidebar = useCallback(
     () => setCollapsed((current) => !current),
@@ -200,7 +243,7 @@ function DesktopApp() {
           break
         case "settings":
         case "nav-settings":
-          navigate({ name: "settings" })
+        case "about":
           break
         case "nav-record":
           navigate({ name: "record" })

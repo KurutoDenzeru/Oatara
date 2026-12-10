@@ -52,15 +52,31 @@ struct HubProgress<'a> {
 }
 
 impl hf_hub::api::Progress for HubProgress<'_> {
-    fn init(&mut self, size: usize, _filename: &str) {
-        self.total += size as u64;
+    fn init(&mut self, size: usize, filename: &str) {
+        let size = size as u64;
+        self.total = size;
+        if let Ok(mut sizes) = self.semantic.download_sizes.lock() {
+            sizes.insert(filename.to_string(), size);
+        }
         let current = self.semantic.progress().download_done;
-        self.semantic.report_download(current, self.total);
+        let total: u64 = self
+            .semantic
+            .download_sizes
+            .lock()
+            .map(|sizes| sizes.values().sum())
+            .unwrap_or(size);
+        self.semantic.report_download(current, total);
     }
 
     fn update(&mut self, size: usize) {
         let done = self.semantic.progress().download_done + size as u64;
-        self.semantic.report_download(done, self.total);
+        let total: u64 = self
+            .semantic
+            .download_sizes
+            .lock()
+            .map(|sizes| sizes.values().sum())
+            .unwrap_or(self.total);
+        self.semantic.report_download(done, total);
     }
 
     fn finish(&mut self) {}
@@ -75,6 +91,7 @@ pub struct Semantic {
     /// Byte notices during the model download, drained by the caller that owns
     /// the app handle.
     download_events: Mutex<Option<std::sync::mpsc::Sender<(u64, u64)>>>,
+    download_sizes: std::sync::Mutex<std::collections::HashMap<String, u64>>,
 }
 
 /// What the settings page shows while the index catches up.
@@ -98,6 +115,7 @@ impl Semantic {
             embedder: Mutex::new(None),
             progress: Mutex::new(Progress::default()),
             download_events: Mutex::new(None),
+            download_sizes: Mutex::new(std::collections::HashMap::new()),
         }
     }
 

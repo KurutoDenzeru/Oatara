@@ -9,6 +9,7 @@ use std::sync::Arc;
 use futures_util::StreamExt;
 
 use crate::error::{Error, Result};
+use sha2::Digest;
 
 use super::engine;
 use super::registry::Family;
@@ -63,6 +64,7 @@ pub async fn install(
 
     let total = response.content_length().unwrap_or(0);
     let mut downloaded = 0u64;
+    let mut hasher = sha2::Sha256::new();
     {
         let mut file = fs::File::create(&archive)?;
         let mut stream = response.bytes_stream();
@@ -77,40 +79,120 @@ pub async fn install(
             };
             let chunk = chunk?;
             file.write_all(&chunk)?;
+            hasher.update(&chunk);
             downloaded += chunk.len() as u64;
             on_progress(downloaded, total);
         }
         file.flush()?;
     }
+    let archive_sha256: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let expected = family.archive_sha256();
+    if !expected.is_empty() && archive_sha256 != expected {
+        let _ = fs::remove_file(&archive);
+        return Err(Error::Model(format!(
+            "Checksum mismatch for {}",
+            family.label()
+        )));
+    }
 
-    // shortcut: uses the system tar, which exists on macOS. Swap for a native
-    // decompressor when Windows support lands.
+    // List first, extract to staging, verify, then promote. A hostile
+    // archive must never write outside the models root.
+    if !archive_entries_inside(&archive, models_root) {
+        let _ = fs::remove_file(&archive);
+        return Err(Error::Model(format!(
+            "Cannot extract the {} archive safely",
+            family.label()
+        )));
+    }
+    let staging = models_root.join(format!(".staging-{}", family.id()));
+    if staging.exists() {
+        let _ = fs::remove_dir_all(&staging);
+    }
+    fs::create_dir_all(&staging)?;
+    // shortcut: uses the system tar, which exists on macOS/Linux. Swap for a
+    // native decompressor when Windows support lands.
     let status = std::process::Command::new("tar")
         .arg("-xjf")
+        .arg("--no-same-owner")
+        .arg("--no-same-permissions")
         .arg(&archive)
         .arg("-C")
-        .arg(models_root)
+        .arg(&staging)
         .status()
         .map_err(|e| Error::Model(format!("Cannot run tar: {e}")))?;
     if !status.success() {
+        let _ = fs::remove_dir_all(&staging);
+        let _ = fs::remove_file(&archive);
         return Err(Error::Model(format!(
             "Cannot extract the {} archive",
             family.label()
         )));
     }
-
-    let extracted = find_extracted(models_root, family)?;
-    if extracted != target {
-        if target.exists() {
-            fs::remove_dir_all(&target)?;
-        }
-        fs::rename(&extracted, &target)?;
+    let extracted = find_extracted(&staging, family).map_err(|error| {
+        let _ = fs::remove_dir_all(&staging);
+        let _ = fs::remove_file(&archive);
+        error
+    })?;
+    if target.exists() {
+        let _ = fs::remove_dir_all(&target);
     }
+    fs::rename(&extracted, &target)?;
+    let _ = fs::remove_dir_all(&staging);
     let _ = fs::remove_file(&archive);
 
     engine::resolve(&target, family)?;
     on_progress(downloaded, downloaded);
     Ok(target)
+}
+
+/// True when every tar entry resolves inside `root`. Blocks `../` escapes
+/// and absolute members before the renamed folder is trusted.
+fn archive_entries_inside(archive: &Path, root: &Path) -> bool {
+    let Ok(output) = std::process::Command::new("tar")
+        .arg("-tjf")
+        .arg(archive)
+        .output()
+    else {
+        return false;
+    };
+    if !output.status.success() {
+        return false;
+    }
+    let Ok(root) = root.canonicalize() else {
+        return false;
+    };
+    let text = String::from_utf8_lossy(&output.stdout);
+    for line in text.lines() {
+        let entry = line.trim();
+        if entry.is_empty() {
+            continue;
+        }
+        let candidate = root.join(entry);
+        let Some(parent) = candidate.parent().map(|p| p.to_path_buf()) else {
+            return false;
+        };
+        let mut ancestor = parent.as_path();
+        loop {
+            if ancestor.exists() {
+                break;
+            }
+            let Some(next) = ancestor.parent() else {
+                return false;
+            };
+            ancestor = next;
+        }
+        let Ok(real) = ancestor.canonicalize() else {
+            return false;
+        };
+        if !real.starts_with(&root) {
+            return false;
+        }
+    }
+    true
 }
 
 /// Bytes used by a model folder. A missing folder counts as zero.

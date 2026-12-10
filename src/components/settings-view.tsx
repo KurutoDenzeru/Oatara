@@ -131,6 +131,20 @@ const FAMILY_OPTIONS: { value: string; label: string }[] = [
   { value: "qwen3_asr", label: "Qwen3-ASR 0.6B" },
 ]
 
+function familyOptions(
+  models: FamilyStatus[]
+): { value: string; label: string }[] {
+  const installed = new Set(
+    models.filter((model) => model.installed).map((model) => model.family)
+  )
+  const options = FAMILY_OPTIONS.filter(
+    (option) => option.value === "auto" || installed.has(option.value as Family)
+  )
+  return options.length > 1
+    ? options
+    : [{ value: "auto", label: "Automatic (per language)" }]
+}
+
 const ABOUT_LINKS = [
   {
     label: "GitHub",
@@ -220,6 +234,7 @@ export function SettingsView({
   const [update, setUpdate] = useState<UpdateCheck | null>(null)
   const [updateBusy, setUpdateBusy] = useState(false)
   const [restorePath, setRestorePath] = useState<string | null>(null)
+  const [restorePassphrase, setRestorePassphrase] = useState("")
   const [restoring, setRestoring] = useState(false)
   const [restoreOutcome, setRestoreOutcome] = useState<RestoreOutcome | null>(
     null
@@ -570,7 +585,10 @@ export function SettingsView({
     setRestoreOutcome(null)
     setError(null)
     try {
-      const outcome = await api.restoreBackup(restorePath)
+      const outcome = await api.restoreBackup(
+        restorePath,
+        restorePassphrase || undefined
+      )
       setRestoreOutcome(outcome)
       setRestorePath(null)
       toast.success(
@@ -587,7 +605,7 @@ export function SettingsView({
     } finally {
       setRestoring(false)
     }
-  }, [restorePath, t])
+  }, [restorePath, restorePassphrase, t])
 
   const backupDestinations: {
     id: Settings["backup"]["destination"]
@@ -772,7 +790,7 @@ export function SettingsView({
                     <div className="space-y-5">
                       <Field>
                         <FieldLabel htmlFor="model-family">
-                          {t("meeting.model")}
+                          {t("record.asrModel")}
                         </FieldLabel>
                         <Select
                           value={draft.forceFamily ?? "auto"}
@@ -788,7 +806,7 @@ export function SettingsView({
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            {FAMILY_OPTIONS.map((option) => (
+                            {familyOptions(models.data ?? []).map((option) => (
                               <SelectItem
                                 key={option.value}
                                 value={option.value}
@@ -1062,6 +1080,14 @@ export function SettingsView({
                         onAgentToggle={(patch) => void saveImmediate(patch)}
                         idPrefix="settings"
                       />
+                      <p className="text-xs text-muted-foreground">
+                        {t(
+                          draft.aiProvider === "acp" ||
+                            /localhost|127\.0\.0\.1/.test(draft.aiBaseUrl ?? "")
+                            ? "settings.aiPrivacyLocal"
+                            : "settings.aiPrivacyCloud"
+                        )}
+                      </p>
 
                       <div className="flex flex-wrap items-center gap-3">
                         <Button
@@ -1121,6 +1147,43 @@ export function SettingsView({
 
                   {draft.calendarEnabled ? (
                     <div className="mt-5 space-y-5 border-t border-border/60 pt-5">
+                      <Field>
+                        <FieldLabel htmlFor="calendar-reminder">
+                          {t("settings.calendarReminder")}
+                        </FieldLabel>
+                        <Select
+                          value={String(draft.calendarReminderMinutes ?? 5)}
+                          onValueChange={(value) =>
+                            void saveImmediate({
+                              calendarReminderMinutes: Number(value),
+                            })
+                          }
+                        >
+                          <SelectTrigger
+                            id="calendar-reminder"
+                            className="w-full"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="0">
+                              {t("settings.calendarReminderOff")}
+                            </SelectItem>
+                            <SelectItem value="1">
+                              {t("settings.calendarReminder1")}
+                            </SelectItem>
+                            <SelectItem value="5">
+                              {t("settings.calendarReminder5")}
+                            </SelectItem>
+                            <SelectItem value="15">
+                              {t("settings.calendarReminder15")}
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <FieldDescription>
+                          {t("settings.calendarReminderHint")}
+                        </FieldDescription>
+                      </Field>
                       <div className="flex flex-wrap items-center gap-3">
                         {calendar.data?.state === "granted" ? (
                           <span className="flex items-center gap-2 text-sm text-success">
@@ -1577,6 +1640,9 @@ export function SettingsView({
                                 })
                               }
                             />
+                            <FieldDescription>
+                              {t("settings.keychainStored")}
+                            </FieldDescription>
                           </Field>
                         </div>
                       ) : null}
@@ -1655,6 +1721,9 @@ export function SettingsView({
                                 patchBackup({ s3Secret: event.target.value })
                               }
                             />
+                            <FieldDescription>
+                              {t("settings.keychainStored")}
+                            </FieldDescription>
                           </Field>
                           <label className="flex items-center justify-between gap-4 sm:col-span-2">
                             <span>
@@ -1740,6 +1809,9 @@ export function SettingsView({
                               }
                             />
                             <FieldDescription>
+                              {t("settings.keychainStored")}
+                            </FieldDescription>
+                            <FieldDescription>
                               {t("settings.backupGithubHint")}
                             </FieldDescription>
                           </Field>
@@ -1762,6 +1834,23 @@ export function SettingsView({
                           }
                         />
                       </label>
+                      <Field>
+                        <FieldLabel htmlFor="backup-passphrase">
+                          {t("settings.backupPassphrase")}
+                        </FieldLabel>
+                        <Input
+                          id="backup-passphrase"
+                          type="password"
+                          autoComplete="new-password"
+                          value={draft.backup.passphrase ?? ""}
+                          onChange={(event) =>
+                            patchBackup({ passphrase: event.target.value })
+                          }
+                        />
+                        <FieldDescription>
+                          {t("settings.backupPassphraseHint")}
+                        </FieldDescription>
+                      </Field>
                     </div>
                   </Group>
 
@@ -2092,34 +2181,35 @@ export function SettingsView({
                     description={t("settings.aboutHint")}
                   >
                     <div className="flex flex-col gap-4">
-                      <div className="flex items-center gap-3">
-                        <MuesliMark className="size-10" />
-                        <div className="min-w-0">
-                          <p className="font-serif text-xl leading-none">
-                            {t("app.name")}
+                      <div className="flex flex-col items-center gap-2 text-center">
+                        <MuesliMark className="size-14" />
+                        <p className="font-serif text-2xl leading-none">
+                          {t("app.name")}
+                        </p>
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                          {t("settings.version")} {version.data ?? "—"}
+                        </p>
+                        <p className="max-w-[52ch] text-xs leading-relaxed text-muted-foreground">
+                          {t("settings.aboutBody")}
+                        </p>
+                        {update ? (
+                          <p
+                            className={cn(
+                              "text-2xs",
+                              update.newer
+                                ? "text-foreground"
+                                : "text-muted-foreground"
+                            )}
+                          >
+                            {update.newer
+                              ? t("settings.updateReady", {
+                                  version: update.latest,
+                                })
+                              : t("settings.upToDate")}
                           </p>
-                          <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-                            {t("settings.version")} {version.data ?? "—"}
-                          </p>
-                          {update ? (
-                            <p
-                              className={cn(
-                                "mt-1 text-2xs",
-                                update.newer
-                                  ? "text-foreground"
-                                  : "text-muted-foreground"
-                              )}
-                            >
-                              {update.newer
-                                ? t("settings.updateReady", {
-                                    version: update.latest,
-                                  })
-                                : t("settings.upToDate")}
-                            </p>
-                          ) : null}
-                        </div>
+                        ) : null}
                       </div>
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center justify-center gap-2">
                         <Button
                           size="sm"
                           variant="outline"
@@ -2185,9 +2275,6 @@ export function SettingsView({
                           </Button>
                         ))}
                       </div>
-                      <p className="max-w-[62ch] text-xs leading-relaxed text-muted-foreground">
-                        {t("settings.aboutBody")}
-                      </p>
                     </div>
                   </Group>
                 </div>
@@ -2249,6 +2336,18 @@ export function SettingsView({
                   {t("settings.backupRestoreConfirmBody")}
                 </AlertDialogDescription>
               </AlertDialogHeader>
+              <Field>
+                <FieldLabel htmlFor="restore-passphrase">
+                  {t("settings.backupPassphrase")}
+                </FieldLabel>
+                <Input
+                  id="restore-passphrase"
+                  type="password"
+                  autoComplete="off"
+                  value={restorePassphrase}
+                  onChange={(event) => setRestorePassphrase(event.target.value)}
+                />
+              </Field>
               <AlertDialogFooter>
                 <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
                 <AlertDialogAction

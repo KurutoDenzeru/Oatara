@@ -5,6 +5,133 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::error::Result;
+
+const KEYRING_SERVICE: &str = "com.muesli.app";
+
+/// Read one secret from the OS keychain. Missing means empty, never error.
+pub fn keychain_get(account: &str) -> String {
+    keyring::Entry::new(KEYRING_SERVICE, account)
+        .ok()
+        .and_then(|entry| entry.get_password().ok())
+        .unwrap_or_default()
+}
+
+/// Write one secret to the OS keychain. Empty deletes the entry.
+pub fn keychain_set(account: &str, secret: &str) -> Result<()> {
+    let entry = keyring::Entry::new(KEYRING_SERVICE, account)
+        .map_err(|error| crate::error::Error::Invalid(error.to_string()))?;
+    if secret.is_empty() {
+        let _ = entry.delete_credential();
+    } else {
+        entry
+            .set_password(secret)
+            .map_err(|error| crate::error::Error::Invalid(error.to_string()))?;
+    }
+    Ok(())
+}
+
+/// Sentinel written to JSON when a secret lives only in the keychain.
+pub const SECRET_PRESERVE: &str = "__muesli_keychain__";
+
+/// Move secret fields to the keychain. A field equal to `SECRET_PRESERVE`
+/// keeps the existing keychain entry; the stored copy is cleared.
+pub fn extract_secrets(settings: &Settings) -> Settings {
+    let mut store = |account: &str, value: &str| {
+        if value != SECRET_PRESERVE {
+            let _ = keychain_set(account, value);
+        }
+    };
+    store("ai-api-key", &settings.ai_api_key);
+    store("backup-webdav-password", &settings.backup.webdav_password);
+    store("backup-s3-access-key", &settings.backup.s3_access_key);
+    store("backup-s3-secret", &settings.backup.s3_secret);
+    store("backup-github-token", &settings.backup.github_token);
+    store("backup-passphrase", &settings.backup.passphrase);
+    for provider in &settings.custom_providers {
+        store(
+            &format!("custom-provider-{}", provider.id),
+            &provider.api_key,
+        );
+    }
+    let mut cleared = settings.clone();
+    cleared.ai_api_key.clear();
+    cleared.backup.webdav_password.clear();
+    cleared.backup.s3_access_key.clear();
+    cleared.backup.s3_secret.clear();
+    cleared.backup.github_token.clear();
+    cleared.backup.passphrase.clear();
+    for provider in &mut cleared.custom_providers {
+        provider.api_key.clear();
+    }
+    cleared
+}
+
+/// Save JSON with secrets cleared, then mark each cleared secret field
+/// with `SECRET_PRESERVE` so the webview never holds the real value.
+pub fn save_preserving_secrets(path: &Path, settings: &Settings) -> Result<Settings> {
+    save(path, settings)?;
+    let mut masked = settings.clone();
+    let mark = |slot: &mut String| {
+        *slot = SECRET_PRESERVE.to_string();
+    };
+    mark(&mut masked.ai_api_key);
+    mark(&mut masked.backup.webdav_password);
+    mark(&mut masked.backup.s3_access_key);
+    mark(&mut masked.backup.s3_secret);
+    mark(&mut masked.backup.github_token);
+    mark(&mut masked.backup.passphrase);
+    for provider in &mut masked.custom_providers {
+        mark(&mut provider.api_key);
+    }
+    Ok(masked)
+}
+
+/// Fill cleared secret fields from the keychain. JSON values win only when
+/// the keychain holds nothing, for upgrades from older installs.
+pub fn hydrate_secrets(settings: &mut Settings) {
+    let fill = |slot: &mut String, account: &str| {
+        if slot.is_empty() || slot.as_str() == SECRET_PRESERVE {
+            *slot = keychain_get(account);
+        }
+    };
+    fill(&mut settings.ai_api_key, "ai-api-key");
+    fill(
+        &mut settings.backup.webdav_password,
+        "backup-webdav-password",
+    );
+    fill(&mut settings.backup.s3_access_key, "backup-s3-access-key");
+    fill(&mut settings.backup.s3_secret, "backup-s3-secret");
+    fill(&mut settings.backup.github_token, "backup-github-token");
+    fill(&mut settings.backup.passphrase, "backup-passphrase");
+    for provider in &mut settings.custom_providers {
+        fill(
+            &mut provider.api_key,
+            &format!("custom-provider-{}", provider.id),
+        );
+    }
+}
+
+/// Copy settings with every secret replaced by the preserve sentinel. The
+/// webview holds the sentinel, never the real secret.
+pub fn masked(settings: &Settings) -> Settings {
+    let mut copy = settings.clone();
+    let mark = |slot: &mut String| {
+        if slot.is_empty() {
+            return;
+        }
+        *slot = SECRET_PRESERVE.to_string();
+    };
+    mark(&mut copy.ai_api_key);
+    mark(&mut copy.backup.webdav_password);
+    mark(&mut copy.backup.s3_access_key);
+    mark(&mut copy.backup.s3_secret);
+    mark(&mut copy.backup.github_token);
+    mark(&mut copy.backup.passphrase);
+    for provider in &mut copy.custom_providers {
+        mark(&mut provider.api_key);
+    }
+    copy
+}
 use crate::stt::registry::Family;
 
 /// A named prompt shape for the notes step. Builtin recipes live in code;
@@ -89,6 +216,10 @@ pub struct BackupSettings {
     /// Filled after a successful manual backup.
     pub last_backup_at: Option<String>,
     pub last_backup_detail: Option<String>,
+    /// Optional passphrase. When set, backup JSON is encrypted at rest.
+    pub passphrase: String,
+    /// Keychain account for the passphrase. Empty means no passphrase.
+    pub passphrase_hint: String,
 }
 
 impl Default for BackupSettings {
@@ -115,6 +246,8 @@ impl Default for BackupSettings {
             github_path: "muesli/backups".into(),
             last_backup_at: None,
             last_backup_detail: None,
+            passphrase: String::new(),
+            passphrase_hint: String::new(),
         }
     }
 }
@@ -142,7 +275,7 @@ pub struct CustomProvider {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
-    /// Language of the interface. English and Spanish ship in version 1.
+    /// Language of the interface. Unsupported values fall back to English.
     pub ui_language: String,
     /// Meeting language code, or `auto` to let Whisper detect it.
     pub meeting_language: String,
@@ -204,6 +337,8 @@ pub struct Settings {
     pub calendar_enabled: bool,
     /// Calendar ids to read. `None` means every calendar.
     pub calendar_ids: Option<Vec<String>>,
+    /// Minutes before a calendar meeting to send a reminder. 0 is off.
+    pub calendar_reminder_minutes: i64,
 }
 
 impl Default for Settings {
@@ -254,6 +389,7 @@ impl Default for Settings {
             backup: BackupSettings::default(),
             calendar_enabled: true,
             calendar_ids: None,
+            calendar_reminder_minutes: 5,
         }
     }
 }
@@ -383,13 +519,42 @@ pub fn load(path: &Path) -> Settings {
     settings
 }
 
+/// Restrict a private file to the owner on Unix. Windows keeps ACL defaults.
+#[cfg(unix)]
+fn restrict_file(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+}
+
+#[cfg(not(unix))]
+fn restrict_file(_path: &Path) {}
+
+/// Restrict a private directory to the owner on Unix.
+#[cfg(unix)]
+fn restrict_dir(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700));
+}
+
+#[cfg(not(unix))]
+fn restrict_dir(_path: &Path) {}
+
 pub fn save(path: &Path, settings: &Settings) -> Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
+        restrict_dir(parent);
     }
-    let text = serde_json::to_string_pretty(settings)?;
+    let stored = extract_secrets(settings);
+    let text = serde_json::to_string_pretty(&stored)?;
     std::fs::write(path, text)?;
+    restrict_file(path);
     Ok(())
+}
+
+pub fn load_with_secrets(path: &Path) -> Settings {
+    let mut settings = load(path);
+    hydrate_secrets(&mut settings);
+    settings
 }
 
 #[cfg(test)]

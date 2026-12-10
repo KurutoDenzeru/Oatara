@@ -88,7 +88,8 @@ pub struct StartOptions {
 
 #[tauri::command]
 pub fn get_settings(state: State<'_, AppState>) -> Settings {
-    state.settings.lock().expect("settings lock").clone()
+    let settings = state.settings.lock().expect("settings lock").clone();
+    settings::masked(&settings)
 }
 
 #[tauri::command]
@@ -98,10 +99,16 @@ pub fn save_settings(
     settings: Settings,
 ) -> Result<Settings> {
     settings::save(&state.settings_path, &settings)?;
-    *state.settings.lock().expect("settings lock") = settings.clone();
+    let full = {
+        let mut full = settings.clone();
+        settings::hydrate_secrets(&mut full);
+        full
+    };
+    let masked = settings::masked(&full);
+    *state.settings.lock().expect("settings lock") = full;
     // Open surfaces (the ask dock, the menu panel) follow the saved values.
-    let _ = app.emit("settings:changed", settings.clone());
-    Ok(settings)
+    let _ = app.emit("settings:changed", masked.clone());
+    Ok(masked)
 }
 
 #[tauri::command]
@@ -1054,6 +1061,35 @@ pub fn display_speaker(detail: &MeetingDetail, label: &str) -> String {
         .map(|name| name.trim().to_string())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| label.to_string())
+}
+
+#[tauri::command]
+pub async fn draft_email(state: State<'_, AppState>, meeting_id: String) -> Result<String> {
+    let (detail, settings) = {
+        let store = state.store.lock().expect("store lock");
+        let detail = store.detail(&meeting_id)?;
+        drop(store);
+        let settings = state.settings.lock().expect("settings lock").clone();
+        (detail, settings)
+    };
+    let summary_text = detail
+        .summary
+        .as_deref()
+        .filter(|text| !text.trim().is_empty())
+        .ok_or_else(|| Error::Invalid("Write the notes first".into()))?;
+    let items: Vec<String> = detail
+        .items
+        .iter()
+        .map(|item| format!("{}: {}", item.kind, item.text))
+        .collect();
+    summary::draft_email(
+        &settings,
+        &detail.language,
+        &detail.title,
+        summary_text,
+        &items,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -2282,8 +2318,19 @@ pub async fn backup_now(
         .map_err(|error| Error::Invalid(error.to_string()))?;
     let meetings_root = state.meetings_root.clone();
     let include_audio = settings.backup.include_audio;
+    let passphrase = if settings.backup.passphrase.trim().is_empty() {
+        None
+    } else {
+        Some(settings.backup.passphrase.clone())
+    };
     let (path, created_at) = tauri::async_runtime::spawn_blocking(move || {
-        backup::create_archive(&data, include_audio, &meetings_root, &data_dir)
+        backup::create_archive(
+            &data,
+            include_audio,
+            &meetings_root,
+            &data_dir,
+            passphrase.as_deref(),
+        )
     })
     .await
     .map_err(|error| Error::Invalid(format!("Backup stopped: {error}")))??;
@@ -2306,7 +2353,11 @@ pub async fn backup_now(
 
 /// Restore a backup file. Existing meetings are left alone.
 #[tauri::command]
-pub async fn restore_backup(state: State<'_, AppState>, path: String) -> Result<ImportOutcome> {
+pub async fn restore_backup(
+    state: State<'_, AppState>,
+    path: String,
+    passphrase: Option<String>,
+) -> Result<ImportOutcome> {
     if state.recorder.lock().expect("recorder lock").is_some() {
         return Err(Error::Invalid(
             "Stop the recording before you restore".into(),
@@ -2316,8 +2367,24 @@ pub async fn restore_backup(state: State<'_, AppState>, path: String) -> Result<
     if !archive.is_file() {
         return Err(Error::NotFound("That backup file does not exist".into()));
     }
+    let stored_passphrase = {
+        let current = state.settings.lock().expect("settings lock").clone();
+        let candidate = passphrase
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or(current.backup.passphrase.clone());
+        if candidate.trim().is_empty() {
+            None
+        } else {
+            Some(candidate)
+        }
+    };
     let store = state.store.lock().expect("store lock");
-    backup::restore_archive(&store, &state.meetings_root, &archive)
+    backup::restore_archive(
+        &store,
+        &state.meetings_root,
+        &archive,
+        stored_passphrase.as_deref(),
+    )
 }
 
 /// Host OS for appearance and native material decisions.

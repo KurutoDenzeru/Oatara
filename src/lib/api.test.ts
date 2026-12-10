@@ -204,7 +204,7 @@ describe("api", () => {
       [
         api.restoreBackup("/tmp/a.zip"),
         "restore_backup",
-        { path: "/tmp/a.zip" },
+        { path: "/tmp/a.zip", passphrase: null },
       ],
     ]
 

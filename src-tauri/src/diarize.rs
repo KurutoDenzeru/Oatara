@@ -204,7 +204,84 @@ pub fn assign(
         segment.speaker = label;
     }
 
+    apply_introduced_names(&mut segments);
     segments
+}
+
+/// Extract a self-introduction name from one line of text.
+/// Matches short forms like "I'm Ana", "My name is Ana", or "I'm Ana Lee".
+/// Returns the name when it reads like a person name, else None.
+pub fn introduced_name(text: &str) -> Option<String> {
+    let lower = text.to_lowercase();
+    let markers = ["i'm ", "i am ", "my name is ", "this is ", "name's "];
+    let mut found: Option<String> = None;
+    for marker in markers {
+        if let Some(start) = lower.find(marker) {
+            let rest = &text[start + marker.len()..];
+            let rest = match rest.find(['.', ',', ';', ':', '?', '!']) {
+                Some(end) => &rest[..end],
+                None => rest,
+            };
+            let mut words: Vec<&str> = Vec::new();
+            for word in rest.split(|c: char| !c.is_alphabetic() && c != '\'' && c != '-') {
+                if word.is_empty() {
+                    continue;
+                }
+                if words.is_empty() {
+                    let cap = word
+                        .chars()
+                        .next()
+                        .map(|c| c.is_uppercase())
+                        .unwrap_or(false);
+                    if !cap {
+                        break;
+                    }
+                    words.push(word);
+                    continue;
+                }
+                let cap = word
+                    .chars()
+                    .next()
+                    .map(|c| c.is_uppercase())
+                    .unwrap_or(false);
+                if !cap || words.len() >= 2 {
+                    break;
+                }
+                words.push(word);
+            }
+            if !words.is_empty() {
+                let joined = words.join(" ");
+                if joined.len() >= 2 && joined.len() <= 40 {
+                    found = Some(joined);
+                    break;
+                }
+            }
+        }
+    }
+    found
+}
+
+/// Map cluster labels to introduced names when a speaker names themselves.
+/// Runs after `assign`. First mention wins. Manual names always win later.
+pub fn apply_introduced_names(segments: &mut [TranscriptSegment]) {
+    use std::collections::HashMap;
+    let mut names: HashMap<String, String> = HashMap::new();
+    for segment in segments.iter() {
+        if names.contains_key(&segment.speaker) {
+            continue;
+        }
+        if let Some(name) = introduced_name(&segment.text) {
+            names.insert(segment.speaker.clone(), name);
+        }
+    }
+    if names.is_empty() {
+        return;
+    }
+    for segment in segments.iter_mut() {
+        if let Some(name) = names.get(&segment.speaker) {
+            segment.speaker = name.clone();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -304,5 +381,30 @@ mod tests {
         println!("{} turns, {} speakers", turns.len(), speakers.len());
         assert!(turns.len() > 1);
         assert!(speakers.len() >= 2);
+    }
+
+    #[test]
+    fn reads_introduced_names() {
+        assert_eq!(
+            introduced_name("Hi, I'm Ana Lee, PM here.").as_deref(),
+            Some("Ana Lee")
+        );
+        assert_eq!(
+            introduced_name("My name is Jordan.").as_deref(),
+            Some("Jordan")
+        );
+        assert_eq!(introduced_name("We shipped on Friday.").as_deref(), None);
+    }
+
+    #[test]
+    fn applies_introduced_names_to_clusters() {
+        let mut first = segment(0, 0, crate::analytics::SPEAKER_MIC);
+        first.text = "Hi, I'm Ana. We shipped Friday.".into();
+        let mut second = segment(1, 10_000, crate::analytics::SPEAKER_MIC);
+        second.text = "Let's plan next week.".into();
+        let mic = vec![turn(0, 19_000, 7)];
+        let assigned = assign(vec![first, second], &mic, &[]);
+        assert_eq!(assigned[0].speaker, "Ana");
+        assert_eq!(assigned[1].speaker, "Ana");
     }
 }

@@ -8,10 +8,14 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use argon2::password_hash::SaltString;
+use argon2::{Argon2, Params, PasswordHasher};
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
+use chacha20poly1305::aead::{Aead, KeyInit};
+use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
 use chrono::Utc;
-use hmac::{Hmac, KeyInit, Mac};
+use hmac::{Hmac, KeyInit as HmacKeyInit, Mac};
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
 use reqwest::{Method, StatusCode, Url};
 use serde::{Deserialize, Serialize};
@@ -27,6 +31,51 @@ use crate::store::{BackupData, ImportOutcome, Store};
 const BACKUP_FORMAT: u32 = 1;
 const ARCHIVE_JSON: &str = "backup.json";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(600);
+const ENCRYPTED_NAME: &str = "backup.json.enc";
+
+/// Derive a 32-byte key from a passphrase with Argon2id.
+fn derive_key(passphrase: &str, salt: &str) -> Result<Vec<u8>> {
+    let params =
+        Params::new(65536, 3, 1, Some(32)).map_err(|error| Error::Invalid(error.to_string()))?;
+    let argon = Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
+    let salt = SaltString::b64_encode(salt.as_bytes())
+        .map_err(|error| Error::Invalid(error.to_string()))?;
+    let hash = argon
+        .hash_password(passphrase.as_bytes(), &salt)
+        .map_err(|error| Error::Invalid(error.to_string()))?;
+    Ok(hash.hash.unwrap().as_bytes().to_vec())
+}
+
+/// Encrypt plaintext with ChaCha20-Poly1305. Output is nonce || ciphertext.
+/// The nonce is random per archive via the system RNG.
+fn encrypt_bytes(passphrase: &str, salt: &str, plaintext: &[u8]) -> Result<Vec<u8>> {
+    use rand_core::RngCore;
+    let key_bytes = derive_key(passphrase, salt)?;
+    let cipher = ChaCha20Poly1305::new(Key::from_slice(&key_bytes));
+    let mut nonce_bytes = [0u8; 12];
+    rand_core::OsRng.fill_bytes(&mut nonce_bytes);
+    let ciphertext = cipher
+        .encrypt(Nonce::from_slice(&nonce_bytes), plaintext)
+        .map_err(|_| Error::Invalid("Backup encryption failed".into()))?;
+    let mut out = Vec::with_capacity(12 + ciphertext.len());
+    out.extend_from_slice(&nonce_bytes);
+    out.extend_from_slice(&ciphertext);
+    Ok(out)
+}
+
+/// Decrypt bytes from `encrypt_bytes`. Format is nonce || ciphertext.
+fn decrypt_bytes(passphrase: &str, salt: &str, data: &[u8]) -> Result<Vec<u8>> {
+    if data.len() < 12 {
+        return Err(Error::Invalid(
+            "That backup is not encrypted correctly".into(),
+        ));
+    }
+    let key_bytes = derive_key(passphrase, salt)?;
+    let cipher = ChaCha20Poly1305::new(Key::from_slice(&key_bytes));
+    cipher
+        .decrypt(Nonce::from_slice(&data[..12]), &data[12..])
+        .map_err(|_| Error::Invalid("Wrong backup passphrase".into()))
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,6 +132,7 @@ pub fn create_archive(
     include_audio: bool,
     meetings_root: &Path,
     data_dir: &Path,
+    passphrase: Option<&str>,
 ) -> Result<(PathBuf, String)> {
     let backups = data_dir.join("backups");
     std::fs::create_dir_all(&backups)?;
@@ -98,12 +148,30 @@ pub fn create_archive(
         created_at: created_at.clone(),
         data: data.clone(),
     })?;
-    zip.start_file(
-        ARCHIVE_JSON,
-        SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
-    )
-    .map_err(zip_error)?;
-    zip.write_all(&json)?;
+    let secret = passphrase.filter(|value| !value.is_empty());
+    let salt = format!("muesli-backup-{}", created_at);
+    if let Some(secret) = secret {
+        let encrypted = encrypt_bytes(secret, &salt, &json)?;
+        zip.start_file(
+            ENCRYPTED_NAME,
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )
+        .map_err(zip_error)?;
+        zip.write_all(&encrypted)?;
+        zip.start_file(
+            "backup.salt",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )
+        .map_err(zip_error)?;
+        zip.write_all(salt.as_bytes())?;
+    } else {
+        zip.start_file(
+            ARCHIVE_JSON,
+            SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
+        )
+        .map_err(zip_error)?;
+        zip.write_all(&json)?;
+    }
 
     if include_audio {
         let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
@@ -112,10 +180,18 @@ pub fn create_archive(
             if !audio.is_file() {
                 continue;
             }
-            zip.start_file(format!("audio/{}.wav", meeting.id), stored)
-                .map_err(zip_error)?;
-            let mut source = File::open(&audio)?;
-            std::io::copy(&mut source, &mut zip)?;
+            if let Some(secret) = secret {
+                let wav = std::fs::read(&audio)?;
+                let encrypted = encrypt_bytes(secret, &salt, &wav)?;
+                zip.start_file(format!("audio/{}.wav.enc", meeting.id), stored)
+                    .map_err(zip_error)?;
+                zip.write_all(&encrypted)?;
+            } else {
+                zip.start_file(format!("audio/{}.wav", meeting.id), stored)
+                    .map_err(zip_error)?;
+                let mut source = File::open(&audio)?;
+                std::io::copy(&mut source, &mut zip)?;
+            }
         }
     }
 
@@ -124,35 +200,93 @@ pub fn create_archive(
 }
 
 /// Read a backup and add meetings that do not exist yet.
-pub fn restore_archive(store: &Store, meetings_root: &Path, path: &Path) -> Result<ImportOutcome> {
+pub fn restore_archive(
+    store: &Store,
+    meetings_root: &Path,
+    path: &Path,
+    passphrase: Option<&str>,
+) -> Result<ImportOutcome> {
     let file = File::open(path)?;
     let mut zip = ZipArchive::new(file).map_err(zip_error)?;
-    let mut raw = Vec::new();
-    zip.by_name(ARCHIVE_JSON)
-        .map_err(|_| Error::Invalid("That file is not a Muesli backup".into()))?
-        .read_to_end(&mut raw)?;
+    let plain: Vec<u8> = if zip.by_name(ENCRYPTED_NAME).is_ok() {
+        unzip_member(&mut zip, ENCRYPTED_NAME)
+            .map_err(|_| Error::Invalid("That file is not a Muesli backup".into()))?
+    } else {
+        unzip_member(&mut zip, ARCHIVE_JSON)
+            .map_err(|_| Error::Invalid("That file is not a Muesli backup".into()))?
+    };
+    let encrypted_backup = zip.by_name(ENCRYPTED_NAME).is_ok();
+    let secret = if encrypted_backup {
+        Some(
+            passphrase
+                .filter(|value| !value.is_empty())
+                .ok_or_else(|| Error::Invalid("That backup needs a passphrase".into()))?,
+        )
+    } else {
+        None
+    };
+    let salt = if encrypted_backup {
+        salt_from_archive(&mut zip)?
+    } else {
+        String::new()
+    };
+    let raw = if let Some(secret) = secret {
+        decrypt_bytes(secret, &salt, &plain)?
+    } else {
+        plain
+    };
     let archive: ArchiveFile = serde_json::from_slice(&raw)?;
     if archive.format > BACKUP_FORMAT {
         return Err(Error::Invalid(
             "This backup was made by a newer Muesli version".into(),
         ));
     }
-
     let outcome = store.import_backup(&archive.data, meetings_root)?;
     for id in &outcome.imported_ids {
         if Uuid::parse_str(id).is_err() {
             continue;
         }
-        let name = format!("audio/{id}.wav");
-        let Ok(mut entry) = zip.by_name(&name) else {
-            continue;
-        };
         let dir = meetings_root.join(id);
         std::fs::create_dir_all(&dir)?;
         let mut target = File::create(dir.join("mixed.wav"))?;
-        std::io::copy(&mut entry, &mut target)?;
+        if let Some(secret) = secret {
+            let enc_name = format!("audio/{id}.wav.enc");
+            let Ok(bytes) = unzip_member(&mut zip, &enc_name) else {
+                continue;
+            };
+            let wav = decrypt_bytes(secret, &salt, &bytes)?;
+            target.write_all(&wav)?;
+        } else {
+            let name = format!("audio/{id}.wav");
+            let Ok(mut entry) = zip.by_name(&name) else {
+                continue;
+            };
+            std::io::copy(&mut entry, &mut target)?;
+        }
     }
     Ok(outcome)
+}
+
+const SALT_NAME: &str = "backup.salt";
+
+/// Read the salt stored beside the encrypted payload.
+fn salt_from_archive(zip: &mut ZipArchive<File>) -> Result<String> {
+    let mut entry = zip
+        .by_name(SALT_NAME)
+        .map_err(|_| Error::Invalid("That backup is missing its salt".into()))?;
+    let mut text = String::new();
+    entry.read_to_string(&mut text)?;
+    Ok(text.trim().to_string())
+}
+
+/// Read one zip member fully. The entry drops before any other borrow.
+fn unzip_member(zip: &mut ZipArchive<File>, name: &str) -> Result<Vec<u8>> {
+    let mut entry = zip
+        .by_name(name)
+        .map_err(|_| Error::Invalid("That file is not a Muesli backup".into()))?;
+    let mut out = Vec::new();
+    entry.read_to_end(&mut out)?;
+    Ok(out)
 }
 
 /// Remove a meeting folder only when it resolves inside the meetings root.
@@ -722,10 +856,15 @@ mod tests {
 
         let data = store.export_backup().unwrap();
         assert_eq!(data.folders.len(), 1);
-        let (archive, _) = create_archive(&data, false, dir.path(), dir.path()).unwrap();
+        let (archive, _) = create_archive(&data, false, dir.path(), dir.path(), None).unwrap();
         let restored = Store::in_memory().unwrap();
-        let outcome =
-            restore_archive(&restored, dir.path().join("meetings").as_path(), &archive).unwrap();
+        let outcome = restore_archive(
+            &restored,
+            dir.path().join("meetings").as_path(),
+            &archive,
+            None,
+        )
+        .unwrap();
         assert_eq!(outcome.imported, 1);
         let detail = restored.detail(ID).unwrap();
         assert_eq!(detail.summary.as_deref(), Some("We shipped."));
@@ -735,8 +874,13 @@ mod tests {
         assert_eq!(restored.list_folders().unwrap()[0].name, "Customers");
 
         // A second restore leaves the existing meeting alone.
-        let again =
-            restore_archive(&restored, dir.path().join("meetings").as_path(), &archive).unwrap();
+        let again = restore_archive(
+            &restored,
+            dir.path().join("meetings").as_path(),
+            &archive,
+            None,
+        )
+        .unwrap();
         assert_eq!(again.imported, 0);
         assert_eq!(again.skipped, 1);
     }
@@ -746,10 +890,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut data = sample_data();
         data.meetings[0].id = "../../escape".into();
-        let (archive, _) = create_archive(&data, false, dir.path(), dir.path()).unwrap();
+        let (archive, _) = create_archive(&data, false, dir.path(), dir.path(), None).unwrap();
 
         let store = Store::in_memory().unwrap();
-        let error = restore_archive(&store, &dir.path().join("meetings"), &archive).unwrap_err();
+        let error =
+            restore_archive(&store, &dir.path().join("meetings"), &archive, None).unwrap_err();
         assert!(error.to_string().contains("invalid meeting id"));
         assert!(store.list_meetings("", None).unwrap().is_empty());
         assert!(!dir.path().join("escape").exists());
@@ -760,10 +905,11 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut data = sample_data();
         data.folders[0].id = "../../escape".into();
-        let (archive, _) = create_archive(&data, false, dir.path(), dir.path()).unwrap();
+        let (archive, _) = create_archive(&data, false, dir.path(), dir.path(), None).unwrap();
 
         let store = Store::in_memory().unwrap();
-        let error = restore_archive(&store, &dir.path().join("meetings"), &archive).unwrap_err();
+        let error =
+            restore_archive(&store, &dir.path().join("meetings"), &archive, None).unwrap_err();
         assert!(error.to_string().contains("invalid folder id"));
         assert!(store.list_folders().unwrap().is_empty());
         assert!(store.list_meetings("", None).unwrap().is_empty());

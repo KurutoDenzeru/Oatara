@@ -106,6 +106,8 @@ export const api = {
     }),
   summarize: (id: string, recipeId?: string) =>
     invoke<MeetingDetail>("summarize", { id, recipeId: recipeId ?? null }),
+  draftEmail: (meetingId: string) =>
+    invoke<string>("draft_email", { meetingId }),
   enhanceNotes: (id: string, recipeId?: string) =>
     invoke<MeetingDetail>("enhance_notes", {
       id,
@@ -230,8 +232,11 @@ export const api = {
   backupFolders: () => invoke<BackupFolder[]>("backup_folders"),
   backupNow: (settings: Settings) =>
     invoke<BackupResult>("backup_now", { settings }),
-  restoreBackup: (path: string) =>
-    invoke<RestoreOutcome>("restore_backup", { path }),
+  restoreBackup: (path: string, passphrase?: string) =>
+    invoke<RestoreOutcome>("restore_backup", {
+      path,
+      passphrase: passphrase ?? null,
+    }),
 }
 
 export const events = {

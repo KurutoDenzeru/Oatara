@@ -53,6 +53,12 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { LiveWaveform } from "@/components/ui/live-waveform"
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
 import { ModelPanel } from "@/components/model-panel"
 import { createFrameEmitter, type FrameEmitter } from "@/lib/audio/frame-source"
 import type { VisualFrame } from "@/lib/audio/types"
@@ -431,7 +437,7 @@ export function RecordView({
   return (
     <div
       ref={rootRef}
-      className="animate-rise mx-auto flex w-full max-w-5xl flex-col gap-2 px-6 py-8 pb-28"
+      className="animate-rise mx-auto flex w-full max-w-5xl flex-col gap-2 px-6 pt-3 pb-28"
     >
       <header className="space-y-3">
         <p className="text-2xs text-muted-foreground">{today}</p>
@@ -489,7 +495,7 @@ export function RecordView({
           <ShieldAlert />
           <AlertTitle>{t("record.saved")}</AlertTitle>
           <AlertDescription className="space-y-2">
-            <ul className="list-disc space-y-1 pl-4 text-xs">
+            <ul className="list-disc space-y-1 ps-4 text-xs">
               {pending.warnings.map((warning) => (
                 <li key={warning}>{warning}</li>
               ))}
@@ -548,35 +554,36 @@ export function RecordView({
       ) : null}
 
       {active ? (
-        <div className="space-y-8">
-          <div className="space-y-3">
-            <div className="flex items-center gap-2 text-xs font-medium text-recording">
-              <span className="relative flex size-2">
-                <span className="absolute inline-flex size-2 animate-ping rounded-full bg-recording/70" />
-                <span className="relative inline-flex size-2 rounded-full bg-recording" />
-              </span>
-              {t("record.recording")}
-              <MetaDot />
-              <span className="text-muted-foreground">
-                {t("record.privacy")}
-              </span>
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-xs font-medium text-recording">
+                <span className="relative flex size-2">
+                  <span className="absolute inline-flex size-2 animate-ping rounded-full bg-recording/70" />
+                  <span className="relative inline-flex size-2 rounded-full bg-recording" />
+                </span>
+                {t("record.recording")}
+                <MetaDot />
+                <span className="text-muted-foreground">
+                  {t("record.privacy")}
+                </span>
+              </div>
+              <div className="font-mono text-6xl font-medium tracking-tighter tabular-nums">
+                {formatTimestamp(recording.status.elapsedMs)}
+              </div>
             </div>
-            <div className="font-mono text-6xl font-medium tracking-tighter tabular-nums">
-              {formatTimestamp(recording.status.elapsedMs)}
+            <div className="grid min-w-0 flex-1 gap-4 sm:grid-cols-2">
+              <LevelMeter
+                label={t("record.mic")}
+                value={recording.status.micLevel}
+                source={micVisual}
+              />
+              <LevelMeter
+                label={t("record.system")}
+                value={recording.status.systemLevel}
+                source={systemVisual}
+              />
             </div>
-          </div>
-
-          <div className="grid gap-5 sm:grid-cols-2">
-            <LevelMeter
-              label={t("record.mic")}
-              value={recording.status.micLevel}
-              source={micVisual}
-            />
-            <LevelMeter
-              label={t("record.system")}
-              value={recording.status.systemLevel}
-              source={systemVisual}
-            />
           </div>
 
           <div className="space-y-6">
@@ -611,7 +618,7 @@ export function RecordView({
                         </span>
                         <span className="text-sm leading-snug">
                           {segment.skippedMs ? (
-                            <span className="mr-2 text-2xs text-muted-foreground italic">
+                            <span className="me-2 text-2xs text-muted-foreground italic">
                               {t("record.liveSkipped", {
                                 seconds: Math.round(segment.skippedMs / 1000),
                               })}
@@ -757,139 +764,149 @@ export function RecordView({
                   />
                 </div>
               </div>
-              <div className="space-y-2">
-                <p className="text-xs font-medium tracking-wide text-muted-foreground">
-                  {t("record.modelsGroup")}
-                </p>
-                <div className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border/70">
-                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium">
-                        {t("record.asrModel")}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {t("record.asrModelHint")}
-                      </p>
-                    </div>
-                    {models.data ? (
-                      installedFamilies.length > 0 ? (
-                        <Select
-                          value={settings.forceFamily ?? "auto"}
-                          onValueChange={(value) =>
-                            void onSettings({
-                              ...settings,
-                              forceFamily:
-                                value === "auto" ? null : (value as Family),
-                            })
-                          }
-                        >
-                          <SelectTrigger
-                            aria-label={t("record.asrModel")}
-                            className="h-8 w-52 rounded-full text-xs"
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="auto">
-                              {t("record.asrAuto")}
-                            </SelectItem>
-                            {installedFamilies.map((model) => (
-                              <SelectItem
-                                key={model.family}
-                                value={model.family}
-                              >
-                                {model.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      ) : (
-                        <span className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs text-muted-foreground">
-                            {t("record.noAsrModelPrompt")}
-                          </span>
-                          {onOpenModels ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="h-7 rounded-full px-3 text-xs"
-                              onClick={onOpenModels}
-                            >
-                              {t("record.downloadAsrModel")}
-                            </Button>
-                          ) : null}
-                        </span>
-                      )
-                    ) : (
-                      <span className="text-xs text-muted-foreground">
-                        {t("record.noAsrModel")}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium">
-                        {t("record.aiModel")}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {t("record.aiModelHint")}
-                      </p>
-                    </div>
-                    {aiEnabled ? (
-                      <ModelPanel
-                        settings={settings}
-                        label={t("record.aiModel")}
-                        triggerClassName="h-8 w-52 justify-between rounded-full border border-border px-3 text-xs hover:bg-accent/60"
-                        onSelect={async ({ provider, command, modelId }) => {
-                          await onSettings(
-                            provider === "acp"
-                              ? {
+              <Accordion type="single" collapsible className="space-y-2">
+                <AccordionItem value="models" className="overflow-hidden">
+                  <AccordionTrigger className="px-4 py-3 hover:no-underline">
+                    <span className="text-xs font-medium tracking-wide text-muted-foreground">
+                      {t("record.modelsGroup")}
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent className="p-0">
+                    <div className="divide-y divide-border/70">
+                      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium">
+                            {t("record.asrModel")}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {t("record.asrModelHint")}
+                          </p>
+                        </div>
+                        {models.data ? (
+                          installedFamilies.length > 0 ? (
+                            <Select
+                              value={settings.forceFamily ?? "auto"}
+                              onValueChange={(value) =>
+                                void onSettings({
                                   ...settings,
-                                  aiProvider: "acp" as const,
-                                  aiAcpCommand:
-                                    command ?? settings.aiAcpCommand,
-                                  aiModel: modelId,
-                                }
-                              : applyProviderSelection(
-                                  settings,
-                                  provider,
-                                  modelId
-                                )
+                                  forceFamily:
+                                    value === "auto" ? null : (value as Family),
+                                })
+                              }
+                            >
+                              <SelectTrigger
+                                aria-label={t("record.asrModel")}
+                                className="h-8 w-52 rounded-full text-xs"
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="auto">
+                                  {t("record.asrAuto")}
+                                </SelectItem>
+                                {installedFamilies.map((model) => (
+                                  <SelectItem
+                                    key={model.family}
+                                    value={model.family}
+                                  >
+                                    {model.label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <span className="flex flex-wrap items-center gap-2">
+                              <span className="text-xs text-muted-foreground">
+                                {t("record.noAsrModelPrompt")}
+                              </span>
+                              {onOpenModels ? (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 rounded-full px-3 text-xs"
+                                  onClick={onOpenModels}
+                                >
+                                  {t("record.downloadAsrModel")}
+                                </Button>
+                              ) : null}
+                            </span>
                           )
-                        }}
-                        onEffort={async (effort) => {
-                          await onSettings({
-                            ...settings,
-                            thinkingEffort: effort,
-                          })
-                        }}
-                        onFavorites={async (favorites) => {
-                          await onSettings({
-                            ...settings,
-                            favoriteModels: favorites,
-                          })
-                        }}
-                      />
-                    ) : (
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="text-xs text-muted-foreground">
-                          {t("record.noAiModelPrompt")}
-                        </span>
-                        {onOpenAi ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 rounded-full px-3 text-xs"
-                            onClick={onOpenAi}
-                          >
-                            {t("record.setupAiModel")}
-                          </Button>
-                        ) : null}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">
+                            {t("record.noAsrModel")}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium">
+                            {t("record.aiModel")}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {t("record.aiModelHint")}
+                          </p>
+                        </div>
+                        {aiEnabled ? (
+                          <ModelPanel
+                            settings={settings}
+                            label={t("record.aiModel")}
+                            triggerClassName="h-8 w-52 justify-between rounded-full border border-border px-3 text-xs hover:bg-accent/60"
+                            onSelect={async ({
+                              provider,
+                              command,
+                              modelId,
+                            }) => {
+                              await onSettings(
+                                provider === "acp"
+                                  ? {
+                                      ...settings,
+                                      aiProvider: "acp" as const,
+                                      aiAcpCommand:
+                                        command ?? settings.aiAcpCommand,
+                                      aiModel: modelId,
+                                    }
+                                  : applyProviderSelection(
+                                      settings,
+                                      provider,
+                                      modelId
+                                    )
+                              )
+                            }}
+                            onEffort={async (effort) => {
+                              await onSettings({
+                                ...settings,
+                                thinkingEffort: effort,
+                              })
+                            }}
+                            onFavorites={async (favorites) => {
+                              await onSettings({
+                                ...settings,
+                                favoriteModels: favorites,
+                              })
+                            }}
+                          />
+                        ) : (
+                          <span className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs text-muted-foreground">
+                              {t("record.noAiModelPrompt")}
+                            </span>
+                            {onOpenAi ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 rounded-full px-3 text-xs"
+                                onClick={onOpenAi}
+                              >
+                                {t("record.setupAiModel")}
+                              </Button>
+                            ) : null}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
 
               <div className="flex flex-wrap items-center gap-3">
                 <Button
@@ -1052,7 +1069,7 @@ export function RecordView({
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="-ml-2 h-7 text-xs"
+                    className="-ms-2 h-7 text-xs"
                     onClick={onMeetings}
                   >
                     {t("record.upcomingAction")}
@@ -1106,7 +1123,7 @@ export function RecordView({
                           <button
                             type="button"
                             onClick={() => onOpenMeeting(entry.id)}
-                            className="group flex w-full items-center gap-4 rounded-lg px-2 py-3 text-left transition-colors hover:bg-accent/40"
+                            className="group flex w-full items-center gap-4 rounded-lg px-2 py-3 text-start transition-colors hover:bg-accent/40"
                           >
                             <span className="min-w-0 flex-1 truncate font-serif text-xl leading-tight decoration-border underline-offset-4 group-hover:underline">
                               {entry.title}
@@ -1237,7 +1254,7 @@ function LevelMeter({
       </div>
       <LiveWaveform
         aria-label={label}
-        className="h-12 w-full"
+        className="h-10 w-full"
         mode="scrolling"
         source={source}
       />

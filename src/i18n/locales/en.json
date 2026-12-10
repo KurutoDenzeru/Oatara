@@ -225,7 +225,11 @@
     "diagramDrawing": "Drawing diagram…",
     "diagramFailed": "The diagram could not be drawn. Its source is below.",
     "downloadDiagram": "Download diagram",
-    "codeBlock": "Code"
+    "codeBlock": "Code",
+    "draftEmail": "Draft follow-up email",
+    "draftEmailTitle": "Follow-up email",
+    "draftEmailFailed": "Could not draft the email",
+    "draftEmailAgain": "Draft again"
   },
   "charts": {
     "talkTime": "Talk time per speaker",
@@ -517,7 +521,24 @@
     "semanticProgress": "{{done}} of {{total}} meetings",
     "semanticReady": "The index is ready.",
     "semanticIdle": "Build the index to add vector search to chat.",
-    "semanticDownload": "Downloading the model · {{percent}}% of {{size}}"
+    "semanticDownload": "Downloading the model · {{percent}}% of {{size}}",
+    "calendarReminder": "Meeting reminders",
+    "calendarReminderHint": "Notify before a calendar meeting starts.",
+    "calendarReminderOff": "Off",
+    "calendarReminder1": "1 minute before",
+    "calendarReminder5": "5 minutes before",
+    "calendarReminder15": "15 minutes before",
+    "calendarReminderTitle": "{{title}} starts soon",
+    "calendarReminderBody": "Starts soon. Open Muesli to record.",
+    "aiPrivacyLocal": "Local providers keep meeting text on this Mac.",
+    "aiPrivacyCloud": "Cloud providers receive meeting text on their servers.",
+    "keychainStored": "Stored in your system keychain. Leave blank to keep the saved key.",
+    "backupPassphrase": "Backup passphrase (optional)",
+    "backupPassphraseHint": "Encrypts backup contents. Stored in your keychain.",
+    "draftEmailOpen": "Open in mail app",
+    "meetingPromptTitle": "Meeting detected",
+    "meetingPromptBody": "{{app}} is running. Start a recording?",
+    "meetingPromptAction": "Start recording"
   },
   "common": {
     "cancel": "Cancel",

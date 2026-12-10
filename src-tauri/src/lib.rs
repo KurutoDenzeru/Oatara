@@ -44,7 +44,7 @@ pub fn run() {
             let semantic = semantic::Semantic::new(&data_dir);
 
             let settings_path = data_dir.join("settings.json");
-            let settings = settings::load(&settings_path);
+            let settings = settings::load_with_secrets(&settings_path);
 
             let meetings_root = data_dir.join("meetings");
             let models_root = data_dir.join("models");
@@ -180,6 +180,7 @@ pub fn run() {
             commands::calendar_status,
             commands::request_calendar_access,
             commands::upcoming_events,
+            commands::draft_email,
             commands::delete_meeting,
             commands::list_microphones,
             commands::rename_meeting,
