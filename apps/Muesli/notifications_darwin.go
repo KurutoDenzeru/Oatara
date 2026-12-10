@@ -34,3 +34,7 @@ func notifyDarwin(title, body string) {
 	defer C.free(unsafe.Pointer(cBody))
 	C.muesliNotify(cTitle, cBody)
 }
+
+func notifySystem(title, body string) {
+	notifyDarwin(title, body)
+}
