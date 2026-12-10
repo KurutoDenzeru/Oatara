@@ -1,0 +1,43 @@
+# Muesli on Wails (migration branch)
+
+This folder holds the Wails v3 shell for the Tauri → Go sunset migration.
+Issue: https://github.com/KurutoDenzeru/Muesli/issues/16
+
+## Status
+
+- Branch: `wails-migration`
+- Shell builds and launches. Frontend embed serves the React app.
+- Go services still hold the template `GreetService`. Real services land per phase.
+
+## Run
+
+```sh
+# from repo root: build the React frontend first
+bun run build
+
+# copy the build into the embed path (Go embed rejects symlinks)
+cp -R dist apps/Muesli/frontend/dist
+
+# build and run the shell
+go build -C apps/Muesli -o /tmp/muesli-wails .
+/tmp/muesli-wails
+```
+
+Dev mode with hot reload uses the Wails dev server:
+
+```sh
+cd apps/Muesli
+wails3 dev
+```
+
+## Phases
+
+1. Shell spike — done. Window, embed, identity.
+2. Core services in Go — store, settings, audio, STT, semantic, summary, backup, ACP, MCP.
+3. OS integration — menus, tray, calendar, permissions, detection, notifications.
+4. Frontend parity — bindings replace Tauri `invoke`; asset serving replaces `protocol-asset`.
+5. Data migration — existing DB/settings/meetings/models migrate in place.
+6. Release — signing, notarization, icons, CI Go jobs.
+7. Cutover — delete `src-tauri/` and Rust CI.
+
+See the issue body for the full module inventory.
