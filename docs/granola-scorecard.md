@@ -50,9 +50,11 @@ Verdict: core parity is strong. Ecosystem parity lags.
 
 Hardest work clusters around cloud services. Easiest work stays local.
 
-- **1. Sync/platforms — Very hard.** Needs backend, auth, encryption, conflict rules, and mobile clients.
-- **2. Shared folders — Very hard.** Depends on sync backend first, plus roles and comments.
-- **3. Transcription/voice ID — Hard.** Model quality and speaker ID need research and consent design.
+- **1. Signing secrets — Easy.** Technical path shipped (gated workflow). Blocked on certificates, not code.
+- **2. Windows/Linux on-hardware checks — Easy.** One recording per OS. Builds already pass in CI.
+- **3. Native-speaker locale review — Easy-medium.** Twenty-two locales ship. Review pass per docs/locale-review.md.
 - **4. Share links/integrations — Hard.** OAuth, token storage, and vendor API churn per connector.
-- **5. Mobile capture — Hard.** Depends on sync; background audio rules differ per OS.
-- **6. Windows/Linux polish — Medium.** Full test runs and signed workflow shipped; secrets remain.
+- **5. Voice ID — Hard.** Needs research and consent design. Diarization labels speakers per meeting today.
+- **6. Sync/platforms — Very hard.** Needs backend, auth, encryption, conflict rules, and mobile clients.
+- **7. Shared folders — Very hard.** Depends on sync backend first, plus roles and comments.
+- **8. Mobile capture — Hard.** Depends on sync; background audio rules differ per OS.
