@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react"
-import { convertFileSrc } from "@tauri-apps/api/core"
 import { Pause, Play } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
@@ -57,7 +56,7 @@ export function AudioPlayer({
     }
   }, [meetingId])
 
-  const src = path ? convertFileSrc(path) : undefined
+  const src = path ? path : undefined
   const player = useAudioPlayer({
     src,
     onError: () => setError(t("meeting.audioBlocked")),

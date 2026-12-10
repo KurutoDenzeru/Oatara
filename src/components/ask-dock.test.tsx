@@ -42,7 +42,7 @@ const listeners = vi.hoisted(
   () => new Map<string, (event: { payload: string }) => void>()
 )
 
-vi.mock("@tauri-apps/api/event", () => ({
+vi.mock("@/lib/events", () => ({
   listen: async (name: string, handler: (event: unknown) => void) => {
     listeners.set(name, handler as (event: { payload: string }) => void)
     return () => listeners.delete(name)

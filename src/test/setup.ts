@@ -41,22 +41,8 @@ if (!Element.prototype.hasPointerCapture) {
   Element.prototype.releasePointerCapture = () => {}
 }
 
-// jsdom has no Tauri bridge. Components that listen for events or reach the
-// window get a no-op transport; a test that needs real behavior mocks it.
-if (!("__TAURI_INTERNALS__" in window)) {
-  Object.assign(window, {
-    __TAURI_INTERNALS__: {
-      invoke: async () => null,
-      transformCallback: () => 0,
-      convertFileSrc: (path: string) => path,
-      metadata: {
-        currentWindow: { label: "main" },
-        currentWebview: { label: "main" },
-      },
-    },
-    __TAURI_EVENT_PLUGIN_INTERNALS__: {
-      registerListener: () => {},
-      unregisterListener: () => {},
-    },
-  })
+// jsdom has no Wails runtime. Components that check for the desktop shell
+// get a minimal marker; a test that needs real behavior mocks it.
+if (!("_wails" in window)) {
+  Object.assign(window, { _wails: {} })
 }

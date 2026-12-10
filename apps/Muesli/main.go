@@ -3,8 +3,10 @@ package main
 import (
 	"embed"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -34,6 +36,25 @@ func appDataDir() string {
 	return filepath.Join(home, "Library", "Application Support", "com.muesli.app")
 }
 
+// meetingAudioMiddleware serves recorded meeting audio at
+// /meeting-audio/<meetingId>, replacing the Tauri asset protocol scope.
+func meetingAudioMiddleware(meetingsRoot string) application.Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			id, ok := strings.CutPrefix(r.URL.Path, "/meeting-audio/")
+			if !ok || id == "" || strings.ContainsAny(id, "/\\") || id == "." || id == ".." {
+				next.ServeHTTP(w, r)
+				return
+			}
+			target := filepath.Join(meetingsRoot, id, "mixed.wav")
+			if _, err := os.Stat(target); err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			http.ServeFile(w, r, target)
+		})
+	}
+}
 func main() {
 	if code := MaybeRunMCP(os.Args[1:]); code >= 0 {
 		os.Exit(code)
@@ -70,7 +91,8 @@ func main() {
 			application.NewService(appState),
 		},
 		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(assets),
+			Handler:    application.AssetFileServerFS(assets),
+			Middleware: meetingAudioMiddleware(filepath.Join(dataDir, "meetings")),
 		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
@@ -84,6 +106,7 @@ func main() {
 	// 'URL' is the URL that will be loaded into the webview.
 	mainWindow := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  "Muesli",
+		Name:   "main",
 		Width:  1280,
 		Height: 840,
 		Mac: application.MacWindow{
@@ -112,6 +135,7 @@ func main() {
 	}
 	app.Menu.SetApplicationMenu(BuildAppMenu(onMenuCommand))
 	tray := SetupTray(app, trayIcon, panel, func() bool { return false }, onMenuCommand)
+	appState.Dialog = app.Dialog
 	appState.Emit = func(event string, payload any) {
 		app.Event.Emit(event, payload)
 	}

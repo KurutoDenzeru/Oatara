@@ -1,11 +1,7 @@
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-import {
-  isPermissionGranted,
-  requestPermission,
-  sendNotification,
-} from "@tauri-apps/plugin-notification"
+import { isDesktopShell } from "@/lib/runtime"
 
 import { api } from "@/lib/api"
 import type { Settings } from "@/lib/types"
@@ -80,12 +76,8 @@ export function useCalendarReminders(
           const body = translate.current("settings.calendarReminderBody")
           let sent = false
           try {
-            let granted = await isPermissionGranted()
-            if (!granted) {
-              granted = (await requestPermission()) === "granted"
-            }
-            if (granted) {
-              sendNotification({ title, body })
+            if (isDesktopShell()) {
+              await api.sendNotification(title, body)
               sent = true
             }
           } catch {

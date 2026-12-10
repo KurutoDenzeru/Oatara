@@ -1,9 +1,10 @@
-import { invoke } from "@tauri-apps/api/core"
-import { listen } from "@tauri-apps/api/event"
-
+// @ts-ignore - generated JS bindings carry JSDoc types only
+import * as AppState from "./bindings/com.muesli.app/appstate.js"
+import { listen } from "./events"
 import type {
   AgentCatalog,
   AiModel,
+  LiveSegment,
   CalendarEvent,
   CalendarInfo,
   BackupFolder,
@@ -22,7 +23,6 @@ import type {
   FamilyStatus,
   Folder,
   Language,
-  LiveSegment,
   MeetingDetail,
   MeetingListItem,
   ModelProgress,
@@ -40,86 +40,96 @@ import type {
   UpdateCheck,
 } from "./types"
 
-/** Every Rust command the UI can call, in one place. */
+/** Every command the Wails shell offers, in one place. */
 export const api = {
-  getSettings: () => invoke<Settings>("get_settings"),
-  platform: () => invoke<string>("platform"),
+  getSettings: () => AppState.GetSettings() as Promise<Settings>,
+  platform: () => AppState.Platform() as Promise<string>,
   saveSettings: (settings: Settings) =>
-    invoke<Settings>("save_settings", { settings }),
-  permissions: () => invoke<Permissions>("permissions"),
+    AppState.SaveSettings(settings) as Promise<Settings>,
+  permissions: () => AppState.Permissions() as Promise<Permissions>,
   openScreenRecordingSettings: () =>
-    invoke<Permissions>("open_screen_recording_settings"),
-  openCalendarSettings: () => invoke<void>("open_calendar_settings"),
-  openInternetAccounts: () => invoke<void>("open_internet_accounts"),
-  calendarStatus: () => invoke<CalendarStatus>("calendar_status"),
+    AppState.OpenScreenRecordingSettings() as Promise<Permissions>,
+  openCalendarSettings: () => AppState.OpenCalendarSettings() as Promise<void>,
+  openInternetAccounts: () =>
+    AppState.OpenInternetAccounts() as Promise<void>,
+  calendarStatus: () =>
+    AppState.CalendarStatus() as Promise<CalendarStatus>,
   requestCalendarAccess: () =>
-    invoke<CalendarStatus>("request_calendar_access"),
+    AppState.RequestCalendarAccess() as Promise<CalendarStatus>,
   upcomingEvents: (limit = 4) =>
-    invoke<CalendarEvent[]>("upcoming_events", { limit }),
-  calendarCalendars: () => invoke<CalendarInfo[]>("calendar_calendars"),
+    AppState.UpcomingEvents(limit) as Promise<CalendarEvent[]>,
+  calendarCalendars: () =>
+    AppState.CalendarCalendars() as Promise<CalendarInfo[]>,
   createCalendarEvent: (event: NewCalendarEvent) =>
-    invoke<CalendarEvent>("create_calendar_event", { event }),
+    AppState.CreateCalendarEvent(event) as Promise<CalendarEvent>,
   updateCalendarEvent: (id: string, edit: EventEdit) =>
-    invoke<CalendarEvent>("update_calendar_event", { id, edit }),
+    AppState.UpdateCalendarEvent(id, edit) as Promise<CalendarEvent>,
   deleteCalendarEvent: (id: string) =>
-    invoke<void>("delete_calendar_event", { id }),
-  detectMeeting: () => invoke<DetectedMeeting | null>("detect_meeting"),
-  languages: () => invoke<Language[]>("languages"),
-  appVersion: () => invoke<string>("app_version"),
-  openUrl: (url: string) => invoke<void>("open_url", { url }),
-  checkUpdate: () => invoke<UpdateCheck>("check_update"),
+    AppState.DeleteCalendarEvent(id) as Promise<void>,
+  detectMeeting: () =>
+    AppState.DetectMeeting() as Promise<DetectedMeeting | null>,
+  languages: () => AppState.LanguagesCmd() as Promise<Language[]>,
+  appVersion: () => AppState.AppVersion() as Promise<string>,
+  openUrl: (url: string) => AppState.OpenURL(url) as Promise<void>,
+  checkUpdate: () => AppState.CheckUpdate() as Promise<UpdateCheck>,
+  sendNotification: (title: string, body: string) =>
+    AppState.SendNotification(title, body) as Promise<void>,
   listMeetings: (query = "", folder?: string | null) =>
-    invoke<MeetingListItem[]>("list_meetings", {
-      query,
-      folder: folder ?? null,
-    }),
-  folders: () => invoke<Folder[]>("list_folders"),
+    AppState.ListMeetingsCmd(query, folder ?? null) as Promise<
+      MeetingListItem[]
+    >,
+  folders: () => AppState.ListFoldersCmd() as Promise<Folder[]>,
   createFolder: (name: string, color = "", parent: string | null = null) =>
-    invoke<Folder>("create_folder", { name, color, parent }),
+    AppState.CreateFolderCmd(name, color, parent) as Promise<Folder>,
   setFolderParent: (id: string, parent: string | null) =>
-    invoke<void>("set_folder_parent", { id, parent }),
+    AppState.SetFolderParentCmd(id, parent) as Promise<void>,
   setFolderColor: (id: string, color: string) =>
-    invoke<void>("set_folder_color", { id, color }),
+    AppState.SetFolderColorCmd(id, color) as Promise<void>,
   moveFolder: (id: string, up: boolean) =>
-    invoke<void>("move_folder", { id, up }),
-  reorderFolders: (ids: string[]) => invoke<void>("reorder_folders", { ids }),
+    AppState.MoveFolderCmd(id, up) as Promise<void>,
+  reorderFolders: (ids: string[]) =>
+    AppState.ReorderFoldersCmd(ids) as Promise<void>,
   renameFolder: (id: string, name: string) =>
-    invoke<void>("rename_folder", { id, name }),
-  deleteFolder: (id: string) => invoke<void>("delete_folder", { id }),
+    AppState.RenameFolderCmd(id, name) as Promise<void>,
+  deleteFolder: (id: string) =>
+    AppState.DeleteFolderCmd(id) as Promise<void>,
   setMeetingFolder: (id: string, folder: string | null) =>
-    invoke<MeetingDetail>("set_meeting_folder", { id, folder }),
-  getMeeting: (id: string) => invoke<MeetingDetail>("get_meeting", { id }),
-  stats: () => invoke<DashboardStats>("dashboard_stats"),
-  indexSemantics: () => invoke<void>("index_semantics"),
-  semanticProgress: () => invoke<SemanticProgress>("semantic_progress"),
-  recordingStatus: () => invoke<RecordingStatus>("recording_status"),
-  hidePanel: () => invoke<void>("hide_panel"),
-  panelCommand: (command: string) => invoke<void>("panel_command", { command }),
+    AppState.SetMeetingFolderCmd(id, folder) as Promise<MeetingDetail>,
+  getMeeting: (id: string) =>
+    AppState.GetMeetingCmd(id) as Promise<MeetingDetail>,
+  stats: () => AppState.DashboardStatsCmd() as Promise<DashboardStats>,
+  indexSemantics: () => AppState.IndexSemanticsCmd() as Promise<void>,
+  semanticProgress: () =>
+    AppState.SemanticProgressNow() as Promise<SemanticProgress>,
+  recordingStatus: () =>
+    AppState.RecordingStatusCmd() as Promise<RecordingStatus>,
+  hidePanel: () => AppState.HidePanel() as Promise<void>,
+  panelCommand: (command: string) =>
+    AppState.PanelCommand(command) as Promise<void>,
   startRecording: (options: StartOptions) =>
-    invoke<RecordingStatus>("start_recording", { options }),
-  stopRecording: () => invoke<StopResult>("stop_recording"),
+    AppState.StartRecordingCmd(options) as Promise<RecordingStatus>,
+  stopRecording: () => AppState.StopRecordingCmd() as Promise<StopResult>,
   transcribe: (id: string, language?: string, family?: string | null) =>
-    invoke<MeetingDetail>("transcribe", {
+    AppState.TranscribeCmd(
       id,
-      language: language ?? null,
-      family: family ?? null,
-    }),
+      language ?? null,
+      family ?? null
+    ) as Promise<MeetingDetail>,
   summarize: (id: string, recipeId?: string) =>
-    invoke<MeetingDetail>("summarize", { id, recipeId: recipeId ?? null }),
+    AppState.SummarizeCmd(id, recipeId ?? null) as Promise<MeetingDetail>,
   draftEmail: (meetingId: string) =>
-    invoke<string>("draft_email", { meetingId }),
+    AppState.DraftEmailCmd(meetingId) as Promise<string>,
   enhanceNotes: (id: string, recipeId?: string) =>
-    invoke<MeetingDetail>("enhance_notes", {
-      id,
-      recipeId: recipeId ?? null,
-    }),
+    AppState.EnhanceNotesCmd(id, recipeId ?? null) as Promise<MeetingDetail>,
   setMeetingNotes: (id: string, notes: string) =>
-    invoke<void>("set_meeting_notes", { id, notes }),
+    AppState.SetMeetingNotesCmd(id, notes) as Promise<void>,
   setSpeakers: (id: string, speakers: Record<string, string>) =>
-    invoke<MeetingDetail>("set_speakers", { id, speakers }),
-  recipes: () => invoke<Recipe[]>("list_recipes"),
-  saveRecipe: (recipe: Recipe) => invoke<Recipe[]>("save_recipe", { recipe }),
-  deleteRecipe: (id: string) => invoke<Recipe[]>("delete_recipe", { id }),
+    AppState.SetSpeakersCmd(id, speakers) as Promise<MeetingDetail>,
+  recipes: () => AppState.ListRecipesCmd() as Promise<Recipe[]>,
+  saveRecipe: (recipe: Recipe) =>
+    AppState.SaveRecipeCmd(recipe) as Promise<Recipe[]>,
+  deleteRecipe: (id: string) =>
+    AppState.DeleteRecipeCmd(id) as Promise<Recipe[]>,
   chat: (
     meetingId: string | null,
     question: string,
@@ -127,13 +137,13 @@ export const api = {
     folderId?: string | null,
     conversation?: string | null
   ) =>
-    invoke<ChatAnswer>("chat", {
+    AppState.ChatCmd(
       meetingId,
       question,
       history,
-      folderId: folderId ?? null,
-      conversation: conversation ?? null,
-    }),
+      folderId ?? null,
+      conversation ?? null
+    ) as Promise<ChatAnswer>,
   chatStream: (
     meetingId: string | null,
     question: string,
@@ -142,101 +152,110 @@ export const api = {
     conversation?: string | null,
     token?: string | null
   ) =>
-    invoke<ChatAnswer>("chat_stream", {
+    AppState.ChatStreamCmd(
       meetingId,
       question,
       history,
-      folderId: folderId ?? null,
-      conversation: conversation ?? null,
-      token: token ?? null,
-    }),
-  cancelChat: (token: string) => invoke<void>("cancel_chat", { token }),
+      folderId ?? null,
+      conversation ?? null,
+      token ?? null
+    ) as Promise<ChatAnswer>,
+  cancelChat: (token: string) =>
+    AppState.CancelChatCmd(token) as Promise<void>,
   /** Save a file the webview produced; returns the chosen path or null. */
   saveText: (fileName: string, contents: string, extension: string) =>
-    invoke<string | null>("save_text", { fileName, contents, extension }),
+    AppState.SaveTextCmd(fileName, contents, extension) as Promise<
+      string | null
+    >,
   chatHistory: (conversation: string) =>
-    invoke<StoredTurn[]>("chat_history", { conversation }),
+    AppState.ChatHistoryCmd(conversation) as Promise<StoredTurn[]>,
   /** Drop turns from `keep` on, so an edit or a retry leaves one branch. */
   chatTruncate: (conversation: string, keep: number) =>
-    invoke<void>("chat_truncate", { conversation, keep }),
+    AppState.ChatTruncateCmd(conversation, keep) as Promise<void>,
   chatConversations: (meetingId: string | null, folderId?: string | null) =>
-    invoke<Conversation[]>("chat_conversations", {
+    AppState.ChatConversationsCmd(
       meetingId,
-      folderId: folderId ?? null,
-    }),
+      folderId ?? null
+    ) as Promise<Conversation[]>,
   renameChatConversation: (id: string, title: string) =>
-    invoke<void>("rename_chat_conversation", { id, title }),
+    AppState.RenameChatConversationCmd(id, title) as Promise<void>,
   pinChatConversation: (id: string, pinned: boolean) =>
-    invoke<void>("pin_chat_conversation", { id, pinned }),
+    AppState.PinChatConversationCmd(id, pinned) as Promise<void>,
   setChatFolder: (id: string, folderId: string | null) =>
-    invoke<void>("set_chat_folder", { id, folderId }),
+    AppState.SetChatFolderCmd(id, folderId) as Promise<void>,
   renameNote: (id: string, title: string) =>
-    invoke<void>("rename_note", { id, title }),
+    AppState.RenameNoteCmd(id, title) as Promise<void>,
   pinNote: (id: string, pinned: boolean) =>
-    invoke<void>("pin_note", { id, pinned }),
+    AppState.PinNoteCmd(id, pinned) as Promise<void>,
   setNoteFolder: (id: string, folderId: string | null) =>
-    invoke<void>("set_note_folder", { id, folderId }),
+    AppState.SetNoteFolderCmd(id, folderId) as Promise<void>,
   deleteChatConversation: (conversation: string) =>
-    invoke<void>("delete_chat_conversation", { conversation }),
-  deleteMeeting: (id: string) => invoke<void>("delete_meeting", { id }),
+    AppState.DeleteChatConversationCmd(conversation) as Promise<void>,
+  deleteMeeting: (id: string) =>
+    AppState.DeleteMeetingCmd(id) as Promise<void>,
   renameMeeting: (id: string, title: string) =>
-    invoke<MeetingDetail>("rename_meeting", { id, title }),
+    AppState.RenameMeetingCmd(id, title) as Promise<MeetingDetail>,
   setItemDone: (id: string, itemId: number, done: boolean) =>
-    invoke<MeetingDetail>("set_item_done", { id, itemId, done }),
+    AppState.SetItemDoneCmd(id, itemId, done) as Promise<MeetingDetail>,
   recoverMeeting: (id: string) =>
-    invoke<MeetingDetail>("recover_meeting", { id }),
-  microphones: () => invoke<string[]>("list_microphones"),
+    AppState.RecoverMeetingCmd(id) as Promise<MeetingDetail>,
+  microphones: () => AppState.ListMicrophones() as Promise<string[]>,
   exportMeeting: (id: string) =>
-    invoke<string | null>("export_meeting", { id }),
-  models: () => invoke<FamilyStatus[]>("models_status"),
-  modelsRootPath: () => invoke<string>("models_root_path"),
+    AppState.ExportMeetingCmd(id) as Promise<string | null>,
+  models: () => AppState.ModelsStatusCmd() as Promise<FamilyStatus[]>,
+  modelsRootPath: () => AppState.ModelsRootPath() as Promise<string>,
   installModel: (family: Family) =>
-    invoke<FamilyStatus[]>("install_model", { family }),
+    AppState.InstallModelCmd(family) as Promise<FamilyStatus[]>,
   uninstallModel: (family: Family) =>
-    invoke<FamilyStatus[]>("uninstall_model", { family }),
+    AppState.UninstallModelCmd(family) as Promise<FamilyStatus[]>,
   asrMarket: (query?: string) =>
-    invoke<AsrMarketModel[]>("asr_market", { query: query ?? null }),
-  downloadedMarketModels: () => invoke<string[]>("downloaded_market_models"),
+    AppState.AsrMarketCmd(query ?? null) as Promise<AsrMarketModel[]>,
+  downloadedMarketModels: () =>
+    AppState.DownloadedMarketModelsCmd() as Promise<string[]>,
   downloadMarketModel: (id: string) =>
-    invoke<string[]>("download_market_model", { id }),
+    AppState.DownloadMarketModelCmd(id) as Promise<string[]>,
   removeMarketModel: (id: string) =>
-    invoke<string[]>("remove_market_model", { id }),
+    AppState.RemoveMarketModelCmd(id) as Promise<string[]>,
   pauseMarketDownload: (id: string) =>
-    invoke<void>("pause_market_download", { id }),
+    AppState.PauseMarketDownloadCmd(id) as Promise<void>,
   resumeMarketDownload: (id: string) =>
-    invoke<void>("resume_market_download", { id }),
+    AppState.ResumeMarketDownloadCmd(id) as Promise<void>,
   pauseModelInstall: (family: string) =>
-    invoke<void>("pause_model_install", { family }),
+    AppState.PauseModelInstallCmd(family) as Promise<void>,
   resumeModelInstall: (family: string) =>
-    invoke<void>("resume_model_install", { family }),
+    AppState.ResumeModelInstallCmd(family) as Promise<void>,
   ollamaStatus: (url?: string) =>
-    invoke<OllamaStatus>("ollama_status", { url: url ?? null }),
-  aiModels: () => invoke<AiModel[]>("ai_models"),
+    AppState.OllamaStatusCmd(url ?? null) as Promise<OllamaStatus>,
+  aiModels: () => AppState.AiModelsCmd() as Promise<AiModel[]>,
   aiModelsFor: (settings: Settings) =>
-    invoke<AiModel[]>("ai_models_for", { settings }),
+    AppState.AiModelsForCmd(settings) as Promise<AiModel[]>,
   aiCatalog: (settings: Settings) =>
-    invoke<AgentCatalog>("ai_catalog", { settings }),
+    AppState.AiCatalogCmd(settings) as Promise<AgentCatalog>,
   detectAgents: (commands: string[]) =>
-    invoke<boolean[]>("installed_agents", { commands }),
-  testAi: (settings: Settings) => invoke<string>("test_ai", { settings }),
-  listNotes: () => invoke<Note[]>("list_notes"),
-  saveNote: (note: Note) => invoke<Note>("save_note", { note }),
-  deleteNote: (id: string) => invoke<void>("delete_note", { id }),
-  meetingMarkdown: (id: string) => invoke<string>("meeting_markdown", { id }),
-  noteMarkdown: (id: string) => invoke<string>("note_markdown", { id }),
+    AppState.InstalledAgents(commands) as Promise<boolean[]>,
+  testAi: (settings: Settings) =>
+    AppState.TestAiCmd(settings) as Promise<string>,
+  listNotes: () => AppState.ListNotesCmd() as Promise<Note[]>,
+  saveNote: (note: Note) => AppState.SaveNoteCmd(note) as Promise<Note>,
+  deleteNote: (id: string) => AppState.DeleteNoteCmd(id) as Promise<void>,
+  meetingMarkdown: (id: string) =>
+    AppState.MeetingMarkdownCmd(id) as Promise<string>,
+  noteMarkdown: (id: string) =>
+    AppState.NoteMarkdownCmd(id) as Promise<string>,
   exportNoteHtml: (id: string) =>
-    invoke<string | null>("export_note_html", { id }),
+    AppState.ExportNoteHtmlCmd(id) as Promise<string | null>,
   exportMeetingHtml: (id: string) =>
-    invoke<string | null>("export_meeting_html", { id }),
-  meetingAudio: (id: string) => invoke<string | null>("meeting_audio", { id }),
-  backupFolders: () => invoke<BackupFolder[]>("backup_folders"),
+    AppState.ExportMeetingHtmlCmd(id) as Promise<string | null>,
+  meetingAudio: async (id: string) => {
+    const path = (await AppState.MeetingAudioCmd(id)) as string | null
+    return path ? `/meeting-audio/${id}` : null
+  },
+  backupFolders: () =>
+    AppState.BackupFoldersCmd() as Promise<BackupFolder[]>,
   backupNow: (settings: Settings) =>
-    invoke<BackupResult>("backup_now", { settings }),
+    AppState.BackupNowCmd(settings) as Promise<BackupResult>,
   restoreBackup: (path: string, passphrase?: string) =>
-    invoke<RestoreOutcome>("restore_backup", {
-      path,
-      passphrase: passphrase ?? null,
-    }),
+    AppState.RestoreBackupCmd(path, passphrase ?? null) as Promise<RestoreOutcome>,
 }
 
 export const events = {

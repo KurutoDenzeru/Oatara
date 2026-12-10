@@ -1,6 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from "react"
-import { listen } from "@tauri-apps/api/event"
-import { Effect, EffectState, getCurrentWindow } from "@tauri-apps/api/window"
+import { listen } from "@/lib/events"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
@@ -112,40 +111,13 @@ function DesktopApp() {
 
   useEffect(() => {
     if (!isDesktopShell()) {
+      setMaterialApplied(false)
       return
     }
-    const win = getCurrentWindow()
-    const apply = async () => {
-      if (!materialEnabled) {
-        setMaterialApplied(false)
-        try {
-          await win.clearEffects()
-        } catch {
-          // Nothing was applied; nothing to clear.
-        }
-        return
-      }
-      try {
-        if (os === "macos") {
-          await win.setEffects({
-            effects: [Effect.LiquidGlassRegular, Effect.UnderWindowBackground],
-            state: EffectState.FollowsWindowActiveState,
-          })
-        } else if (os === "windows") {
-          await win.setEffects({ effects: [Effect.Mica, Effect.Acrylic] })
-        } else {
-          setMaterialApplied(false)
-          return
-        }
-        setMaterialApplied(true)
-      } catch (error) {
-        // Denied or unsupported: keep the solid theme.
-        console.warn("Window material unavailable", error)
-        setMaterialApplied(false)
-      }
-    }
-    void apply()
-  }, [materialEnabled, os])
+    // The Go shell sets the native backdrop at window creation (translucent
+    // on macOS). The dataset flag only drives the CSS fallback layering.
+    setMaterialApplied(materialEnabled)
+  }, [materialEnabled])
 
   const { setData: setSettingsData } = settings
   const saveSettings = useCallback(

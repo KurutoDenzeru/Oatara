@@ -19,7 +19,6 @@ import {
   Wand2,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
-import { convertFileSrc } from "@tauri-apps/api/core"
 
 import { ActionFlow } from "@/components/action-flow"
 import { AudioPlayer } from "@/components/audio-player"
@@ -1148,7 +1147,7 @@ export function MeetingView({
             segments={display.segments}
             durationMs={detail.durationMs}
             pace={analytics.pace}
-            audioSrc={audioPath.data ? convertFileSrc(audioPath.data) : null}
+            audioSrc={audioPath.data ?? null}
             words={analytics.words}
             onSelect={(index) => {
               setSelected(index)

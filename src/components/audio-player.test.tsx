@@ -6,9 +6,6 @@ import { AudioPlayer } from "@/components/audio-player"
 
 const mocks = vi.hoisted(() => ({ meetingAudio: vi.fn() }))
 
-vi.mock("@tauri-apps/api/core", () => ({
-  convertFileSrc: (path: string) => `asset://${path}`,
-}))
 
 vi.mock("@/lib/api", () => ({ api: { meetingAudio: mocks.meetingAudio } }))
 
@@ -27,7 +24,7 @@ describe("AudioPlayer", () => {
   })
 
   it("loads the recording and exposes transport controls", async () => {
-    mocks.meetingAudio.mockResolvedValue("/tmp/m1/mixed.wav")
+    mocks.meetingAudio.mockResolvedValue("/meeting-audio/m1")
     render(<AudioPlayer meetingId="m1" seekMs={0} seekKey={0} />)
 
     const play = await screen.findByRole("button", { name: "Play recording" })

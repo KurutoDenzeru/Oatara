@@ -29,7 +29,7 @@ vi.mock("@/lib/api", () => ({
 const listeners = vi.hoisted(
   () => new Map<string, (payload: unknown) => void>()
 )
-vi.mock("@tauri-apps/api/event", () => ({
+vi.mock("@/lib/events", () => ({
   listen: async (
     name: string,
     handler: (event: { payload: string }) => void

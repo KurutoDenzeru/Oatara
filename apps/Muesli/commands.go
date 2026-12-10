@@ -15,6 +15,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // RecordingStatus mirrors the Rust payload.
@@ -83,6 +85,8 @@ type AppState struct {
 	TrayRefresh func(recording bool)
 	// MainWindow shows the main window; set from main.
 	MainWindow func()
+	// Dialog shows save dialogs; set from main.
+	Dialog *application.DialogManager
 
 	chatCancelsMu sync.Mutex
 	chatCancels   map[string]*atomic.Bool

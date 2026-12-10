@@ -25,7 +25,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { listen } from "@tauri-apps/api/event"
+import { listen } from "@/lib/events"
 import { api, events } from "@/lib/api"
 import type { ChatSource, Settings } from "@/lib/types"
 import { applyProviderSelection } from "@/lib/ai"

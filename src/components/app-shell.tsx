@@ -17,7 +17,7 @@ import {
   Trash2,
   Plus,
 } from "lucide-react"
-import { listen } from "@tauri-apps/api/event"
+import { listen } from "@/lib/events"
 import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
 

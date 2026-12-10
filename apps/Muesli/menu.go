@@ -144,6 +144,7 @@ type PanelController struct {
 func CreatePanel(app *application.App) *PanelController {
 	panel := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:         "Muesli",
+		Name:          "panel",
 		Width:         panelWidth,
 		Height:        panelHeight,
 		Frameless:     true,

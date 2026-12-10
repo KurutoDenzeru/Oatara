@@ -51,7 +51,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import { listen } from "@tauri-apps/api/event"
+import { listen } from "@/lib/events"
 import { toast } from "sonner"
 
 import { useQuery } from "@/hooks/use-query"

@@ -41,7 +41,7 @@ import { useTranslation } from "react-i18next"
 import { MuesliMark } from "@/components/muesli-mark"
 import { useTheme } from "@/components/theme-provider"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { open } from "@tauri-apps/plugin-dialog"
+import { Dialogs } from "@wailsio/runtime"
 
 import {
   BrandIcon,
@@ -527,13 +527,14 @@ export function SettingsView({
   }, [])
 
   const chooseBackupFolder = useCallback(async () => {
-    const selected = await open({
-      directory: true,
-      multiple: false,
-      title: t("settings.backupChooseFolder"),
+    const selected = await Dialogs.OpenFile({
+      Title: t("settings.backupChooseFolder"),
+      CanChooseDirectories: true,
+      CanCreateDirectories: true,
     })
-    if (typeof selected === "string") {
-      patchBackup({ folder: selected })
+    const [first] = selected
+    if (typeof first === "string") {
+      patchBackup({ folder: first })
     }
   }, [patchBackup, t])
 
@@ -567,13 +568,13 @@ export function SettingsView({
   }, [draft, onSave, t])
 
   const chooseRestore = useCallback(async () => {
-    const selected = await open({
-      multiple: false,
-      title: t("settings.backupChooseFile"),
-      filters: [{ name: "Muesli backup", extensions: ["zip"] }],
+    const selected = await Dialogs.OpenFile({
+      Title: t("settings.backupChooseFile"),
+      Filters: [{ DisplayName: "Muesli backup", Pattern: "*.zip" }],
     })
-    if (typeof selected === "string") {
-      setRestorePath(selected)
+    const [first] = selected
+    if (typeof first === "string") {
+      setRestorePath(first)
     }
   }, [t])
 

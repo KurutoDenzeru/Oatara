@@ -1,11 +1,8 @@
-import { isTauri } from "@tauri-apps/api/core"
-
 /**
- * True inside the Tauri webview, false in a plain browser or jsdom.
+ * True inside the Wails webview, false in a plain browser or jsdom.
  *
- * The official check reads `window.isTauri`, which Tauri injects before the app
- * scripts run. The second check keeps older shells and the dev fixture working.
+ * The Wails runtime installs `window._wails` before the app scripts run.
  */
 export function isDesktopShell(): boolean {
-  return isTauri() || "__TAURI_INTERNALS__" in window
+  return typeof window !== "undefined" && "_wails" in window
 }
