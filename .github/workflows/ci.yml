@@ -39,7 +39,7 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
-      - uses: actions/setup-go@40f1582b8be1f6a7a5b309b5771e90e5029e0ea8 # v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: apps/Muesli/go.mod
           cache-dependency-path: apps/Muesli/go.sum
@@ -60,7 +60,7 @@ jobs:
         with:
           persist-credentials: false
           submodules: recursive
-      - uses: actions/setup-go@40f1582b8be1f6a7a5b309b5771e90e5029e0ea8 # v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: apps/Muesli/go.mod
           cache-dependency-path: apps/Muesli/go.sum
