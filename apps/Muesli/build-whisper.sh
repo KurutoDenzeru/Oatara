@@ -18,7 +18,7 @@ if [ ! -f "$_whisper_root/build_go/src/libwhisper.a" ]; then
 		# Without this cmake picks the Visual Studio generator and emits
 		# .lib files under a Release subdir the Go linker cannot find.
 		cmake -S "$_whisper_root" -B "$_whisper_root/build_go" \
-			-G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF >/dev/null
+			-G "MinGW Makefiles" -DGGML_OPENMP=OFF -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF >/dev/null
 		;;
 	*)
 		cmake -S "$_whisper_root" -B "$_whisper_root/build_go" \
