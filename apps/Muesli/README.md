@@ -13,6 +13,7 @@ Issue: https://github.com/KurutoDenzeru/Muesli/issues/16
 - Summary ported: `summary.go`, `providers.go`, `effective.go`. Ollama, OpenAI, Responses, Anthropic, and Gemini clients included.
 - Semantic embedder ported: `embedder.go`, `tokenizer.go`, `semantic_service.go`. ONNX Runtime downloads into the data folder. Index persists as JSON vectors.
 - ACP ported: `acp.go` runs agents over stdio JSON-RPC with streamed deltas, tool traces, model and effort options, and empty-answer retry.
+- MCP ported: `mcp.go` serves tools over stdio with `--mcp`. Protocol 2024-11-05, four read tools.
 
 ## Run
 
@@ -38,7 +39,7 @@ wails3 dev
 ## Phases
 
 1. Shell spike — done. Window, embed, identity.
-2. Core services in Go — settings, store, audio, STT, summary, semantic, and ACP done. Backup and MCP remain. macOS system audio, GGML, market, and diarization remain.
+2. Core services in Go — settings, store, audio, STT, summary, semantic, ACP, and MCP done. Backup remains. macOS system audio, GGML, market, and diarization remain.
 3. OS integration — menus, tray, calendar, permissions, detection, notifications.
 4. Frontend parity — bindings replace Tauri `invoke`; asset serving replaces `protocol-asset`.
 5. Data migration — existing DB/settings/meetings/models migrate in place.

@@ -4,8 +4,8 @@ import (
 	"embed"
 	"log"
 	"os"
-	"time"
 	"path/filepath"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -32,6 +32,9 @@ func appDataDir() string {
 }
 
 func main() {
+	if code := MaybeRunMCP(os.Args[1:]); code >= 0 {
+		os.Exit(code)
+	}
 	dataDir := appDataDir()
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		log.Fatal(err)
