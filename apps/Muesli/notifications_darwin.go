@@ -11,16 +11,25 @@ package main
 
 static void muesliNotify(const char *title, const char *body) {
 	@autoreleasepool {
-		UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
-		[center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
-			completionHandler:nil];
-		UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
-		content.title = [NSString stringWithUTF8String:title];
-		content.body = [NSString stringWithUTF8String:body];
-		content.sound = [UNNotificationSound defaultSound];
-		NSString *identifier = [NSString stringWithFormat:@"muesli-%f", [[NSDate date] timeIntervalSince1970]];
-		UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:identifier content:content trigger:nil];
-		[center addNotificationRequest:request withCompletionHandler:nil];
+		// Bare binaries (go test, wails dev) run without an app bundle.
+		// UNUserNotificationCenter aborts the process there instead of
+		// returning an error, so skip delivery when no identity exists.
+		NSString *bundleID = [NSBundle mainBundle].bundleIdentifier;
+		if (bundleID == nil || bundleID.length == 0) return;
+		@try {
+			UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
+			[center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
+				completionHandler:nil];
+			UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
+			content.title = [NSString stringWithUTF8String:title];
+			content.body = [NSString stringWithUTF8String:body];
+			content.sound = [UNNotificationSound defaultSound];
+			NSString *identifier = [NSString stringWithFormat:@"muesli-%f", [[NSDate date] timeIntervalSince1970]];
+			UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:identifier content:content trigger:nil];
+			[center addNotificationRequest:request withCompletionHandler:nil];
+		} @catch (NSException *exception) {
+			// Delivery failure stays silent, same as the Rust helper.
+		}
 	}
 }
 */

@@ -306,6 +306,15 @@ func (s *AppState) autoFinish(id string) bool {
 		return false
 	}
 	go func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				_ = s.withStore(func(st *Store) error {
+					return st.SetError(id, fmt.Sprintf("Transcription failed: %v", recovered))
+				})
+				s.emit("summary:done", map[string]any{"meetingId": id})
+				s.emit("meetings:changed", nil)
+			}
+		}()
 		detail, err := s.runPipeline(id)
 		if err == nil {
 			s.notify("Notes ready", fmt.Sprintf("%s is transcribed and summarized.", detail.Title))

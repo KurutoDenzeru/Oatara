@@ -543,6 +543,10 @@ func (s *AppState) DeleteRecipeCmd(id string) ([]Recipe, error) {
 // --- Misc commands ---
 
 func (s *AppState) Platform() string {
+	// The frontend compares against the Tauri-era names: macos, not darwin.
+	if runtime.GOOS == "darwin" {
+		return "macos"
+	}
 	return runtime.GOOS
 }
 
