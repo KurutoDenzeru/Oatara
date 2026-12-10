@@ -74,15 +74,15 @@ no bundled browser.
 git clone https://github.com/KurutoDenzeru/Muesli.git
 cd Muesli
 bun install
-source apps/Muesli/build-whisper.sh
-cd apps/Muesli && wails3 dev
+source ./build-whisper.sh
+wails3 dev
 ```
 
 Release build:
 
 ```bash
-source apps/Muesli/build-whisper.sh
-cd apps/Muesli && wails3 build
+source ./build-whisper.sh
+wails3 build
 ```
 
 The release app is unsigned. macOS asks for confirmation the first time you open
@@ -155,7 +155,7 @@ bun run lint          # oxlint, the oxc linter
 bun run format        # oxfmt, the oxc formatter
 bun run format:check  # fail when a file is unformatted
 bun run typecheck     # tsc -b, the project build check
-source apps/Muesli/build-whisper.sh && go test ./...   # in apps/Muesli
+source ./build-whisper.sh && go test ./...
 ```
 
 The frontend tests mock the desktop bindings, so they run without the Go backend.
@@ -195,7 +195,8 @@ src/                          React UI
   lib/api.ts                  Typed wrappers for every desktop command
   lib/analytics.ts            Chart and flow derivation, unit tested
   i18n/                       English and Spanish strings
-apps/Muesli/                  Go desktop shell (Wails v3)
+main.go, build/              Go desktop shell (Wails v3): window, menus,
+                              tray panel, build config, packaging tasks
   audio, recorder, mix        Microphone and system audio per OS
                               (ScreenCaptureKit, WASAPI loopback, PulseAudio
                               monitor), resampler, WAV writer, recorder
@@ -219,7 +220,7 @@ docs/                         README banner
 Security reports go through [SECURITY.md](./SECURITY.md), not public issues.
 
 Issues and pull requests are welcome. Run `bun run lint`, `bun run test`, and
-`go test ./...` in `apps/Muesli` before you open one.
+`go test ./...` before you open one.
 
 ## ⚖️ License
 

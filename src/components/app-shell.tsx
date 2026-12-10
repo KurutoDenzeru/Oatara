@@ -291,25 +291,7 @@ export function AppShell({
         <header
           data-tauri-drag-region
           className="flex h-9 shrink-0 items-center gap-2 pr-3 pl-[84px]"
-        >
-          <IconButton
-            label={collapsed ? t("nav.expand") : t("nav.collapse")}
-            onClick={onToggleSidebar}
-            className="-ms-1 shrink-0 hover:bg-accent hover:text-foreground"
-          >
-            {collapsed ? (
-              <PanelLeftOpen
-                className="size-4 rtl:-scale-x-100"
-                strokeWidth={1.75}
-              />
-            ) : (
-              <PanelLeftClose
-                className="size-4 rtl:-scale-x-100"
-                strokeWidth={1.75}
-              />
-            )}
-          </IconButton>
-        </header>
+        />
 
         <div className="flex min-h-0 flex-1">
           <aside
@@ -321,7 +303,7 @@ export function AppShell({
             <div
               className={cn(
                 "flex items-center gap-2.5 pt-3 pb-4",
-                collapsed ? "justify-center" : "px-4"
+                collapsed ? "flex-col justify-center gap-1" : "px-4"
               )}
             >
               <MuesliMark className={collapsed ? "size-9" : "size-8"} />
@@ -335,6 +317,23 @@ export function AppShell({
                   </div>
                 </div>
               )}
+              <IconButton
+                label={collapsed ? t("nav.expand") : t("nav.collapse")}
+                onClick={onToggleSidebar}
+                className="shrink-0 text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+              >
+                {collapsed ? (
+                  <PanelLeftOpen
+                    className="size-4 rtl:-scale-x-100"
+                    strokeWidth={1.75}
+                  />
+                ) : (
+                  <PanelLeftClose
+                    className="size-4 rtl:-scale-x-100"
+                    strokeWidth={1.75}
+                  />
+                )}
+              </IconButton>
             </div>
 
             <div className="px-2 pb-1">

@@ -1,5 +1,0 @@
-bin/
-frontend/dist/*
-!frontend/dist/.gitkeep
-.task/
-third_party/whisper.cpp/build_go/

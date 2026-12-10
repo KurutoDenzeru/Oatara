@@ -47,12 +47,12 @@ describe("AppShell", () => {
     expect(onToggleSidebar).toHaveBeenCalled()
   })
 
-  it("keeps the toggle in the header", () => {
+  it("keeps the toggle in the sidebar", () => {
     render(<AppShell {...props()} />)
 
     const toggle = screen.getByRole("button", { name: "Collapse sidebar" })
-    expect(toggle.closest("header")).not.toBeNull()
-    expect(toggle.closest("aside")).toBeNull()
+    expect(toggle.closest("aside")).not.toBeNull()
+    expect(toggle.closest("header")).toBeNull()
   })
 
   it("keeps nav names while collapsed", () => {

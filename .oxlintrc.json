@@ -13,7 +13,7 @@
   },
   "ignorePatterns": [
     "dist",
-    "apps/Muesli/third_party/**",
+    "third_party/**",
     "src/lib/bindings/**",
     "node_modules",
     "src/components/ui/**",
