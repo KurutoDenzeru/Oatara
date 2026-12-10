@@ -8,7 +8,7 @@ Issue: https://github.com/KurutoDenzeru/Muesli/issues/16
 - Branch: `wails-migration`
 - Shell builds and launches. Frontend embed serves the React app.
 - Phase 2 started. `settings.go` and `store.go` hold real services.
-- Bindings: `GetSettings`, `SaveSettings`, `ListMeetings`, `GetMeeting`, `ListFolders`.
+- Audio ported: `wav.go`, `resample.go`, `mix.go`, `recorder.go`, mic capture via miniaudio. macOS system audio pending.
 
 ## Run
 
@@ -34,7 +34,7 @@ wails3 dev
 ## Phases
 
 1. Shell spike — done. Window, embed, identity.
-2. Core services in Go — settings and store done. Audio, STT, semantic, summary, backup, ACP, MCP remain.
+2. Core services in Go — settings, store, and audio done. STT, semantic, summary, backup, ACP, MCP remain. macOS system audio (ScreenCaptureKit) remains.
 3. OS integration — menus, tray, calendar, permissions, detection, notifications.
 4. Frontend parity — bindings replace Tauri `invoke`; asset serving replaces `protocol-asset`.
 5. Data migration — existing DB/settings/meetings/models migrate in place.

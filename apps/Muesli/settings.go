@@ -19,10 +19,10 @@ const keyringService = "com.muesli.app"
 const secretPreserve = "__muesli_keychain__"
 
 type Recipe struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
 	Instructions string `json:"instructions"`
-	Builtin  bool   `json:"builtin"`
+	Builtin      bool   `json:"builtin"`
 }
 
 type FavoriteModel struct {
@@ -40,29 +40,29 @@ type CustomProvider struct {
 }
 
 type BackupSettings struct {
-	Destination    string  `json:"destination"`
-	Folder         string  `json:"folder"`
-	IncludeAudio   bool    `json:"includeAudio"`
-	WebDAVURL      string  `json:"webdavUrl"`
-	WebDAVUsername string  `json:"webdavUsername"`
-	WebDAVPassword string  `json:"webdavPassword"`
-	WebDAVPath     string  `json:"webdavPath"`
-	S3Endpoint     string  `json:"s3Endpoint"`
-	S3Region       string  `json:"s3Region"`
-	S3Bucket       string  `json:"s3Bucket"`
-	S3AccessKey    string  `json:"s3AccessKey"`
-	S3Secret       string  `json:"s3Secret"`
-	S3Prefix       string  `json:"s3Prefix"`
-	S3PathStyle    bool    `json:"s3PathStyle"`
-	GithubOwner    string  `json:"githubOwner"`
-	GithubRepo     string  `json:"githubRepo"`
-	GithubBranch   string  `json:"githubBranch"`
-	GithubToken    string  `json:"githubToken"`
-	GithubPath     string  `json:"githubPath"`
-	LastBackupAt   *string `json:"lastBackupAt"`
+	Destination      string  `json:"destination"`
+	Folder           string  `json:"folder"`
+	IncludeAudio     bool    `json:"includeAudio"`
+	WebDAVURL        string  `json:"webdavUrl"`
+	WebDAVUsername   string  `json:"webdavUsername"`
+	WebDAVPassword   string  `json:"webdavPassword"`
+	WebDAVPath       string  `json:"webdavPath"`
+	S3Endpoint       string  `json:"s3Endpoint"`
+	S3Region         string  `json:"s3Region"`
+	S3Bucket         string  `json:"s3Bucket"`
+	S3AccessKey      string  `json:"s3AccessKey"`
+	S3Secret         string  `json:"s3Secret"`
+	S3Prefix         string  `json:"s3Prefix"`
+	S3PathStyle      bool    `json:"s3PathStyle"`
+	GithubOwner      string  `json:"githubOwner"`
+	GithubRepo       string  `json:"githubRepo"`
+	GithubBranch     string  `json:"githubBranch"`
+	GithubToken      string  `json:"githubToken"`
+	GithubPath       string  `json:"githubPath"`
+	LastBackupAt     *string `json:"lastBackupAt"`
 	LastBackupDetail *string `json:"lastBackupDetail"`
-	Passphrase     string  `json:"passphrase"`
-	PassphraseHint string  `json:"passphraseHint"`
+	Passphrase       string  `json:"passphrase"`
+	PassphraseHint   string  `json:"passphraseHint"`
 }
 
 func defaultBackup() BackupSettings {
@@ -78,55 +78,55 @@ func defaultBackup() BackupSettings {
 }
 
 type Settings struct {
-	UILanguage             string           `json:"uiLanguage"`
-	MeetingLanguage        string           `json:"meetingLanguage"`
-	ForceFamily            *string          `json:"forceFamily"`
-	OllamaURL              string           `json:"ollamaUrl"`
-	OllamaModel            string           `json:"ollamaModel"`
-	AIProvider             string           `json:"aiProvider"`
-	AIBaseURL              string           `json:"aiBaseUrl"`
-	LMStudioURL            string           `json:"lmStudioUrl"`
-	AIAPIKey               string           `json:"aiApiKey"`
-	AIModel                string           `json:"aiModel"`
-	AIACPCommand           string           `json:"aiAcpCommand"`
-	CustomProviders        []CustomProvider `json:"customProviders"`
-	ActiveCustomProviderID *string          `json:"activeCustomProviderId"`
-	EnabledAgents          []string         `json:"enabledAgents"`
-	AgentsConfigured       bool             `json:"agentsConfigured"`
-	FavoriteModels         []FavoriteModel  `json:"favoriteModels"`
-	ThinkingEffort         string           `json:"thinkingEffort"`
-	RecordMic              bool             `json:"recordMic"`
-	RecordSystem           bool             `json:"recordSystem"`
-	MicDevice              *string          `json:"micDevice"`
-	ConsentSeen            bool             `json:"consentSeen"`
-	Onboarded              bool             `json:"onboarded"`
-	LiveTranscript         bool             `json:"liveTranscript"`
-	Recipes                []Recipe         `json:"recipes"`
-	WindowStyle            string           `json:"windowStyle"`
-	Accent                 string           `json:"accent"`
-	FontSize               string           `json:"fontSize"`
-	ChatWidth              string           `json:"chatWidth"`
-	DyslexicFont           bool             `json:"dyslexicFont"`
-	HighContrast           bool             `json:"highContrast"`
-	ReduceMotion           bool             `json:"reduceMotion"`
-	Backup                 BackupSettings   `json:"backup"`
-	CalendarEnabled        bool             `json:"calendarEnabled"`
-	CalendarIDs            []string         `json:"calendarIds"`
-	CalendarReminderMinutes int64           `json:"calendarReminderMinutes"`
+	UILanguage              string           `json:"uiLanguage"`
+	MeetingLanguage         string           `json:"meetingLanguage"`
+	ForceFamily             *string          `json:"forceFamily"`
+	OllamaURL               string           `json:"ollamaUrl"`
+	OllamaModel             string           `json:"ollamaModel"`
+	AIProvider              string           `json:"aiProvider"`
+	AIBaseURL               string           `json:"aiBaseUrl"`
+	LMStudioURL             string           `json:"lmStudioUrl"`
+	AIAPIKey                string           `json:"aiApiKey"`
+	AIModel                 string           `json:"aiModel"`
+	AIACPCommand            string           `json:"aiAcpCommand"`
+	CustomProviders         []CustomProvider `json:"customProviders"`
+	ActiveCustomProviderID  *string          `json:"activeCustomProviderId"`
+	EnabledAgents           []string         `json:"enabledAgents"`
+	AgentsConfigured        bool             `json:"agentsConfigured"`
+	FavoriteModels          []FavoriteModel  `json:"favoriteModels"`
+	ThinkingEffort          string           `json:"thinkingEffort"`
+	RecordMic               bool             `json:"recordMic"`
+	RecordSystem            bool             `json:"recordSystem"`
+	MicDevice               *string          `json:"micDevice"`
+	ConsentSeen             bool             `json:"consentSeen"`
+	Onboarded               bool             `json:"onboarded"`
+	LiveTranscript          bool             `json:"liveTranscript"`
+	Recipes                 []Recipe         `json:"recipes"`
+	WindowStyle             string           `json:"windowStyle"`
+	Accent                  string           `json:"accent"`
+	FontSize                string           `json:"fontSize"`
+	ChatWidth               string           `json:"chatWidth"`
+	DyslexicFont            bool             `json:"dyslexicFont"`
+	HighContrast            bool             `json:"highContrast"`
+	ReduceMotion            bool             `json:"reduceMotion"`
+	Backup                  BackupSettings   `json:"backup"`
+	CalendarEnabled         bool             `json:"calendarEnabled"`
+	CalendarIDs             []string         `json:"calendarIds"`
+	CalendarReminderMinutes int64            `json:"calendarReminderMinutes"`
 }
 
 func defaultSettings() Settings {
 	def := "default"
 	return Settings{
-		UILanguage:             "en",
-		MeetingLanguage:        "en",
-		OllamaURL:              "http://127.0.0.1:11434",
-		OllamaModel:            "llama3.2",
-		AIProvider:             "openai",
-		AIBaseURL:              "https://api.openai.com/v1",
-		AIModel:                "gpt-4o-mini",
-		LMStudioURL:            "http://127.0.0.1:1234/v1",
-		AIACPCommand:           "npx -y @agentclientprotocol/claude-agent-acp",
+		UILanguage:      "en",
+		MeetingLanguage: "en",
+		OllamaURL:       "http://127.0.0.1:11434",
+		OllamaModel:     "llama3.2",
+		AIProvider:      "openai",
+		AIBaseURL:       "https://api.openai.com/v1",
+		AIModel:         "gpt-4o-mini",
+		LMStudioURL:     "http://127.0.0.1:1234/v1",
+		AIACPCommand:    "npx -y @agentclientprotocol/claude-agent-acp",
 		CustomProviders: []CustomProvider{{
 			ID:      "default",
 			Name:    "Custom provider",

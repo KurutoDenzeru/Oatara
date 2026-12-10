@@ -42,11 +42,11 @@ type MeetingListItem struct {
 }
 
 type TranscriptSegment struct {
-	Index    int64  `json:"index"`
-	StartMs  int64  `json:"startMs"`
-	EndMs    int64  `json:"endMs"`
-	Speaker  string `json:"speaker"`
-	Text     string `json:"text"`
+	Index   int64  `json:"index"`
+	StartMs int64  `json:"startMs"`
+	EndMs   int64  `json:"endMs"`
+	Speaker string `json:"speaker"`
+	Text    string `json:"text"`
 }
 
 type MeetingItem struct {
@@ -59,23 +59,23 @@ type MeetingItem struct {
 }
 
 type MeetingDetail struct {
-	ID              string            `json:"id"`
-	FolderID        *string           `json:"folderId"`
-	Title           string            `json:"title"`
-	StartedAt       string            `json:"startedAt"`
-	EndedAt         *string           `json:"endedAt"`
-	DurationMs      int64             `json:"durationMs"`
-	Language        string            `json:"language"`
-	Model           *string           `json:"model"`
-	Status          string            `json:"status"`
-	Summary         *string           `json:"summary"`
-	EnhancedSummary *string           `json:"enhancedSummary"`
-	Error           *string           `json:"error"`
-	App             *string           `json:"app"`
-	UserNotes       string            `json:"userNotes"`
-	Speakers        map[string]string `json:"speakers"`
-	AudioPresent    bool              `json:"audioPresent"`
-	CanRecover      bool              `json:"canRecover"`
+	ID              string              `json:"id"`
+	FolderID        *string             `json:"folderId"`
+	Title           string              `json:"title"`
+	StartedAt       string              `json:"startedAt"`
+	EndedAt         *string             `json:"endedAt"`
+	DurationMs      int64               `json:"durationMs"`
+	Language        string              `json:"language"`
+	Model           *string             `json:"model"`
+	Status          string              `json:"status"`
+	Summary         *string             `json:"summary"`
+	EnhancedSummary *string             `json:"enhancedSummary"`
+	Error           *string             `json:"error"`
+	App             *string             `json:"app"`
+	UserNotes       string              `json:"userNotes"`
+	Speakers        map[string]string   `json:"speakers"`
+	AudioPresent    bool                `json:"audioPresent"`
+	CanRecover      bool                `json:"canRecover"`
 	Segments        []TranscriptSegment `json:"segments"`
 	Items           []MeetingItem       `json:"items"`
 }
