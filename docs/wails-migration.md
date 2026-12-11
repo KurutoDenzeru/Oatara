@@ -1,7 +1,9 @@
 # Muesli on Wails (migration branch)
 
-The repo root is the single Wails v3 project: `main.go`, `go.mod`, `build/`, and `Taskfile.yml` sit beside the React frontend.
-This matches the Wails scaffold and the surveyed mature projects (Tetiva, WireGuide, CatDB, VidGlyph, Seven Player, and the official examples). Two of fifteen surveyed repos nest the shell under `desktop/` because they also ship mobile or server targets. Muesli ships desktop only, so the root layout stays.
+Root layout per https://wails.io/guides/dev/project-structure/ and https://wails.io/quick-start/first-app/:
+`main.go`, `go.mod`, `build/`, and `Taskfile.yml` at the repo root beside the frontend.
+Survey of 15 mature Wails v3 projects (Tetiva, WireGuide, CatDB, VidGlyph, Seven Player, kite-desktop, and others): thirteen keep the shell at root. Two nest under `desktop/` because they also ship mobile or server targets.
+Deviations from the guide: `config.yml` lives at `build/config.yml` instead of the root (the scaffold default our taskfiles and dev command already use), and the frontend source sits at root `src/` instead of `frontend/src/` (VidGlyph keeps the same shape). Output still lands in `frontend/dist/`, which the embed reads.
 Issue: https://github.com/KurutoDenzeru/Muesli/issues/16
 
 ## Status
