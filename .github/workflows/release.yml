@@ -48,9 +48,9 @@ jobs:
             ~/.bun/install/cache
             ~/.cache/go-build
             third_party/whisper.cpp/build_go
-          key: release-${{ matrix.os }}-${{ hashFiles('bun.lock', 'go.mod', 'go.sum', 'build-whisper.sh') }}-${{ github.sha }}
+          key: release-${{ matrix.os }}-${{ hashFiles('bun.lock', 'go.mod', 'go.sum', 'scripts/build-whisper.sh') }}-${{ github.sha }}
           restore-keys: |
-            release-${{ matrix.os }}-${{ hashFiles('bun.lock', 'go.mod', 'go.sum', 'build-whisper.sh') }}-
+            release-${{ matrix.os }}-${{ hashFiles('bun.lock', 'go.mod', 'go.sum', 'scripts/build-whisper.sh') }}-
       - name: Linux Wails dependencies
         if: runner.os == 'Linux'
         run: |
@@ -76,7 +76,7 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then
             export PATH="/c/msys64/mingw64/bin:$PATH"
           fi
-          source ./build-whisper.sh
+          source ./scripts/build-whisper.sh
       - name: Build frontend and app
         shell: bash
         env:
@@ -85,7 +85,7 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then
             export PATH="/c/msys64/mingw64/bin:$PATH"
           fi
-          source ./build-whisper.sh
+          source ./scripts/build-whisper.sh
           export PATH="$PATH:$(go env GOPATH)/bin"
           wails3 build
       - name: Package app
@@ -96,7 +96,7 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then
             export PATH="/c/Program Files (x86)/NSIS:/c/msys64/mingw64/bin:$PATH"
           fi
-          source ./build-whisper.sh
+          source ./scripts/build-whisper.sh
           export PATH="$PATH:$(go env GOPATH)/bin"
           wails3 package
       - uses: actions/cache/save@v6
@@ -107,7 +107,7 @@ jobs:
             ~/.bun/install/cache
             ~/.cache/go-build
             third_party/whisper.cpp/build_go
-          key: release-${{ matrix.os }}-${{ hashFiles('bun.lock', 'go.mod', 'go.sum', 'build-whisper.sh') }}-${{ github.sha }}
+          key: release-${{ matrix.os }}-${{ hashFiles('bun.lock', 'go.mod', 'go.sum', 'scripts/build-whisper.sh') }}-${{ github.sha }}
       - name: Sign exe and installer (Windows)
         if: runner.os == 'Windows' && inputs.sign == true && env.HAS_WINDOWS_CERT == 'true'
         shell: pwsh

@@ -114,6 +114,8 @@
     "noResults": "이 검색과 일치하는 항목이 없습니다.",
     "open": "열기",
     "delete": "삭제",
+    "selected": "{{count}}개 선택됨",
+    "deleteSelectedBody": "선택한 {{count}}개의 회의를 삭제할까요? 이 작업은 되돌릴 수 없습니다.",
     "deleteTitle": "이 회의를 삭제할까요?",
     "deleteBody": "오디오, 전사본, 노트가 이 Mac에서 제거됩니다.",
     "summary": "회의 {{count}}개 · {{duration}} 캡처됨",
@@ -754,7 +756,11 @@
     "recent": "최근",
     "empty": "아직 회의가 없습니다.",
     "micLevel": "마이크",
-    "openApp": "앱 열기"
+    "openApp": "앱 열기",
+    "headline": "대화를 캡처하세요.",
+    "subhead": "마이크와 시스템 오디오를 이 기기에서 전사합니다.",
+    "hint": "오디오는 이 기기를 떠나지 않습니다.",
+    "quit": "종료"
   },
   "folders": {
     "title": "태그",

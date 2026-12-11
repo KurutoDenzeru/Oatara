@@ -27,11 +27,17 @@ export function AudioPlayer({
   meetingId,
   seekMs,
   seekKey,
+  onTimeMs,
+  onPlayingChange,
 }: {
   meetingId: string
   /** Jump target in milliseconds. Changes when `seekKey` changes. */
   seekMs: number
   seekKey: number
+  /** Playback head in milliseconds, reported as it moves. */
+  onTimeMs?: (ms: number) => void
+  /** Playback flag, true while audio plays. */
+  onPlayingChange?: (playing: boolean) => void
 }) {
   const { t } = useTranslation()
   const [path, setPath] = useState<string | null>(null)
@@ -61,6 +67,14 @@ export function AudioPlayer({
     src,
     onError: () => setError(t("meeting.audioBlocked")),
   })
+
+  useEffect(() => {
+    onTimeMs?.(Math.round(player.currentTime * 1000))
+  }, [player.currentTime, onTimeMs])
+
+  useEffect(() => {
+    onPlayingChange?.(player.playing)
+  }, [player.playing, onPlayingChange])
   const playerRef = useRef(player)
   useEffect(() => {
     playerRef.current = player

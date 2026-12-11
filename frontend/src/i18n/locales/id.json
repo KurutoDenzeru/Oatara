@@ -114,6 +114,8 @@
     "noResults": "Tidak ada yang cocok dengan pencarian itu.",
     "open": "Buka",
     "delete": "Hapus",
+    "selected": "{{count}} dipilih",
+    "deleteSelectedBody": "Hapus {{count}} rapat yang dipilih? Tindakan ini tidak dapat dibatalkan.",
     "deleteTitle": "Hapus rapat ini?",
     "deleteBody": "Audio, transkrip, dan catatan dihapus dari Mac ini.",
     "summary": "{{count}} rapat · {{duration}} tertangkap",
@@ -754,7 +756,11 @@
     "recent": "Terbaru",
     "empty": "Belum ada rapat.",
     "micLevel": "Mik",
-    "openApp": "Buka aplikasi"
+    "openApp": "Buka aplikasi",
+    "headline": "Rekam percakapan ini.",
+    "subhead": "Audio mikrofon dan sistem, ditranskripsikan di perangkat ini.",
+    "hint": "Audio tidak pernah meninggalkan perangkat ini.",
+    "quit": "Keluar"
   },
   "folders": {
     "title": "Tag",

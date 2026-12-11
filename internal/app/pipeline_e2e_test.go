@@ -13,7 +13,7 @@ import (
 //
 // Run locally with:
 //
-//	source apps/Muesli/build-whisper.sh
+//	source scripts/build-whisper.sh
 //	MUESLI_TEST_PIPELINE=1 MUESLI_TEST_MODELS_ROOT=/path/to/models go test -run TestPipelineRecordStopE2E -v .
 func TestPipelineRecordStopE2E(t *testing.T) {
 	if os.Getenv("MUESLI_TEST_PIPELINE") == "" {

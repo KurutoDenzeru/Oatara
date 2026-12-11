@@ -114,6 +114,8 @@
     "noResults": "没有符合该搜索条件的内容。",
     "open": "打开",
     "delete": "删除",
+    "selected": "已选 {{count}} 个",
+    "deleteSelectedBody": "删除所选 {{count}} 个会议？此操作无法撤销。",
     "deleteTitle": "删除此会议？",
     "deleteBody": "音频、转写稿和笔记将从这台 Mac 中移除。",
     "summary": "{{count}} 场会议 · 已录制 {{duration}}",
@@ -754,7 +756,11 @@
     "recent": "最近",
     "empty": "尚无会议。",
     "micLevel": "麦克风",
-    "openApp": "打开应用"
+    "openApp": "打开应用",
+    "headline": "记录这次对话。",
+    "subhead": "麦克风和系统音频，在本设备上转写。",
+    "hint": "音频永远不会离开这台设备。",
+    "quit": "退出"
   },
   "folders": {
     "title": "标签",

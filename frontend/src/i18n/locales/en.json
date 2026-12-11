@@ -114,6 +114,8 @@
     "noResults": "Nothing matches that search.",
     "open": "Open",
     "delete": "Delete",
+    "selected": "{{count}} selected",
+    "deleteSelectedBody": "Delete {{count}} selected meetings? This action cannot be undone.",
     "deleteTitle": "Delete this meeting?",
     "deleteBody": "The audio, transcript, and notes are removed from this Mac.",
     "summary": "{{count}} meetings · {{duration}} captured",
@@ -754,7 +756,11 @@
     "recent": "Recent",
     "empty": "No meetings yet.",
     "micLevel": "Mic",
-    "openApp": "Open app"
+    "openApp": "Open app",
+    "headline": "Capture the conversation.",
+    "subhead": "Microphone and system audio, transcribed on this device.",
+    "hint": "Audio never leaves this device.",
+    "quit": "Quit"
   },
   "folders": {
     "title": "Tags",

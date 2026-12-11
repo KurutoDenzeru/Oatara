@@ -231,10 +231,11 @@ function Inline({
     const cut = text.search(/\S+$/)
     const head = cut > 0 ? text.slice(0, cut) : ""
     const tail = cut > 0 ? text.slice(cut) : text
+    const wordIndex = head ? head.split(/\s+/).filter(Boolean).length : 0
     return (
       <>
         {head ? <Inline text={head} /> : null}
-        <span key={tail.length} className="animate-stream">
+        <span key={wordIndex} className="animate-stream">
           <Inline text={tail} />
         </span>
       </>

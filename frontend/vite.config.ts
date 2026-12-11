@@ -28,5 +28,8 @@ export default defineConfig({
     outDir: "dist",
     target: "safari13",
     sourcemap: false,
+    // The local desktop bundle intentionally includes the full editor,
+    // charts, and Mermaid runtime. Warn only on growth beyond that core.
+    chunkSizeWarningLimit: 2100,
   },
 })

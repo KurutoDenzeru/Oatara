@@ -114,6 +114,8 @@
     "noResults": "Không có gì khớp với tìm kiếm đó.",
     "open": "Mở",
     "delete": "Xóa",
+    "selected": "Đã chọn {{count}}",
+    "deleteSelectedBody": "Xóa {{count}} cuộc họp đã chọn? Hành động này không thể hoàn tác.",
     "deleteTitle": "Xóa cuộc họp này?",
     "deleteBody": "Âm thanh, bản phiên âm và ghi chú bị xóa khỏi Mac này.",
     "summary": "{{count}} cuộc họp · {{duration}} đã ghi",
@@ -754,7 +756,11 @@
     "recent": "Gần đây",
     "empty": "Chưa có cuộc họp nào.",
     "micLevel": "Micrô",
-    "openApp": "Mở ứng dụng"
+    "openApp": "Mở ứng dụng",
+    "headline": "Ghi lại cuộc trò chuyện.",
+    "subhead": "Âm thanh micro và hệ thống, được chép chữ trên thiết bị này.",
+    "hint": "Âm thanh không bao giờ rời thiết bị này.",
+    "quit": "Thoát"
   },
   "folders": {
     "title": "Thẻ",

@@ -2,12 +2,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
-import {
-  PaceChart,
-  TalkTimeChart,
-  TimelineStrip,
-  WordsChart,
-} from "@/components/charts"
+import { PaceChart, TalkTimeChart, TimelineStrip } from "@/components/charts"
 import type { TalkSlice } from "@/lib/analytics"
 
 const SLICES: TalkSlice[] = [
@@ -41,26 +36,6 @@ describe("TalkTimeChart", () => {
 
   it("shows the empty state without speech", () => {
     render(<TalkTimeChart slices={[]} />)
-    expect(screen.getByText("No speech detected.")).toBeInTheDocument()
-  })
-})
-
-describe("WordsChart", () => {
-  it("renders a chart surface when there are words", () => {
-    const { container } = render(
-      <WordsChart
-        words={[
-          { word: "beta", count: 3 },
-          { word: "legal", count: 2 },
-        ]}
-      />
-    )
-    expect(screen.queryByText("No speech detected.")).toBeNull()
-    expect(container.querySelector("[data-slot='chart']")).not.toBeNull()
-  })
-
-  it("shows the empty state without words", () => {
-    render(<WordsChart words={[]} />)
     expect(screen.getByText("No speech detected.")).toBeInTheDocument()
   })
 })

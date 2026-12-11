@@ -1,5 +1,11 @@
-// @ts-ignore - generated JS bindings carry JSDoc types only
-import * as AppState from "./bindings/com.muesli.app/appstate.js"
+import * as AppState from "./bindings/com.muesli.app/internal/app/appstate"
+// Generated model types are the wire truth. Local types keep optional
+// fields the UI relies on, so this module casts once at the boundary.
+import type {
+  Family as GeneratedFamily,
+  Settings as GeneratedSettings,
+  StartOptions as GeneratedStartOptions,
+} from "./bindings/com.muesli.app/internal/app/models"
 import { listen } from "./events"
 import type {
   AgentCatalog,
@@ -40,12 +46,25 @@ import type {
   UpdateCheck,
 } from "./types"
 
+// SAFETY: Local types mirror the Go structs field for field. Generated
+// types only mark wire fields required, so the payloads already match.
+const asSettings = (value: Settings) => value as unknown as GeneratedSettings
+// SAFETY: Same mirror invariant as asSettings; the start payload matches.
+const asStartOptions = (value: StartOptions) =>
+  value as unknown as GeneratedStartOptions
+// SAFETY: Generated Family is a string enum over the same Go values the
+// local Family union and call-site strings already carry.
+const asFamily = (value: string) => value as unknown as GeneratedFamily
+// SAFETY: Same enum mirror as asFamily, with null preserved.
+const asFamilyOrNull = (value: string | null) =>
+  value as unknown as GeneratedFamily | null
+
 /** Every command the Wails shell offers, in one place. */
 export const api = {
   getSettings: () => AppState.GetSettings() as Promise<Settings>,
   platform: () => AppState.Platform() as Promise<string>,
   saveSettings: (settings: Settings) =>
-    AppState.SaveSettings(settings) as Promise<Settings>,
+    AppState.SaveSettings(asSettings(settings)) as Promise<Settings>,
   permissions: () => AppState.Permissions() as Promise<Permissions>,
   openScreenRecordingSettings: () =>
     AppState.OpenScreenRecordingSettings() as Promise<Permissions>,
@@ -100,17 +119,21 @@ export const api = {
     AppState.SemanticProgressNow() as Promise<SemanticProgress>,
   recordingStatus: () =>
     AppState.RecordingStatusCmd() as Promise<RecordingStatus>,
+  setRecordingSources: (mic: boolean, system: boolean) =>
+    AppState.SetRecordingSources(mic, system) as Promise<void>,
   hidePanel: () => AppState.HidePanel() as Promise<void>,
   panelCommand: (command: string) =>
     AppState.PanelCommand(command) as Promise<void>,
   startRecording: (options: StartOptions) =>
-    AppState.StartRecordingCmd(options) as Promise<RecordingStatus>,
+    AppState.StartRecordingCmd(
+      asStartOptions(options)
+    ) as Promise<RecordingStatus>,
   stopRecording: () => AppState.StopRecordingCmd() as Promise<StopResult>,
   transcribe: (id: string, language?: string, family?: string | null) =>
     AppState.TranscribeCmd(
       id,
       language ?? null,
-      family ?? null
+      asFamilyOrNull(family ?? null)
     ) as Promise<MeetingDetail>,
   summarize: (id: string, recipeId?: string) =>
     AppState.SummarizeCmd(id, recipeId ?? null) as Promise<MeetingDetail>,
@@ -199,9 +222,9 @@ export const api = {
   models: () => AppState.ModelsStatusCmd() as Promise<FamilyStatus[]>,
   modelsRootPath: () => AppState.ModelsRootPath() as Promise<string>,
   installModel: (family: Family) =>
-    AppState.InstallModelCmd(family) as Promise<FamilyStatus[]>,
+    AppState.InstallModelCmd(asFamily(family)) as Promise<FamilyStatus[]>,
   uninstallModel: (family: Family) =>
-    AppState.UninstallModelCmd(family) as Promise<FamilyStatus[]>,
+    AppState.UninstallModelCmd(asFamily(family)) as Promise<FamilyStatus[]>,
   asrMarket: (query?: string) =>
     AppState.AsrMarketCmd(query ?? null) as Promise<AsrMarketModel[]>,
   downloadedMarketModels: () =>
@@ -215,20 +238,20 @@ export const api = {
   resumeMarketDownload: (id: string) =>
     AppState.ResumeMarketDownloadCmd(id) as Promise<void>,
   pauseModelInstall: (family: string) =>
-    AppState.PauseModelInstallCmd(family) as Promise<void>,
+    AppState.PauseModelInstallCmd(asFamily(family)) as Promise<void>,
   resumeModelInstall: (family: string) =>
-    AppState.ResumeModelInstallCmd(family) as Promise<void>,
+    AppState.ResumeModelInstallCmd(asFamily(family)) as Promise<void>,
   ollamaStatus: (url?: string) =>
     AppState.OllamaStatusCmd(url ?? null) as Promise<OllamaStatus>,
   aiModels: () => AppState.AiModelsCmd() as Promise<AiModel[]>,
   aiModelsFor: (settings: Settings) =>
-    AppState.AiModelsForCmd(settings) as Promise<AiModel[]>,
+    AppState.AiModelsForCmd(asSettings(settings)) as Promise<AiModel[]>,
   aiCatalog: (settings: Settings) =>
-    AppState.AiCatalogCmd(settings) as Promise<AgentCatalog>,
+    AppState.AiCatalogCmd(asSettings(settings)) as Promise<AgentCatalog>,
   detectAgents: (commands: string[]) =>
     AppState.InstalledAgents(commands) as Promise<boolean[]>,
   testAi: (settings: Settings) =>
-    AppState.TestAiCmd(settings) as Promise<string>,
+    AppState.TestAiCmd(asSettings(settings)) as Promise<string>,
   listNotes: () => AppState.ListNotesCmd() as Promise<Note[]>,
   saveNote: (note: Note) => AppState.SaveNoteCmd(note) as Promise<Note>,
   deleteNote: (id: string) => AppState.DeleteNoteCmd(id) as Promise<void>,
@@ -245,7 +268,7 @@ export const api = {
   },
   backupFolders: () => AppState.BackupFoldersCmd() as Promise<BackupFolder[]>,
   backupNow: (settings: Settings) =>
-    AppState.BackupNowCmd(settings) as Promise<BackupResult>,
+    AppState.BackupNowCmd(asSettings(settings)) as Promise<BackupResult>,
   restoreBackup: (path: string, passphrase?: string) =>
     AppState.RestoreBackupCmd(
       path,

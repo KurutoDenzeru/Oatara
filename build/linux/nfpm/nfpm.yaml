@@ -10,7 +10,8 @@ version: "0.1.0"
 section: "default"
 priority: "extra"
 maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
-description: "Record meetings from device audio, transcribe locally, and write AI notes"
+description: "Record meetings from device audio, transcribe locally, and write
+  AI notes"
 vendor: "KurutoDenzeru"
 homepage: "https://wails.io"
 license: "MIT"
@@ -25,12 +26,13 @@ contents:
     dst: "/usr/local/lib/muesli/libsherpa-onnx-c-api.so"
   - src: "./bin/libsherpa-onnx-cxx-api.so"
     dst: "/usr/local/lib/muesli/libsherpa-onnx-cxx-api.so"
-  - src: "./build/appicon.png"
+  - src: "./build/linux/muesli-128.png"
     dst: "/usr/share/icons/hicolor/128x128/apps/muesli.png"
   - src: "./build/linux/muesli.desktop"
     dst: "/usr/share/applications/muesli.desktop"
 
-# Default dependencies for the GTK4 + WebKitGTK 6.0 stack (Ubuntu 24.04+ / Debian 13+)
+# Default dependencies for the GTK4 + WebKitGTK 6.0 stack (Ubuntu 24.04+ /
+# Debian 13+)
 depends:
   - libgtk-4-1
   - libwebkitgtk-6.0-4
@@ -56,7 +58,8 @@ scripts:
   # preremove: "./build/linux/nfpm/scripts/preremove.sh"
   # postremove: "./build/linux/nfpm/scripts/postremove.sh"
 
-# If you build your app with -tags gtk3 (legacy WebKit2GTK 4.1 stack — supported through v3.0.x, removed in v3.1),
+# If you build your app with -tags gtk3 (legacy WebKit2GTK 4.1 stack — supported
+# through v3.0.x, removed in v3.1),
 # replace the depends/overrides above with these:
 #
 # depends:

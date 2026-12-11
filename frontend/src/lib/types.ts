@@ -399,6 +399,10 @@ export interface RecordingStatus {
   elapsedMs: number
   micLevel: number
   systemLevel: number
+  micStarted: boolean
+  micOn: boolean
+  systemStarted: boolean
+  systemOn: boolean
 }
 
 export interface StopResult {

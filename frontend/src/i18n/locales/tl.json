@@ -114,6 +114,8 @@
     "noResults": "Walang tumutugma sa search na iyon.",
     "open": "Buksan",
     "delete": "Burahin",
+    "selected": "{{count}} napili",
+    "deleteSelectedBody": "I-delete ang {{count}} napiling meeting? Hindi maibabalik ang kilos na ito.",
     "deleteTitle": "Burahin ang pulong na ito?",
     "deleteBody": "Ang audio, transcript, at mga tala ay aalisin sa Mac na ito.",
     "summary": "{{count}} pulong · {{duration}} nakuha",
@@ -754,7 +756,11 @@
     "recent": "Kamakailan",
     "empty": "Wala pang pulong.",
     "micLevel": "Mik",
-    "openApp": "Buksan ang app"
+    "openApp": "Buksan ang app",
+    "headline": "I-record ang usapan.",
+    "subhead": "Audio ng mikropono at system, na-transcribe sa device na ito.",
+    "hint": "Hindi kailanman umaalis ang audio sa device na ito.",
+    "quit": "Umalis"
   },
   "folders": {
     "title": "Mga Tag",

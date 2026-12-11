@@ -297,17 +297,31 @@ export function AppShell({
           <aside
             className={cn(
               "flex shrink-0 flex-col border-e border-sidebar-border/70 transition-[width] duration-200",
-              collapsed ? "w-24" : "w-64"
+              collapsed ? "w-22" : "w-64"
             )}
           >
-            <div
-              className={cn(
-                "flex items-center gap-2.5 pt-3 pb-4",
-                collapsed ? "flex-col justify-center gap-1" : "px-4 pt-1 pb-6"
-              )}
-            >
-              <MuesliMark className={collapsed ? "size-12" : "size-8"} />
-              {collapsed ? null : (
+            {collapsed ? (
+              <div className="flex flex-col items-center px-3 pt-3 pb-4">
+                <div className="flex w-full flex-col overflow-hidden rounded-lg border border-sidebar-border/70 bg-sidebar-accent/40">
+                  <div className="flex h-14 items-center justify-center">
+                    <MuesliMark className="size-10" />
+                  </div>
+                  <div className="border-t border-sidebar-border/60" />
+                  <IconButton
+                    label={t("nav.expand")}
+                    onClick={onToggleSidebar}
+                    className="h-11 w-full shrink-0 rounded-none text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+                  >
+                    <PanelLeftOpen
+                      className="size-5 rtl:-scale-x-100"
+                      strokeWidth={1.75}
+                    />
+                  </IconButton>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2.5 px-4 pt-1 pb-6">
+                <MuesliMark className="size-8" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-serif text-xl leading-none tracking-[-0.01em] capitalize">
                     {t("app.name")}
@@ -316,25 +330,18 @@ export function AppShell({
                     {t("app.tagline")}
                   </div>
                 </div>
-              )}
-              <IconButton
-                label={collapsed ? t("nav.expand") : t("nav.collapse")}
-                onClick={onToggleSidebar}
-                className="shrink-0 text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
-              >
-                {collapsed ? (
-                  <PanelLeftOpen
-                    className="size-4 rtl:-scale-x-100"
-                    strokeWidth={1.75}
-                  />
-                ) : (
+                <IconButton
+                  label={t("nav.collapse")}
+                  onClick={onToggleSidebar}
+                  className="size-7 shrink-0 text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+                >
                   <PanelLeftClose
                     className="size-4 rtl:-scale-x-100"
                     strokeWidth={1.75}
                   />
-                )}
-              </IconButton>
-            </div>
+                </IconButton>
+              </div>
+            )}
 
             <div className="px-2 pb-1">
               {collapsed ? (
@@ -442,8 +449,10 @@ export function AppShell({
             <div className="mt-4 flex flex-1 flex-col gap-0.5 overflow-y-auto px-2">
               <div
                 className={cn(
-                  "flex h-6 items-center",
-                  collapsed ? "justify-center" : "justify-between px-2.5"
+                  "flex items-center",
+                  collapsed
+                    ? "h-9 justify-center"
+                    : "h-6 justify-between px-2.5"
                 )}
               >
                 {collapsed ? null : (
@@ -459,9 +468,9 @@ export function AppShell({
                       onClick={() =>
                         setFolderDialog({ mode: "create", name: "", color: "" })
                       }
-                      className="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+                      className="flex h-9 w-full items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
                     >
-                      <Plus className="size-3.5" strokeWidth={2} />
+                      <Plus className="size-4" strokeWidth={2} />
                     </button>
                   </RailTooltip>
                 ) : (

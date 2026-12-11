@@ -88,6 +88,7 @@ import {
   formatLongDuration,
   formatTimestamp,
 } from "@/lib/format"
+import { StreamedWords } from "@/components/ui/streamed-text"
 import type {
   CalendarEvent,
   DetectedMeeting,
@@ -168,6 +169,19 @@ export function RecordView({
   const meetingId = recording.status.meetingId
   // Read the clock once per mount; a render must not depend on the time.
   const [now] = useState(() => new Date())
+  const hour = now.getHours()
+  const greeting = t(
+    hour < 12
+      ? "record.greetingMorning"
+      : hour < 18
+        ? "record.greetingAfternoon"
+        : "record.greetingEvening"
+  )
+  const today = new Intl.DateTimeFormat(i18n.language, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  }).format(now)
 
   // Off macOS the system-audio backend does not exist, so the switch is off and
   // the Screen Recording banner must not paint there.
@@ -195,19 +209,6 @@ export function RecordView({
     systemActive &&
     permissions.data?.screenRecording === false
   const micMissing = permissions.data?.microphoneDevice === false
-  const hour = now.getHours()
-  const greeting = t(
-    hour < 12
-      ? "record.greetingMorning"
-      : hour < 18
-        ? "record.greetingAfternoon"
-        : "record.greetingEvening"
-  )
-  const today = new Intl.DateTimeFormat(i18n.language, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  }).format(now)
   const recentGroups: {
     key: "today" | "yesterday" | "earlier"
     items: MeetingListItem[]
@@ -439,27 +440,28 @@ export function RecordView({
       ref={rootRef}
       className="animate-rise mx-auto flex w-full max-w-5xl flex-col gap-2 px-6 pt-3 pb-28"
     >
-      <header className="space-y-3">
-        <p className="text-2xs text-muted-foreground">{today}</p>
-        <h1 className="max-w-4xl font-serif text-[clamp(2.6rem,4.2vw,3.9rem)] leading-[0.98] tracking-[-0.02em]">
-          {greeting}
-        </h1>
-        <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-          <span>{t("record.subtitle")}</span>
-          {stats.data ? (
-            <>
-              <MetaDot />
-              <span className="font-mono text-xs tabular-nums">
-                {t("record.statsLine", {
-                  count: stats.data.meetings,
-                  duration: formatLongDuration(stats.data.totalMs),
-                })}
-              </span>
-            </>
-          ) : null}
-        </p>
-      </header>
-
+      {!active ? (
+        <header className="pt-3 pb-1">
+          <p className="text-2xs text-muted-foreground">{today}</p>
+          <h1 className="max-w-4xl font-serif text-[clamp(2.6rem,4.2vw,3.9rem)] leading-[0.98] tracking-[-0.02em]">
+            {greeting}
+          </h1>
+          <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+            <span>{t("record.subtitle")}</span>
+            {stats.data ? (
+              <>
+                <MetaDot />
+                <span className="font-mono text-xs tabular-nums">
+                  {t("record.statsLine", {
+                    count: stats.data.meetings,
+                    duration: formatLongDuration(stats.data.totalMs),
+                  })}
+                </span>
+              </>
+            ) : null}
+          </p>
+        </header>
+      ) : null}
       {detected && !active ? (
         <div className="flex flex-wrap items-center justify-between gap-3 border-y border-border/70 py-3">
           <div className="flex min-w-0 items-center gap-3">
@@ -563,10 +565,6 @@ export function RecordView({
                   <span className="relative inline-flex size-2 rounded-full bg-recording" />
                 </span>
                 {t("record.recording")}
-                <MetaDot />
-                <span className="text-muted-foreground">
-                  {t("record.privacy")}
-                </span>
               </div>
               <div className="font-mono text-6xl font-medium tracking-tighter tabular-nums">
                 {formatTimestamp(recording.status.elapsedMs)}
@@ -610,7 +608,7 @@ export function RecordView({
                   <ul className="divide-y divide-border/70">
                     {live.map((segment) => (
                       <li
-                        key={`${segment.startMs}-${segment.text.length}`}
+                        key={segment.startMs}
                         className="flex gap-3 px-3 py-2"
                       >
                         <span className="w-10 shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
@@ -624,17 +622,7 @@ export function RecordView({
                               })}
                             </span>
                           ) : null}
-                          {segment.text.split(" ").map((word, index) => (
-                            <span
-                              key={index}
-                              className="animate-stream"
-                              style={{
-                                animationDelay: `${Math.min(index * 35, 700)}ms`,
-                              }}
-                            >
-                              {word}{" "}
-                            </span>
-                          ))}
+                          <StreamedWords text={segment.text} />
                         </span>
                       </li>
                     ))}
@@ -675,7 +663,7 @@ export function RecordView({
           </div>
         </div>
       ) : (
-        <div className="mt-10 grid grid-flow-dense gap-4 lg:grid-cols-3">
+        <div className="mt-6 grid grid-flow-dense gap-4 lg:grid-cols-3">
           <section className="rounded-2xl border border-border/70 bg-card/30 p-5 lg:col-span-2 lg:p-7">
             <div className="flex items-baseline justify-between gap-4">
               <h2 className="text-sm font-medium">{t("record.capture")}</h2>
@@ -694,7 +682,7 @@ export function RecordView({
                   id="meeting-title"
                   value={title}
                   placeholder={t("record.titlePlaceholder")}
-                  onChange={(event) => setTitle(event.target.value)}
+                  onChange={(change) => setTitle(change.target.value)}
                   className="h-12 max-w-lg rounded-xl text-base"
                 />
               </Field>
@@ -710,7 +698,10 @@ export function RecordView({
                       label={t("record.mic")}
                       hint={t("record.micHint")}
                       checked={mic}
-                      onChange={setMic}
+                      onChange={(value) => {
+                        setMic(value)
+                        void onSettings({ ...settings, recordMic: value })
+                      }}
                     />
                     {mic ? (
                       <div className="flex flex-wrap items-center gap-3 px-4 pt-1 pb-3.5">
@@ -759,7 +750,10 @@ export function RecordView({
                         : t("record.systemUnsupported")
                     }
                     checked={systemActive}
-                    onChange={setSystem}
+                    onChange={(value) => {
+                      setSystem(value)
+                      void onSettings({ ...settings, recordSystem: value })
+                    }}
                     disabled={!systemAudioAvailable}
                   />
                 </div>
@@ -1345,7 +1339,7 @@ function EventDialog({
               id="event-title"
               value={title}
               autoFocus
-              onChange={(event) => setTitle(event.target.value)}
+              onChange={(change) => setTitle(change.target.value)}
               placeholder={t("record.upcoming")}
             />
           </div>
@@ -1357,7 +1351,7 @@ function EventDialog({
               min={5}
               step={5}
               value={minutes}
-              onChange={(event) => setMinutes(event.target.value)}
+              onChange={(change) => setMinutes(change.target.value)}
             />
           </div>
           <div className="space-y-1.5">
@@ -1366,7 +1360,7 @@ function EventDialog({
               id="event-notes"
               value={notes}
               rows={3}
-              onChange={(event) => setNotes(event.target.value)}
+              onChange={(change) => setNotes(change.target.value)}
             />
           </div>
           {error ? <p className="text-xs text-destructive">{error}</p> : null}

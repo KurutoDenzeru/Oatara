@@ -1,3 +1,4 @@
+
 ![Muesli](./docs/banner.png)
 
 # 🥣 Muesli — Local Meeting Notes
@@ -11,13 +12,11 @@
 [![React](https://shieldcn.dev/badge/React-19-61dafb.svg?variant=branded&size=xs&logo=react)](https://react.dev)
 [![TypeScript](https://shieldcn.dev/badge/TypeScript-7-3178c6.svg?variant=branded&size=xs&logo=typescript)](https://www.typescriptlang.org)
 [![SQLite](https://shieldcn.dev/badge/SQLite-local-003b57.svg?variant=branded&size=xs&logo=sqlite)](https://sqlite.org)
-[![sherpa-onnx](https://shieldcn.dev/badge/sherpa--onnx-ASR-2f6f4f.svg?variant=branded&size=xs)](https://github.com/k2-fsa/sherpa-onnx)
-[![ACP](https://shieldcn.dev/badge/ACP-agents-2f6f4f.svg?variant=branded&size=xs)](https://agentclientprotocol.com)
 
-A local-first macOS meeting recorder and a Granola alternative. It captures the
-microphone and system audio, transcribes with ASR on this Mac, and writes AI
-notes through ACP agents or a local model. No bot joins, no audio leaves the
-Mac, and nothing uploads unless you point it at a host.
+A local-first desktop meeting recorder. It captures the microphone and
+system audio, transcribes on-device, and writes AI notes through ACP agents
+or a local model. No bot joins, no audio leaves your machine, and nothing
+uploads unless you point it at a host.
 
 ## ⚡ Getting Started
 
@@ -28,14 +27,14 @@ no bundled browser.
 git clone https://github.com/KurutoDenzeru/Muesli.git
 cd Muesli
 bun install
-source ./build-whisper.sh
+source ./scripts/build-whisper.sh
 wails3 dev
 ```
 
 Release build:
 
 ```bash
-source ./build-whisper.sh
+source ./scripts/build-whisper.sh
 wails3 build
 ```
 
@@ -49,8 +48,6 @@ it. Signing and notarization need an Apple Developer account.
 | OS       | macOS 14 or later, Windows 10 or later, or Linux with GTK 4.          |
 | Go       | 1.26 or later, through [go.dev](https://go.dev/dl/).                  |
 | Bun      | 1.2 or later, through [bun.sh](https://bun.sh).                       |
-| Ollama   | Optional. Notes and chat need it; recording and transcription do not. |
-| Xcode 26 | Optional. Only the macOS 26 Liquid Glass icon compile needs `actool`. |
 
 Wails dev mode starts its own Vite server through the taskfile. Do not run
 `bun run dev` at the same time, or the second server fails with `EADDRINUSE`.
@@ -152,8 +149,7 @@ main.go, build/              Go desktop shell (Wails v3): window, menus,
   detect                      Window list and meeting classification
   flows, commands             Desktop command surface
   third_party/whisper.cpp     Vendored whisper.cpp for GGML models
-scripts/build-icons.sh        Rebuilds every icon from the layered bundle
-docs/                         README banner
+docs/                         Project documents
 ```
 
 ## 🤝 Contributing

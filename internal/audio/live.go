@@ -14,13 +14,13 @@ import (
 )
 
 const (
-	liveWindowSeconds  = 8
-	liveOverlapSeconds = 2
-	liveMinTailSeconds = 2
+	liveWindowSeconds  = 4
+	liveOverlapSeconds = 1
+	liveMinTailSeconds = 1
 	// A slow model must not fall minutes behind the room. One window of
 	// slack keeps the preview near live; older audio is skipped and marked.
 	liveMaxBacklogWindows = 1
-	livePollInterval      = 500 * time.Millisecond
+	livePollInterval      = 250 * time.Millisecond
 )
 
 type LiveSegment struct {

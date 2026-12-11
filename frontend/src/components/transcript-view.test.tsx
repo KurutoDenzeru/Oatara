@@ -50,7 +50,7 @@ describe("TranscriptView", () => {
     const selected = screen.getByRole("button", {
       name: /Hay que enviar el spec\./,
     })
-    expect(selected).toHaveClass("bg-accent/40")
+    expect(selected).toHaveClass("bg-primary/15")
   })
 
   it("shows the empty state", () => {

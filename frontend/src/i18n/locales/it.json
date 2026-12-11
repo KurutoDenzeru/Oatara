@@ -114,6 +114,8 @@
     "noResults": "Nulla corrisponde a questa ricerca.",
     "open": "Apri",
     "delete": "Elimina",
+    "selected": "{{count}} selezionate",
+    "deleteSelectedBody": "Eliminare {{count}} riunioni selezionate? Questa azione non può essere annullata.",
     "deleteTitle": "Eliminare questa riunione?",
     "deleteBody": "Audio, trascrizione e note vengono rimossi da questo Mac.",
     "summary": "{{count}} riunioni · {{duration}} acquisite",
@@ -754,7 +756,11 @@
     "recent": "Recenti",
     "empty": "Nessuna riunione ancora.",
     "micLevel": "Microfono",
-    "openApp": "Apri app"
+    "openApp": "Apri app",
+    "headline": "Cattura la conversazione.",
+    "subhead": "Audio da microfono e di sistema, trascritto su questo dispositivo.",
+    "hint": "L'audio non lascia mai questo dispositivo.",
+    "quit": "Esci"
   },
   "folders": {
     "title": "Etichette",

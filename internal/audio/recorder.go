@@ -46,11 +46,15 @@ type recorderResult struct {
 
 // Recorder is the live recording handle.
 type Recorder struct {
-	stopFlag atomic.Bool
-	levels   *Levels
-	done     chan recorderResult
-	started  time.Time
-	stopped  atomic.Bool
+	stopFlag      atomic.Bool
+	levels        *Levels
+	done          chan recorderResult
+	started       time.Time
+	stopped       atomic.Bool
+	micOn         atomic.Bool
+	systemOn      atomic.Bool
+	micStarted    atomic.Bool
+	systemStarted atomic.Bool
 }
 
 func StartRecorder(options RecordingOptions) (*Recorder, error) {
@@ -65,8 +69,10 @@ func StartRecorder(options RecordingOptions) (*Recorder, error) {
 		done:    make(chan recorderResult, 1),
 		started: time.Now(),
 	}
+	r.micOn.Store(options.Mic)
+	r.systemOn.Store(options.System)
 	go func() {
-		rec, err := runRecorder(options, &r.stopFlag, r.levels)
+		rec, err := runRecorder(options, r)
 		r.done <- recorderResult{rec: rec, err: err}
 	}()
 	return r, nil
@@ -74,6 +80,22 @@ func StartRecorder(options RecordingOptions) (*Recorder, error) {
 
 func (r *Recorder) ElapsedMs() uint64 {
 	return uint64(time.Since(r.started).Milliseconds())
+}
+
+// SetSources gates live capture per source. A source that never started
+// stays silent until the next recording.
+func (r *Recorder) SetSources(mic, system bool) error {
+	if !mic && !system {
+		return fmt.Errorf("Enable a microphone or system audio")
+	}
+	r.micOn.Store(mic)
+	r.systemOn.Store(system)
+	return nil
+}
+
+// Sources reports per-source start and gate state for the status poll.
+func (r *Recorder) Sources() (micStarted, micOn, systemStarted, systemOn bool) {
+	return r.micStarted.Load(), r.micOn.Load(), r.systemStarted.Load(), r.systemOn.Load()
 }
 
 func (r *Recorder) Levels() (float32, float32) {
@@ -90,7 +112,7 @@ func (r *Recorder) Stop() (Recording, error) {
 	return res.rec, res.err
 }
 
-func runRecorder(options RecordingOptions, stop *atomic.Bool, levels *Levels) (Recording, error) {
+func runRecorder(options RecordingOptions, r *Recorder) (Recording, error) {
 	micPathFull := filepath.Join(options.Dir, "mic.wav")
 	systemPathFull := filepath.Join(options.Dir, "system.wav")
 	mixedPath := filepath.Join(options.Dir, "mixed.wav")
@@ -101,7 +123,7 @@ func runRecorder(options RecordingOptions, stop *atomic.Bool, levels *Levels) (R
 	var stopMic func()
 	micStarted := false
 	if options.Mic {
-		stopFn, err := startMicCapture(tx, levels, options.MicDevice)
+		stopFn, err := startMicCapture(tx, r.levels, options.MicDevice)
 		if err != nil {
 			if !options.System {
 				return Recording{}, err
@@ -110,6 +132,7 @@ func runRecorder(options RecordingOptions, stop *atomic.Bool, levels *Levels) (R
 		} else {
 			stopMic = stopFn
 			micStarted = true
+			r.micStarted.Store(true)
 		}
 	}
 	var micPath *string
@@ -120,7 +143,7 @@ func runRecorder(options RecordingOptions, stop *atomic.Bool, levels *Levels) (R
 	var stopSystem func()
 	systemStarted := false
 	if options.System {
-		stopFn, err := startSystemCapture(tx, levels)
+		stopFn, err := startSystemCapture(tx, r.levels)
 		if err != nil {
 			if !options.Mic || !micStarted {
 				return Recording{}, err
@@ -129,6 +152,7 @@ func runRecorder(options RecordingOptions, stop *atomic.Bool, levels *Levels) (R
 		} else {
 			stopSystem = stopFn
 			systemStarted = true
+			r.systemStarted.Store(true)
 		}
 	}
 	var systemPath *string
@@ -163,13 +187,22 @@ func runRecorder(options RecordingOptions, stop *atomic.Bool, levels *Levels) (R
 		}()
 	}
 
+	silence := func(chunk Chunk) Chunk {
+		if (chunk.Source == micSource && !r.micOn.Load()) ||
+			(chunk.Source == systemSource && !r.systemOn.Load()) {
+			chunk.Samples = make([]float32, len(chunk.Samples))
+			r.levels.Set(chunk.Source, 0)
+		}
+		return chunk
+	}
+
 	for {
-		if stop.Load() {
+		if r.stopFlag.Load() {
 			break
 		}
 		select {
 		case chunk := <-tx:
-			if err := sink.push(chunk); err != nil {
+			if err := sink.push(silence(chunk)); err != nil {
 				liveStop.Store(true)
 				stopCaptures(stopMic, stopSystem)
 				sink.finish()
@@ -183,7 +216,7 @@ drain:
 	for {
 		select {
 		case chunk := <-tx:
-			if err := sink.push(chunk); err != nil {
+			if err := sink.push(silence(chunk)); err != nil {
 				liveStop.Store(true)
 				stopCaptures(stopMic, stopSystem)
 				sink.finish()

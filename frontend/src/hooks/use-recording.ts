@@ -9,6 +9,10 @@ const IDLE: RecordingStatus = {
   elapsedMs: 0,
   micLevel: 0,
   systemLevel: 0,
+  micStarted: false,
+  micOn: false,
+  systemStarted: false,
+  systemOn: false,
 }
 
 const POLL_TIMEOUT_MS = 3000

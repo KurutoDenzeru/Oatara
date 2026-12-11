@@ -5,7 +5,7 @@ package app
 // transcribe_ggml and the ggml lookups in src-tauri/src/stt/engine.rs.
 //
 // The static whisper.cpp libraries build once per machine with
-// build-whisper.sh. Without them the link fails on -lwhisper.
+// scripts/build-whisper.sh. Without them the link fails on -lwhisper.
 
 /*
 #cgo CFLAGS: -I${SRCDIR}/../../third_party/whisper.cpp/include -I${SRCDIR}/../../third_party/whisper.cpp/ggml/include

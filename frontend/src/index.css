@@ -400,6 +400,13 @@ html[data-motion="reduce"] *::after {
     @apply font-sans;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    overscroll-behavior: none;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  html:not(.dark) {
+    color-scheme: light;
   }
   body {
     @apply bg-background text-foreground;
@@ -444,7 +451,15 @@ html[data-window="panel"] #root {
 }
 
 html[data-window="panel"] {
+  background-color: transparent;
   overflow: hidden;
+}
+
+/* Overscroll paints the canvas behind the page, not the body. The main
+   window paints that canvas with the theme background so a bounce never
+   flashes white. Material mode keeps the transparent canvas for vibrancy. */
+html[data-window="main"]:not([data-material="on"]) {
+  background-color: var(--background);
 }
 
 /* The window is transparent with an overlay title bar, so the radius here is

@@ -297,12 +297,12 @@ export function NotesHistoryDialog({
                                   <Check className="size-3.5" strokeWidth={2} />
                                 ) : null}
                               </DropdownMenuItem>
-                              {(folders.data ?? []).map((folder: Folder) => (
+                              {(folders.data ?? []).map((choice: Folder) => (
                                 <DropdownMenuItem
-                                  key={folder.id}
+                                  key={choice.id}
                                   onSelect={() =>
                                     void run(
-                                      api.setNoteFolder(note.id, folder.id)
+                                      api.setNoteFolder(note.id, choice.id)
                                     )
                                   }
                                 >
@@ -311,12 +311,12 @@ export function NotesHistoryDialog({
                                     className="size-1.5 rounded-full"
                                     style={{
                                       background:
-                                        folder.color ||
+                                        choice.color ||
                                         "var(--muted-foreground)",
                                     }}
                                   />
-                                  <span className="flex-1">{folder.name}</span>
-                                  {note.folderId === folder.id ? (
+                                  <span className="flex-1">{choice.name}</span>
+                                  {note.folderId === choice.id ? (
                                     <Check
                                       className="size-3.5"
                                       strokeWidth={2}

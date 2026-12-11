@@ -2,18 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { api, events } from "@/lib/api"
 
-const mocks = vi.hoisted(() => ({
-  calls: [] as unknown[][],
-  on: vi.fn(),
-}))
-
-vi.mock("@/lib/bindings/com.muesli.app/appstate.js", () => {
+const mocks = vi.hoisted(() => {
   const record =
     (name: string) =>
     (...args: unknown[]) => {
-      mocks.calls.push([name, ...args])
+      calls.push([name, ...args])
       return Promise.resolve(undefined)
     }
+  const calls: unknown[][] = []
+  return { calls, on: vi.fn(), record }
+})
+
+vi.mock("@/lib/bindings/com.muesli.app/internal/app/appstate", () => {
+  const { record } = mocks
   const names = [
     "AiCatalogCmd",
     "AiModelsCmd",

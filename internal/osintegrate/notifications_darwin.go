@@ -20,14 +20,14 @@ static void muesliNotify(const char *title, const char *body) {
 		@try {
 			UNUserNotificationCenter *center = [UNUserNotificationCenter currentNotificationCenter];
 			[center requestAuthorizationWithOptions:(UNAuthorizationOptionAlert | UNAuthorizationOptionSound)
-				completionHandler:nil];
+				completionHandler:^(BOOL granted, NSError *error) {}];
 			UNMutableNotificationContent *content = [[UNMutableNotificationContent alloc] init];
 			content.title = [NSString stringWithUTF8String:title];
 			content.body = [NSString stringWithUTF8String:body];
 			content.sound = [UNNotificationSound defaultSound];
 			NSString *identifier = [NSString stringWithFormat:@"muesli-%f", [[NSDate date] timeIntervalSince1970]];
 			UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:identifier content:content trigger:nil];
-			[center addNotificationRequest:request withCompletionHandler:nil];
+			[center addNotificationRequest:request withCompletionHandler:^(NSError *error) {}];
 		} @catch (NSException *exception) {
 			// Delivery failure stays silent, same as the Rust helper.
 		}

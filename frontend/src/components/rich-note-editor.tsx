@@ -120,20 +120,20 @@ export function RichNoteEditor({
 
   const changeMarks = useCallback(
     (next: string[]) => {
-      const added = next.filter((value) => !marks.includes(value))
-      const removed = marks.filter((value) => !next.includes(value))
+      const added = next.filter((mark) => !marks.includes(mark))
+      const removed = marks.filter((mark) => !next.includes(mark))
       setMarks(next)
-      for (const value of added) {
-        if (value === "bold") run("bold")
-        else if (value === "italic") run("italic")
-        else if (value === "strike") run("strikeThrough")
-        else if (value === "code") formatCode()
+      for (const mark of added) {
+        if (mark === "bold") run("bold")
+        else if (mark === "italic") run("italic")
+        else if (mark === "strike") run("strikeThrough")
+        else if (mark === "code") formatCode()
       }
-      for (const value of removed) {
-        if (value === "bold") run("bold")
-        else if (value === "italic") run("italic")
-        else if (value === "strike") run("strikeThrough")
-        else if (value === "code") run("removeFormat")
+      for (const mark of removed) {
+        if (mark === "bold") run("bold")
+        else if (mark === "italic") run("italic")
+        else if (mark === "strike") run("strikeThrough")
+        else if (mark === "code") run("removeFormat")
       }
     },
     [formatCode, marks, run]

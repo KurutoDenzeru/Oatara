@@ -25,8 +25,6 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
-//go:embed build/darwin/tray-template.png
-var trayIcon []byte
 
 func init() {
 	application.RegisterEvent[string]("time")
@@ -88,7 +86,6 @@ func main() {
 		Name:        "Muesli",
 		Description: "Local meeting notes",
 		Services: []application.Service{
-			application.NewService(&GreetService{}),
 			application.NewService(storeSvc),
 			application.NewService(appState),
 		},
@@ -131,7 +128,7 @@ func main() {
 		})
 	}
 
-	panel := CreatePanel(wailsApp)
+	panel := app.CreatePanel(wailsApp)
 	onMenuCommand := func(id string) {
 		switch id {
 		case "tray-quit":
@@ -147,18 +144,19 @@ func main() {
 		}
 	}
 	wailsApp.Menu.SetApplicationMenu(app.BuildAppMenu(onMenuCommand))
-	tray := SetupTray(wailsApp, trayIcon, panel, func() bool { return false }, onMenuCommand)
+	tray := app.SetupTray(wailsApp, nil, nil, panel, func() bool { return false }, onMenuCommand)
 	appState.Dialog = wailsApp.Dialog
 	appState.Emit = func(event string, payload any) {
 		wailsApp.Event.Emit(event, payload)
 	}
 	appState.Panel = panel
+	appState.Quit = wailsApp.Quit
 	appState.MainWindow = func() {
 		mainWindow.Show()
 		mainWindow.Focus()
 	}
 	appState.TrayRefresh = func(recording bool) {
-		RefreshTrayMenu(tray, recording, onMenuCommand)
+		app.RefreshTrayMenu(tray, recording, onMenuCommand)
 	}
 	go app.RecoverUnfinished(appState)
 

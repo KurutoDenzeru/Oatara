@@ -59,9 +59,9 @@ jobs:
           path: |
             ~/.cache/go-build
             third_party/whisper.cpp/build_go
-          key: go-linux-${{ hashFiles('go.mod', 'go.sum', 'build-whisper.sh') }}-${{ github.sha }}
+          key: go-linux-${{ hashFiles('go.mod', 'go.sum', 'scripts/build-whisper.sh') }}-${{ github.sha }}
           restore-keys: |
-            go-linux-${{ hashFiles('go.mod', 'go.sum', 'build-whisper.sh') }}-
+            go-linux-${{ hashFiles('go.mod', 'go.sum', 'scripts/build-whisper.sh') }}-
       - name: Wails Linux dependencies
         run: |
           sudo apt-get update
@@ -70,7 +70,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p ~/.cache/go-build third_party/whisper.cpp/build_go
-          source ./build-whisper.sh
+          source ./scripts/build-whisper.sh
           go vet ./...
           go test ./...
       - uses: actions/cache/save@v6
@@ -80,4 +80,4 @@ jobs:
           path: |
             ~/.cache/go-build
             third_party/whisper.cpp/build_go
-          key: go-linux-${{ hashFiles('go.mod', 'go.sum', 'build-whisper.sh') }}-${{ github.sha }}
+          key: go-linux-${{ hashFiles('go.mod', 'go.sum', 'scripts/build-whisper.sh') }}-${{ github.sha }}

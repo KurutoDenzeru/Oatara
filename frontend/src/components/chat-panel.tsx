@@ -213,15 +213,15 @@ export function ChatPanel({
       let streamed = ""
       const stopDelta = await listen<string>("chat:delta", (event) => {
         streamed += event.payload
-        setMessages((current) => {
-          const last = current[current.length - 1]
+        setMessages((prev) => {
+          const last = prev[prev.length - 1]
           if (last?.role !== "assistant") {
             return [
-              ...current,
+              ...prev,
               { role: "assistant" as const, content: streamed, pending: true },
             ]
           }
-          return [...current.slice(0, -1), { ...last, content: streamed }]
+          return [...prev.slice(0, -1), { ...last, content: streamed }]
         })
       })
       const stopTrace = await listen<Record<string, unknown>>(
@@ -272,11 +272,11 @@ export function ChatPanel({
           list.reload()
         }
         // A provider that ignored `stream` only answers once, at the end.
-        setMessages((current) => {
-          const last = current[current.length - 1]
+        setMessages((prev) => {
+          const last = prev[prev.length - 1]
           if (last?.role !== "assistant") {
             return [
-              ...current,
+              ...prev,
               {
                 role: "assistant" as const,
                 content: answer.answer,
@@ -285,7 +285,7 @@ export function ChatPanel({
             ]
           }
           return [
-            ...current.slice(0, -1),
+            ...prev.slice(0, -1),
             {
               ...last,
               content: answer.answer,
@@ -298,30 +298,30 @@ export function ChatPanel({
         const message = String(failure)
         if (message.includes("stopped by user")) {
           if (streamed) {
-            setMessages((current) => {
-              const last = current[current.length - 1]
+            setMessages((prev) => {
+              const last = prev[prev.length - 1]
               if (last?.role !== "assistant") {
-                return current
+                return prev
               }
               return [
-                ...current.slice(0, -1),
+                ...prev.slice(0, -1),
                 { ...last, content: streamed, pending: false },
               ]
             })
           } else {
-            setMessages((current) =>
-              current[current.length - 1]?.role === "assistant"
-                ? current.slice(0, -1)
-                : current
+            setMessages((prev) =>
+              prev[prev.length - 1]?.role === "assistant"
+                ? prev.slice(0, -1)
+                : prev
             )
           }
         } else {
           setError(message)
           // Drop the bubble the failed attempt opened.
-          setMessages((current) =>
-            current[current.length - 1]?.role === "assistant"
-              ? current.slice(0, -1)
-              : current
+          setMessages((prev) =>
+            prev[prev.length - 1]?.role === "assistant"
+              ? prev.slice(0, -1)
+              : prev
           )
         }
       } finally {
@@ -661,7 +661,7 @@ export function ChatPanel({
                                   <span className="text-2xs text-muted-foreground">
                                     {t("meeting.askSources")}
                                   </span>
-                                  {message.sources.map((source, index) => (
+                                  {message.sources.map((source, _index) => (
                                     <span
                                       key={`${source.meetingId}-${source.startMs ?? 0}`}
                                       className="flex items-center gap-3 font-mono text-2xs text-muted-foreground tabular-nums"

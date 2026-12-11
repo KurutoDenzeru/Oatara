@@ -114,6 +114,8 @@
     "noResults": "O aramayla eşleşen hiçbir şey yok.",
     "open": "Aç",
     "delete": "Sil",
+    "selected": "{{count}} seçildi",
+    "deleteSelectedBody": "{{count}} seçili toplantı silinsin mi? Bu işlem geri alınamaz.",
     "deleteTitle": "Bu toplantı silinsin mi?",
     "deleteBody": "Ses, transkript ve notlar bu Mac'ten kaldırılır.",
     "summary": "{{count}} toplantı · {{duration}} yakalandı",
@@ -754,7 +756,11 @@
     "recent": "Son",
     "empty": "Henüz toplantı yok.",
     "micLevel": "Mikrofon",
-    "openApp": "Uygulamayı aç"
+    "openApp": "Uygulamayı aç",
+    "headline": "Sohbeti yakalayın.",
+    "subhead": "Mikrofon ve sistem sesi, bu cihazda yazıya dökülür.",
+    "hint": "Ses bu cihazdan asla ayrılmaz.",
+    "quit": "Çıkış"
   },
   "folders": {
     "title": "Etiketler",

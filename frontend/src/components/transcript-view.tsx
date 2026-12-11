@@ -8,11 +8,14 @@ import type { TranscriptSegment } from "@/lib/types"
 export function TranscriptView({
   segments,
   selected,
+  activeIndex,
   onSelect,
   query = "",
 }: {
   segments: TranscriptSegment[]
   selected: number
+  /** Playback head segment, set while audio plays. */
+  activeIndex?: number
   onSelect: (index: number) => void
   /** Highlights every match without changing the order. */
   query?: string
@@ -20,6 +23,7 @@ export function TranscriptView({
   const { t } = useTranslation()
   const refs = useRef(new Map<number, HTMLLIElement>())
   const first = useRef(true)
+  const highlighted = activeIndex ?? selected
 
   useEffect(() => {
     // On mount the page itself is at the top; scrolling into view here would
@@ -32,6 +36,19 @@ export function TranscriptView({
       .get(selected)
       ?.scrollIntoView({ block: "nearest", behavior: "smooth" })
   }, [selected])
+
+  useEffect(() => {
+    if (activeIndex === undefined) {
+      return
+    }
+    refs.current.get(activeIndex)?.scrollIntoView({
+      block: "nearest",
+      behavior:
+        document.documentElement.dataset.motion === "reduce"
+          ? "auto"
+          : "smooth",
+    })
+  }, [activeIndex])
 
   if (segments.length === 0) {
     return (
@@ -60,10 +77,16 @@ export function TranscriptView({
             onClick={() => onSelect(segment.index)}
             className={cn(
               "flex w-full gap-4 px-2 py-3 text-left transition-colors hover:bg-muted/40",
-              selected === segment.index && "bg-accent/40"
+              highlighted === segment.index &&
+                "bg-primary/15 shadow-[inset_2px_0_0_var(--primary)]"
             )}
           >
-            <span className="mt-0.5 w-12 shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
+            <span
+              className={cn(
+                "mt-0.5 w-12 shrink-0 font-mono text-2xs text-muted-foreground tabular-nums",
+                highlighted === segment.index && "text-primary"
+              )}
+            >
               {formatTimestamp(segment.startMs)}
             </span>
             <span className="min-w-0 space-y-0.5">

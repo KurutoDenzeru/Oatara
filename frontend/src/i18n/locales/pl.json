@@ -114,6 +114,8 @@
     "noResults": "Nic nie pasuje do tego wyszukiwania.",
     "open": "Otwórz",
     "delete": "Usuń",
+    "selected": "Wybrano: {{count}}",
+    "deleteSelectedBody": "Usunąć {{count}} wybranych spotkań? Tej czynności nie można cofnąć.",
     "deleteTitle": "Usunąć to spotkanie?",
     "deleteBody": "Dźwięk, transkrypcja i notatki zostaną usunięte z tego Maca.",
     "summary": "{{count}} spotkań · przechwycono {{duration}}",
@@ -754,7 +756,11 @@
     "recent": "Ostatnie",
     "empty": "Brak spotkań.",
     "micLevel": "Mikrofon",
-    "openApp": "Otwórz aplikację"
+    "openApp": "Otwórz aplikację",
+    "headline": "Uchwyć rozmowę.",
+    "subhead": "Dźwięk z mikrofonu i systemu, transkrybowany na tym urządzeniu.",
+    "hint": "Dźwięk nigdy nie opuszcza tego urządzenia.",
+    "quit": "Zakończ"
   },
   "folders": {
     "title": "Tagi",

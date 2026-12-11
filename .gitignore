@@ -36,3 +36,6 @@ bin/
 third_party/whisper.cpp/build_go/
 frontend/dist/*
 !frontend/dist/.gitkeep
+
+# Stray root binary from a manual build
+/com.muesli.app

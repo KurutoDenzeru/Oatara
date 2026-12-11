@@ -114,6 +114,8 @@
     "noResults": "Nichts passt zu dieser Suche.",
     "open": "Öffnen",
     "delete": "Löschen",
+    "selected": "{{count}} ausgewählt",
+    "deleteSelectedBody": "{{count}} ausgewählte Meetings löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
     "deleteTitle": "Diese Besprechung löschen?",
     "deleteBody": "Audio, Transkript und Notizen werden von diesem Mac entfernt.",
     "summary": "{{count}} Besprechungen · {{duration}} erfasst",
@@ -754,7 +756,11 @@
     "recent": "Zuletzt",
     "empty": "Noch keine Besprechungen.",
     "micLevel": "Mikrofon",
-    "openApp": "App öffnen"
+    "openApp": "App öffnen",
+    "headline": "Gespräch festhalten.",
+    "subhead": "Mikrofon und Systemaudio, transkribiert auf diesem Gerät.",
+    "hint": "Audio verlässt dieses Gerät nie.",
+    "quit": "Beenden"
   },
   "folders": {
     "title": "Tags",

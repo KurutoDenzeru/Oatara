@@ -1,6 +1,6 @@
 # Security Policy
 
-Muesli is a local-first macOS app. It has no account system, no telemetry, and
+Muesli is a local-first desktop app. It has no account system, no telemetry, and
 no server that receives your meetings. This policy covers the app, its Rust
 core, and the MCP server it ships.
 

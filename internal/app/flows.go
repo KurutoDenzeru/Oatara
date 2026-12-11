@@ -26,14 +26,30 @@ func (s *AppState) RecordingStatusCmd() RecordingStatus {
 		return RecordingStatus{Active: false}
 	}
 	mic, system := recorder.Levels()
+	micStarted, micOn, systemStarted, systemOn := recorder.Sources()
 	status := RecordingStatus{
-		Active:      true,
-		MeetingID:   active,
-		ElapsedMs:   recorder.ElapsedMs(),
-		MicLevel:    mic,
-		SystemLevel: system,
+		Active:        true,
+		MeetingID:     active,
+		ElapsedMs:     recorder.ElapsedMs(),
+		MicLevel:      mic,
+		SystemLevel:   system,
+		MicStarted:    micStarted,
+		MicOn:         micOn,
+		SystemStarted: systemStarted,
+		SystemOn:      systemOn,
 	}
 	return status
+}
+
+// SetRecordingSources gates mic and system capture on the running recording.
+func (s *AppState) SetRecordingSources(mic, system bool) error {
+	s.recorderMu.Lock()
+	recorder := s.recorder
+	s.recorderMu.Unlock()
+	if recorder == nil {
+		return fmt.Errorf("No recording is running")
+	}
+	return recorder.SetSources(mic, system)
 }
 
 func (s *AppState) StartRecordingCmd(options StartOptions) (RecordingStatus, error) {

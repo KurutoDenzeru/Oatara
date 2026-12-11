@@ -151,50 +151,6 @@ export function PaceChart({
   )
 }
 
-export function WordsChart({
-  words,
-}: {
-  words: { word: string; count: number }[]
-}) {
-  const { t } = useTranslation()
-  const config = {
-    count: { label: t("charts.wordsAxis"), color: "var(--chart-2)" },
-  } satisfies ChartConfig
-
-  return (
-    <ChartCard title={t("charts.words")} hint={t("charts.wordsHint")}>
-      {words.length === 0 ? (
-        <EmptyChart />
-      ) : (
-        <ChartContainer config={config} className="aspect-auto h-64 w-full">
-          <BarChart
-            data={words}
-            layout="vertical"
-            margin={{ left: 8, right: 24 }}
-          >
-            <CartesianGrid horizontal={false} />
-            <XAxis type="number" hide />
-            <YAxis
-              type="category"
-              dataKey="word"
-              width={104}
-              tickLine={false}
-              axisLine={false}
-            />
-            <ChartTooltip content={<ChartTooltipContent />} />
-            <Bar
-              dataKey="count"
-              fill="var(--color-count)"
-              radius={4}
-              barSize={16}
-            />
-          </BarChart>
-        </ChartContainer>
-      )}
-    </ChartCard>
-  )
-}
-
 export function TimelineStrip({
   segments,
   durationMs,
@@ -280,7 +236,6 @@ export function ChartGrid({
   segments,
   durationMs,
   pace,
-  words,
   audioSrc,
   onSelect,
 }: {
@@ -288,7 +243,6 @@ export function ChartGrid({
   segments: TranscriptSegment[]
   durationMs: number
   pace: { minute: number; wpm: number }[]
-  words: { word: string; count: number }[]
   audioSrc?: string | null
   onSelect: (index: number) => void
 }) {
@@ -303,9 +257,6 @@ export function ChartGrid({
           audioSrc={audioSrc}
           onSelect={onSelect}
         />
-      </div>
-      <div className="lg:col-span-2">
-        <WordsChart words={words} />
       </div>
     </div>
   )

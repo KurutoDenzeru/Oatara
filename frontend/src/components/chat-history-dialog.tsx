@@ -295,14 +295,14 @@ export function ChatHistoryDialog({
                                   <Check className="size-3.5" strokeWidth={2} />
                                 ) : null}
                               </DropdownMenuItem>
-                              {(folders.data ?? []).map((folder) => (
+                              {(folders.data ?? []).map((choice) => (
                                 <FolderChoice
-                                  key={folder.id}
-                                  folder={folder}
-                                  active={entry.folderId === folder.id}
+                                  key={choice.id}
+                                  folder={choice}
+                                  active={entry.folderId === choice.id}
                                   onSelect={() =>
                                     void run(
-                                      api.setChatFolder(entry.id, folder.id)
+                                      api.setChatFolder(entry.id, choice.id)
                                     )
                                   }
                                 />

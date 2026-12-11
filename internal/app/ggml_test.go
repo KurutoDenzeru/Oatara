@@ -9,11 +9,11 @@ import (
 
 // TestTranscribeGgmlRealModel transcribes the bundled JFK sample with a
 // real ggml model. Gated: needs the whisper.cpp libraries built
-// (build-whisper.sh) and a model file on disk.
+// (scripts/build-whisper.sh) and a model file on disk.
 //
 // Run locally with:
 //
-//	source apps/Muesli/build-whisper.sh
+//	source scripts/build-whisper.sh
 //	MUESLI_TEST_GGML_MODEL=/path/to/ggml-tiny.en.bin go test -run TestTranscribeGgmlRealModel .
 func TestTranscribeGgmlRealModel(t *testing.T) {
 	model := os.Getenv("MUESLI_TEST_GGML_MODEL")

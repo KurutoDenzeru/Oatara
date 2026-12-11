@@ -99,7 +99,7 @@ describe("MeetingsView", () => {
     expect(screen.getByText("Spanish")).toBeInTheDocument()
     expect(screen.getAllByText("Ready").length).toBeGreaterThan(0)
     expect(screen.getByText("Recorded")).toBeInTheDocument()
-    expect(screen.getByText(/2 meetings/)).toBeInTheDocument()
+    expect(screen.queryByText(/2 meetings/)).not.toBeInTheDocument()
   })
 
   it("opens a meeting when the row is clicked", async () => {

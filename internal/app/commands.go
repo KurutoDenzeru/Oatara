@@ -24,11 +24,15 @@ import (
 
 // RecordingStatus mirrors the Rust payload.
 type RecordingStatus struct {
-	Active      bool    `json:"active"`
-	MeetingID   *string `json:"meetingId"`
-	ElapsedMs   uint64  `json:"elapsedMs"`
-	MicLevel    float32 `json:"micLevel"`
-	SystemLevel float32 `json:"systemLevel"`
+	Active        bool    `json:"active"`
+	MeetingID     *string `json:"meetingId"`
+	ElapsedMs     uint64  `json:"elapsedMs"`
+	MicLevel      float32 `json:"micLevel"`
+	SystemLevel   float32 `json:"systemLevel"`
+	MicStarted    bool    `json:"micStarted"`
+	MicOn         bool    `json:"micOn"`
+	SystemStarted bool    `json:"systemStarted"`
+	SystemOn      bool    `json:"systemOn"`
 }
 
 // StopResult returns the settled meeting plus warnings.
@@ -95,6 +99,8 @@ type AppState struct {
 	TrayRefresh func(recording bool)
 	// MainWindow shows the main window; set from main.
 	MainWindow func()
+	// Quit exits the app; set from main.
+	Quit func()
 	// Dialog shows save dialogs; set from main.
 	Dialog *application.DialogManager
 
@@ -192,15 +198,15 @@ func (s *AppState) Permissions() Permissions {
 	return permissionStatus()
 }
 
-func (s *AppState) openScreenRecordingSettings() Permissions {
+func (s *AppState) OpenScreenRecordingSettings() Permissions {
 	return openScreenRecordingSettings()
 }
 
-func (s *AppState) openCalendarSettings() {
+func (s *AppState) OpenCalendarSettings() {
 	openCalendarSettings()
 }
 
-func (s *AppState) openInternetAccounts() {
+func (s *AppState) OpenInternetAccounts() {
 	openInternetAccounts()
 }
 
@@ -246,7 +252,7 @@ func (s *AppState) DeleteCalendarEvent(id string) error {
 	return calendarRemove(id)
 }
 
-func (s *AppState) detectMeeting() *DetectedMeeting {
+func (s *AppState) DetectMeeting() *DetectedMeeting {
 	return detectMeeting()
 }
 
@@ -704,6 +710,12 @@ func (s *AppState) PanelCommand(command string) {
 			s.MainWindow()
 		}
 		s.emit("menu", "open-meeting:"+id)
+		return
+	}
+	if command == "quit" {
+		if s.Quit != nil {
+			s.Quit()
+		}
 		return
 	}
 	if command == "open-app" && s.MainWindow != nil {

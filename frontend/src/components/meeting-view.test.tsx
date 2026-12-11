@@ -153,15 +153,15 @@ describe("MeetingView", () => {
 
   it("shows the transcript line behind an action item", async () => {
     setup()
-    await screen.findByText("Q3 planning sync")
+    await screen.findByText("Your notes")
     await userEvent.click(screen.getAllByRole("button", { name: "Source" })[0])
     expect(await screen.findByText("I will write it")).toBeInTheDocument()
   })
 
-  it("shows the meeting header, summary, and items", async () => {
+  it("shows the summary and items", async () => {
     setup()
-    expect(await screen.findByText("Q3 planning sync")).toBeInTheDocument()
-    // The language picker and the metadata both name the language.
+    expect(await screen.findByText("Your notes")).toBeInTheDocument()
+    // The language picker names the language.
     expect(screen.getAllByText("English").length).toBeGreaterThan(0)
     expect(document.body.textContent).toContain(
       "The team reviewed the beta scope."
@@ -174,7 +174,7 @@ describe("MeetingView", () => {
 
   it("transcribes on demand", async () => {
     setup()
-    await screen.findByText("Q3 planning sync")
+    await screen.findByText("Your notes")
     await userEvent.click(screen.getByRole("button", { name: "More actions" }))
     await userEvent.click(
       await screen.findByRole("menuitem", { name: "Transcribe again" })
@@ -186,7 +186,7 @@ describe("MeetingView", () => {
 
   it("offers transcribe, not notes, until a transcript exists", async () => {
     setup(detail({ segments: [], status: "recorded", summary: null }))
-    await screen.findByText("Q3 planning sync")
+    await screen.findByText("Your notes")
     expect(screen.queryByRole("button", { name: "Write notes" })).toBeNull()
     expect(screen.getAllByRole("button", { name: "Transcribe" })).toHaveLength(
       1
@@ -206,7 +206,7 @@ describe("MeetingView", () => {
         languages: [],
       },
     ])
-    await screen.findByText("Q3 planning sync")
+    await screen.findByText("Your notes")
 
     await userEvent.click(
       screen.getByRole("button", { name: "Transcribe with model" })
@@ -221,7 +221,7 @@ describe("MeetingView", () => {
 
   it("writes notes when a transcript exists", async () => {
     setup()
-    await screen.findByText("Q3 planning sync")
+    await screen.findByText("Your notes")
     // One label per action, even when a note already exists.
     await userEvent.click(screen.getByRole("button", { name: "Write notes" }))
     await waitFor(() =>
@@ -231,7 +231,7 @@ describe("MeetingView", () => {
 
   it("reports the exported file path", async () => {
     setup()
-    await screen.findByText("Q3 planning sync")
+    await screen.findByText("Your notes")
     await userEvent.click(screen.getByRole("button", { name: "More actions" }))
     await userEvent.click(
       await screen.findByRole("menuitem", { name: "Export Markdown" })
@@ -244,14 +244,14 @@ describe("MeetingView", () => {
   it("shows an error when a command fails", async () => {
     setup()
     mocks.summarize.mockRejectedValueOnce("Cannot reach Ollama")
-    await screen.findByText("Q3 planning sync")
+    await screen.findByText("Your notes")
     await userEvent.click(screen.getByRole("button", { name: "Write notes" }))
     expect(await screen.findByText("Cannot reach Ollama")).toBeInTheDocument()
   })
 
   it("jumps to the transcript when a timeline block is clicked", async () => {
     setup()
-    await screen.findByText("Q3 planning sync")
+    await screen.findByText("Your notes")
     const block = await screen.findByRole("button", {
       name: "Legal needs a review.",
     })
@@ -262,54 +262,7 @@ describe("MeetingView", () => {
     const row = within(pane)
       .getByText("Legal needs a review.")
       .closest("button")
-    expect(row?.className).toContain("bg-accent/40")
-  })
-
-  it("renames a meeting from the title", async () => {
-    setup()
-    const title = await screen.findByText("Q3 planning sync")
-    mocks.renameMeeting.mockResolvedValue(detail({ title: "Beta scope" }))
-
-    await userEvent.click(title)
-    const input = await screen.findByRole("textbox", { name: "Meeting title" })
-    await userEvent.clear(input)
-    await userEvent.type(input, "Beta scope{Enter}")
-
-    await waitFor(() =>
-      expect(mocks.renameMeeting).toHaveBeenCalledWith("m1", "Beta scope")
-    )
-    expect(await screen.findByText("Beta scope")).toBeInTheDocument()
-  })
-
-  it("keeps the old title when a rename fails", async () => {
-    setup()
-    const title = await screen.findByText("Q3 planning sync")
-    mocks.renameMeeting.mockRejectedValueOnce("A meeting needs a title")
-
-    await userEvent.click(title)
-    const input = await screen.findByRole("textbox", { name: "Meeting title" })
-    await userEvent.clear(input)
-    await userEvent.type(input, "Draft{Enter}")
-
-    expect(
-      await screen.findByText("A meeting needs a title")
-    ).toBeInTheDocument()
-    expect(screen.getByRole("textbox", { name: "Meeting title" })).toHaveValue(
-      "Draft"
-    )
-  })
-
-  it("cancels a rename with Escape", async () => {
-    setup()
-    const title = await screen.findByText("Q3 planning sync")
-
-    await userEvent.click(title)
-    await screen.findByRole("textbox", { name: "Meeting title" })
-    await userEvent.keyboard("{Escape}")
-
-    expect(screen.queryByRole("textbox", { name: "Meeting title" })).toBeNull()
-    expect(screen.getByText("Q3 planning sync")).toBeInTheDocument()
-    expect(mocks.renameMeeting).not.toHaveBeenCalled()
+    expect(row?.className).toContain("bg-primary/15")
   })
 
   it("offers recovery when a recording never mixed", async () => {
@@ -333,7 +286,7 @@ describe("MeetingView", () => {
 
   it("renames speakers from the transcript", async () => {
     setup()
-    await screen.findByText("Q3 planning sync")
+    await screen.findByText("Your notes")
     await userEvent.click(screen.getByRole("button", { name: "Speakers" }))
 
     const input = await screen.findByRole("textbox", { name: "Speaker 1" })
@@ -350,7 +303,7 @@ describe("MeetingView", () => {
 
   it("checks an action item off", async () => {
     setup()
-    await screen.findByText("Q3 planning sync")
+    await screen.findByText("Your notes")
 
     await userEvent.click(
       screen.getByRole("checkbox", { name: "Write the migration note" })
@@ -367,7 +320,7 @@ describe("MeetingView", () => {
 
   it("searches the transcript", async () => {
     setup()
-    await screen.findByText("Q3 planning sync")
+    await screen.findByText("Your notes")
     await userEvent.type(screen.getByLabelText("Search transcript"), "legal")
     expect(await screen.findByText("Matches: 1")).toBeInTheDocument()
   })
@@ -379,7 +332,7 @@ describe("MeetingView", () => {
       return () => {}
     })
     setup()
-    await screen.findByText("Q3 planning sync")
+    await screen.findByText("Your notes")
     const calls = mocks.getMeeting.mock.calls.length
 
     act(() => handler?.({ meetingId: "m1" }))

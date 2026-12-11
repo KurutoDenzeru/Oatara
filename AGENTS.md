@@ -26,7 +26,7 @@ Status and gaps live in `docs/granola-scorecard.md`.
 ## Setup commands
 
 - Install deps: `bun install`
-- Build whisper.cpp libraries (once, then per shell): `source ./build-whisper.sh`
+- Build whisper.cpp libraries (once, then per shell): `source ./scripts/build-whisper.sh`
 - Dev app with hot reload: `wails3 dev`
 - Build binary: `wails3 build` (writes `bin/muesli`)
 - Package app: `wails3 package` (writes `bin/muesli.app`, installer, Linux packages)
@@ -61,8 +61,8 @@ bun run test            # Vitest, 216 tests in frontend/
 bun run lint            # oxlint
 bun run format:check    # oxfmt
 bun run typecheck       # tsc -b frontend
-source ./build-whisper.sh && go test .   # Go suite, 127 tests
-source ./build-whisper.sh && go vet .    # Go vet
+source ./scripts/build-whisper.sh && go test .   # Go suite, 127 tests
+source ./scripts/build-whisper.sh && go vet .    # Go vet
 ```
 
 Hardware tests skip unless env-gated: mic capture, ScreenCaptureKit system audio (`MUESLI_TEST_SYSAUDIO=1`), real sherpa/GGML models (`MUESLI_TEST_SHERPA_MODEL_DIR`, `MUESLI_TEST_GGML_MODEL`), full record-stop pipeline (`MUESLI_TEST_PIPELINE=1`).
@@ -78,7 +78,7 @@ bun run typecheck
 bun run lint
 bun run format:check
 bun run test
-source ./build-whisper.sh && go vet . && go test .
+source ./scripts/build-whisper.sh && go vet . && go test .
 wails3 build
 ```
 
@@ -108,7 +108,7 @@ All must pass. UI changes: describe what a reviewer should see. Logic changes: l
 
 - Never force push.
 - Never delete branches without confirmation.
-- `third_party/whisper.cpp` is a vendored submodule. Never edit its sources. Rebuild artifacts with `build-whisper.sh` only.
+- `third_party/whisper.cpp` is a vendored submodule. Never edit its sources. Rebuild artifacts with `scripts/build-whisper.sh` only.
 - `frontend/src/lib/bindings/` is generated. Never hand-edit. Regenerate with `wails3 task common:generate:bindings`.
 - Never commit build output: `bin/`, `dist/`, `frontend/dist/` contents, `.task/`.
 - `go.mod` pins Wails v3.0.0 and sherpa-onnx-go. Blind `go get -u` breaks both. Upgrade deliberately, then run the verification block.

@@ -29,6 +29,10 @@ const IDLE = {
   elapsedMs: 0,
   micLevel: 0,
   systemLevel: 0,
+  micStarted: false,
+  micOn: false,
+  systemStarted: false,
+  systemOn: false,
 }
 
 function meeting(): MeetingDetail {

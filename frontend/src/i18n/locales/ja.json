@@ -114,6 +114,8 @@
     "noResults": "検索に一致するものがありません。",
     "open": "開く",
     "delete": "削除",
+    "selected": "{{count}}件選択中",
+    "deleteSelectedBody": "選択した{{count}}件の会議を削除しますか？この操作は元に戻せません。",
     "deleteTitle": "この会議を削除しますか？",
     "deleteBody": "音声、文字起こし、メモがこの Mac から削除されます。",
     "summary": "{{count}} 件の会議 · {{duration}} 収録",
@@ -754,7 +756,11 @@
     "recent": "最近",
     "empty": "まだ会議がありません。",
     "micLevel": "マイク",
-    "openApp": "アプリを開く"
+    "openApp": "アプリを開く",
+    "headline": "会話をキャプチャします。",
+    "subhead": "マイクとシステムの音声を、このデバイス上で文字起こしします。",
+    "hint": "音声がこのデバイスを離れることはありません。",
+    "quit": "終了"
   },
   "folders": {
     "title": "タグ",

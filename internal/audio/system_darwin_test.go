@@ -5,7 +5,6 @@ package audio
 import (
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -57,12 +56,13 @@ func TestRecorderSystemOnlyE2E(t *testing.T) {
 		t.Skip("set MUESLI_TEST_SYSAUDIO=1 to run the real capture test")
 	}
 	dir := t.TempDir()
-	stop := &atomic.Bool{}
+	recorder := &Recorder{levels: &Levels{}}
+	recorder.systemOn.Store(true)
 	go func() {
 		time.Sleep(3 * time.Second)
-		stop.Store(true)
+		recorder.stopFlag.Store(true)
 	}()
-	rec, err := runRecorder(RecordingOptions{Dir: dir, System: true}, stop, &Levels{})
+	rec, err := runRecorder(RecordingOptions{Dir: dir, System: true}, recorder)
 	if err != nil {
 		t.Fatalf("runRecorder: %v (warnings: %v)", err, rec.Warnings)
 	}

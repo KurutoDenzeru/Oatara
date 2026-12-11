@@ -30,6 +30,8 @@ import { MetaDot, Section } from "@/components/page-header"
 import { StatusBadge } from "@/components/status-badge"
 import { RichNoteEditor } from "@/components/rich-note-editor"
 import { TranscriptView } from "@/components/transcript-view"
+import { StreamedText } from "@/components/ui/streamed-text"
+import { formatDate, formatLongDuration } from "@/lib/format"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -80,8 +82,7 @@ import { toast } from "sonner"
 import { api, events } from "@/lib/api"
 import { toastSuccessDelayed } from "@/lib/toast-delay"
 import { cn } from "@/lib/utils"
-import { paceSeries, talkTime, topWords } from "@/lib/analytics"
-import { formatDate, formatLongDuration } from "@/lib/format"
+import { paceSeries, talkTime } from "@/lib/analytics"
 import type {
   Folder,
   Family,
@@ -95,27 +96,6 @@ interface MeetingViewProps {
   onBack: () => void
 }
 
-/** Plain summary text with a word-by-word fade when new text lands. */
-function StreamedText({ text }: { text: string }) {
-  return (
-    <div className="space-y-3 text-sm leading-relaxed">
-      {text.split(/\n\n+/).map((paragraph, pIndex) => (
-        <p key={pIndex}>
-          {paragraph.split(" ").map((word, index) => (
-            <span
-              key={index}
-              className="animate-stream"
-              style={{ animationDelay: `${Math.min(index * 25, 900)}ms` }}
-            >
-              {word}{" "}
-            </span>
-          ))}
-        </p>
-      ))}
-    </div>
-  )
-}
-
 export function MeetingView({
   meetingId,
   languages,
@@ -125,6 +105,8 @@ export function MeetingView({
   const { t, i18n } = useTranslation()
   const meeting = useQuery(() => api.getMeeting(meetingId), [meetingId])
   const [selected, setSelected] = useState(0)
+  const [playMs, setPlayMs] = useState(0)
+  const [playing, setPlaying] = useState(false)
   const [transcriptQuery, setTranscriptQuery] = useState("")
   const transcriptSearch = useRef<HTMLInputElement>(null)
   const [language, setLanguage] = useState<string | null>(null)
@@ -350,7 +332,6 @@ export function MeetingView({
     return {
       slices: talkTime(display.segments),
       pace: paceSeries(display.segments, detail.durationMs),
-      words: topWords(display.segments),
     }
   }, [detail, display.segments])
 
@@ -520,6 +501,12 @@ export function MeetingView({
   const actions = display.items.filter((item) => item.kind === "action")
   const decisions = display.items.filter((item) => item.kind === "decision")
   const busy = pending === "transcribe" || pending === "summarize"
+  const transcribing = detail.status === "transcribing"
+  const summarizing = detail.status === "summarizing"
+  const activeIndex = display.segments.reduce(
+    (found, segment, index) => (segment.startMs <= playMs ? index : found),
+    -1
+  )
   const transcriberPercent =
     progress && progress.total > 0
       ? Math.round((progress.done / progress.total) * 100)
@@ -602,7 +589,7 @@ export function MeetingView({
               <ButtonGroup>
                 <Button
                   size="sm"
-                  disabled={busy || pending === "export"}
+                  disabled={busy || pending === "export" || transcribing}
                   onClick={() => void run("transcribe")}
                 >
                   <Wand2 className="size-3.5" strokeWidth={1.75} />
@@ -620,7 +607,7 @@ export function MeetingView({
                     <Button
                       size="sm"
                       className="px-1.5"
-                      disabled={busy || pending === "export"}
+                      disabled={busy || pending === "export" || transcribing}
                       aria-label={t("meeting.transcribeModel")}
                     >
                       <ChevronDown className="size-3.5" strokeWidth={2} />
@@ -628,7 +615,7 @@ export function MeetingView({
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="min-w-56">
                     <DropdownMenuItem
-                      disabled={busy}
+                      disabled={busy || transcribing}
                       onSelect={() => void run("transcribe")}
                     >
                       {t("record.asrAuto")}
@@ -636,7 +623,7 @@ export function MeetingView({
                     {installedFamilies.map((model) => (
                       <DropdownMenuItem
                         key={model.family}
-                        disabled={busy}
+                        disabled={busy || transcribing}
                         onSelect={() =>
                           void run("transcribe", undefined, model.family)
                         }
@@ -654,7 +641,7 @@ export function MeetingView({
                 }
                 size="sm"
                 variant={detail.summary ? "outline" : "default"}
-                disabled={busy}
+                disabled={busy || pending === "enhance" || summarizing}
                 onClick={() => void run("summarize")}
               >
                 <Sparkles className="size-3.5" strokeWidth={1.75} />
@@ -663,28 +650,16 @@ export function MeetingView({
                   : t("meeting.writeNotes")}
               </Button>
             )}
-            {detail.segments.length > 0 ? (
+            {detail.segments.length > 0 && !transcriptOpen ? (
               <Button
                 variant="ghost"
                 size="icon-sm"
-                title={t(
-                  transcriptOpen
-                    ? "meeting.hideTranscript"
-                    : "meeting.showTranscript"
-                )}
-                aria-label={t(
-                  transcriptOpen
-                    ? "meeting.hideTranscript"
-                    : "meeting.showTranscript"
-                )}
-                aria-expanded={transcriptOpen}
-                onClick={() => setTranscriptOpen((open) => !open)}
+                title={t("meeting.showTranscript")}
+                aria-label={t("meeting.showTranscript")}
+                aria-expanded={false}
+                onClick={() => setTranscriptOpen(true)}
               >
-                {transcriptOpen ? (
-                  <PanelRightClose className="size-3.5" strokeWidth={1.75} />
-                ) : (
-                  <PanelRightOpen className="size-3.5" strokeWidth={1.75} />
-                )}
+                <PanelRightOpen className="size-3.5" strokeWidth={1.75} />
               </Button>
             ) : null}
             <Button
@@ -826,16 +801,12 @@ export function MeetingView({
                   meetingId={meetingId}
                   seekMs={display.segments[selected]?.startMs ?? 0}
                   seekKey={selected}
+                  onTimeMs={(ms) =>
+                    setPlayMs((prev) => (Math.abs(prev - ms) < 250 ? prev : ms))
+                  }
+                  onPlayingChange={setPlaying}
                 />
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setSpeakersOpen(true)}
-              >
-                <Users className="size-3.5" strokeWidth={1.75} />
-                {t("meeting.speakers")}
-              </Button>
             </div>
           ) : null}
           <Section
@@ -962,16 +933,15 @@ export function MeetingView({
                     <div className="text-sm leading-relaxed">
                       <NoteBody source={detail.enhancedSummary} />
                     </div>
+                  ) : detail.summary ? (
+                    <StreamedText key={meetingId} text={detail.summary} />
                   ) : (
                     <p className="max-w-[72ch] text-sm leading-relaxed text-muted-foreground">
                       {t("meeting.enhancedPending")}
                     </p>
                   )
                 ) : detail.summary ? (
-                  <StreamedText
-                    key={`${meetingId}:${detail.summary.length}`}
-                    text={detail.summary}
-                  />
+                  <StreamedText key={meetingId} text={detail.summary} />
                 ) : (
                   <p className="max-w-[72ch] text-sm leading-relaxed text-muted-foreground">
                     {t("meeting.noSummary")}
@@ -1078,6 +1048,27 @@ export function MeetingView({
                   </Badge>
                 ) : null}
               </p>
+              <ButtonGroup>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setSpeakersOpen(true)}
+                >
+                  <Users className="size-3.5" strokeWidth={1.75} />
+                  {t("meeting.speakers")}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="px-1.5"
+                  title={t("meeting.hideTranscript")}
+                  aria-label={t("meeting.hideTranscript")}
+                  aria-expanded={true}
+                  onClick={() => setTranscriptOpen(false)}
+                >
+                  <PanelRightClose className="size-3.5" strokeWidth={1.75} />
+                </Button>
+              </ButtonGroup>
             </div>
 
             <>
@@ -1122,6 +1113,9 @@ export function MeetingView({
                 <TranscriptView
                   segments={display.segments}
                   selected={selected}
+                  activeIndex={
+                    playing && activeIndex >= 0 ? activeIndex : undefined
+                  }
                   onSelect={setSelected}
                   query={transcriptQuery}
                 />
@@ -1148,7 +1142,6 @@ export function MeetingView({
             durationMs={detail.durationMs}
             pace={analytics.pace}
             audioSrc={audioPath.data ?? null}
-            words={analytics.words}
             onSelect={(index) => {
               setSelected(index)
               // A chart jump needs the transcript on screen; open it first.
@@ -1368,6 +1361,20 @@ function SpeakersDialog({
   )
 }
 
+function tagOptions(folders: Folder[]): { value: string; label: string }[] {
+  const parents = folders.filter((folder) => !folder.parentId)
+  const out: { value: string; label: string }[] = []
+  for (const parent of parents) {
+    out.push({ value: parent.id, label: parent.name })
+    for (const child of folders.filter(
+      (folder) => folder.parentId === parent.id
+    )) {
+      out.push({ value: child.id, label: `${parent.name} / ${child.name}` })
+    }
+  }
+  return out
+}
+
 function EditableTitle({
   value,
   onSave,
@@ -1432,19 +1439,4 @@ function EditableTitle({
       {error ? <p className="text-xs text-destructive">{error}</p> : null}
     </div>
   )
-}
-
-/** Flat picker labels, with a nested tag shown under its parent. */
-function tagOptions(folders: Folder[]): { value: string; label: string }[] {
-  const parents = folders.filter((folder) => !folder.parentId)
-  const out: { value: string; label: string }[] = []
-  for (const parent of parents) {
-    out.push({ value: parent.id, label: parent.name })
-    for (const child of folders.filter(
-      (folder) => folder.parentId === parent.id
-    )) {
-      out.push({ value: child.id, label: `${parent.name} / ${child.name}` })
-    }
-  }
-  return out
 }

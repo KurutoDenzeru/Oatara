@@ -126,6 +126,8 @@ function DesktopApp() {
     setPaletteOpen(false)
     setShortcutsOpen(false)
   }, [])
+  const { start: startRecording } = recording
+  const meetingSettings = settings.data
   useEffect(() => {
     if (recording.status.active) {
       return
@@ -142,13 +144,12 @@ function DesktopApp() {
           action: {
             label: t("settings.meetingPromptAction"),
             onClick: () => {
-              const current = settings.data
-              void recording.start({
+              void startRecording({
                 title: found.window || found.app,
                 app: found.app,
-                language: current?.meetingLanguage ?? null,
-                mic: current?.recordMic ?? true,
-                system: current?.recordSystem ?? true,
+                language: meetingSettings?.meetingLanguage ?? null,
+                mic: meetingSettings?.recordMic ?? true,
+                system: meetingSettings?.recordSystem ?? true,
               })
             },
           },
@@ -164,7 +165,7 @@ function DesktopApp() {
       stopped = true
       window.clearInterval(timer)
     }
-  }, [recording.status.active, navigate, t])
+  }, [recording.status.active, startRecording, meetingSettings, t])
 
   const toggleSidebar = useCallback(
     () => setCollapsed((current) => !current),

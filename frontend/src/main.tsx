@@ -1,6 +1,5 @@
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
-import { Window } from "@wailsio/runtime"
 
 import "./index.css"
 import "./i18n"
@@ -10,19 +9,12 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
-// One bundle serves both windows. The panel is a separate webview, so pick its
-// tree from the window name instead of shipping a second HTML entry.
-async function boot() {
-  let isPanel = false
-  try {
-    const CurrentWindow = Window as unknown as new (name?: string) => {
-      Name(): Promise<string>
-    }
-    isPanel = (await new CurrentWindow().Name()) === "panel"
-  } catch {
-    // A plain browser has no window API; it is never the panel.
-    isPanel = false
-  }
+// One bundle serves both windows. The panel window loads with ?window=panel
+// and picks its tree from the query, so detection never depends on a runtime
+// call racing webview startup.
+function boot() {
+  const isPanel =
+    new URLSearchParams(window.location.search).get("window") === "panel"
 
   // The two windows need different chrome: the main window paints a surface, the
   // panel must stay transparent so its rounded corners show through.
@@ -43,7 +35,7 @@ async function boot() {
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <ThemeProvider>
-        <TooltipProvider delayDuration={300}>
+        <TooltipProvider delayDuration={150}>
           {isPanel ? <Panel /> : <App />}
           {isPanel ? null : <Toaster position="bottom-right" />}
         </TooltipProvider>
@@ -52,4 +44,4 @@ async function boot() {
   )
 }
 
-void boot()
+boot()

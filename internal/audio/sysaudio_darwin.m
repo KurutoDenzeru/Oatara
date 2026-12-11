@@ -82,6 +82,11 @@ static SCStream *muesliStream = nil;
 static MuesliAudioHandler *muesliHandler = nil;
 
 const char *muesliStartCapture(void) {
+	if (@available(macOS 13.0, *)) {
+		// fall through to the guarded body below
+	} else {
+		return strdup("System audio capture needs macOS 13 or newer");
+	}
 	__block const char *errMsg = NULL;
 	dispatch_semaphore_t sem = dispatch_semaphore_create(0);
 	[SCShareableContent getShareableContentWithCompletionHandler:^(SCShareableContent *content, NSError *error) {

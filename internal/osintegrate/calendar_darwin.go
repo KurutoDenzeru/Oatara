@@ -55,10 +55,15 @@ static void ekRequestAccess(void) {
 	void (^handler)(BOOL, NSError *) = ^(BOOL granted, NSError *error) {
 		dispatch_semaphore_signal(semaphore);
 	};
-	if ([store respondsToSelector:@selector(requestFullAccessToEventsWithCompletion:)]) {
+	if (@available(macOS 14.0, *)) {
 		[store requestFullAccessToEventsWithCompletion:handler];
 	} else {
+		// macOS 12/13 fallback: the entity-type API carries a 14-only
+		// deprecation note but is the only path below it.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 		[store requestAccessToEntityType:EKEntityTypeEvent completion:handler];
+#pragma clang diagnostic pop
 	}
 	dispatch_semaphore_wait(semaphore, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(180 * NSEC_PER_SEC)));
 }
