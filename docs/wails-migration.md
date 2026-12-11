@@ -1,6 +1,7 @@
 # Muesli on Wails (migration branch)
 
-This folder holds the Wails v3 shell for the Tauri → Go sunset migration.
+The repo root is the single Wails v3 project: `main.go`, `go.mod`, `build/`, and `Taskfile.yml` sit beside the React frontend.
+This matches the Wails scaffold and the surveyed mature projects (Tetiva, WireGuide, CatDB, VidGlyph, Seven Player, and the official examples). Two of fifteen surveyed repos nest the shell under `desktop/` because they also ship mobile or server targets. Muesli ships desktop only, so the root layout stays.
 Issue: https://github.com/KurutoDenzeru/Muesli/issues/16
 
 ## Status
