@@ -139,7 +139,7 @@ export function Panel() {
   return (
     <div className="flex h-svh w-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-background text-foreground">
       <header
-        data-tauri-drag-region
+        data-wails-drag-region
         className="flex items-center gap-2.5 px-4 pt-3.5 pb-3"
       >
         <MuesliMark className="size-6" />

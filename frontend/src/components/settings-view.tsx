@@ -2187,7 +2187,7 @@ export function SettingsView({
                     description={t("settings.aboutHint")}
                   >
                     <div className="flex flex-col gap-4">
-                      <div className="flex flex-col items-center gap-2 text-center">
+                      <div className="flex flex-col items-start gap-2 text-left">
                         <MuesliMark className="size-14" />
                         <p className="font-serif text-2xl leading-none">
                           {t("app.name")}
@@ -2215,7 +2215,7 @@ export function SettingsView({
                           </p>
                         ) : null}
                       </div>
-                      <div className="flex flex-wrap items-center justify-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Button
                           size="sm"
                           variant="outline"

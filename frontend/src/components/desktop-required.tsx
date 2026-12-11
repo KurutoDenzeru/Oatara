@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next"
 import { MuesliMark } from "@/components/muesli-mark"
 
-/** Shown when the UI runs in a plain browser, where no Tauri commands exist. */
+/** Shown when the UI runs in a plain browser, where no desktop commands exist. */
 export function DesktopRequired() {
   const { t } = useTranslation()
 
@@ -16,7 +16,7 @@ export function DesktopRequired() {
           </p>
         </div>
         <pre className="rounded-lg border border-border bg-muted px-3 py-2 text-left font-mono text-xs">
-          bun tauri dev
+          wails3 dev
         </pre>
       </div>
     </div>

@@ -289,21 +289,21 @@ export function AppShell({
       >
         {/* One window bar across the app. The left inset holds the traffic lights. */}
         <header
-          data-tauri-drag-region
-          className="flex h-9 shrink-0 items-center gap-2 pr-3 pl-[84px]"
+          data-wails-drag-region
+          className="flex h-11 shrink-0 items-center gap-2 pr-3 pl-[84px]"
         />
 
         <div className="flex min-h-0 flex-1">
           <aside
             className={cn(
               "flex shrink-0 flex-col border-e border-sidebar-border/70 transition-[width] duration-200",
-              collapsed ? "w-16" : "w-60"
+              collapsed ? "w-16" : "w-64"
             )}
           >
             <div
               className={cn(
                 "flex items-center gap-2.5 pt-3 pb-4",
-                collapsed ? "flex-col justify-center gap-1" : "px-4"
+                collapsed ? "flex-col justify-center gap-1" : "px-4 pt-1 pb-6"
               )}
             >
               <MuesliMark className={collapsed ? "size-9" : "size-8"} />

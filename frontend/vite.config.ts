@@ -18,7 +18,7 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     watch: {
-      ignored: ["**/src-tauri/**"],
+      ignored: ["**/third_party/**", "**/bin/**"],
     },
   },
   // The Go embed reads frontend/dist (see main.go). Vite writes there

@@ -18,7 +18,7 @@ describe("App", () => {
           name: "This screen needs the desktop app",
         })
       ).toBeInTheDocument()
-      expect(screen.getByText("bun tauri dev")).toBeInTheDocument()
+      expect(screen.getByText("wails3 dev")).toBeInTheDocument()
       expect(screen.queryByRole("button", { name: "Meetings" })).toBeNull()
     } finally {
       scope._wails = bridge
