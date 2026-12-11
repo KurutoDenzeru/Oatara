@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # Build the whisper.cpp static libraries ggml.go links against, then export
 # the paths the upstream Go bindings need. Source this file before any
-# `go build`, `go test`, or `wails3 build` inside apps/Muesli:
+# `go build`, `go test`, or `wails3 build` from the repo root:
 #
-#   source apps/Muesli/build-whisper.sh
+#   source ./build-whisper.sh
 #
 # Safe to source repeatedly; the cmake build is incremental. Under CI the
 # include flags also land in `go env -w` because the wails3 Taskfile does
 # not pass C_INCLUDE_PATH through to the compiler.
 set -euo pipefail
 
-_whisper_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/third_party/whisper.cpp"
+# Works under bash (BASH_SOURCE) and zsh (${(%):-%x}); both safe under
+# set -u, unlike a bare ${BASH_SOURCE[0]} in zsh where it aborts sourcing.
+_script="${BASH_SOURCE:-${(%):-%x}}"
+_whisper_root="$(cd "$(dirname "$_script")" && pwd)/third_party/whisper.cpp"
 
 if [ ! -f "$_whisper_root/build_go/src/libwhisper.a" ]; then
 	case "$(uname -s)" in
@@ -22,7 +25,7 @@ if [ ! -f "$_whisper_root/build_go/src/libwhisper.a" ]; then
 		;;
 	*)
 		cmake -S "$_whisper_root" -B "$_whisper_root/build_go" \
-			-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF >/dev/null
+			-DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF >/dev/null
 		;;
 	esac
 	cmake --build "$_whisper_root/build_go" --target whisper -j >/dev/null

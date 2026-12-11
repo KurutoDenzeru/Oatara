@@ -58,6 +58,7 @@ tasks:
         msg: "garble is required for obfuscated builds. Install it with: go install mvdan.cc/garble@v0.16.0 (requires Go 1.24+). See https://github.com/burrowers/garble/releases for version/toolchain compatibility."
     cmds:
       - '{{if eq .OBFUSCATED "true"}}garble {{.GARBLE_ARGS}} build{{else}}go build{{end}} {{.BUILD_FLAGS}} -o {{.OUTPUT}}'
+      - patchelf --add-rpath '$ORIGIN' --add-rpath '$ORIGIN/../lib/muesli' "{{.OUTPUT}}"
       # sherpa-onnx and onnxruntime ship as shared libraries in the Go
       # module cache. Copy them beside the binary; the binary carries
       # $ORIGIN rpaths (see the env below) so packaged layouts resolve them
@@ -70,10 +71,10 @@ tasks:
       GOOS: linux
       CGO_ENABLED: 1
       GOARCH: "{{.ARCH | default ARCH}}"
-      # $ORIGIN rpaths ride the env: cgo directives reject -Wl,-rpath.
+      # $ORIGIN rpaths are added after linking with patchelf (see cmds):
+      # CGO_LDFLAGS repeats per cgo package and ld warns on duplicates.
       # Packaged layouts resolve sherpa libraries beside the binary
       # (AppImage, bare bin/) or under ../lib/muesli (deb/rpm/aur).
-      CGO_LDFLAGS: "-Wl,-rpath,$ORIGIN -Wl,-rpath,$ORIGIN/../lib/muesli"
 
   build:docker:
     summary: Builds for Linux using Docker (for non-Linux hosts or when no C compiler available)
