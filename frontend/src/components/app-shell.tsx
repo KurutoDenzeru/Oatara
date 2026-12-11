@@ -413,7 +413,12 @@ export function AppShell({
                         : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
                     )}
                   >
-                    <Icon className={collapsed ? "size-5 shrink-0" : "size-4 shrink-0"} strokeWidth={1.75} />
+                    <Icon
+                      className={
+                        collapsed ? "size-5 shrink-0" : "size-4 shrink-0"
+                      }
+                      strokeWidth={1.75}
+                    />
                     {collapsed ? null : (
                       <>
                         <span className="truncate">{t(key)}</span>
