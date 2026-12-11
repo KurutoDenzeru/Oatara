@@ -297,7 +297,7 @@ export function AppShell({
           <aside
             className={cn(
               "flex shrink-0 flex-col border-e border-sidebar-border/70 transition-[width] duration-200",
-              collapsed ? "w-16" : "w-64"
+              collapsed ? "w-20" : "w-64"
             )}
           >
             <div
