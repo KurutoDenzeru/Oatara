@@ -16,7 +16,6 @@ tasks:
     cmds:
       - task: install:frontend:deps:{{.PACKAGE_MANAGER}}
 
-
   install:frontend:deps:bun:
     dir: .
     sources:
@@ -92,7 +91,6 @@ tasks:
           SCRIPT: "{{.SCRIPT}}"
     vars:
       SCRIPT: "{{.SCRIPT}}"
-
 
   frontend:run:yarn:
     dir: frontend
@@ -186,7 +184,6 @@ tasks:
       - task: install:frontend:deps
     cmds:
       - task: frontend:dev:{{.PACKAGE_MANAGER}}
-
 
   frontend:dev:yarn:
     dir: ..
