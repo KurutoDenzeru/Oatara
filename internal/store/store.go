@@ -109,7 +109,6 @@ func (s *Store) ExecForTest(query string, args ...any) error {
 	return err
 }
 
-
 func Open(path string) (*Store, error) {
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
@@ -360,7 +359,6 @@ func parseSpeakers(raw string) map[string]string {
 	}
 	return out
 }
-
 
 // declaredDataBytes reads the data chunk size a WAV header claims. Zero
 // means the writer died before patching the header on finish.

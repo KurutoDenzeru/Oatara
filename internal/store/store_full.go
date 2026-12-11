@@ -9,8 +9,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"unicode/utf8"
 	"time"
+	"unicode/utf8"
 )
 
 // SummaryRow is one meeting summary for library-wide questions.

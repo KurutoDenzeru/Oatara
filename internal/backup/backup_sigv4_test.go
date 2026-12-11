@@ -26,4 +26,3 @@ func TestSigV4MatchesAWSExample(t *testing.T) {
 		t.Fatalf("authorization = %q", signed.authorization)
 	}
 }
-

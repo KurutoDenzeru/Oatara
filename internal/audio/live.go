@@ -9,8 +9,8 @@ import (
 	"os"
 	"strings"
 	"sync/atomic"
-	"unicode"
 	"time"
+	"unicode"
 )
 
 const (
@@ -37,9 +37,9 @@ func RunLive(mic, system *string, decode func([]float32) *string, gain float32, 
 	minimum := uint64(liveMinTailSeconds * wavRate)
 	var next uint64
 	previous := ""
-		failures := 0
+	failures := 0
 	var skippedMs uint64
-	
+
 	for {
 		// The writer buffers its header, so the first probes can fail while
 		// the file is still being created.
@@ -250,7 +250,6 @@ func TrimLeadingOverlap(previous, next string) string {
 	return strings.Join(kept, " ")
 }
 
-
 func normalizeWord(word string) string {
 	var b strings.Builder
 	for _, r := range word {
@@ -261,7 +260,6 @@ func normalizeWord(word string) string {
 	return b.String()
 }
 
-
 func normalizedWords(text string) []string {
 	out := []string{}
 	for _, raw := range strings.Fields(text) {
@@ -271,7 +269,6 @@ func normalizedWords(text string) []string {
 	}
 	return out
 }
-
 
 func leadingOverlap(previous, next string) int {
 	prev := normalizedWords(previous)
@@ -298,4 +295,3 @@ func leadingOverlap(previous, next string) int {
 	}
 	return overlap
 }
-

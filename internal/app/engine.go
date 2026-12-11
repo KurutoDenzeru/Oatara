@@ -1,0 +1,508 @@
+package app
+
+// sherpa-onnx offline recognition. Port of src-tauri/src/stt/engine.rs.
+// Model files resolve by role word because archive names differ per model.
+// Transcription chunks audio at 30 seconds with a 2 second overlap; seam
+// duplication is removed after decoding.
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"unicode"
+
+	sherpa_onnx "github.com/k2-fsa/sherpa-onnx-go/sherpa_onnx"
+)
+
+const (
+	chunkSeconds    = 30
+	overlapSeconds  = 2
+	segmentGapMs    = 700
+	segmentMaxMs    = 15000
+	tokenDurationMs = 40
+)
+
+type RawSegment struct {
+	StartMs uint64 `json:"startMs"`
+	EndMs   uint64 `json:"endMs"`
+	Text    string `json:"text"`
+}
+
+type Token struct {
+	StartMs uint64
+	EndMs   uint64
+	Text    string
+}
+
+// ModelFiles holds the ONNX files that make up one installed model.
+type ModelFiles struct {
+	Tokens        string
+	Encoder       string
+	Decoder       string
+	Joiner        string
+	Single        string
+	Preprocessor  string
+	CachedDecoder string
+	ConvFrontend  string
+	Tokenizer     string
+}
+
+// ResolveModelFiles locates the ONNX files inside an extracted model
+// directory by role words in the file names.
+func ResolveModelFiles(dir string, family Family) (ModelFiles, error) {
+	info, err := os.Stat(dir)
+	if err != nil || !info.IsDir() {
+		return ModelFiles{}, fmt.Errorf("Model not installed: %s", dir)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ModelFiles{}, err
+	}
+	var onnx, texts []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		switch strings.ToLower(filepath.Ext(entry.Name())) {
+		case ".onnx":
+			onnx = append(onnx, path)
+		case ".txt":
+			texts = append(texts, path)
+		}
+	}
+	sort.Strings(onnx)
+	sort.Strings(texts)
+
+	tokens := ""
+	for _, p := range texts {
+		if strings.Contains(strings.ToLower(filepath.Base(p)), "tokens") {
+			tokens = p
+			break
+		}
+	}
+	if tokens == "" && len(texts) > 0 {
+		tokens = texts[0]
+	}
+	if tokens == "" && family == FamilyQwen3Asr {
+		tokens = filepath.Join(dir, "tokenizer")
+	}
+	if tokens == "" {
+		return ModelFiles{}, fmt.Errorf("Model folder %s has no tokens file", dir)
+	}
+
+	byRole := func(role string) string {
+		for _, p := range onnx {
+			if strings.Contains(strings.ToLower(filepath.Base(p)), role) {
+				return p
+			}
+		}
+		return ""
+	}
+	byStartsWith := func(prefix string) string {
+		for _, p := range onnx {
+			if strings.HasPrefix(strings.ToLower(filepath.Base(p)), prefix) {
+				return p
+			}
+		}
+		return ""
+	}
+	first := func(list []string) string {
+		if len(list) > 0 {
+			return list[0]
+		}
+		return ""
+	}
+
+	files := ModelFiles{Tokens: tokens}
+	switch family {
+	case FamilySenseVoice:
+		files.Single = byRole("model")
+		if files.Single == "" {
+			files.Single = first(onnx)
+		}
+		if files.Single == "" {
+			return ModelFiles{}, fmt.Errorf("No ONNX model found in %s", dir)
+		}
+	case FamilyParakeet, FamilyParakeetV2:
+		files.Encoder = byRole("encoder")
+		files.Decoder = byRole("decoder")
+		files.Joiner = byRole("joiner")
+		if files.Encoder == "" || files.Decoder == "" {
+			return ModelFiles{}, fmt.Errorf("Model folder %s lacks encoder/decoder ONNX files", dir)
+		}
+	case FamilyMoonshineTiny:
+		files.Encoder = byStartsWith("encode")
+		files.Decoder = byStartsWith("uncached")
+		files.Preprocessor = byRole("preprocess")
+		files.CachedDecoder = byStartsWith("cached")
+		if files.Preprocessor == "" || files.Encoder == "" || files.Decoder == "" || files.CachedDecoder == "" {
+			return ModelFiles{}, fmt.Errorf("Model folder %s lacks Moonshine ONNX files", dir)
+		}
+	case FamilyQwen3Asr:
+		files.Encoder = byRole("encoder")
+		files.Decoder = byRole("decoder")
+		files.ConvFrontend = byRole("conv_frontend")
+		if dirInfo, err := os.Stat(filepath.Join(dir, "tokenizer")); err == nil && dirInfo.IsDir() {
+			files.Tokenizer = filepath.Join(dir, "tokenizer")
+		}
+		if files.ConvFrontend == "" || files.Encoder == "" || files.Decoder == "" || files.Tokenizer == "" {
+			return ModelFiles{}, fmt.Errorf("Model folder %s lacks Qwen3-ASR ONNX files", dir)
+		}
+	default:
+		// Whisper family, Cohere, Canary.
+		files.Encoder = byRole("encoder")
+		files.Decoder = byRole("decoder")
+		if files.Encoder == "" || files.Decoder == "" {
+			return ModelFiles{}, fmt.Errorf("Model folder %s lacks encoder/decoder ONNX files", dir)
+		}
+	}
+	return files, nil
+}
+
+// ModelInstalled reports whether a model folder resolves cleanly.
+func ModelInstalled(dir string, family Family) bool {
+	_, err := ResolveModelFiles(dir, family)
+	return err == nil
+}
+
+func buildRecognizerConfig(files ModelFiles, family Family, language string) sherpa_onnx.OfflineRecognizerConfig {
+	config := sherpa_onnx.OfflineRecognizerConfig{}
+	config.ModelConfig.Tokens = files.Tokens
+	config.ModelConfig.NumThreads = 2
+
+	switch family {
+	case FamilySenseVoice:
+		config.ModelConfig.SenseVoice.Model = files.Single
+		config.ModelConfig.SenseVoice.Language = SenseVoiceLanguage(language)
+		config.ModelConfig.SenseVoice.UseInverseTextNormalization = 1
+	case FamilyParakeet, FamilyParakeetV2:
+		config.ModelConfig.Transducer.Encoder = files.Encoder
+		config.ModelConfig.Transducer.Decoder = files.Decoder
+		config.ModelConfig.Transducer.Joiner = files.Joiner
+		config.ModelConfig.ModelType = "nemo_transducer"
+	case FamilyCohereTranscribe:
+		config.ModelConfig.CohereTranscribe.Encoder = files.Encoder
+		config.ModelConfig.CohereTranscribe.Decoder = files.Decoder
+		config.ModelConfig.CohereTranscribe.Language = CohereLanguage(language)
+		config.ModelConfig.CohereTranscribe.UsePunct = 1
+		config.ModelConfig.CohereTranscribe.UseInverseTextNormalization = 1
+	case FamilyCanaryFlash:
+		config.ModelConfig.Canary.Encoder = files.Encoder
+		config.ModelConfig.Canary.Decoder = files.Decoder
+		config.ModelConfig.Canary.SrcLang = CanaryLanguage(language)
+		config.ModelConfig.Canary.TgtLang = "en"
+		config.ModelConfig.Canary.UsePnc = 1
+	case FamilyMoonshineTiny:
+		config.ModelConfig.Moonshine.Preprocessor = files.Preprocessor
+		config.ModelConfig.Moonshine.Encoder = files.Encoder
+		config.ModelConfig.Moonshine.UncachedDecoder = files.Decoder
+		config.ModelConfig.Moonshine.CachedDecoder = files.CachedDecoder
+	case FamilyQwen3Asr:
+		config.ModelConfig.Tokens = ""
+		config.ModelConfig.Qwen3ASR.ConvFrontend = files.ConvFrontend
+		config.ModelConfig.Qwen3ASR.Encoder = files.Encoder
+		config.ModelConfig.Qwen3ASR.Decoder = files.Decoder
+		config.ModelConfig.Qwen3ASR.Tokenizer = files.Tokenizer
+	default:
+		// Whisper family.
+		config.ModelConfig.Whisper.Encoder = files.Encoder
+		config.ModelConfig.Whisper.Decoder = files.Decoder
+		config.ModelConfig.Whisper.Language = WhisperLanguage(language)
+		config.ModelConfig.Whisper.Task = "transcribe"
+		config.ModelConfig.Whisper.EnableTokenTimestamps = 1
+	}
+	return config
+}
+
+type recognizerHandle struct {
+	recognizer *sherpa_onnx.OfflineRecognizer
+}
+
+func openRecognizer(files ModelFiles, family Family, language string) (*recognizerHandle, error) {
+	config := buildRecognizerConfig(files, family, language)
+	recognizer := sherpa_onnx.NewOfflineRecognizer(&config)
+	if recognizer == nil {
+		return nil, fmt.Errorf("sherpa-onnx could not load the %s model", family.Label())
+	}
+	return &recognizerHandle{recognizer: recognizer}, nil
+}
+
+func (h *recognizerHandle) Close() {
+	if h.recognizer != nil {
+		sherpa_onnx.DeleteOfflineRecognizer(h.recognizer)
+		h.recognizer = nil
+	}
+}
+
+// Transcribe decodes a mono 16 kHz WAV. Progress receives (done, total)
+// chunk counts.
+func Transcribe(wav string, files ModelFiles, family Family, language string, progress func(done, total uint32)) ([]RawSegment, error) {
+	sampleRate, samples, err := readMonoAudio(wav)
+	if err != nil {
+		return nil, err
+	}
+	if len(samples) == 0 {
+		return nil, fmt.Errorf("Recording is empty")
+	}
+	if sampleRate != TargetRate {
+		samples = resampleAudio(samples, sampleRate, TargetRate)
+	}
+	handle, err := openRecognizer(files, family, language)
+	if err != nil {
+		return nil, err
+	}
+	defer handle.Close()
+
+	chunkLen := TargetRate * chunkSeconds
+	stride := chunkLen - TargetRate*overlapSeconds
+	var starts []int
+	for start := 0; start < len(samples); {
+		starts = append(starts, start)
+		if start+chunkLen >= len(samples) {
+			break
+		}
+		start += stride
+	}
+	total := uint32(len(starts))
+	if total < 1 {
+		total = 1
+	}
+	segments := []RawSegment{}
+	for index, start := range starts {
+		end := start + chunkLen
+		if end > len(samples) {
+			end = len(samples)
+		}
+		chunk := samples[start:end]
+		result := decodeWindow(handle, chunk)
+		if result != nil {
+			offsetMs := uint64(start * 1000 / TargetRate)
+			chunkMs := uint64(len(chunk) * 1000 / TargetRate)
+			tokens := tokensFromResult(result, offsetMs, chunkMs)
+			segments = append(segments, GroupTokens(tokens, offsetMs+chunkMs)...)
+		}
+		if progress != nil {
+			progress(uint32(index+1), total)
+		}
+	}
+	return DedupeSeams(segments), nil
+}
+
+func decodeWindow(handle *recognizerHandle, samples []float32) *sherpa_onnx.OfflineRecognizerResult {
+	if len(samples) == 0 {
+		return nil
+	}
+	stream := sherpa_onnx.NewOfflineStream(handle.recognizer)
+	defer sherpa_onnx.DeleteOfflineStream(stream)
+	stream.AcceptWaveform(TargetRate, samples)
+	handle.recognizer.Decode(stream)
+	return stream.GetResult()
+}
+
+// LiveSession holds one long-lived recognizer for the live panel. Building
+// it takes seconds, so the recording thread creates it once and reuses it
+// for every window.
+type LiveSession struct {
+	handle *recognizerHandle
+}
+
+func OpenLiveSession(files ModelFiles, family Family, language string) (*LiveSession, error) {
+	handle, err := openRecognizer(files, family, language)
+	if err != nil {
+		return nil, err
+	}
+	return &LiveSession{handle: handle}, nil
+}
+
+func (s *LiveSession) Close() {
+	if s.handle != nil {
+		s.handle.Close()
+	}
+}
+
+// Decode runs one window of mono 16 kHz audio. It returns nil when the
+// model heard nothing.
+func (s *LiveSession) Decode(samples []float32) *string {
+	if len(samples) == 0 {
+		return nil
+	}
+	result := decodeWindow(s.handle, samples)
+	if result == nil {
+		return nil
+	}
+	text := strings.TrimSpace(result.Text)
+	if text == "" {
+		return nil
+	}
+	return &text
+}
+
+func tokensFromResult(result *sherpa_onnx.OfflineRecognizerResult, offsetMs, chunkMs uint64) []Token {
+	if result.Timestamps != nil && len(result.Timestamps) == len(result.Tokens) {
+		tokens := make([]Token, 0, len(result.Tokens))
+		for i, text := range result.Tokens {
+			startSec := float64(result.Timestamps[i])
+			if startSec < 0 {
+				startSec = 0
+			}
+			startMs := offsetMs + uint64(startSec*1000)
+			tokens = append(tokens, Token{StartMs: startMs, EndMs: startMs + tokenDurationMs, Text: text})
+		}
+		return tokens
+	}
+	text := strings.TrimSpace(result.Text)
+	if text == "" {
+		return []Token{}
+	}
+	return []Token{{StartMs: offsetMs, EndMs: offsetMs + chunkMs, Text: text}}
+}
+
+// GroupTokens turns model tokens into readable transcript segments.
+func GroupTokens(tokens []Token, totalMs uint64) []RawSegment {
+	segments := []RawSegment{}
+	var current strings.Builder
+	var startMs, lastMs uint64
+	flush := func(endMs uint64) {
+		text := strings.TrimSpace(current.String())
+		if text != "" {
+			end := endMs
+			if end < startMs {
+				end = startMs
+			}
+			segments = append(segments, RawSegment{StartMs: startMs, EndMs: end, Text: text})
+		}
+		current.Reset()
+	}
+	for _, token := range tokens {
+		if strings.TrimSpace(current.String()) == "" {
+			startMs = token.StartMs
+		} else if token.StartMs > lastMs && token.StartMs-lastMs > segmentGapMs {
+			flush(lastMs)
+			startMs = token.StartMs
+		}
+		current.WriteString(token.Text)
+		lastMs = token.EndMs
+		if token.EndMs < token.StartMs {
+			lastMs = token.StartMs
+		}
+		endsSentence := false
+		trimmed := strings.TrimRight(token.Text, " \t\r\n")
+		if trimmed != "" {
+			last := []rune(trimmed)
+			switch last[len(last)-1] {
+			case '.', '!', '?', ';', ':', '。', '！', '？', '；':
+				endsSentence = true
+			}
+		}
+		tooLong := lastMs >= startMs && lastMs-startMs >= segmentMaxMs
+		if endsSentence || tooLong {
+			flush(lastMs)
+		}
+	}
+	end := lastMs
+	if totalMs > end {
+		end = totalMs
+	}
+	flush(end)
+	return segments
+}
+
+func normalizeWord(word string) string {
+	var b strings.Builder
+	for _, r := range word {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(unicode.ToLower(r))
+		}
+	}
+	return b.String()
+}
+
+func normalizedWords(text string) []string {
+	out := []string{}
+	for _, raw := range strings.Fields(text) {
+		if word := normalizeWord(raw); word != "" {
+			out = append(out, word)
+		}
+	}
+	return out
+}
+
+// words at the start of next that repeat the end of previous.
+func leadingOverlap(previous, next string) int {
+	prev := normalizedWords(previous)
+	nextWords := normalizedWords(next)
+	limit := len(prev)
+	if len(nextWords) < limit {
+		limit = len(nextWords)
+	}
+	if limit > 12 {
+		limit = 12
+	}
+	overlap := 0
+	for count := 1; count <= limit; count++ {
+		match := true
+		for i := 0; i < count; i++ {
+			if prev[len(prev)-count+i] != nextWords[i] {
+				match = false
+				break
+			}
+		}
+		if match {
+			overlap = count
+		}
+	}
+	return overlap
+}
+
+// TrimLeadingOverlap drops the duplicated words and keeps the punctuation
+// of the original text.
+func TrimLeadingOverlap(previous, next string) string {
+	overlap := leadingOverlap(previous, next)
+	if overlap == 0 {
+		return strings.TrimSpace(next)
+	}
+	var kept []string
+	skipped := 0
+	for _, raw := range strings.Fields(next) {
+		if skipped < overlap && normalizeWord(raw) != "" {
+			skipped++
+			continue
+		}
+		kept = append(kept, raw)
+	}
+	return strings.Join(kept, " ")
+}
+
+// DedupeSeams removes the second copy of words the model heard twice at a
+// chunk seam.
+func DedupeSeams(segments []RawSegment) []RawSegment {
+	out := []RawSegment{}
+	for _, segment := range segments {
+		if strings.TrimSpace(segment.Text) == "" {
+			continue
+		}
+		if len(out) == 0 {
+			out = append(out, segment)
+			continue
+		}
+		last := out[len(out)-1]
+		if segment.StartMs >= last.EndMs {
+			out = append(out, segment)
+			continue
+		}
+		trimmed := TrimLeadingOverlap(last.Text, segment.Text)
+		if trimmed == "" {
+			continue
+		}
+		start := last.EndMs
+		end := segment.EndMs
+		if end < start {
+			end = start
+		}
+		out = append(out, RawSegment{StartMs: start, EndMs: end, Text: trimmed})
+	}
+	return out
+}

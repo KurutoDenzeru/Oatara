@@ -1,0 +1,163 @@
+package app
+
+// GGML Whisper models (a single .bin file from whisper.cpp) transcribe
+// through the upstream Go bindings in third_party/whisper.cpp. Port of
+// transcribe_ggml and the ggml lookups in src-tauri/src/stt/engine.rs.
+//
+// The static whisper.cpp libraries build once per machine with
+// build-whisper.sh. Without them the link fails on -lwhisper.
+
+/*
+#cgo CFLAGS: -I${SRCDIR}/../../third_party/whisper.cpp/include -I${SRCDIR}/../../third_party/whisper.cpp/ggml/include
+#cgo darwin LDFLAGS: -L${SRCDIR}/../../third_party/whisper.cpp/build_go/src -L${SRCDIR}/../../third_party/whisper.cpp/build_go/ggml/src -L${SRCDIR}/../../third_party/whisper.cpp/build_go/ggml/src/ggml-blas -L${SRCDIR}/../../third_party/whisper.cpp/build_go/ggml/src/ggml-metal
+#cgo linux LDFLAGS: -L${SRCDIR}/../../third_party/whisper.cpp/build_go/src -L${SRCDIR}/../../third_party/whisper.cpp/build_go/ggml/src
+#cgo windows LDFLAGS: -L${SRCDIR}/../../third_party/whisper.cpp/build_go/src -L${SRCDIR}/../../third_party/whisper.cpp/build_go/ggml/src
+*/
+import "C"
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	whisper "github.com/ggerganov/whisper.cpp/bindings/go/pkg/whisper"
+)
+
+// GgmlModelFile finds the first root-level ggml Whisper model file in a
+// folder, if any. Names sort so the pick stays stable across runs.
+func GgmlModelFile(dir string) (string, bool) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", false
+	}
+	var found []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := strings.ToLower(entry.Name())
+		if strings.HasPrefix(name, "ggml") && strings.HasSuffix(name, ".bin") {
+			found = append(found, filepath.Join(dir, entry.Name()))
+		}
+	}
+	if len(found) == 0 {
+		return "", false
+	}
+	sort.Strings(found)
+	return found[0], true
+}
+
+// GgmlInMarket finds a downloaded market repo holding a ggml Whisper model.
+func GgmlInMarket(modelsRoot string) (string, bool) {
+	authors, err := os.ReadDir(filepath.Join(modelsRoot, "market"))
+	if err != nil {
+		return "", false
+	}
+	var repos []string
+	for _, author := range authors {
+		if !author.IsDir() {
+			continue
+		}
+		authorDir := filepath.Join(modelsRoot, "market", author.Name())
+		entries, err := os.ReadDir(authorDir)
+		if err != nil {
+			continue
+		}
+		for _, repo := range entries {
+			if repo.IsDir() {
+				repos = append(repos, filepath.Join(authorDir, repo.Name()))
+			}
+		}
+	}
+	sort.Strings(repos)
+	for _, repo := range repos {
+		if model, ok := GgmlModelFile(repo); ok {
+			return model, true
+		}
+	}
+	return "", false
+}
+
+// TranscribeGgml transcribes a mono WAV with a ggml Whisper model. Progress
+// reports percent already done out of 100.
+func TranscribeGgml(wav, model string, language string, progress func(done, total uint32)) ([]RawSegment, error) {
+	sampleRate, samples, err := readMonoAudio(wav)
+	if err != nil {
+		return nil, err
+	}
+	if len(samples) == 0 {
+		return nil, fmt.Errorf("Recording is empty")
+	}
+	if sampleRate != TargetRate {
+		samples = resampleAudio(samples, sampleRate, TargetRate)
+	}
+
+	whisperModel, err := whisper.New(model)
+	if err != nil {
+		return nil, fmt.Errorf("whisper.cpp could not load the ggml model: %v", err)
+	}
+	defer whisperModel.Close()
+
+	ctx, err := whisperModel.NewContext()
+	if err != nil {
+		return nil, fmt.Errorf("whisper.cpp could not load the ggml model: %v", err)
+	}
+
+	// English-only (.en) models refuse SetLanguage in the binding and
+	// transcribe English by construction, so only multilingual models
+	// take a language here.
+	if whisperModel.IsMultilingual() {
+		lang := WhisperLanguage(language)
+		if lang == "" {
+			lang = "auto"
+		}
+		if err := ctx.SetLanguage(lang); err != nil {
+			return nil, fmt.Errorf("whisper.cpp failed: %v", err)
+		}
+	}
+	ctx.SetThreads(4)
+	ctx.SetBeamSize(5)
+
+	var segments []RawSegment
+	err = ctx.Process(samples, nil, func(segment whisper.Segment) {
+		text := strings.TrimSpace(segment.Text)
+		if text == "" {
+			return
+		}
+		segments = append(segments, RawSegment{
+			StartMs: uint64(maxI64(segment.Start.Milliseconds(), 0)),
+			EndMs:   uint64(maxI64(segment.End.Milliseconds(), 0)),
+			Text:    text,
+		})
+	}, func(percent int) {
+		if progress != nil {
+			progress(uint32(clampInt(percent, 0, 100)), 100)
+		}
+	})
+	if err != nil {
+		return nil, fmt.Errorf("whisper.cpp failed: %v", err)
+	}
+	if progress != nil {
+		progress(100, 100)
+	}
+	return segments, nil
+}
+
+func maxI64(v, floor int64) int64 {
+	if v < floor {
+		return floor
+	}
+	return v
+}
+
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
+}

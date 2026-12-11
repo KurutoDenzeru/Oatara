@@ -75,11 +75,6 @@ type ImportOutcome struct {
 	ImportedIDs []string `json:"importedIds"`
 }
 
-
-
-
-
-
 // NewItem is one extracted item to store.
 type NewItem struct {
 	Kind  string

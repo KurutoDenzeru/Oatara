@@ -30,7 +30,7 @@ type RecordingOptions struct {
 	// Live is present when the live panel can run: the model is installed
 	// and the setting is on.
 	LiveDecode func([]float32) *string
-	OnLive func(LiveSegment)
+	OnLive     func(LiveSegment)
 }
 
 // Recording is the outcome of a finished session.

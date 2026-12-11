@@ -37,9 +37,9 @@ const backupSaltName = "backup.salt"
 const backupRequestTimeout = 600 * time.Second
 
 type backupArchiveFile struct {
-	Format    int             `json:"format"`
-	App       string          `json:"app"`
-	CreatedAt string          `json:"createdAt"`
+	Format    int                   `json:"format"`
+	App       string                `json:"app"`
+	CreatedAt string                `json:"createdAt"`
 	Folders   []store.BackupFolder  `json:"folders"`
 	Meetings  []store.BackupMeeting `json:"meetings"`
 }
@@ -107,29 +107,29 @@ func zipWriteErr(err error) error {
 
 // BackupSettings mirrors the settings backup section upload needs.
 type BackupSettings struct {
-	Destination      string  
-	Folder           string  
-	IncludeAudio     bool    
-	WebDAVURL        string  
-	WebDAVUsername   string  
-	WebDAVPassword   string  
-	WebDAVPath       string  
-	S3Endpoint       string  
-	S3Region         string  
-	S3Bucket         string  
-	S3AccessKey      string  
-	S3Secret         string  
-	S3Prefix         string  
-	S3PathStyle      bool    
-	GithubOwner      string  
-	GithubRepo       string  
-	GithubBranch     string  
-	GithubToken      string  
-	GithubPath       string  
-	LastBackupAt     *string 
-	LastBackupDetail *string 
-	Passphrase       string  
-	PassphraseHint   string  
+	Destination      string
+	Folder           string
+	IncludeAudio     bool
+	WebDAVURL        string
+	WebDAVUsername   string
+	WebDAVPassword   string
+	WebDAVPath       string
+	S3Endpoint       string
+	S3Region         string
+	S3Bucket         string
+	S3AccessKey      string
+	S3Secret         string
+	S3Prefix         string
+	S3PathStyle      bool
+	GithubOwner      string
+	GithubRepo       string
+	GithubBranch     string
+	GithubToken      string
+	GithubPath       string
+	LastBackupAt     *string
+	LastBackupDetail *string
+	Passphrase       string
+	PassphraseHint   string
 }
 
 // CreateArchive writes the library to a zip in the app data folder.
@@ -402,7 +402,6 @@ func backupHTTPError(contextName, status, detail string) error {
 	return fmt.Errorf("%s answered HTTP %s: %s", contextName, status, takeRunes(detail, 300))
 }
 
-
 func fileExists(path string) bool {
 	if _, err := os.Stat(path); err == nil {
 		return true
@@ -417,7 +416,6 @@ func takeRunes(s string, n int) string {
 	}
 	return s
 }
-
 
 func isUUID(s string) bool {
 	if len(s) != 36 {
