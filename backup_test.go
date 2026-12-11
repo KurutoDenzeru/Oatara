@@ -1,6 +1,7 @@
 package main
 
 import (
+	"com.muesli.app/internal/backup"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -18,7 +19,7 @@ func seedBackupStore(t *testing.T, meetingsRoot string) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.db.Close() })
+	t.Cleanup(func() { st.CloseDB() })
 	app := "Zoom"
 	meeting := NewMeeting{
 		ID: backupTestID, Title: "Design review", StartedAt: "2026-01-10T10:00:00Z",
@@ -62,7 +63,7 @@ func TestArchiveRestoresLibrary(t *testing.T) {
 	if len(data.Folders) != 1 || len(data.Meetings) != 1 {
 		t.Fatalf("export = %+v", data)
 	}
-	archivePath, _, err := CreateArchive(data, false, meetingsRoot, dir, nil)
+	archivePath, _, err := createArchive(data, false, meetingsRoot, dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,8 +71,8 @@ func TestArchiveRestoresLibrary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer restored.db.Close()
-	outcome, err := RestoreArchive(restored, meetingsRoot, archivePath, nil)
+	defer restored.CloseDB()
+	outcome, err := restoreArchive(restored, meetingsRoot, archivePath, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +100,7 @@ func TestArchiveRestoresLibrary(t *testing.T) {
 		t.Fatalf("folders = %+v", folders)
 	}
 
-	again, err := RestoreArchive(restored, meetingsRoot, archivePath, nil)
+	again, err := restoreArchive(restored, meetingsRoot, archivePath, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +126,7 @@ func TestEncryptedArchiveRoundTripWithAudio(t *testing.T) {
 		t.Fatal(err)
 	}
 	passphrase := "correct horse battery staple"
-	archivePath, _, err := CreateArchive(data, true, meetingsRoot, dir, &passphrase)
+	archivePath, _, err := createArchive(data, true, meetingsRoot, dir, &passphrase)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,14 +135,14 @@ func TestEncryptedArchiveRoundTripWithAudio(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer restored.db.Close()
+	defer restored.CloseDB()
 	wrong := "wrong passphrase"
-	if _, err := RestoreArchive(restored, meetingsRoot, archivePath, &wrong); err == nil {
+	if _, err := restoreArchive(restored, meetingsRoot, archivePath, &wrong); err == nil {
 		t.Fatal("wrong passphrase accepted")
 	} else if !strings.Contains(err.Error(), "Wrong backup passphrase") {
 		t.Fatalf("wrong-pass err = %v", err)
 	}
-	outcome, err := RestoreArchive(restored, meetingsRoot, archivePath, &passphrase)
+	outcome, err := restoreArchive(restored, meetingsRoot, archivePath, &passphrase)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +186,7 @@ func TestRestoreRejectsUnsafeMeetingID(t *testing.T) {
 	dir := t.TempDir()
 	data := sampleBackupData()
 	data.Meetings[0].ID = "../../escape"
-	archivePath, _, err := CreateArchive(data, false, filepath.Join(dir, "meetings"), dir, nil)
+	archivePath, _, err := createArchive(data, false, filepath.Join(dir, "meetings"), dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,8 +194,8 @@ func TestRestoreRejectsUnsafeMeetingID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.db.Close()
-	_, err = RestoreArchive(st, filepath.Join(dir, "meetings"), archivePath, nil)
+	defer st.CloseDB()
+	_, err = restoreArchive(st, filepath.Join(dir, "meetings"), archivePath, nil)
 	if err == nil || !strings.Contains(err.Error(), "invalid meeting id") {
 		t.Fatalf("err = %v", err)
 	}
@@ -211,7 +212,7 @@ func TestRestoreRejectsUnsafeFolderID(t *testing.T) {
 	dir := t.TempDir()
 	data := sampleBackupData()
 	data.Folders[0].ID = "../../escape"
-	archivePath, _, err := CreateArchive(data, false, filepath.Join(dir, "meetings"), dir, nil)
+	archivePath, _, err := createArchive(data, false, filepath.Join(dir, "meetings"), dir, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,8 +220,8 @@ func TestRestoreRejectsUnsafeFolderID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.db.Close()
-	_, err = RestoreArchive(st, filepath.Join(dir, "meetings"), archivePath, nil)
+	defer st.CloseDB()
+	_, err = restoreArchive(st, filepath.Join(dir, "meetings"), archivePath, nil)
 	if err == nil || !strings.Contains(err.Error(), "invalid folder id") {
 		t.Fatalf("err = %v", err)
 	}
@@ -231,34 +232,12 @@ func TestRestoreRejectsUnsafeFolderID(t *testing.T) {
 	}
 }
 
-func TestSigV4MatchesAWSExample(t *testing.T) {
-	bodyHash := "44ce7dd67c959e0d3524ffac1771dfbba87d2b6b4b4e99e42034a8b803f8b072"
-	signed := signV4("PUT", "examplebucket.s3.amazonaws.com", "/test%24file.text",
-		[][2]string{
-			{"date", "Fri, 24 May 2013 00:00:00 GMT"},
-			{"x-amz-content-sha256", bodyHash},
-			{"x-amz-date", "20130524T000000Z"},
-			{"x-amz-storage-class", "REDUCED_REDUNDANCY"},
-		},
-		bodyHash, "us-east-1", "AKIAIOSFODNN7EXAMPLE",
-		"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "20130524T000000Z")
-	if !strings.HasPrefix(signed.canonicalRequest, "PUT\n/test%24file.text\n\n") {
-		t.Fatalf("canonical = %q", signed.canonicalRequest)
-	}
-	if !strings.Contains(signed.stringToSign, "9e0e90d9c76de8fa5b200d8c849cd5b8dc7a3be3951ddb7f6a76b4158342019d") {
-		t.Fatalf("string to sign = %q", signed.stringToSign)
-	}
-	if !strings.HasSuffix(signed.authorization, "Signature=98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd") {
-		t.Fatalf("authorization = %q", signed.authorization)
-	}
-}
-
 func TestS3URLPathStyleForLocalEndpoint(t *testing.T) {
 	settings := defaultBackup()
 	settings.S3Endpoint = "http://127.0.0.1:9000"
 	settings.S3Bucket = "meets"
 	settings.S3Prefix = "backups"
-	urlString, _, err := s3URLString(settings, "a.zip")
+	urlString, _, err := backup.S3URLString(backup.BackupSettings(settings), "a.zip")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +247,7 @@ func TestS3URLPathStyleForLocalEndpoint(t *testing.T) {
 
 	settings.S3Endpoint = "https://s3.amazonaws.com"
 	settings.S3Region = "eu-west-1"
-	urlString, _, err = s3URLString(settings, "a.zip")
+	urlString, _, err = backup.S3URLString(backup.BackupSettings(settings), "a.zip")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,7 +265,7 @@ func TestFolderUploadCopiesArchive(t *testing.T) {
 	settings := defaultBackup()
 	settings.Destination = "folder"
 	settings.Folder = filepath.Join(dir, "dest")
-	result, err := UploadBackup(settings, archivePath, "muesli-backup-x.zip", "2026-12-10T00:00:00Z")
+	result, err := uploadBackup(settings, archivePath, "muesli-backup-x.zip", "2026-12-10T00:00:00Z")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,7 +313,7 @@ func TestWebDAVUploadCreatesFoldersAndPuts(t *testing.T) {
 	settings.WebDAVPath = "muesli/backups"
 	settings.WebDAVUsername = "ana"
 	settings.WebDAVPassword = "secret"
-	location, err := putWebDAV(settings, archivePath, "a.zip")
+	location, err := backup.PutWebDAV(backup.BackupSettings(settings), archivePath, "a.zip")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -355,19 +334,19 @@ func TestRemoveMeetingDirGuards(t *testing.T) {
 	if err := os.MkdirAll(inside, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	removed, err := RemoveMeetingDir(root, inside)
+	removed, err := removeMeetingDir(root, inside)
 	if err != nil || !removed {
 		t.Fatalf("removed=%v err=%v", removed, err)
 	}
 	if fileExists(inside) {
 		t.Fatal("inside dir still exists")
 	}
-	removed, err = RemoveMeetingDir(root, root)
+	removed, err = removeMeetingDir(root, root)
 	if err != nil || removed {
 		t.Fatalf("root removed=%v err=%v", removed, err)
 	}
 	outside := t.TempDir()
-	removed, err = RemoveMeetingDir(root, outside)
+	removed, err = removeMeetingDir(root, outside)
 	if err != nil || removed {
 		t.Fatalf("outside removed=%v err=%v", removed, err)
 	}
@@ -381,7 +360,7 @@ func TestStorageFoldersDetectsDropbox(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(home, "Dropbox"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	folders := StorageFolders(home)
+	folders := storageFolders(home)
 	found := false
 	for _, folder := range folders {
 		if folder.ID == "dropbox" {

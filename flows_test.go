@@ -15,7 +15,7 @@ func TestStoreMeetingSetters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.db.Close()
+	defer st.CloseDB()
 	meeting := NewMeeting{ID: "m1", Title: "Sync", StartedAt: "2026-12-10T10:00:00Z", Language: "en", Dir: "/tmp/m1"}
 	if err := st.InsertMeeting(meeting); err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func TestStoreFolderOrderAndNesting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.db.Close()
+	defer st.CloseDB()
 	a, err := st.CreateFolder("Alpha", "#112233", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -138,7 +138,7 @@ func TestStoreNotesAndStats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.db.Close()
+	defer st.CloseDB()
 	note := Note{ID: "n1", Title: "Idea", Body: "body", CreatedAt: "2026-12-10T10:00:00Z", UpdatedAt: "2026-12-10T10:00:00Z"}
 	if _, err := st.UpsertNote(note); err != nil {
 		t.Fatal(err)
@@ -203,7 +203,7 @@ func TestStoreChatThreads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.db.Close()
+	defer st.CloseDB()
 	conv, err := st.CreateConversation("meeting:m1", "Please show me the budget numbers from yesterday please")
 	if err != nil {
 		t.Fatal(err)
@@ -412,7 +412,7 @@ func TestFlowsGuardRails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.db.Close()
+	defer st.CloseDB()
 	dir := t.TempDir()
 	settingsPath := filepath.Join(dir, "settings.json")
 	state := NewAppState(st, defaultSettings(), settingsPath,

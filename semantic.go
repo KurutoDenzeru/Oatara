@@ -18,12 +18,6 @@ const (
 	embeddingDim      = 384
 )
 
-// SemanticChunk is one searchable piece of a meeting.
-type SemanticChunk struct {
-	StartMs *int64
-	EndMs   *int64
-	Text    string
-}
 
 // TimestampMs formats milliseconds as m:ss or h:mm:ss.
 func TimestampMs(ms uint64) string {

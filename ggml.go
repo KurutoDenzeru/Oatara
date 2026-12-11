@@ -83,7 +83,7 @@ func GgmlInMarket(modelsRoot string) (string, bool) {
 // TranscribeGgml transcribes a mono WAV with a ggml Whisper model. Progress
 // reports percent already done out of 100.
 func TranscribeGgml(wav, model string, language string, progress func(done, total uint32)) ([]RawSegment, error) {
-	sampleRate, samples, err := ReadMono(wav)
+	sampleRate, samples, err := readMonoAudio(wav)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +91,7 @@ func TranscribeGgml(wav, model string, language string, progress func(done, tota
 		return nil, fmt.Errorf("Recording is empty")
 	}
 	if sampleRate != TargetRate {
-		samples = Resample(samples, sampleRate, TargetRate)
+		samples = resampleAudio(samples, sampleRate, TargetRate)
 	}
 
 	whisperModel, err := whisper.New(model)

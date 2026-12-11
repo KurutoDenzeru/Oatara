@@ -357,12 +357,24 @@ func TestPcmLengthAndWindow(t *testing.T) {
 	if len(window) != 3 {
 		t.Fatalf("window len = %d", len(window))
 	}
-	approx(t, window[0], -0.2)
-	approx(t, window[2], 0)
+	approxFloat(t, window[0], -0.2)
+	approxFloat(t, window[2], 0)
 }
 
 // TestRealModelTranscribesSilence runs the installed Parakeet model when the
 // user library has one. It skips cleanly on machines without the model.
+
+func approxFloat(t *testing.T, got, want float32) {
+	t.Helper()
+	diff := got - want
+	if diff < 0 {
+		diff = -diff
+	}
+	if diff > 0.001 {
+		t.Fatalf("got %v want %v", got, want)
+	}
+}
+
 func TestRealModelTranscribesSilence(t *testing.T) {
 	modelsRoot := filepath.Join(appDataDir(), "models")
 	dir := filepath.Join(modelsRoot, FamilyParakeet.ID())

@@ -66,7 +66,7 @@ func TestStoreChunkLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.db.Close()
+	defer st.CloseDB()
 	meeting := NewMeeting{
 		ID: "m1", Title: "Sync", StartedAt: "2026-12-10T10:00:00Z",
 		Language: "en", Dir: "/tmp/m1",
@@ -77,7 +77,7 @@ func TestStoreChunkLifecycle(t *testing.T) {
 	if err := st.FinishRecording("m1", "2026-12-10T10:30:00Z", 1800000); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.db.Exec("UPDATE meetings SET summary = 'Done.' WHERE id = 'm1'"); err != nil {
+	if err := st.ExecForTest("UPDATE meetings SET summary = 'Done.' WHERE id = 'm1'"); err != nil {
 		t.Fatal(err)
 	}
 	pending, err := st.MeetingsNeedingChunks()

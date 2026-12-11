@@ -28,7 +28,7 @@ func TestPipelineRecordStopE2E(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.db.Close()
+	defer store.CloseDB()
 
 	settings := defaultSettings()
 	parakeet := string(FamilyParakeet)

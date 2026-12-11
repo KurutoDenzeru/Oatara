@@ -49,7 +49,7 @@ func TestClassifyTeams(t *testing.T) {
 }
 
 func TestWindowListDoesNotPanic(t *testing.T) {
-	list := ListWindows()
+	list := listWindows()
 	if len(list) > 10000 {
 		t.Fatalf("window count = %d", len(list))
 	}
@@ -113,7 +113,7 @@ func TestCalendarValidation(t *testing.T) {
 }
 
 func TestCalendarStatusKnownState(t *testing.T) {
-	state := CalendarStatusNow().State
+	state := calendarStatusNow().State
 	if runtime.GOOS == "darwin" {
 		known := map[string]bool{"notDetermined": true, "granted": true, "denied": true, "restricted": true}
 		if !known[state] {
@@ -123,17 +123,17 @@ func TestCalendarStatusKnownState(t *testing.T) {
 		t.Fatalf("state = %q, want unsupported off darwin", state)
 	}
 	// Reads without permission return empty, never panic.
-	_ = CalendarUpcoming(5, nil)
-	_ = CalendarList()
+	_ = calendarUpcoming(5, nil)
+	_ = calendarList()
 }
 
 func TestPermissionStatusShape(t *testing.T) {
-	status := PermissionStatus()
+	status := permissionStatus()
 	// Screen recording is only meaningful on macOS.
 	if runtime.GOOS != "darwin" && status.ScreenRecording {
 		t.Fatal("screen recording true off darwin")
 	}
-	_ = HasInputDevice()
+	_ = hasInputDevice()
 }
 
 func TestMenuBuildersConstruct(t *testing.T) {

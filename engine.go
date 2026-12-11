@@ -240,7 +240,7 @@ func (h *recognizerHandle) Close() {
 // Transcribe decodes a mono 16 kHz WAV. Progress receives (done, total)
 // chunk counts.
 func Transcribe(wav string, files ModelFiles, family Family, language string, progress func(done, total uint32)) ([]RawSegment, error) {
-	sampleRate, samples, err := ReadMono(wav)
+	sampleRate, samples, err := readMonoAudio(wav)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +248,7 @@ func Transcribe(wav string, files ModelFiles, family Family, language string, pr
 		return nil, fmt.Errorf("Recording is empty")
 	}
 	if sampleRate != TargetRate {
-		samples = Resample(samples, sampleRate, TargetRate)
+		samples = resampleAudio(samples, sampleRate, TargetRate)
 	}
 	handle, err := openRecognizer(files, family, language)
 	if err != nil {

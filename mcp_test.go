@@ -13,7 +13,7 @@ func seededMCPStore(t *testing.T) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { st.db.Close() })
+	t.Cleanup(func() { st.CloseDB() })
 	meeting := NewMeeting{
 		ID: "m1", Title: "Design review", StartedAt: "2026-03-04T09:30:00Z",
 		Language: "en", Dir: "/tmp/m1",
@@ -23,15 +23,15 @@ func seededMCPStore(t *testing.T) *Store {
 	if err := st.InsertMeeting(meeting); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.db.Exec(
+	if err := st.ExecForTest(
 		"INSERT INTO segments (meeting_id, idx, start_ms, end_ms, speaker, text) VALUES ('m1', 0, 0, 4000, 'Speaker 1', 'We ship the beta on Friday.')",
 	); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.db.Exec("UPDATE meetings SET summary = 'The team ships on Friday.' WHERE id = 'm1'"); err != nil {
+	if err := st.ExecForTest("UPDATE meetings SET summary = 'The team ships on Friday.' WHERE id = 'm1'"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.db.Exec(
+	if err := st.ExecForTest(
 		"INSERT INTO notes (id, title, body, created_at, updated_at, pinned) VALUES ('n1', 'Idea', 'Try hallway demos', '2026-03-04T10:00:00Z', '2026-03-04T11:00:00Z', 0)",
 	); err != nil {
 		t.Fatal(err)

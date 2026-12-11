@@ -76,8 +76,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer store.db.Close()
-	storeSvc := &StoreService{store: store}
+	defer store.CloseDB()
+	storeSvc := newStoreService(store)
 	initialSettings := loadSettings(settingsPath)
 	hydrateSecrets(&initialSettings)
 	appState := NewAppState(store, initialSettings, settingsPath,

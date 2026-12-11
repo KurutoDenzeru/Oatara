@@ -66,7 +66,7 @@ func TestStoreInsertListDetail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer st.db.Close()
+	defer st.CloseDB()
 	m := NewMeeting{
 		ID:        "m1",
 		Title:     "Weekly sync",

@@ -6,6 +6,8 @@ package main
 // already reads downloaded market folders.
 
 import (
+	"com.muesli.app/internal/store"
+	"com.muesli.app/internal/audio"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -74,28 +76,27 @@ func (s *AppState) StartRecordingCmd(options StartOptions) (RecordingStatus, err
 		return RecordingStatus{}, err
 	}
 
-	var live *LiveOptions
+	var liveDecode func([]float32) *string
 	if settings.LiveTranscript {
 		if resolved, err := s.resolveEngine(language, forceFamily); err == nil && resolved.files != nil {
-			live = &LiveOptions{Files: *resolved.files, Family: resolved.family, Language: language}
+			liveDecodeFn, liveCloseFn, _ := newLiveDecode(resolved.files, resolved.family, language)
+		liveDecode = liveDecodeFn
+		defer func() { _ = liveCloseFn }()
 		}
 	}
-	var onLive func(LiveSegment)
-	if live != nil {
-		meetingID := id
-		onLive = func(segment LiveSegment) {
-			s.emit("live:segment", map[string]any{
-				"meetingId": meetingID,
-				"startMs":   segment.StartMs,
-				"endMs":     segment.EndMs,
-				"text":      segment.Text,
-				"skippedMs": segment.SkippedMs,
-			})
-		}
+	meetingID := id
+	onLive := func(segment LiveSegment) {
+		s.emit("live:segment", map[string]any{
+			"meetingId": meetingID,
+			"startMs":   segment.StartMs,
+			"endMs":     segment.EndMs,
+			"text":      segment.Text,
+			"skippedMs": segment.SkippedMs,
+		})
 	}
-	recorder, err := StartRecorder(RecordingOptions{
+	recorder, err := audio.StartRecorder(audio.RecordingOptions{
 		Dir: dir, Mic: mic, System: system, MicDevice: settings.MicDevice,
-		Live: live, OnLive: onLive,
+		LiveDecode: liveDecode, OnLive: onLive,
 	})
 	if err != nil {
 		_ = s.withStore(func(st *Store) error { return st.DeleteMeeting(id) })
@@ -226,7 +227,7 @@ func (s *AppState) settleOrphan(id string) (StopResult, error) {
 	if err != nil {
 		return StopResult{}, err
 	}
-	samples, err := RecoverRecording(dir)
+	samples, err := audio.RecoverRecording(dir)
 	if err != nil {
 		return StopResult{}, err
 	}
@@ -272,7 +273,7 @@ func (s *AppState) RecoverMeetingCmd(id string) (MeetingDetail, error) {
 	if status != statusFailed && status != statusRecording {
 		return MeetingDetail{}, fmt.Errorf("This meeting does not need recovery")
 	}
-	samples, err := RecoverRecording(dir)
+	samples, err := audio.RecoverRecording(dir)
 	if err != nil {
 		return MeetingDetail{}, err
 	}
@@ -482,7 +483,7 @@ func (s *AppState) runTranscription(id string, languageOverride *string, familyO
 		if !isSpeechLike(segment.Text) {
 			continue
 		}
-		speaker := SpeakerInWindow(timeline, segment.StartMs, segment.EndMs)
+		speaker := speakerInWindow(timeline, segment.StartMs, segment.EndMs)
 		if speaker == "" {
 			speaker = SpeakerMic
 		}
@@ -535,7 +536,7 @@ func speakerTimeline(dir string) []SpeakerSegment {
 		if !fileExists(path) {
 			return nil
 		}
-		_, samples, err := ReadMono(path)
+		_, samples, err := readMonoAudio(path)
 		if err != nil {
 			return nil
 		}
@@ -546,7 +547,7 @@ func speakerTimeline(dir string) []SpeakerSegment {
 	if len(mic) == 0 && len(system) == 0 {
 		return []SpeakerSegment{}
 	}
-	return SpeakerTimeline(mic, system, TargetRate)
+	return store.SpeakerTimeline(mic, system, TargetRate)
 }
 
 // resolvedEngine is the model that runs a meeting: sherpa ONNX files, or
@@ -868,7 +869,7 @@ func (s *AppState) ResumeModelInstallCmd(family Family) {
 
 func (s *AppState) BackupFoldersCmd() []StorageFolder {
 	home, _ := os.UserHomeDir()
-	return StorageFolders(home)
+	return storageFolders(home)
 }
 
 // BackupNowCmd archives the library and uploads it manually.
@@ -892,12 +893,12 @@ func (s *AppState) BackupNowCmd(settings Settings) (BackupResult, error) {
 	if strings.TrimSpace(settings.Backup.Passphrase) != "" {
 		passphrase = &settings.Backup.Passphrase
 	}
-	archivePath, createdAt, err := CreateArchive(data, settings.Backup.IncludeAudio, s.MeetingsRoot, s.DataDir, passphrase)
+	archivePath, createdAt, err := createArchive(data, settings.Backup.IncludeAudio, s.MeetingsRoot, s.DataDir, passphrase)
 	if err != nil {
 		return BackupResult{}, err
 	}
 	name := filepath.Base(archivePath)
-	result, err := UploadBackup(settings.Backup, archivePath, name, createdAt)
+	result, err := uploadBackup(settings.Backup, archivePath, name, createdAt)
 	if err != nil {
 		return BackupResult{}, err
 	}
@@ -940,7 +941,7 @@ func (s *AppState) RestoreBackupCmd(path string, passphrase *string) (ImportOutc
 	}
 	var outcome ImportOutcome
 	err := s.withStore(func(st *Store) error {
-		loaded, err := RestoreArchive(st, s.MeetingsRoot, path, storedPassphrase)
+		loaded, err := restoreArchive(st, s.MeetingsRoot, path, storedPassphrase)
 		outcome = loaded
 		return err
 	})

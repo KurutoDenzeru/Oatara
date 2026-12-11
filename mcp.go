@@ -81,7 +81,7 @@ func ServeMCP(dbPath string, stdin io.Reader, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	defer store.db.Close()
+	defer store.CloseDB()
 	return serveMCPStore(store, stdin, stdout)
 }
 

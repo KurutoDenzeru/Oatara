@@ -75,7 +75,7 @@ func EnsureDiarizeModels(modelsRoot string) (DiarizeModels, error) {
 
 // RunDiarization diarizes one mono WAV. Turns come back sorted by start.
 func RunDiarization(wav string, models DiarizeModels) ([]SpeakerTurn, error) {
-	rate, samples, err := ReadMono(wav)
+	rate, samples, err := readMonoAudio(wav)
 	if err != nil {
 		return nil, err
 	}
@@ -83,7 +83,7 @@ func RunDiarization(wav string, models DiarizeModels) ([]SpeakerTurn, error) {
 		return []SpeakerTurn{}, nil
 	}
 	if rate != TargetRate {
-		samples = Resample(samples, rate, TargetRate)
+		samples = resampleAudio(samples, rate, TargetRate)
 	}
 	config := sherpa_onnx.OfflineSpeakerDiarizationConfig{
 		Segmentation: sherpa_onnx.OfflineSpeakerSegmentationModelConfig{

@@ -53,7 +53,7 @@ func TestRealLibraryOpens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.db.Close()
+	defer store.CloseDB()
 
 	meetings, err := store.ListMeetings("", nil)
 	if err != nil {
@@ -62,10 +62,7 @@ func TestRealLibraryOpens(t *testing.T) {
 	if len(meetings) == 0 {
 		t.Fatal("copied library has no meetings to verify against")
 	}
-	var dbCount int
-	if err := store.db.QueryRow("SELECT COUNT(*) FROM meetings").Scan(&dbCount); err != nil {
-		t.Fatal(err)
-	}
+	dbCount := store.QueryIntForTest("SELECT COUNT(*) FROM meetings")
 	if dbCount != len(meetings) {
 		t.Fatalf("list %d vs db %d", len(meetings), dbCount)
 	}
@@ -118,7 +115,7 @@ func TestRealLibraryOpens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer fresh.db.Close()
+	defer fresh.CloseDB()
 	outcome, err := fresh.ImportBackup(data, filepath.Join(dir, "meetings"))
 	if err != nil {
 		t.Fatal(err)
@@ -229,13 +226,13 @@ func TestRecoverUnfinishedOnCopiedLibrary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.db.Close()
+	defer store.CloseDB()
 	state := NewAppState(store, defaultSettings(), filepath.Join(dir, "settings.json"),
 		filepath.Join(dir, "models"), filepath.Join(dir, "meetings"), dir)
 	// Point meeting dirs at the temp copy so recovery never touches the
 	// real recordings. Rows whose dir is missing settle as errors.
 	tempMeetings := filepath.Join(dir, "meetings")
-	if _, err := store.db.Exec(
+	if err := store.ExecForTest(
 		"UPDATE meetings SET dir = ? || id WHERE status IN ('recording', 'transcribing', 'summarizing')",
 		tempMeetings+"/",
 	); err != nil {

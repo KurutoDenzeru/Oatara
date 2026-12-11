@@ -5,6 +5,9 @@ package main
 // Recording and chat flows live in flows.go.
 
 import (
+	"os"
+	"com.muesli.app/internal/audio"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -121,6 +124,29 @@ func (s *AppState) notify(title, body string) {
 	Notify(title, body)
 }
 
+
+func newUUIDv4() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic(err)
+	}
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+
+func fileExists(path string) bool {
+	if _, err := os.Stat(path); err == nil {
+		return true
+	}
+	return false
+}
+
+func isAlphaNum(r rune) bool {
+	return (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || r > 127
+}
+
 func (s *AppState) currentSettings() Settings {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
@@ -158,27 +184,27 @@ func (s *AppState) SaveSettings(next Settings) (Settings, error) {
 // --- Permissions and calendar passthrough ---
 
 func (s *AppState) Permissions() Permissions {
-	return PermissionStatus()
+	return permissionStatus()
 }
 
-func (s *AppState) OpenScreenRecordingSettings() Permissions {
-	return OpenScreenRecordingSettings()
+func (s *AppState) openScreenRecordingSettings() Permissions {
+	return openScreenRecordingSettings()
 }
 
-func (s *AppState) OpenCalendarSettings() {
-	OpenCalendarSettings()
+func (s *AppState) openCalendarSettings() {
+	openCalendarSettings()
 }
 
-func (s *AppState) OpenInternetAccounts() {
-	OpenInternetAccounts()
+func (s *AppState) openInternetAccounts() {
+	openInternetAccounts()
 }
 
 func (s *AppState) CalendarStatus() CalendarStatus {
-	return CalendarStatusNow()
+	return calendarStatusNow()
 }
 
 func (s *AppState) RequestCalendarAccess() CalendarStatus {
-	return CalendarRequestAccess()
+	return calendarRequestAccess()
 }
 
 func (s *AppState) UpcomingEvents(limit *int) []CalendarEvent {
@@ -196,27 +222,27 @@ func (s *AppState) UpcomingEvents(limit *int) []CalendarEvent {
 	if n > 50 {
 		n = 50
 	}
-	return CalendarUpcoming(n, settings.CalendarIDs)
+	return calendarUpcoming(n, settings.CalendarIDs)
 }
 
 func (s *AppState) CalendarCalendars() []CalendarInfo {
-	return CalendarList()
+	return calendarList()
 }
 
 func (s *AppState) CreateCalendarEvent(event NewCalendarEvent) (CalendarEvent, error) {
-	return CalendarCreate(event)
+	return calendarCreate(event)
 }
 
 func (s *AppState) UpdateCalendarEvent(id string, edit CalendarEventEdit) (CalendarEvent, error) {
-	return CalendarUpdate(id, edit)
+	return calendarUpdate(id, edit)
 }
 
 func (s *AppState) DeleteCalendarEvent(id string) error {
-	return CalendarRemove(id)
+	return calendarRemove(id)
 }
 
-func (s *AppState) DetectMeeting() *DetectedMeeting {
-	return DetectMeeting()
+func (s *AppState) detectMeeting() *DetectedMeeting {
+	return detectMeeting()
 }
 
 // --- Meetings and folders ---
@@ -384,7 +410,7 @@ func (s *AppState) DeleteMeetingCmd(id string) error {
 		_ = s.Semantic.Remove(stale)
 	}
 	if dir != nil {
-		if _, err := RemoveMeetingDir(s.MeetingsRoot, *dir); err != nil {
+		if _, err := removeMeetingDir(s.MeetingsRoot, *dir); err != nil {
 			return err
 		}
 	}
@@ -650,7 +676,7 @@ func (s *AppState) ModelsRootPath() string {
 }
 
 func (s *AppState) ListMicrophones() []string {
-	return InputDevices()
+	return audio.InputDevices()
 }
 
 func (s *AppState) InstalledAgents(commands []string) []bool {

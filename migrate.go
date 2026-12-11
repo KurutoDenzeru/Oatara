@@ -4,6 +4,7 @@ package main
 // the unfinished-meeting recovery thread in src-tauri/src/lib.rs.
 
 import (
+	"com.muesli.app/internal/audio"
 	"os"
 	"path/filepath"
 	"strings"
@@ -70,7 +71,7 @@ func recoverUnfinished(state *AppState) {
 		var samples uint64
 		var recoverErr error
 		if dir != "" {
-			samples, recoverErr = RecoverRecording(dir)
+			samples, recoverErr = audio.RecoverRecording(dir)
 		}
 		_ = state.withStore(func(st *Store) error {
 			if recoverErr == nil && samples > 0 {
