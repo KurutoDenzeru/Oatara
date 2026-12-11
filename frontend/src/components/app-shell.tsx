@@ -297,7 +297,7 @@ export function AppShell({
           <aside
             className={cn(
               "flex shrink-0 flex-col border-e border-sidebar-border/70 transition-[width] duration-200",
-              collapsed ? "w-20" : "w-64"
+              collapsed ? "w-24" : "w-64"
             )}
           >
             <div
@@ -306,7 +306,7 @@ export function AppShell({
                 collapsed ? "flex-col justify-center gap-1" : "px-4 pt-1 pb-6"
               )}
             >
-              <MuesliMark className={collapsed ? "size-9" : "size-8"} />
+              <MuesliMark className={collapsed ? "size-12" : "size-8"} />
               {collapsed ? null : (
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-serif text-xl leading-none tracking-[-0.01em] capitalize">
@@ -413,7 +413,7 @@ export function AppShell({
                         : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
                     )}
                   >
-                    <Icon className="size-4 shrink-0" strokeWidth={1.75} />
+                    <Icon className={collapsed ? "size-5 shrink-0" : "size-4 shrink-0"} strokeWidth={1.75} />
                     {collapsed ? null : (
                       <>
                         <span className="truncate">{t(key)}</span>
@@ -711,7 +711,7 @@ export function AppShell({
                         : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
                     )}
                   >
-                    <Cog className="size-4 shrink-0" strokeWidth={1.75} />
+                    <Cog className="size-5 shrink-0" strokeWidth={1.75} />
                   </button>
                 </RailTooltip>
               ) : (
