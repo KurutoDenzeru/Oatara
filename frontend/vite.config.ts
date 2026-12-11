@@ -5,6 +5,7 @@ import { defineConfig } from "vite"
 
 // https://vite.dev/config/
 export default defineConfig({
+  root: import.meta.dirname,
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
@@ -20,8 +21,11 @@ export default defineConfig({
       ignored: ["**/src-tauri/**"],
     },
   },
+  // The Go embed reads frontend/dist (see main.go). Vite writes there
+  // directly in this layout instead of copying after the build.
   build: {
     // The macOS webview is Safari 13+; keep the bundle compatible.
+    outDir: "dist",
     target: "safari13",
     sourcemap: false,
   },

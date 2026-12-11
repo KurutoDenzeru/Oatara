@@ -179,7 +179,7 @@ An older install under `com.meetscribe.app` is moved into place on first launch.
 ## 📁 Layout
 
 ```
-src/                          React UI
+frontend/src/                 React UI
   components/
     chat-panel.tsx            Chat page: threads, streaming answers, model popout
     notes-view.tsx            Scratchpad page: rich text editor and note dialog

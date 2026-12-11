@@ -2,16 +2,16 @@
 
 Verdict: core parity is strong. Ecosystem parity lags.
 
-| Section                | Score | Lacking                                   | Improve                                   |
-| ---------------------- | ----- | ----------------------------------------- | ----------------------------------------- |
-| Capture                | 8/10  | No phone capture for in-person talk       | Mobile companion client                   |
-| Transcription          | 7/10  | No voice ID; hard-audio accuracy ceiling  | Voice ID with consent                     |
-| Chat memory            | 8/10  | Single-device memory                      | Encrypted sync of chat index              |
-| Library                | 8/10  | No shared folders or comments             | Shared folders with roles                 |
-| Share/integrations     | 3/10  | No Slack, Notion, Linear, CRM pushes      | Native Slack, Notion, Linear connectors   |
-| Sync/platforms         | 4/10  | No mobile, web, or cloud sync             | Optional encrypted sync; web library view |
-| Language/accessibility | 10/10 | Native review pending for new locales     | Review per docs/locale-review.md          |
-| Polish                 | 9/10  | Signing secrets absent                    | Add secrets; run signed build             |
+| Section                | Score | Lacking                                  | Improve                                   |
+| ---------------------- | ----- | ---------------------------------------- | ----------------------------------------- |
+| Capture                | 8/10  | No phone capture for in-person talk      | Mobile companion client                   |
+| Transcription          | 7/10  | No voice ID; hard-audio accuracy ceiling | Voice ID with consent                     |
+| Chat memory            | 8/10  | Single-device memory                     | Encrypted sync of chat index              |
+| Library                | 8/10  | No shared folders or comments            | Shared folders with roles                 |
+| Share/integrations     | 3/10  | No Slack, Notion, Linear, CRM pushes     | Native Slack, Notion, Linear connectors   |
+| Sync/platforms         | 4/10  | No mobile, web, or cloud sync            | Optional encrypted sync; web library view |
+| Language/accessibility | 10/10 | Native review pending for new locales    | Review per docs/locale-review.md          |
+| Polish                 | 9/10  | Signing secrets absent                   | Add secrets; run signed build             |
 
 - Core loop average: 8/10.
 - Full average: 7.8/10. Granola = 10 baseline.

@@ -1,5 +1,5 @@
 {
-  "ignorePatterns": ["third_party/**", "src/lib/bindings/**"],
+  "ignorePatterns": ["third_party/**", "frontend/src/lib/bindings/**"],
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "printWidth": 80,
   "tabWidth": 2,
@@ -8,7 +8,7 @@
   "trailingComma": "es5",
   "endOfLine": "lf",
   "sortTailwindcss": {
-    "stylesheet": "src/index.css",
+    "stylesheet": "frontend/src/index.css",
     "functions": ["cn", "cva"]
   }
 }

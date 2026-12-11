@@ -14,9 +14,9 @@
   "ignorePatterns": [
     "dist",
     "third_party/**",
-    "src/lib/bindings/**",
+    "frontend/src/lib/bindings/**",
     "node_modules",
-    "src/components/ui/**",
-    "src/hooks/use-mobile.ts"
+    "frontend/src/components/ui/**",
+    "frontend/src/hooks/use-mobile.ts"
   ]
 }
