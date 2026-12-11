@@ -16,18 +16,6 @@ tasks:
     cmds:
       - task: install:frontend:deps:{{.PACKAGE_MANAGER}}
 
-  install:frontend:deps:npm:
-    dir: frontend
-    sources:
-      - package.json
-      - package-lock.json
-    generates:
-      - node_modules
-    preconditions:
-      - sh: npm version
-        msg: "Looks like npm isn't installed. Npm is part of the Node installer: https://nodejs.org/en/download/"
-    cmds:
-      - npm install
 
   install:frontend:deps:bun:
     dir: .
@@ -105,12 +93,6 @@ tasks:
     vars:
       SCRIPT: "{{.SCRIPT}}"
 
-  frontend:run:npm:
-    dir: frontend
-    cmds:
-      - npm run {{.SCRIPT}} -q
-    vars:
-      SCRIPT: "{{.SCRIPT}}"
 
   frontend:run:yarn:
     dir: frontend
@@ -205,10 +187,6 @@ tasks:
     cmds:
       - task: frontend:dev:{{.PACKAGE_MANAGER}}
 
-  frontend:dev:npm:
-    dir: ..
-    cmds:
-      - npm run dev -- --port {{.VITE_PORT}} --strictPort
 
   frontend:dev:yarn:
     dir: ..
