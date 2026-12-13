@@ -2,15 +2,16 @@
 
 package osintegrate
 
-// ScreenRecordingGranted is macOS-only. Other platforms record system audio
-// through their own capture path and need no screen permission here.
+// ScreenRecordingGranted is always true off macOS: system audio uses each
+// platform's own capture path (WASAPI loopback, PulseAudio monitor) and
+// no screen permission gates it.
 func ScreenRecordingGranted() bool {
-	return false
+	return true
 }
 
-// RequestScreenRecording is macOS-only.
+// RequestScreenRecording is a no-op off macOS.
 func RequestScreenRecording() bool {
-	return false
+	return true
 }
 
 // MicrophoneGranted is always true off macOS: no equivalent TCC prompt exists.

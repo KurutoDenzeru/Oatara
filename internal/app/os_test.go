@@ -93,9 +93,10 @@ func TestCalendarStatusKnownState(t *testing.T) {
 
 func TestPermissionStatusShape(t *testing.T) {
 	status := permissionStatus()
-	// Screen recording is only meaningful on macOS.
-	if runtime.GOOS != "darwin" && status.ScreenRecording {
-		t.Fatal("screen recording true off darwin")
+	// Off macOS no screen permission gates capture, so the status
+	// must read granted or the UI blocks recording forever.
+	if runtime.GOOS != "darwin" && !status.ScreenRecording {
+		t.Fatal("screen recording false off darwin")
 	}
 	_ = hasInputDevice()
 }
