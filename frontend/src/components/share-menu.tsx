@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react"
-import { Check, ChevronDown, FileDown, Share2 } from "lucide-react"
+import { Check, ChevronDown, Share2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
@@ -30,16 +30,20 @@ export function ShareMenu({
   className?: string
 }) {
   const { t } = useTranslation()
-  const [copied, setCopied] = useState<"markdown" | "text" | "html" | null>(
-    null
-  )
+  const [copied, setCopied] = useState<
+    "markdown" | "text" | "html" | "enhanced" | "transcript" | null
+  >(null)
 
   const copy = useCallback(
-    async (mode: "markdown" | "text" | "html") => {
+    async (mode: "markdown" | "text" | "html" | "enhanced" | "transcript") => {
       const text =
-        target.kind === "meeting"
-          ? await api.meetingMarkdown(target.id)
-          : await api.noteMarkdown(target.id)
+        mode === "enhanced" && target.kind === "meeting"
+          ? await api.meetingEnhancedNotes(target.id)
+          : mode === "transcript" && target.kind === "meeting"
+            ? await api.meetingTranscript(target.id)
+            : target.kind === "meeting"
+              ? await api.meetingMarkdown(target.id)
+              : await api.noteMarkdown(target.id)
       if (mode === "html") {
         // Rich text so the paste lands formatted in mail and docs.
         const html = noteHtml(
@@ -60,17 +64,6 @@ export function ShareMenu({
     },
     [target]
   )
-
-  const exportPage = useCallback(async () => {
-    const path =
-      target.kind === "meeting"
-        ? await api.exportMeetingHtml(target.id)
-        : await api.exportNoteHtml(target.id)
-    if (path) {
-      setCopied("html")
-      setTimeout(() => setCopied(null), 1800)
-    }
-  }, [target])
 
   return (
     <ButtonGroup className={className}>
@@ -97,15 +90,21 @@ export function ShareMenu({
           <DropdownMenuItem onSelect={() => void copy("markdown")}>
             {t("share.copyMarkdown")}
           </DropdownMenuItem>
+          {target.kind === "meeting" ? (
+            <>
+              <DropdownMenuItem onSelect={() => void copy("enhanced")}>
+                {t("share.copyEnhanced")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void copy("transcript")}>
+                {t("share.copyTranscript")}
+              </DropdownMenuItem>
+            </>
+          ) : null}
           <DropdownMenuItem onSelect={() => void copy("text")}>
             {t("share.copyNote")}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void copy("html")}>
             {t("share.copyRich")}
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void exportPage()}>
-            <FileDown className="size-3.5" strokeWidth={1.75} />
-            {t("share.exportPage")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -114,8 +113,7 @@ export function ShareMenu({
 }
 
 /**
- * Note header action. Opens the same menu a meeting uses, so a note gets rich
- * copy and the standalone page export instead of a silent plain-text copy.
+ * Note header action. Opens the same menu a meeting uses.
  */
 export function CopyNoteButton({ note }: { note: Note }) {
   const { t } = useTranslation()

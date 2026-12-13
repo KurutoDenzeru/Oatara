@@ -7,7 +7,14 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react"
-import { FileDown, MoreHorizontal, Search, Share2, Trash2 } from "lucide-react"
+import {
+  ChevronLeft,
+  ChevronRight,
+  MoreHorizontal,
+  Search,
+  Share2,
+  Trash2,
+} from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { MeetingAppMark } from "@/components/brand-icon"
@@ -68,9 +75,12 @@ interface MeetingsViewProps {
   onRecord: () => void
   /** Show one folder instead of the whole library. */
   folderId?: string
+  onCheckedChange?: (ids: string[]) => void
 }
 
 type Filter = "all" | "needs" | "ready"
+
+const PAGE_SIZE = 10
 
 export function MeetingsView(props: MeetingsViewProps) {
   const { languages, onOpen, onRecord, folderId } = props
@@ -78,14 +88,32 @@ export function MeetingsView(props: MeetingsViewProps) {
   const [query, setQuery] = useState("")
   const [filter, setFilter] = useState<Filter>("all")
   const [highlight, setHighlight] = useState(-1)
+  const [page, setPage] = useState(1)
   const searchRef = useRef<HTMLInputElement>(null)
 
-  const { meetings, rows, highlighted, debounced } = useMeetingsRows({
+  const {
+    meetings,
+    rows: allRows,
+    highlighted,
+    debounced,
+  } = useMeetingsRows({
     query,
     folderId,
     filter,
     highlight,
   })
+  const pageCount = Math.max(1, Math.ceil(allRows.length / PAGE_SIZE))
+  const highlightPage =
+    highlighted >= 0
+      ? Math.min(pageCount, Math.floor(highlighted / PAGE_SIZE) + 1)
+      : 1
+  const safePage = Math.min(Math.max(page, highlightPage), pageCount)
+  const pageStart = (safePage - 1) * PAGE_SIZE
+  const rows = allRows.slice(pageStart, pageStart + PAGE_SIZE)
+  const pageHighlighted =
+    highlighted >= pageStart && highlighted < pageStart + rows.length
+      ? highlighted - pageStart
+      : -1
   const {
     checked,
     toggleChecked,
@@ -98,10 +126,13 @@ export function MeetingsView(props: MeetingsViewProps) {
     setBulkOpen,
     confirmDelete,
     confirmBulkDelete,
-  } = useMeetingsSelection({ reload: meetings.reload })
+  } = useMeetingsSelection({
+    reload: meetings.reload,
+    onCheckedChange: props.onCheckedChange,
+  })
 
   useMeetingsKeys({
-    rows,
+    rows: allRows,
     highlighted,
     onOpen,
     searchRef,
@@ -124,13 +155,23 @@ export function MeetingsView(props: MeetingsViewProps) {
         />
       ) : null}
 
-      <MeetingsToolbar
-        query={query}
-        onQueryChange={setQuery}
-        filter={filter}
-        onFilterChange={setFilter}
-        searchRef={searchRef}
-      />
+      <div className="sticky top-0 z-20 -mx-6 bg-background/95 px-6 pt-1 pb-3 backdrop-blur">
+        <MeetingsToolbar
+          query={query}
+          onQueryChange={(value) => {
+            setQuery(value)
+            setPage(1)
+            setHighlight(-1)
+          }}
+          filter={filter}
+          onFilterChange={(value) => {
+            setFilter(value)
+            setPage(1)
+            setHighlight(-1)
+          }}
+          searchRef={searchRef}
+        />
+      </div>
 
       {deleteError ? (
         <p className="text-sm text-destructive" role="alert">
@@ -141,7 +182,7 @@ export function MeetingsView(props: MeetingsViewProps) {
       <MeetingsList
         loading={meetings.loading}
         rows={rows}
-        highlighted={highlighted}
+        highlighted={pageHighlighted}
         checked={checked}
         debounced={debounced}
         filter={filter}
@@ -149,13 +190,10 @@ export function MeetingsView(props: MeetingsViewProps) {
           meeting.preview || languageLabel(languages, meeting.language)
         }
         onOpen={onOpen}
-        onHighlight={setHighlight}
+        onHighlight={(index) => setHighlight(pageStart + index)}
         toggleChecked={toggleChecked}
         copyMarkdown={(id) =>
           copyMarkdown(id, t("share.copied"), t("share.copyFailed"))
-        }
-        exportPage={(id) =>
-          exportPage(id, t("share.exported"), t("share.exportFailed"))
         }
         onDelete={(meeting) => {
           setDeleteError(null)
@@ -164,6 +202,18 @@ export function MeetingsView(props: MeetingsViewProps) {
         onRecord={onRecord}
         total={total}
       />
+
+      {allRows.length > PAGE_SIZE ? (
+        <MeetingsPagination
+          page={safePage}
+          pageCount={pageCount}
+          total={allRows.length}
+          onPageChange={(next) => {
+            setPage(next)
+            setHighlight(-1)
+          }}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={bulkOpen}
@@ -195,7 +245,6 @@ function MeetingRow(props: {
   onHighlight: (index: number) => void
   onToggleChecked: (id: string) => void
   onCopyMarkdown: (id: string) => void
-  onExportPage: (id: string) => void
   onDelete: (meeting: MeetingListItem) => void
 }) {
   const {
@@ -208,7 +257,6 @@ function MeetingRow(props: {
     onHighlight,
     onToggleChecked,
     onCopyMarkdown,
-    onExportPage,
     onDelete,
   } = props
   const { t, i18n } = useTranslation()
@@ -286,10 +334,6 @@ function MeetingRow(props: {
                 <Share2 className="size-3.5" strokeWidth={1.75} />
                 {t("share.copyMarkdown")}
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => void onExportPage(meeting.id)}>
-                <FileDown className="size-3.5" strokeWidth={1.75} />
-                {t("share.exportPage")}
-              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 variant="destructive"
@@ -309,10 +353,6 @@ function MeetingRow(props: {
         <ContextMenuItem onSelect={() => void onCopyMarkdown(meeting.id)}>
           <Share2 className="size-3.5" strokeWidth={1.75} />
           {t("share.copyMarkdown")}
-        </ContextMenuItem>
-        <ContextMenuItem onSelect={() => void onExportPage(meeting.id)}>
-          <FileDown className="size-3.5" strokeWidth={1.75} />
-          {t("share.exportPage")}
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem
@@ -447,17 +487,6 @@ async function copyMarkdown(id: string, copied: string, failed: string) {
   }
 }
 
-async function exportPage(id: string, exported: string, failed: string) {
-  try {
-    const path = await api.exportMeetingHtml(id)
-    if (path) {
-      toast.success(exported, { description: path })
-    }
-  } catch (failure) {
-    toast.error(failed, { description: String(failure) })
-  }
-}
-
 function MeetingsList(props: {
   loading: boolean
   rows: MeetingListItem[]
@@ -470,7 +499,6 @@ function MeetingsList(props: {
   onHighlight: (index: number) => void
   toggleChecked: (id: string) => void
   copyMarkdown: (id: string) => void
-  exportPage: (id: string) => void
   onDelete: (meeting: MeetingListItem) => void
   onRecord: () => void
   total: number
@@ -487,7 +515,6 @@ function MeetingsList(props: {
     onHighlight,
     toggleChecked,
     copyMarkdown,
-    exportPage,
     onDelete,
     onRecord,
     total,
@@ -547,15 +574,14 @@ function MeetingsList(props: {
             onHighlight={onHighlight}
             onToggleChecked={toggleChecked}
             onCopyMarkdown={copyMarkdown}
-            onExportPage={exportPage}
             onDelete={onDelete}
           />
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-3 text-2xs text-muted-foreground">
         <span className="flex items-center gap-1">
-          <Kbd>J</Kbd>
-          <Kbd>K</Kbd>
+          <Kbd>↑</Kbd>
+          <Kbd>↓</Kbd>
           {t("meetings.moveHint")}
         </span>
         <span className="flex items-center gap-1">
@@ -569,6 +595,74 @@ function MeetingsList(props: {
         ) : null}
       </div>
     </>
+  )
+}
+
+function MeetingsPagination(props: {
+  page: number
+  pageCount: number
+  total: number
+  onPageChange: (page: number) => void
+}) {
+  const { page, pageCount, total, onPageChange } = props
+  const { t } = useTranslation()
+  const pages: number[] = []
+  for (let value = 1; value <= pageCount; value++) {
+    if (value === 1 || value === pageCount || Math.abs(value - page) <= 1) {
+      pages.push(value)
+    } else if (pages[pages.length - 1] !== -1) {
+      pages.push(-1)
+    }
+  }
+  return (
+    <nav
+      aria-label={t("meetings.pagination")}
+      className="flex flex-wrap items-center gap-2"
+    >
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={page <= 1}
+        onClick={() => onPageChange(page - 1)}
+        aria-label={t("meetings.previousPage")}
+      >
+        <ChevronLeft className="size-3.5" strokeWidth={1.75} />
+        {t("meetings.previousPage")}
+      </Button>
+      <div className="flex items-center gap-1">
+        {pages.map((value, index) =>
+          value === -1 ? (
+            <span key={`gap-${index}`} className="px-1 text-muted-foreground">
+              …
+            </span>
+          ) : (
+            <Button
+              key={value}
+              size="sm"
+              variant={value === page ? "default" : "ghost"}
+              onClick={() => onPageChange(value)}
+              aria-current={value === page ? "page" : undefined}
+              className="min-w-8 px-2 font-mono tabular-nums"
+            >
+              {value}
+            </Button>
+          )
+        )}
+      </div>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={page >= pageCount}
+        onClick={() => onPageChange(page + 1)}
+        aria-label={t("meetings.nextPage")}
+      >
+        {t("meetings.nextPage")}
+        <ChevronRight className="size-3.5" strokeWidth={1.75} />
+      </Button>
+      <span className="ml-auto font-mono text-xs text-muted-foreground tabular-nums">
+        {t("meetings.pageOf", { page, total: pageCount, count: total })}
+      </span>
+    </nav>
   )
 }
 
@@ -590,18 +684,9 @@ function useMeetingsKeys(props: {
       },
     },
     {
-      combo: "j",
-      run: () =>
-        onHighlight((current) => Math.min(rows.length - 1, current + 1)),
-    },
-    {
       combo: "arrowdown",
       run: () =>
         onHighlight((current) => Math.min(rows.length - 1, current + 1)),
-    },
-    {
-      combo: "k",
-      run: () => onHighlight((current) => Math.max(0, current - 1)),
     },
     {
       combo: "arrowup",
@@ -659,10 +744,16 @@ function useMeetingsRows(props: {
   return { meetings, rows, highlighted, debounced }
 }
 
-function useMeetingsSelection(props: { reload: () => void }) {
+function useMeetingsSelection(props: {
+  reload: () => void
+  onCheckedChange?: (ids: string[]) => void
+}) {
   const { reload } = props
   const [deleting, setDeleting] = useState<MeetingListItem | null>(null)
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
+  useEffect(() => {
+    props.onCheckedChange?.([...checked])
+  }, [checked, props])
   const [bulkOpen, setBulkOpen] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 

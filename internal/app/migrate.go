@@ -1,7 +1,6 @@
 package app
 
-// Startup data migration and crash recovery. Port of migrate_data_dir and
-// the unfinished-meeting recovery thread in src-tauri/src/lib.rs.
+// Startup data migration and crash recovery.
 
 import (
 	"com.muesli.app/internal/audio"

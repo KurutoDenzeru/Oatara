@@ -4,8 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { RecordView } from "@/components/record-view"
 import type { RecordingController } from "@/hooks/use-recording"
-import { formatTimestamp } from "@/lib/format"
-import type { MeetingDetail, Settings, StopResult } from "@/lib/types"
+import type { MeetingDetail, Settings } from "@/lib/types"
 
 const mocks = vi.hoisted(() => ({
   permissions: vi.fn(),
@@ -116,6 +115,7 @@ const SETTINGS: Settings = {
     githubPath: "muesli/backups",
     lastBackupAt: null,
     lastBackupDetail: null,
+    schedule: "manual",
   },
   recipes: [],
   calendarEnabled: true,
@@ -177,7 +177,6 @@ function setup(
   } = {}
 ) {
   const recording = controller(options.recording)
-  const onSaved = vi.fn()
   const onSettings = vi.fn(async (next: Settings) => next)
   const onOpenMeeting = vi.fn()
   const onOpenModels = vi.fn()
@@ -187,7 +186,6 @@ function setup(
     <RecordView
       settings={{ ...SETTINGS, ...options.settings }}
       recording={recording}
-      onSaved={onSaved}
       onSettings={onSettings}
       onOpenMeeting={onOpenMeeting}
       onOpenModels={onOpenModels}
@@ -197,7 +195,6 @@ function setup(
   )
   return {
     recording,
-    onSaved,
     onSettings,
     onOpenMeeting,
     onOpenModels,
@@ -349,9 +346,8 @@ describe("RecordView", () => {
     })
   })
 
-  it("shows the elapsed time and saves on stop", async () => {
-    const result: StopResult = { meeting: meeting("m1"), warnings: [] }
-    const { onSaved } = setup({
+  it("opens the live meeting when a recording is active", async () => {
+    const { onOpenMeeting } = setup({
       recording: {
         status: {
           active: true,
@@ -364,15 +360,10 @@ describe("RecordView", () => {
           systemStarted: true,
           systemOn: true,
         },
-        stop: vi.fn(async () => result),
       },
     })
 
-    expect(screen.getByText(formatTimestamp(65_000))).toBeInTheDocument()
-    await userEvent.click(
-      screen.getByRole("button", { name: /stop and save/i })
-    )
-    expect(onSaved).toHaveBeenCalledWith("m1")
+    await waitFor(() => expect(onOpenMeeting).toHaveBeenCalledWith("m1"))
   })
 
   it("opens a recent note from the home list", async () => {
@@ -581,87 +572,6 @@ describe("RecordView", () => {
     expect(recording.start).not.toHaveBeenCalledWith(
       expect.objectContaining({ title: "Design review" })
     )
-  })
-
-  it("streams live segments and saves typed notes", async () => {
-    const captured: { emit?: (payload: unknown) => void } = {}
-    mocks.liveSegment.mockImplementation(async (handler) => {
-      captured.emit = handler
-      return () => {}
-    })
-
-    setup({
-      recording: {
-        status: {
-          active: true,
-          meetingId: "m1",
-          elapsedMs: 12_000,
-          micLevel: 0.1,
-          systemLevel: 0.2,
-          micStarted: true,
-          micOn: true,
-          systemStarted: true,
-          systemOn: true,
-        },
-        stop: vi.fn(async () => null),
-      },
-    })
-
-    await waitFor(() => expect(captured.emit).toBeDefined())
-    captured.emit?.({
-      meetingId: "m1",
-      startMs: 8_000,
-      endMs: 16_000,
-      text: "We keep the flowcharts in the beta.",
-    })
-    expect(await screen.findByText(/flowcharts/)).toBeInTheDocument()
-
-    const notes = screen.getByRole("textbox", { name: /Jot down/i })
-    await userEvent.type(notes, "Ask legal about the license.")
-    await waitFor(
-      () =>
-        expect(mocks.setMeetingNotes).toHaveBeenCalledWith(
-          "m1",
-          "Ask legal about the license."
-        ),
-      { timeout: 2000 }
-    )
-  })
-
-  it("keeps the user on the page when a source failed", async () => {
-    const result: StopResult = {
-      meeting: meeting("m2"),
-      warnings: ["Screen Recording permission is required for system audio"],
-    }
-    const { onSaved } = setup({
-      recording: {
-        status: {
-          active: true,
-          meetingId: "m2",
-          elapsedMs: 5_000,
-          micLevel: 0.1,
-          systemLevel: 0,
-          micStarted: false,
-          micOn: false,
-          systemStarted: false,
-          systemOn: false,
-        },
-        stop: vi.fn(async () => result),
-      },
-    })
-
-    await userEvent.click(
-      screen.getByRole("button", { name: /stop and save/i })
-    )
-
-    expect(onSaved).not.toHaveBeenCalled()
-    expect(
-      screen.getByText(
-        "Screen Recording permission is required for system audio"
-      )
-    ).toBeInTheDocument()
-    await userEvent.click(screen.getByRole("button", { name: "Open" }))
-    expect(onSaved).toHaveBeenCalledWith("m2")
   })
 
   it("explains a missing Screen Recording permission", async () => {

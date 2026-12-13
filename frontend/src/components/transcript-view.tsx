@@ -14,7 +14,7 @@ export function TranscriptView({
 }: {
   segments: TranscriptSegment[]
   selected: number
-  /** Playback head segment, set while audio plays. */
+  /** Playback head segment. Holds at the paused position. */
   activeIndex?: number
   onSelect: (index: number) => void
   /** Highlights every match without changing the order. */

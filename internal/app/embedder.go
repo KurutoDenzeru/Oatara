@@ -27,12 +27,24 @@ const embedderMaxLen = 512
 
 const e5Repo = "intfloat/multilingual-e5-small"
 
-var e5ModelFiles = []string{
-	"onnx/model.onnx",
-	"tokenizer.json",
-	"config.json",
-	"special_tokens_map.json",
-	"tokenizer_config.json",
+// Quantized INT8 weights keep the same tokenizer and 384-dim output
+// at a quarter of the FP32 size. Only the mirror repo carries the
+// quantized ONNX file; tokenizer files stay with the upstream repo.
+const e5QuantizedRepo = "Xenova/multilingual-e5-small"
+const e5QuantizedFile = "onnx/model_quantized.onnx"
+const e5FP32File = "onnx/model.onnx"
+
+type e5DownloadFile struct {
+	repo string
+	path string
+}
+
+var e5ModelFiles = []e5DownloadFile{
+	{e5QuantizedRepo, e5QuantizedFile},
+	{e5Repo, "tokenizer.json"},
+	{e5Repo, "config.json"},
+	{e5Repo, "special_tokens_map.json"},
+	{e5Repo, "tokenizer_config.json"},
 }
 
 func onnxRuntimeAsset() (archiveName, libName string, windowsZip bool, ok bool) {
@@ -226,12 +238,70 @@ type E5Embedder struct {
 
 // ResolveE5ModelDir finds model files in our flat layout, falling back to
 // the Hugging Face cache layout the Rust app used.
+// e5ModelIn returns the embedding model file in dir, quantized first.
+func e5ModelIn(dir string) string {
+	for _, name := range []string{e5QuantizedFile, e5FP32File} {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if fileExists(path) {
+			return path
+		}
+	}
+	return ""
+}
+
+func e5UsableDir(dir string) bool {
+	return fileExists(filepath.Join(dir, "tokenizer.json")) && e5ModelIn(dir) != ""
+}
+
+func e5IsQuantized(dir string) bool {
+	return filepath.Base(e5ModelIn(dir)) == "model_quantized.onnx"
+}
+
+// removeLegacyE5Model deletes the FP32 model once a quantized copy
+// runs. HF blobs go only when no other snapshot still links to them.
+func removeLegacyE5Model(cacheRoot string) {
+	root := filepath.Join(cacheRoot, "embedding-model")
+	_ = os.Remove(filepath.Join(root, filepath.FromSlash(e5FP32File)))
+	snapshots := filepath.Join(root, "models--intfloat--multilingual-e5-small", "snapshots")
+	entries, err := os.ReadDir(snapshots)
+	if err != nil {
+		return
+	}
+	legacyLink := func(revision string) string {
+		return filepath.Join(snapshots, revision, filepath.FromSlash(e5FP32File))
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		link := legacyLink(entry.Name())
+		target, err := filepath.EvalSymlinks(link)
+		if err != nil {
+			continue
+		}
+		refs := 0
+		for _, other := range entries {
+			if !other.IsDir() {
+				continue
+			}
+			resolved, err := filepath.EvalSymlinks(legacyLink(other.Name()))
+			if err == nil && resolved == target {
+				refs++
+			}
+		}
+		if refs <= 1 {
+			_ = os.Remove(link)
+			_ = os.Remove(target)
+		}
+	}
+}
+
 func ResolveE5ModelDir(cacheRoot string) (string, bool) {
 	flat := filepath.Join(cacheRoot, "embedding-model")
-	if fileExists(filepath.Join(flat, "tokenizer.json")) && fileExists(filepath.Join(flat, "onnx", "model.onnx")) {
+	if e5UsableDir(flat) {
 		return flat, true
 	}
-	hfRoot := filepath.Join(cacheRoot, "embedding-model", "models--intfloat--multilingual-e5-small", "snapshots")
+	hfRoot := filepath.Join(flat, "models--intfloat--multilingual-e5-small", "snapshots")
 	entries, err := os.ReadDir(hfRoot)
 	if err != nil {
 		return "", false
@@ -241,7 +311,7 @@ func ResolveE5ModelDir(cacheRoot string) (string, bool) {
 			continue
 		}
 		dir := filepath.Join(hfRoot, entry.Name())
-		if fileExists(filepath.Join(dir, "tokenizer.json")) && fileExists(filepath.Join(dir, "onnx", "model.onnx")) {
+		if e5UsableDir(dir) {
 			return dir, true
 		}
 	}
@@ -256,7 +326,7 @@ func DownloadE5Model(cacheRoot string, report func(done, total uint64)) (string,
 	}
 	var doneAll, totalAll uint64
 	for _, file := range e5ModelFiles {
-		target := filepath.Join(dest, file)
+		target := filepath.Join(dest, filepath.FromSlash(file.path))
 		if fileExists(target) {
 			if info, err := os.Stat(target); err == nil {
 				doneAll += uint64(info.Size())
@@ -264,7 +334,7 @@ func DownloadE5Model(cacheRoot string, report func(done, total uint64)) (string,
 			}
 			continue
 		}
-		url := "https://huggingface.co/" + e5Repo + "/resolve/main/" + file
+		url := "https://huggingface.co/" + file.repo + "/resolve/main/" + file.path
 		fileDone := uint64(0)
 		err := downloadFile(url, target, func(done, total uint64) {
 			fileDone = done
@@ -273,7 +343,7 @@ func DownloadE5Model(cacheRoot string, report func(done, total uint64)) (string,
 			}
 		})
 		if err != nil {
-			return "", fmt.Errorf("Model download %s: %w", file, err)
+			return "", fmt.Errorf("Model download %s: %w", file.path, err)
 		}
 		doneAll += fileDone
 		if info, err := os.Stat(target); err == nil {
@@ -293,8 +363,12 @@ func OpenE5Embedder(modelDir, runtimeLib string) (*E5Embedder, error) {
 	if err != nil {
 		return nil, err
 	}
+	modelPath := e5ModelIn(modelDir)
+	if modelPath == "" {
+		return nil, fmt.Errorf("Embedding model missing in %s", modelDir)
+	}
 	session, err := ort.NewDynamicSession[int64, float32](
-		filepath.Join(modelDir, "onnx", "model.onnx"),
+		modelPath,
 		[]string{"input_ids", "attention_mask", "token_type_ids"},
 		[]string{"last_hidden_state"},
 	)

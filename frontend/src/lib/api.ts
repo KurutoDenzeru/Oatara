@@ -19,6 +19,8 @@ import type {
   EventEdit,
   NewCalendarEvent,
   ChatAnswer,
+  ChatRecipe,
+  TrashedItem,
   ChatTurn,
   StoredTurn,
   Conversation,
@@ -59,6 +61,16 @@ const asFamily = (value: string) => value as unknown as GeneratedFamily
 const asFamilyOrNull = (value: string | null) =>
   value as unknown as GeneratedFamily | null
 
+/** Wails carries Go byte slices as base64 strings on the wire. */
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ""
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
+  }
+  return btoa(binary)
+}
+
 /** Every command the Wails shell offers, in one place. */
 export const api = {
   getSettings: () => AppState.GetSettings() as Promise<Settings>,
@@ -89,8 +101,6 @@ export const api = {
   appVersion: () => AppState.AppVersion() as Promise<string>,
   openUrl: (url: string) => AppState.OpenURL(url) as Promise<void>,
   checkUpdate: () => AppState.CheckUpdate() as Promise<UpdateCheck>,
-  sendNotification: (title: string, body: string) =>
-    AppState.SendNotification(title, body) as Promise<void>,
   listMeetings: (query = "", folder?: string | null) =>
     AppState.ListMeetingsCmd(query, folder ?? null) as Promise<
       MeetingListItem[]
@@ -109,6 +119,9 @@ export const api = {
   renameFolder: (id: string, name: string) =>
     AppState.RenameFolderCmd(id, name) as Promise<void>,
   deleteFolder: (id: string) => AppState.DeleteFolderCmd(id) as Promise<void>,
+  setFolderShare: (id: string, shared: boolean, mode: string) =>
+    AppState.SetFolderShareCmd(id, shared, mode) as Promise<void>,
+  clearDownloadBadge: () => AppState.ClearDownloadBadge() as Promise<void>,
   setMeetingFolder: (id: string, folder: string | null) =>
     AppState.SetMeetingFolderCmd(id, folder) as Promise<MeetingDetail>,
   getMeeting: (id: string) =>
@@ -121,9 +134,6 @@ export const api = {
     AppState.RecordingStatusCmd() as Promise<RecordingStatus>,
   setRecordingSources: (mic: boolean, system: boolean) =>
     AppState.SetRecordingSources(mic, system) as Promise<void>,
-  hidePanel: () => AppState.HidePanel() as Promise<void>,
-  panelCommand: (command: string) =>
-    AppState.PanelCommand(command) as Promise<void>,
   startRecording: (options: StartOptions) =>
     AppState.StartRecordingCmd(
       asStartOptions(options)
@@ -141,15 +151,49 @@ export const api = {
     AppState.DraftEmailCmd(meetingId) as Promise<string>,
   enhanceNotes: (id: string, recipeId?: string) =>
     AppState.EnhanceNotesCmd(id, recipeId ?? null) as Promise<MeetingDetail>,
+  reviseEnhanced: (id: string, instruction: string, passage: string = "") =>
+    AppState.ReviseEnhancedCmd(
+      id,
+      instruction,
+      passage
+    ) as Promise<MeetingDetail>,
+  reviseSummary: (id: string, instruction: string, passage: string = "") =>
+    AppState.ReviseSummaryCmd(
+      id,
+      instruction,
+      passage
+    ) as Promise<MeetingDetail>,
+  reviseNotes: (id: string, instruction: string, passage: string = "") =>
+    AppState.ReviseNotesCmd(id, instruction, passage) as Promise<MeetingDetail>,
+  setMeetingSummary: (id: string, summary: string) =>
+    AppState.SetMeetingSummaryCmd(id, summary) as Promise<void>,
+  setEnhancedSummary: (id: string, summary: string) =>
+    AppState.SetEnhancedSummaryCmd(id, summary) as Promise<void>,
+  importTranscript: (title: string, text: string) =>
+    AppState.ImportTranscriptCmd(title, text) as Promise<MeetingDetail>,
+  dictate: (wav: Uint8Array) =>
+    AppState.DictateCmd(bytesToBase64(wav)) as Promise<string>,
+  setMeetingRecipe: (id: string, recipeId: string) =>
+    AppState.SetMeetingRecipeCmd(id, recipeId) as Promise<void>,
   setMeetingNotes: (id: string, notes: string) =>
     AppState.SetMeetingNotesCmd(id, notes) as Promise<void>,
   setSpeakers: (id: string, speakers: Record<string, string>) =>
     AppState.SetSpeakersCmd(id, speakers) as Promise<MeetingDetail>,
   recipes: () => AppState.ListRecipesCmd() as Promise<Recipe[]>,
   saveRecipe: (recipe: Recipe) =>
-    AppState.SaveRecipeCmd(recipe) as Promise<Recipe[]>,
+    AppState.SaveRecipeCmd({
+      ...recipe,
+      favorite: recipe.favorite ?? false,
+    }) as Promise<Recipe[]>,
   deleteRecipe: (id: string) =>
     AppState.DeleteRecipeCmd(id) as Promise<Recipe[]>,
+  setRecipeFavorite: (id: string, favorite: boolean) =>
+    AppState.SetRecipeFavoriteCmd(id, favorite) as Promise<Recipe[]>,
+  listChatRecipes: () => AppState.ListChatRecipesCmd() as Promise<ChatRecipe[]>,
+  saveChatRecipe: (recipe: ChatRecipe) =>
+    AppState.SaveChatRecipeCmd(recipe) as Promise<ChatRecipe[]>,
+  deleteChatRecipe: (id: string) =>
+    AppState.DeleteChatRecipeCmd(id) as Promise<ChatRecipe[]>,
   chat: (
     meetingId: string | null,
     question: string,
@@ -177,6 +221,32 @@ export const api = {
       question,
       history,
       folderId ?? null,
+      conversation ?? null,
+      token ?? null
+    ) as Promise<ChatAnswer>,
+  chatSelected: (
+    ids: string[],
+    question: string,
+    history: ChatTurn[],
+    conversation?: string | null
+  ) =>
+    AppState.ChatSelectedCmd(
+      ids,
+      question,
+      history,
+      conversation ?? null
+    ) as Promise<ChatAnswer>,
+  chatSelectedStream: (
+    ids: string[],
+    question: string,
+    history: ChatTurn[],
+    conversation?: string | null,
+    token?: string | null
+  ) =>
+    AppState.ChatSelectedStreamCmd(
+      ids,
+      question,
+      history,
       conversation ?? null,
       token ?? null
     ) as Promise<ChatAnswer>,
@@ -216,6 +286,9 @@ export const api = {
     AppState.SetItemDoneCmd(id, itemId, done) as Promise<MeetingDetail>,
   recoverMeeting: (id: string) =>
     AppState.RecoverMeetingCmd(id) as Promise<MeetingDetail>,
+  enrollSpeaker: (meetingId: string, name: string, consent: boolean) =>
+    AppState.EnrollSpeakerCmd(meetingId, name, consent) as Promise<void>,
+  enrolledSpeakers: () => AppState.EnrolledSpeakersCmd() as Promise<string[]>,
   microphones: () => AppState.ListMicrophones() as Promise<string[]>,
   exportMeeting: (id: string) =>
     AppState.ExportMeetingCmd(id) as Promise<string | null>,
@@ -227,6 +300,10 @@ export const api = {
     AppState.UninstallModelCmd(asFamily(family)) as Promise<FamilyStatus[]>,
   asrMarket: (query?: string) =>
     AppState.AsrMarketCmd(query ?? null) as Promise<AsrMarketModel[]>,
+  refreshAsrMarket: () =>
+    AppState.RefreshAsrMarketCmd() as Promise<AsrMarketModel[]>,
+  completeOnboarding: () => AppState.CompleteOnboardingCmd() as Promise<void>,
+  openOnboarding: () => AppState.OpenOnboardingCmd() as Promise<void>,
   downloadedMarketModels: () =>
     AppState.DownloadedMarketModelsCmd() as Promise<string[]>,
   downloadMarketModel: (id: string) =>
@@ -254,14 +331,21 @@ export const api = {
     AppState.TestAiCmd(asSettings(settings)) as Promise<string>,
   listNotes: () => AppState.ListNotesCmd() as Promise<Note[]>,
   saveNote: (note: Note) => AppState.SaveNoteCmd(note) as Promise<Note>,
+  saveNoteAsset: (bytes: Uint8Array, ext: string) =>
+    AppState.SaveNoteAssetCmd(bytesToBase64(bytes), ext) as Promise<string>,
   deleteNote: (id: string) => AppState.DeleteNoteCmd(id) as Promise<void>,
   meetingMarkdown: (id: string) =>
     AppState.MeetingMarkdownCmd(id) as Promise<string>,
   noteMarkdown: (id: string) => AppState.NoteMarkdownCmd(id) as Promise<string>,
-  exportNoteHtml: (id: string) =>
-    AppState.ExportNoteHtmlCmd(id) as Promise<string | null>,
-  exportMeetingHtml: (id: string) =>
-    AppState.ExportMeetingHtmlCmd(id) as Promise<string | null>,
+  searchNotes: (query: string) =>
+    AppState.SearchNotesCmd(query) as Promise<Note[]>,
+  meetingEnhancedNotes: (id: string) =>
+    AppState.MeetingEnhancedNotesCmd(id) as Promise<string>,
+  meetingTranscript: (id: string) =>
+    AppState.MeetingTranscriptCmd(id) as Promise<string>,
+  exportMeetingsCsv: () =>
+    AppState.ExportMeetingsCsvCmd() as Promise<string | null>,
+  exportNotesCsv: () => AppState.ExportNotesCsvCmd() as Promise<string | null>,
   meetingAudio: async (id: string) => {
     const path = (await AppState.MeetingAudioCmd(id)) as string | null
     return path ? `/meeting-audio/${id}` : null
@@ -274,6 +358,21 @@ export const api = {
       path,
       passphrase ?? null
     ) as Promise<RestoreOutcome>,
+  exportAll: () => AppState.ExportAllCmd() as Promise<string | null>,
+  importAll: (path: string, passphrase?: string) =>
+    AppState.ImportAllCmd(path, passphrase ?? null) as Promise<RestoreOutcome>,
+  listTrash: () => AppState.ListTrashCmd() as Promise<TrashedItem[]>,
+  trashMeeting: (id: string) => AppState.TrashMeetingCmd(id) as Promise<void>,
+  restoreMeeting: (id: string) =>
+    AppState.RestoreMeetingCmd(id) as Promise<void>,
+  deleteMeetingForever: (id: string) =>
+    AppState.DeleteMeetingForeverCmd(id) as Promise<void>,
+  trashNote: (id: string) => AppState.TrashNoteCmd(id) as Promise<void>,
+  restoreNote: (id: string) => AppState.RestoreNoteCmd(id) as Promise<void>,
+  deleteNoteForever: (id: string) =>
+    AppState.DeleteNoteForeverCmd(id) as Promise<void>,
+  requestMicrophoneAccess: () =>
+    AppState.RequestMicrophoneAccess() as Promise<boolean>,
 }
 
 export const events = {
@@ -319,6 +418,10 @@ export const events = {
       handler(event.payload)
     })
   },
+  modelDone: (handler: (payload: { name: string; count: number }) => void) =>
+    listen<{ name: string; count: number }>("model:done", (event) =>
+      handler(event.payload)
+    ),
   liveSegment: (handler: (payload: LiveSegment) => void) =>
     listen<LiveSegment>("live:segment", (event) => handler(event.payload)),
 }

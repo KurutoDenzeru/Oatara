@@ -32,18 +32,18 @@ func calendarUpdate(id string, edit CalendarEventEdit) (CalendarEvent, error) {
 }
 func calendarRemove(id string) error { return osintegrate.CalendarRemove(id) }
 
-func Notify(title, body string) { osintegrate.Notify(title, body) }
-
 func permissionStatus() Permissions { return osintegrate.PermissionStatus() }
+func requestMicrophone() bool       { return osintegrate.RequestMicrophone() }
 func hasInputDevice() bool          { return osintegrate.HasInputDevice() }
 func openScreenRecordingSettings() Permissions {
 	return osintegrate.OpenScreenRecordingSettings()
 }
-func openCalendarSettings()           { osintegrate.OpenCalendarSettings() }
-func openInternetAccounts()           { osintegrate.OpenInternetAccounts() }
-func detectMeeting() *DetectedMeeting { return osintegrate.DetectMeeting() }
-func listWindows() []WindowInfo       { return osintegrate.ListWindows() }
-func notifySystem(title, body string) { osintegrate.Notify(title, body) }
+func openCalendarSettings()            { osintegrate.OpenCalendarSettings() }
+func openInternetAccounts()            { osintegrate.OpenInternetAccounts() }
+func detectMeeting() *DetectedMeeting  { return osintegrate.DetectMeeting() }
+func listWindows() []WindowInfo        { return osintegrate.ListWindows() }
+func SetDockProgress(fraction float64) { osintegrate.SetDockProgress(fraction) }
+func SetDockBadgeCount(count int)      { osintegrate.SetDockBadgeCount(count) }
 func acquireInstanceLock(dataDir string) bool {
 	return osintegrate.AcquireInstanceLock(dataDir)
 }

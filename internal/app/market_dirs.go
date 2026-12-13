@@ -1,8 +1,6 @@
 package app
 
-// Downloaded market folders a family can run. Port of family_dirs and
-// matches_family from src-tauri/src/stt/market.rs. The market fetch and
-// download commands land in their own slice.
+// Downloaded market folders a family can run.
 
 import (
 	"os"
@@ -34,7 +32,9 @@ func matchesFamily(family Family, name string) bool {
 	case FamilyDistilWhisper:
 		return strings.Contains(name, "distil-whisper")
 	case FamilyCohereTranscribe:
-		return strings.Contains(name, "cohere")
+		return strings.Contains(name, "cohere") && !strings.Contains(name, "nano")
+	case FamilyCohereNano:
+		return strings.Contains(name, "cohere") && strings.Contains(name, "nano")
 	case FamilyCanaryFlash:
 		return strings.Contains(name, "canary-180m-flash")
 	case FamilyMoonshineTiny:

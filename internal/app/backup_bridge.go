@@ -9,12 +9,16 @@ func createArchive(data BackupData, includeAudio bool, meetingsRoot, dataDir str
 	return backup.CreateArchive(data, includeAudio, meetingsRoot, dataDir, passphrase)
 }
 
-func restoreArchive(store *Store, meetingsRoot, archivePath string, passphrase *string) (ImportOutcome, error) {
-	return backup.RestoreArchive(store, meetingsRoot, archivePath, passphrase)
+func restoreArchive(store *Store, meetingsRoot, dataDir, archivePath string, passphrase *string) (ImportOutcome, error) {
+	return backup.RestoreArchive(store, meetingsRoot, dataDir, archivePath, passphrase)
 }
 
 func uploadBackup(settings BackupSettings, archivePath, name, createdAt string) (BackupResult, error) {
 	return backup.UploadBackup(backup.BackupSettings(settings), archivePath, name, createdAt)
+}
+
+func pruneLocalBackups(dataDir string, keep int) error {
+	return backup.PruneLocalBackups(dataDir, keep)
 }
 
 func storageFolders(home string) []StorageFolder {

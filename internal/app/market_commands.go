@@ -1,13 +1,17 @@
 package app
 
-// Market commands on AppState. Port of the market section of
-// src-tauri/src/commands.rs.
+// Market commands on AppState.
 
 import "fmt"
 
 // AsrMarketCmd lists trending open-weight ASR models from the Hub.
 func (s *AppState) AsrMarketCmd(query *string) ([]AsrMarketModel, error) {
 	return FetchMarket(query, s.ModelsRoot)
+}
+
+// RefreshAsrMarketCmd bypasses the local cache and fetches a fresh listing.
+func (s *AppState) RefreshAsrMarketCmd() ([]AsrMarketModel, error) {
+	return fetchMarketCached(nil, s.ModelsRoot, true)
 }
 
 // DownloadedMarketModelsCmd lists repo ids already on disk.
@@ -19,13 +23,12 @@ func (s *AppState) DownloadedMarketModelsCmd() []string {
 func (s *AppState) DownloadMarketModelCmd(id string) ([]string, error) {
 	eventID := "market:" + id
 	err := DownloadMarketRepo(s.ModelsRoot, id, func(done, total uint64) {
-		s.emit("model:progress", map[string]any{
-			"family": eventID, "done": done, "total": total,
-		})
+		s.reportDownloadProgress(eventID, done, total)
 	})
 	if err != nil {
 		return nil, err
 	}
+	s.finishDownload(id)
 	return DownloadedMarketIDs(s.ModelsRoot), nil
 }
 

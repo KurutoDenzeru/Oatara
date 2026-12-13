@@ -1,5 +1,9 @@
 {
-  "ignorePatterns": ["third_party/**", "frontend/src/lib/bindings/**"],
+  "ignorePatterns": [
+    "third_party/**",
+    "frontend/src/lib/bindings/**",
+    "frontend/.vitest/**"
+  ],
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
   "printWidth": 80,
   "tabWidth": 2,

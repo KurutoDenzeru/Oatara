@@ -72,7 +72,7 @@ func TestArchiveRestoresLibrary(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer restored.CloseDB()
-	outcome, err := restoreArchive(restored, meetingsRoot, archivePath, nil)
+	outcome, err := restoreArchive(restored, meetingsRoot, dir, archivePath, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestArchiveRestoresLibrary(t *testing.T) {
 		t.Fatalf("folders = %+v", folders)
 	}
 
-	again, err := restoreArchive(restored, meetingsRoot, archivePath, nil)
+	again, err := restoreArchive(restored, meetingsRoot, dir, archivePath, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,12 +137,12 @@ func TestEncryptedArchiveRoundTripWithAudio(t *testing.T) {
 	}
 	defer restored.CloseDB()
 	wrong := "wrong passphrase"
-	if _, err := restoreArchive(restored, meetingsRoot, archivePath, &wrong); err == nil {
+	if _, err := restoreArchive(restored, meetingsRoot, dir, archivePath, &wrong); err == nil {
 		t.Fatal("wrong passphrase accepted")
 	} else if !strings.Contains(err.Error(), "Wrong backup passphrase") {
 		t.Fatalf("wrong-pass err = %v", err)
 	}
-	outcome, err := restoreArchive(restored, meetingsRoot, archivePath, &passphrase)
+	outcome, err := restoreArchive(restored, meetingsRoot, dir, archivePath, &passphrase)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestRestoreRejectsUnsafeMeetingID(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.CloseDB()
-	_, err = restoreArchive(st, filepath.Join(dir, "meetings"), archivePath, nil)
+	_, err = restoreArchive(st, filepath.Join(dir, "meetings"), dir, archivePath, nil)
 	if err == nil || !strings.Contains(err.Error(), "invalid meeting id") {
 		t.Fatalf("err = %v", err)
 	}
@@ -221,7 +221,7 @@ func TestRestoreRejectsUnsafeFolderID(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.CloseDB()
-	_, err = restoreArchive(st, filepath.Join(dir, "meetings"), archivePath, nil)
+	_, err = restoreArchive(st, filepath.Join(dir, "meetings"), dir, archivePath, nil)
 	if err == nil || !strings.Contains(err.Error(), "invalid folder id") {
 		t.Fatalf("err = %v", err)
 	}
@@ -288,6 +288,9 @@ func TestWebDAVUploadCreatesFoldersAndPuts(t *testing.T) {
 		switch r.Method {
 		case "MKCOL":
 			w.WriteHeader(http.StatusMethodNotAllowed)
+		case "HEAD":
+			w.Header().Set("Content-Length", "9")
+			w.WriteHeader(http.StatusOK)
 		case "PUT":
 			puts++
 			gotAuth = r.Header.Get("Authorization")
@@ -369,5 +372,95 @@ func TestStorageFoldersDetectsDropbox(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("folders = %+v", folders)
+	}
+}
+
+func TestArchiveRoundTripChatsNotesAndStems(t *testing.T) {
+	dir := t.TempDir()
+	meetingsRoot := filepath.Join(dir, "meetings")
+	store := seedBackupStore(t, meetingsRoot)
+	if err := store.SetEnhancedSummary(backupTestID, "Enhanced text."); err != nil {
+		t.Fatal(err)
+	}
+	audioDir := filepath.Join(meetingsRoot, backupTestID)
+	if err := os.MkdirAll(audioDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for stem, body := range map[string]string{"mic": "mic-bytes", "system": "sys-bytes"} {
+		if err := os.WriteFile(filepath.Join(audioDir, stem+".wav"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.ExecForTest(`INSERT INTO notes (id, title, body, created_at, updated_at, pinned, folder_id)
+		VALUES ('note-1', 'Idea', 'Body text', '2026-01-10T11:00:00Z', '2026-01-10T11:05:00Z', 0, NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	conv, err := store.CreateConversation("library", "Budget chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AppendChatTurn(conv.ID, "user", "What changed?", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AppendChatTurn(conv.ID, "assistant", "Scope changed.", nil); err != nil {
+		t.Fatal(err)
+	}
+
+	data, err := store.ExportBackup()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Meetings) != 1 || data.Meetings[0].EnhancedSummary == nil || *data.Meetings[0].EnhancedSummary != "Enhanced text." {
+		t.Fatalf("export enhanced summary = %+v", data.Meetings)
+	}
+	if len(data.Notes) != 1 || len(data.Conversations) != 1 || len(data.Conversations[0].Turns) != 2 {
+		t.Fatalf("export notes/chats = %d notes, %+v conversations", len(data.Notes), data.Conversations)
+	}
+	archivePath, _, err := createArchive(data, true, meetingsRoot, dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	restored, err := openStoreMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restored.CloseDB()
+	outcome, err := restoreArchive(restored, meetingsRoot, dir, archivePath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if outcome.Imported != 1 {
+		t.Fatalf("outcome = %+v", outcome)
+	}
+	detail, err := restored.Detail(backupTestID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.EnhancedSummary == nil || *detail.EnhancedSummary != "Enhanced text." {
+		t.Fatalf("restored enhanced summary = %v", detail.EnhancedSummary)
+	}
+	for stem, want := range map[string]string{"mic": "mic-bytes", "system": "sys-bytes"} {
+		got, err := os.ReadFile(filepath.Join(audioDir, stem+".wav"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != want {
+			t.Fatalf("%s stem = %q, want %q", stem, got, want)
+		}
+	}
+	notes, err := restored.ListNotes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || notes[0].Body != "Body text" {
+		t.Fatalf("restored notes = %+v", notes)
+	}
+	turns, err := restored.ChatThread(conv.ID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(turns) != 2 || turns[1].Content != "Scope changed." {
+		t.Fatalf("restored turns = %+v", turns)
 	}
 }

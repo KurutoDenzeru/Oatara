@@ -26,6 +26,8 @@ type Note = store.Note
 type DashboardStats = store.DashboardStats
 type ChunkRow = store.ChunkRow
 type SemanticChunk = store.SemanticChunk
+type ChatRecipe = store.ChatRecipe
+type TrashedItem = store.TrashedItem
 
 func openStore(path string) (*Store, error) { return store.Open(path) }
 func openStoreMemory() (*Store, error)      { return store.OpenMemory() }

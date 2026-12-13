@@ -1,7 +1,7 @@
 package audio
 
 // Microphone capture through miniaudio (Core Audio on macOS, WASAPI on
-// Windows, PulseAudio or ALSA on Linux). Port of src-tauri/src/audio/mic.rs.
+// Windows, PulseAudio or ALSA on Linux).
 
 import (
 	"encoding/binary"
@@ -101,13 +101,25 @@ func captureConfig() malgo.DeviceConfig {
 // A saved device can disappear; fall back to the default.
 func startMicCapture(tx chan<- Chunk, levels *Levels, preferred *string) (func(), error) {
 	config := captureConfig()
+	hasPreferred := false
 	if preferred != nil && *preferred != "" {
 		if id, found := findCaptureDevice(*preferred); found {
 			config.Capture.DeviceID = id.Pointer()
+			hasPreferred = true
 		}
 	}
 	stop, err := startMalgoCapture(tx, levels, micSource, config)
-	if err != nil {
+	if err == nil {
+		return stop, nil
+	}
+	if !hasPreferred {
+		return nil, fmt.Errorf("Cannot open microphone: %w", err)
+	}
+	// The saved device exists by name but refuses to open (offline
+	// virtual device, format mismatch). Retry with the system default
+	// instead of failing the whole recording.
+	stop, retryErr := startMalgoCapture(tx, levels, micSource, captureConfig())
+	if retryErr != nil {
 		return nil, fmt.Errorf("Cannot open microphone: %w", err)
 	}
 	return stop, nil

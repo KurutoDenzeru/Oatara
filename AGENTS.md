@@ -111,7 +111,7 @@ All must pass. UI changes: describe what a reviewer should see. Logic changes: l
 - `third_party/whisper.cpp` is a vendored submodule. Never edit its sources. Rebuild artifacts with `scripts/build-whisper.sh` only.
 - `frontend/src/lib/bindings/` is generated. Never hand-edit. Regenerate with `wails3 task common:generate:bindings`.
 - Never commit build output: `bin/`, `dist/`, `frontend/dist/` contents, `.task/`.
-- `go.mod` pins Wails v3.0.0 and sherpa-onnx-go. Blind `go get -u` breaks both. Upgrade deliberately, then run the verification block.
+- `go.mod` pins Wails v3.1.0 and sherpa-onnx-go. Blind `go get -u` breaks both. Upgrade deliberately, then run the verification block.
 
 ---
 

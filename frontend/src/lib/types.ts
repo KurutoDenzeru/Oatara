@@ -4,6 +4,7 @@ export type Family =
   | "whisper"
   | "whisper_medium"
   | "cohere_transcribe"
+  | "cohere_nano"
   | "canary_flash"
   | "whisper_tiny"
   | "whisper_base"
@@ -13,6 +14,7 @@ export type Family =
   | "parakeet_v2"
   | "moonshine_tiny"
   | "qwen3_asr"
+  | "paraformer"
 
 export type Quality = "high" | "medium"
 
@@ -42,6 +44,7 @@ export interface FamilyStatus {
   sizeBytes: number
   diskBytes: number
   languages: string[]
+  engine: string
 }
 
 export interface AsrMarketModel {
@@ -59,6 +62,8 @@ export interface AsrMarketModel {
   url: string
   avatarUrl: string
   runnable: boolean
+  languages: string[]
+  engine: string
 }
 
 export interface MeetingListItem {
@@ -112,6 +117,22 @@ export interface Recipe {
   name: string
   instructions: string
   builtin: boolean
+  favorite?: boolean
+}
+
+export interface TrashedItem {
+  id: string
+  kind: string
+  title: string
+  deletedAt: string
+}
+
+export interface ChatRecipe {
+  id: string
+  name: string
+  prompt: string
+  scopeMode: string
+  createdAt: string
 }
 
 export interface ChatSource {
@@ -170,8 +191,10 @@ export interface Folder {
   count: number
   /** Parent tag for one level of nesting. */
   parentId: string | null
+  shared: boolean
+  shareMode: string
+  role: string
 }
-
 export interface MeetingDetail {
   id: string
   folderId: string | null
@@ -251,6 +274,7 @@ export interface BackupSettings {
   lastBackupAt: string | null
   lastBackupDetail: string | null
   passphrase?: string
+  schedule: string
 }
 
 /** Newest published release, compared with this build. */
@@ -306,6 +330,8 @@ export interface Settings {
   consentSeen: boolean
   onboarded: boolean
   liveTranscript: boolean
+  captureSharedScreens?: boolean
+  capturePausedApps?: string[]
   windowStyle: WindowStyle
   accent: string
   fontSize: string
@@ -316,6 +342,8 @@ export interface Settings {
   reduceMotion: boolean
   backup: BackupSettings
   recipes: Recipe[]
+  defaultRecipe?: string
+  favoriteRecipes?: string[]
   calendarEnabled: boolean
   calendarIds: string[] | null
   calendarReminderMinutes?: number
@@ -342,6 +370,7 @@ export interface RestoreOutcome {
 
 export interface Permissions {
   screenRecording: boolean
+  microphone: boolean
   microphoneDevice: boolean
 }
 

@@ -54,7 +54,7 @@ tasks:
       # sherpa-onnx and onnxruntime ship as DLLs in the Go module cache.
       # Windows searches the executable directory, so the DLLs sit beside
       # the exe in bin/ and the NSIS installer picks them up from there.
-      - cmd: cp -f "$(go env GOMODCACHE)/github.com/k2-fsa/sherpa-onnx-go-windows@$(go list -m github.com/k2-fsa/sherpa-onnx-go-windows | awk '{print $2}')/lib/$(echo {{.ARCH | default "amd64"}} | sed 's/amd64/x86_64/;s/arm64/aarch64/')-pc-windows-gnu/"*.dll "{{.BIN_DIR}}/"
+      - cmd: cp -f "$(go env GOMODCACHE)/github.com/k2-fsa/sherpa-onnx-go-windows/v2@$(go list -m github.com/k2-fsa/sherpa-onnx-go-windows/v2 | awk '{print $2}')/lib/$(echo {{.ARCH | default "amd64"}} | sed 's/amd64/x86_64/;s/arm64/aarch64/')-pc-windows-gnu/"*.dll "{{.BIN_DIR}}/"
         platforms: [windows]
       - cmd: powershell Remove-item *.syso
         platforms: [windows]
@@ -101,7 +101,7 @@ tasks:
   package:
     summary: Packages the application
     cmds:
-      - task: '{{if eq (.FORMAT | default "nsis") "msix"}}create:msix:package{{else}}create:nsis:installer{{end}}'
+      - task: create:nsis:installer
         vars:
           INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "machine"}}'
     vars:
@@ -137,32 +137,6 @@ tasks:
       ARCH: "{{.ARCH | default ARCH}}"
       ARG_FLAG: '{{if eq .ARCH "amd64"}}AMD64{{else}}ARM64{{end}}'
       INSTALL_SCOPE: '{{.INSTALL_SCOPE | default "machine"}}'
-
-  create:msix:package:
-    summary: Creates an MSIX package
-    deps:
-      - task: build
-    cmds:
-      - |-
-        wails3 tool msix \
-          --config "{{.ROOT_DIR}}/build/config.yml" \
-          --name "{{.APP_NAME}}.exe" \
-          --executable "{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}.exe" \
-          --arch "{{.ARCH}}" \
-          --out "{{.ROOT_DIR}}/{{.BIN_DIR}}/{{.APP_NAME}}-{{.ARCH}}.msix" \
-          {{if .CERT_PATH}}--cert "{{.CERT_PATH}}"{{end}} \
-          {{if .PUBLISHER}}--publisher "{{.PUBLISHER}}"{{end}} \
-          {{if eq .USE_MSIX_TOOL "true"}}--use-msix-tool{{else}}--use-makeappx{{end}}
-    vars:
-      ARCH: "{{.ARCH | default ARCH}}"
-      CERT_PATH: '{{.CERT_PATH | default ""}}'
-      PUBLISHER: '{{.PUBLISHER | default ""}}'
-      USE_MSIX_TOOL: '{{.USE_MSIX_TOOL | default "false"}}'
-
-  install:msix:tools:
-    summary: Installs tools required for MSIX packaging
-    cmds:
-      - wails3 tool msix-install-tools
 
   run:
     cmds:

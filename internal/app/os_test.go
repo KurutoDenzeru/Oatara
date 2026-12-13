@@ -1,7 +1,6 @@
 package app
 
 import (
-	"math"
 	"runtime"
 	"strings"
 	"testing"
@@ -52,41 +51,6 @@ func TestWindowListDoesNotPanic(t *testing.T) {
 	list := listWindows()
 	if len(list) > 10000 {
 		t.Fatalf("window count = %d", len(list))
-	}
-}
-
-func TestPanelOriginClampsInsideWorkArea(t *testing.T) {
-	// Work area 0,0,1920,1040. Anchor near left edge keeps panel inside.
-	x, y := PanelOrigin(0, 0, 1920, 1040, 100)
-	if x < 8 || x+panelWidth > 1920-8 {
-		t.Fatalf("x = %v out of bounds", x)
-	}
-	if y != 6 {
-		t.Fatalf("y = %v, want top 6", y)
-	}
-	// Anchor past the right edge clamps to the right inset.
-	x, _ = PanelOrigin(0, 0, 1920, 1040, 5000)
-	if x != 1920-8-panelWidth {
-		t.Fatalf("right-clamped x = %v", x)
-	}
-	// No anchor falls back to the tray corner (top-right).
-	x, y = PanelOrigin(0, 0, 1920, 1040, -1)
-	if x != 1920-8-panelWidth {
-		t.Fatalf("fallback x = %v, want clamped %v", x, 1920-8-panelWidth)
-	}
-	if y != 6 {
-		t.Fatalf("fallback y = %v", y)
-	}
-	// Short work area pushes the panel to the bottom rule.
-	_, y = PanelOrigin(0, 0, 800, panelHeight-20, -1)
-	wantBottom := float64(panelHeight-20) - panelHeight - 8
-	if y != wantBottom {
-		t.Fatalf("bottom y = %v, want %v", y, wantBottom)
-	}
-	// Center anchor lands centered on the click.
-	x, _ = PanelOrigin(0, 0, 1920, 1040, 960)
-	if math.Abs(x-(960-panelWidth/2)) > 0.001 {
-		t.Fatalf("centered x = %v", x)
 	}
 }
 

@@ -1,8 +1,7 @@
 package app
 
 // GGML Whisper models (a single .bin file from whisper.cpp) transcribe
-// through the upstream Go bindings in third_party/whisper.cpp. Port of
-// transcribe_ggml and the ggml lookups in src-tauri/src/stt/engine.rs.
+// through the upstream Go bindings in third_party/whisper.cpp.
 //
 // The static whisper.cpp libraries build once per machine with
 // scripts/build-whisper.sh. Without them the link fails on -lwhisper.

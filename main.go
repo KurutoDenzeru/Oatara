@@ -25,13 +25,17 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+//go:embed build/tray/icon.png
+var trayColorIcon []byte
+
+//go:embed build/darwin/tray-template.png
+var trayTemplateIcon []byte
 
 func init() {
 	application.RegisterEvent[string]("time")
 }
 
-// meetingAudioMiddleware serves recorded meeting audio at
-// /meeting-audio/<meetingId>, replacing the Tauri asset protocol scope.
+// meetingAudioMiddleware serves recorded meeting audio at /meeting-audio/<meetingId>.
 func meetingAudioMiddleware(meetingsRoot string) application.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +54,50 @@ func meetingAudioMiddleware(meetingsRoot string) application.Middleware {
 		})
 	}
 }
+
+// noteAssetsMiddleware serves pasted note images at /note-assets/<uuid>.<ext>.
+func noteAssetsMiddleware(assetsRoot string) application.Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			name, ok := strings.CutPrefix(r.URL.Path, "/note-assets/")
+			if !ok {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if !validNoteAssetName(name) {
+				http.NotFound(w, r)
+				return
+			}
+			http.ServeFile(w, r, filepath.Join(assetsRoot, name))
+		})
+	}
+}
+
+func validNoteAssetName(name string) bool {
+	ext := strings.ToLower(filepath.Ext(name))
+	switch ext {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+	default:
+		return false
+	}
+	base := strings.TrimSuffix(name, filepath.Ext(name))
+	if len(base) != 36 {
+		return false
+	}
+	for _, c := range base {
+		if c != '-' && !(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+func withStaticAssets(meetingsRoot, assetsRoot string) application.Middleware {
+	return func(next http.Handler) http.Handler {
+		return meetingAudioMiddleware(meetingsRoot)(noteAssetsMiddleware(assetsRoot)(next))
+	}
+}
+
 func main() {
 	if code := app.MaybeRunMCP(os.Args[1:]); code >= 0 {
 		os.Exit(code)
@@ -76,6 +124,10 @@ func main() {
 		filepath.Join(dataDir, "models"),
 		filepath.Join(dataDir, "meetings"),
 		dataDir)
+	// Memory catches up in the background when a model already sits on disk.
+	appState.StartBackgroundIndex()
+	appState.StartScheduledBackup()
+	appState.PurgeTrashNow()
 
 	// Create a new Wails application by providing the necessary options.
 	// Variables 'Name' and 'Description' are for application metadata.
@@ -91,7 +143,7 @@ func main() {
 		},
 		Assets: application.AssetOptions{
 			Handler:    application.AssetFileServerFS(assets),
-			Middleware: meetingAudioMiddleware(filepath.Join(dataDir, "meetings")),
+			Middleware: withStaticAssets(filepath.Join(dataDir, "meetings"), filepath.Join(dataDir, "note-assets")),
 		},
 		Mac: application.MacOptions{
 			// macOS hides the main window on close (tray keeps the app alive),
@@ -105,6 +157,7 @@ func main() {
 	// 'Mac' options tailor the window when running on macOS.
 	// 'BackgroundColour' is the background colour of the window.
 	// 'URL' is the URL that will be loaded into the webview.
+	needsOnboarding := !initialSettings.Onboarded
 	mainWindow := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  "Muesli",
 		Name:   "main",
@@ -117,6 +170,7 @@ func main() {
 		},
 		BackgroundColour: application.NewRGB(6, 7, 15),
 		URL:              "/",
+		Hidden:           false,
 	})
 
 	// macOS parity with the Tauri shell: closing the main window hides it and
@@ -128,35 +182,46 @@ func main() {
 		})
 	}
 
-	panel := app.CreatePanel(wailsApp)
 	onMenuCommand := func(id string) {
-		switch id {
-		case "tray-quit":
+		if id == "tray-quit" {
 			wailsApp.Quit()
-		case "panel":
-			panel.TogglePanel()
-		case "open-app":
-			panel.HidePanel()
-			wailsApp.Event.Emit("menu", id)
-		default:
-			panel.HidePanel()
-			wailsApp.Event.Emit("menu", id)
+			return
+		}
+		wailsApp.Event.Emit("menu", id)
+	}
+	// The tray and the full app menu exist only after onboarding. Until
+	// then the menu bar holds an empty menu and no tray icon shows.
+	var tray *application.SystemTray
+	enableChrome := func() {
+		wailsApp.Menu.SetApplicationMenu(app.BuildAppMenu(onMenuCommand))
+		if tray == nil {
+			tray = app.SetupTray(wailsApp, trayColorIcon, trayTemplateIcon, func() bool { return false }, onMenuCommand)
 		}
 	}
-	wailsApp.Menu.SetApplicationMenu(app.BuildAppMenu(onMenuCommand))
-	tray := app.SetupTray(wailsApp, nil, nil, panel, func() bool { return false }, onMenuCommand)
+	if needsOnboarding {
+		wailsApp.Menu.SetApplicationMenu(app.MinimalAppMenu())
+	} else {
+		enableChrome()
+	}
+	appState.OnOpenOnboarding = func() {
+		wailsApp.Event.Emit("onboarding:open", nil)
+	}
+	appState.OnOnboarded = func() {
+		enableChrome()
+	}
 	appState.Dialog = wailsApp.Dialog
 	appState.Emit = func(event string, payload any) {
 		wailsApp.Event.Emit(event, payload)
 	}
-	appState.Panel = panel
 	appState.Quit = wailsApp.Quit
 	appState.MainWindow = func() {
 		mainWindow.Show()
 		mainWindow.Focus()
 	}
 	appState.TrayRefresh = func(recording bool) {
-		app.RefreshTrayMenu(tray, recording, onMenuCommand)
+		if tray != nil {
+			app.RefreshTrayMenu(tray, recording, onMenuCommand)
+		}
 	}
 	go app.RecoverUnfinished(appState)
 

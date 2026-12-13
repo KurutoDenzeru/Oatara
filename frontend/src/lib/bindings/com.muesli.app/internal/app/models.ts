@@ -129,6 +129,8 @@ export class AsrMarketModel {
     "sizeBytes": number;
     "avatarUrl": string;
     "runnable": boolean;
+    "languages": string[];
+    "engine": string;
 
     /** Creates a new AsrMarketModel instance. */
     constructor($$source: Partial<AsrMarketModel> = {}) {
@@ -174,6 +176,12 @@ export class AsrMarketModel {
         if (!("runnable" in $$source)) {
             this["runnable"] = false;
         }
+        if (!("languages" in $$source)) {
+            this["languages"] = [];
+        }
+        if (!("engine" in $$source)) {
+            this["engine"] = "";
+        }
 
         Object.assign(this, $$source);
     }
@@ -182,7 +190,11 @@ export class AsrMarketModel {
      * Creates a new AsrMarketModel instance from a string or object.
      */
     static createFrom($$source: any = {}): AsrMarketModel {
+        const $$createField14_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("languages" in $$parsedSource) {
+            $$parsedSource["languages"] = $$createField14_0($$parsedSource["languages"]);
+        }
         return new AsrMarketModel($$parsedSource as Partial<AsrMarketModel>);
     }
 }
@@ -214,6 +226,7 @@ export class BackupSettings {
     "lastBackupDetail": string | null;
     "passphrase": string;
     "passphraseHint": string;
+    "schedule": string;
 
     /** Creates a new BackupSettings instance. */
     constructor($$source: Partial<BackupSettings> = {}) {
@@ -286,6 +299,9 @@ export class BackupSettings {
         if (!("passphraseHint" in $$source)) {
             this["passphraseHint"] = "";
         }
+        if (!("schedule" in $$source)) {
+            this["schedule"] = "";
+        }
 
         Object.assign(this, $$source);
     }
@@ -346,6 +362,9 @@ export class ChatAnswer {
         return new ChatAnswer($$parsedSource as Partial<ChatAnswer>);
     }
 }
+
+export const ChatRecipe = store$0.ChatRecipe;
+export type ChatRecipe = store$0.ChatRecipe;
 
 /**
  * ChatSource is one cited meeting line.
@@ -461,6 +480,7 @@ export enum Family {
     FamilyWhisper = "whisper",
     FamilyWhisperMedium = "whisper_medium",
     FamilyCohereTranscribe = "cohere_transcribe",
+    FamilyCohereNano = "cohere_nano",
     FamilyCanaryFlash = "canary_flash",
     FamilyWhisperTiny = "whisper_tiny",
     FamilyWhisperBase = "whisper_base",
@@ -470,6 +490,7 @@ export enum Family {
     FamilyParakeetV2 = "parakeet_v2",
     FamilyMoonshineTiny = "moonshine_tiny",
     FamilyQwen3Asr = "qwen3_asr",
+    FamilyParaformer = "paraformer",
 };
 
 export class FamilyStatus {
@@ -481,6 +502,7 @@ export class FamilyStatus {
     "sizeBytes": number;
     "diskBytes": number;
     "languages": string[];
+    "engine": string;
 
     /** Creates a new FamilyStatus instance. */
     constructor($$source: Partial<FamilyStatus> = {}) {
@@ -507,6 +529,9 @@ export class FamilyStatus {
         }
         if (!("languages" in $$source)) {
             this["languages"] = [];
+        }
+        if (!("engine" in $$source)) {
+            this["engine"] = "";
         }
 
         Object.assign(this, $$source);
@@ -660,6 +685,7 @@ export class Recipe {
     "name": string;
     "instructions": string;
     "builtin": boolean;
+    "favorite": boolean;
 
     /** Creates a new Recipe instance. */
     constructor($$source: Partial<Recipe> = {}) {
@@ -674,6 +700,9 @@ export class Recipe {
         }
         if (!("builtin" in $$source)) {
             this["builtin"] = false;
+        }
+        if (!("favorite" in $$source)) {
+            this["favorite"] = false;
         }
 
         Object.assign(this, $$source);
@@ -812,7 +841,11 @@ export class Settings {
     "consentSeen": boolean;
     "onboarded": boolean;
     "liveTranscript": boolean;
+    "captureSharedScreens": boolean;
+    "capturePausedApps": string[];
     "recipes": Recipe[];
+    "defaultRecipe": string;
+    "favoriteRecipes": string[];
     "windowStyle": string;
     "accent": string;
     "fontSize": string;
@@ -896,8 +929,20 @@ export class Settings {
         if (!("liveTranscript" in $$source)) {
             this["liveTranscript"] = false;
         }
+        if (!("captureSharedScreens" in $$source)) {
+            this["captureSharedScreens"] = false;
+        }
+        if (!("capturePausedApps" in $$source)) {
+            this["capturePausedApps"] = [];
+        }
         if (!("recipes" in $$source)) {
             this["recipes"] = [];
+        }
+        if (!("defaultRecipe" in $$source)) {
+            this["defaultRecipe"] = "";
+        }
+        if (!("favoriteRecipes" in $$source)) {
+            this["favoriteRecipes"] = [];
         }
         if (!("windowStyle" in $$source)) {
             this["windowStyle"] = "";
@@ -943,9 +988,11 @@ export class Settings {
         const $$createField11_0 = $$createType6;
         const $$createField13_0 = $$createType2;
         const $$createField15_0 = $$createType8;
-        const $$createField23_0 = $$createType10;
-        const $$createField31_0 = $$createType11;
-        const $$createField33_0 = $$createType2;
+        const $$createField24_0 = $$createType2;
+        const $$createField25_0 = $$createType10;
+        const $$createField27_0 = $$createType2;
+        const $$createField35_0 = $$createType11;
+        const $$createField37_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("customProviders" in $$parsedSource) {
             $$parsedSource["customProviders"] = $$createField11_0($$parsedSource["customProviders"]);
@@ -956,14 +1003,20 @@ export class Settings {
         if ("favoriteModels" in $$parsedSource) {
             $$parsedSource["favoriteModels"] = $$createField15_0($$parsedSource["favoriteModels"]);
         }
+        if ("capturePausedApps" in $$parsedSource) {
+            $$parsedSource["capturePausedApps"] = $$createField24_0($$parsedSource["capturePausedApps"]);
+        }
         if ("recipes" in $$parsedSource) {
-            $$parsedSource["recipes"] = $$createField23_0($$parsedSource["recipes"]);
+            $$parsedSource["recipes"] = $$createField25_0($$parsedSource["recipes"]);
+        }
+        if ("favoriteRecipes" in $$parsedSource) {
+            $$parsedSource["favoriteRecipes"] = $$createField27_0($$parsedSource["favoriteRecipes"]);
         }
         if ("backup" in $$parsedSource) {
-            $$parsedSource["backup"] = $$createField31_0($$parsedSource["backup"]);
+            $$parsedSource["backup"] = $$createField35_0($$parsedSource["backup"]);
         }
         if ("calendarIds" in $$parsedSource) {
-            $$parsedSource["calendarIds"] = $$createField33_0($$parsedSource["calendarIds"]);
+            $$parsedSource["calendarIds"] = $$createField37_0($$parsedSource["calendarIds"]);
         }
         return new Settings($$parsedSource as Partial<Settings>);
     }
@@ -1050,6 +1103,9 @@ export type StorageFolder = backup$0.StorageFolder;
 
 export const StoredTurn = store$0.StoredTurn;
 export type StoredTurn = store$0.StoredTurn;
+
+export const TrashedItem = store$0.TrashedItem;
+export type TrashedItem = store$0.TrashedItem;
 
 /**
  * UpdateCheck mirrors the GitHub release check payload.

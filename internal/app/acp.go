@@ -1,6 +1,6 @@
 package app
 
-// Agent Client Protocol client over stdio. Port of src-tauri/src/acp.rs.
+// Agent Client Protocol client over stdio.
 // One process per call: spawn, initialize, open a session, set options,
 // prompt, collect streamed text, then stop the process.
 

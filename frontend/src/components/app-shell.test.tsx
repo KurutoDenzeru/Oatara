@@ -65,12 +65,13 @@ describe("AppShell", () => {
     ).toBeInTheDocument()
   })
 
-  it("keeps settings in the sidebar footer", () => {
+  it("swaps the app nav for settings tabs in settings", () => {
     render(<AppShell {...props({ view: { name: "settings" } })} />)
 
-    const settings = screen.getByRole("button", { name: "Settings" })
-    expect(settings.closest("nav")).toBeNull()
-    expect(settings.closest("aside")).not.toBeNull()
+    const home = screen.getByRole("button", { name: "Home" })
+    expect(home.closest("aside")).not.toBeNull()
+    expect(screen.queryByRole("button", { name: "Settings" })).toBeNull()
+    expect(screen.getByRole("button", { name: "General" })).toBeInTheDocument()
   })
 
   it("shows a tooltip on the collapsed rail", async () => {

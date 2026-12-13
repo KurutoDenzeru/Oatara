@@ -47,8 +47,6 @@ vi.mock("@/lib/bindings/com.muesli.app/internal/app/appstate", () => {
     "DraftEmailCmd",
     "EnhanceNotesCmd",
     "ExportMeetingCmd",
-    "ExportMeetingHtmlCmd",
-    "ExportNoteHtmlCmd",
     "GetMeetingCmd",
     "GetSettings",
     "HidePanel",

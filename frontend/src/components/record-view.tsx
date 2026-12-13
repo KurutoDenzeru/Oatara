@@ -1,12 +1,4 @@
-import {
-  Suspense,
-  lazy,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
 import {
   CalendarDays,
   Mic,
@@ -15,7 +7,6 @@ import {
   Plus,
   Radio,
   ShieldAlert,
-  Square,
   Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -52,7 +43,6 @@ import {
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
-import { LiveWaveform } from "@/components/ui/live-waveform"
 import {
   Accordion,
   AccordionContent,
@@ -60,15 +50,11 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion"
 import { ModelPanel } from "@/components/model-panel"
-import { createFrameEmitter, type FrameEmitter } from "@/lib/audio/frame-source"
-import type { VisualFrame } from "@/lib/audio/types"
-import { levelHistory, pushLevel } from "@/lib/level-history"
 import {
   activeCustomProvider,
   applyProviderSelection,
   visibleAgents,
 } from "@/lib/ai"
-import { RichNoteEditor } from "@/components/rich-note-editor"
 import {
   Select,
   SelectContent,
@@ -80,20 +66,13 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { useQuery } from "@/hooks/use-query"
 import type { RecordingController } from "@/hooks/use-recording"
-import { api, events } from "@/lib/api"
+import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import {
-  dayBucket,
-  formatClock,
-  formatLongDuration,
-  formatTimestamp,
-} from "@/lib/format"
-import { StreamedWords } from "@/components/ui/streamed-text"
+import { dayBucket, formatClock, formatLongDuration } from "@/lib/format"
 import type {
   CalendarEvent,
   DetectedMeeting,
   Family,
-  LiveSegment,
   MeetingListItem,
   Settings,
 } from "@/lib/types"
@@ -101,7 +80,6 @@ import type {
 interface RecordViewProps {
   settings: Settings
   recording: RecordingController
-  onSaved: (meetingId: string) => void
   onSettings: (next: Settings) => Promise<Settings>
   onOpenMeeting: (meetingId: string) => void
   onOpenModels?: () => void
@@ -122,7 +100,6 @@ const MonthCalendar = lazy(() =>
 export function RecordView({
   settings,
   recording,
-  onSaved,
   onSettings,
   onOpenMeeting,
   onMeetings,
@@ -150,23 +127,23 @@ export function RecordView({
   const [system, setSystem] = useState(settings.recordSystem)
   const [consentOpen, setConsentOpen] = useState(false)
   const [detected, setDetected] = useState<DetectedMeeting | null>(null)
-  const [pending, setPending] = useState<{
-    id: string
-    warnings: string[]
-  } | null>(null)
   const [permissionBusy, setPermissionBusy] = useState(false)
   const [upcoming, setUpcoming] = useState<CalendarEvent[]>([])
   const [eventDialogOpen, setEventDialogOpen] = useState(false)
   const [editing, setEditing] = useState<CalendarEvent | null>(null)
   const [pendingTitle, setPendingTitle] = useState<string | null>(null)
-  const [live, setLive] = useState<LiveSegment[]>([])
-  const [notes, setNotes] = useState("")
   const titleRef = useRef<HTMLInputElement>(null)
-  const liveRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
 
   const active = recording.status.active
   const meetingId = recording.status.meetingId
+  const navigatedRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (active && meetingId && navigatedRef.current !== meetingId) {
+      navigatedRef.current = meetingId
+      onOpenMeeting(meetingId)
+    }
+  }, [active, meetingId, onOpenMeeting])
   // Read the clock once per mount; a render must not depend on the time.
   const [now] = useState(() => new Date())
   const hour = now.getHours()
@@ -253,63 +230,6 @@ export function RecordView({
   }, [active, calendar.data?.state, settings.calendarEnabled])
 
   useEffect(() => {
-    if (!meetingId) {
-      return undefined
-    }
-    const unlisten = events.liveSegment((payload) => {
-      if (payload.meetingId !== meetingId) {
-        return
-      }
-      setLive((current) => [...current.slice(-119), payload])
-    })
-    return () => {
-      void unlisten.then((stop) => stop())
-    }
-  }, [meetingId])
-
-  useEffect(() => {
-    const node = liveRef.current
-    if (!node || live.length === 0) {
-      return
-    }
-    const nearBottom =
-      node.scrollHeight - node.scrollTop - node.clientHeight < 80
-    if (nearBottom) {
-      node.scrollTop = node.scrollHeight
-    }
-  }, [live.length])
-
-  // Landing on a running recording must start at the timer, not wherever
-  // scroll anchoring left the page.
-  useEffect(() => {
-    if (!active) {
-      return
-    }
-    let node: HTMLElement | null = rootRef.current
-    while (node) {
-      const overflowY = window.getComputedStyle(node).overflowY
-      if (
-        (overflowY === "auto" || overflowY === "scroll") &&
-        node.scrollHeight > node.clientHeight
-      ) {
-        node.scrollTo?.({ top: 0 })
-        break
-      }
-      node = node.parentElement
-    }
-  }, [active])
-
-  useEffect(() => {
-    if (!meetingId) {
-      return undefined
-    }
-    const timer = setTimeout(() => {
-      void api.setMeetingNotes(meetingId, notes).catch(() => {})
-    }, 900)
-    return () => clearTimeout(timer)
-  }, [meetingId, notes])
-
-  useEffect(() => {
     if (focusSignal > 0) {
       titleRef.current?.focus()
     }
@@ -351,8 +271,6 @@ export function RecordView({
       })
       if (started) {
         setTitle("")
-        setLive([])
-        setNotes("")
       }
     },
     [detected?.app, mic, recording, systemActive, title]
@@ -386,23 +304,6 @@ export function RecordView({
     await begin(titleToUse ?? undefined)
   }, [begin, onSettings, pendingTitle, settings])
 
-  const handleStop = useCallback(async () => {
-    const result = await recording.stop()
-    if (!result) {
-      return
-    }
-    try {
-      await api.setMeetingNotes(result.meeting.id, notes)
-    } catch {
-      // The transcript and the audio still save; the notes are a bonus.
-    }
-    if (result.warnings.length > 0) {
-      setPending({ id: result.meeting.id, warnings: result.warnings })
-      return
-    }
-    onSaved(result.meeting.id)
-  }, [notes, onSaved, recording])
-
   const installedFamilies = (models.data ?? []).filter(
     (model) => model.installed
   )
@@ -411,37 +312,14 @@ export function RecordView({
     visibleAgents(settings.enabledAgents).length > 0 ||
     (activeCustomProvider(settings)?.apiKey.trim() ?? "") !== "" ||
     settings.aiApiKey.trim() !== ""
-  const micVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
-  const systemVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
-  const micHistory = useRef(levelHistory())
-  const systemHistory = useRef(levelHistory())
-
-  useEffect(() => {
-    if (!active) {
-      return
-    }
-    pushLevel(micHistory.current, recording.status.micLevel, micVisual, 800)
-    pushLevel(
-      systemHistory.current,
-      recording.status.systemLevel,
-      systemVisual,
-      800
-    )
-  }, [
-    active,
-    micVisual,
-    recording.status.micLevel,
-    recording.status.systemLevel,
-    systemVisual,
-  ])
 
   return (
     <div
       ref={rootRef}
-      className="animate-rise mx-auto flex w-full max-w-5xl flex-col gap-2 px-6 pt-3 pb-28"
+      className="animate-rise mx-auto flex w-full max-w-5xl flex-col gap-2 px-6 pt-1 pb-28"
     >
       {!active ? (
-        <header className="pt-3 pb-1">
+        <header className="pt-1 pb-1">
           <p className="text-2xs text-muted-foreground">{today}</p>
           <h1 className="max-w-4xl font-serif text-[clamp(2.6rem,4.2vw,3.9rem)] leading-[0.98] tracking-[-0.02em]">
             {greeting}
@@ -491,28 +369,6 @@ export function RecordView({
           <AlertDescription>{recording.error}</AlertDescription>
         </Alert>
       ) : null}
-
-      {pending ? (
-        <Alert>
-          <ShieldAlert />
-          <AlertTitle>{t("record.saved")}</AlertTitle>
-          <AlertDescription className="space-y-2">
-            <ul className="list-disc space-y-1 ps-4 text-xs">
-              {pending.warnings.map((warning) => (
-                <li key={warning}>{warning}</li>
-              ))}
-            </ul>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => onSaved(pending.id)}
-            >
-              {t("meetings.open")}
-            </Button>
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
       {screenBlocked ? (
         <div className="space-y-3 rounded-xl border border-warning/40 bg-warning/5 p-4">
           <div className="flex items-center gap-2">
@@ -540,7 +396,13 @@ export function RecordView({
             >
               {t("record.permissionGrant")}
             </Button>
-            <Button size="sm" variant="ghost" onClick={permissions.reload}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={async () => {
+                permissions.setData(await api.openScreenRecordingSettings())
+              }}
+            >
               {t("record.permissionRecheck")}
             </Button>
           </div>
@@ -555,114 +417,7 @@ export function RecordView({
         </Alert>
       ) : null}
 
-      {active ? (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 text-xs font-medium text-recording">
-                <span className="relative flex size-2">
-                  <span className="absolute inline-flex size-2 animate-ping rounded-full bg-recording/70" />
-                  <span className="relative inline-flex size-2 rounded-full bg-recording" />
-                </span>
-                {t("record.recording")}
-              </div>
-              <div className="font-mono text-6xl font-medium tracking-tighter tabular-nums">
-                {formatTimestamp(recording.status.elapsedMs)}
-              </div>
-            </div>
-            <div className="grid min-w-0 flex-1 gap-4 sm:grid-cols-2">
-              <LevelMeter
-                label={t("record.mic")}
-                value={recording.status.micLevel}
-                source={micVisual}
-              />
-              <LevelMeter
-                label={t("record.system")}
-                value={recording.status.systemLevel}
-                source={systemVisual}
-              />
-            </div>
-          </div>
-
-          <div className="space-y-6">
-            <section className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-medium text-muted-foreground">
-                  {t("record.live")}
-                </p>
-                <span className="text-2xs text-muted-foreground">
-                  {t("record.liveHint")}
-                </span>
-              </div>
-              <div
-                ref={liveRef}
-                className="h-[240px] overflow-y-auto rounded-xl border border-border/70"
-              >
-                {live.length === 0 ? (
-                  <p className="p-4 text-xs leading-relaxed text-muted-foreground">
-                    {settings.liveTranscript
-                      ? t("record.liveEmpty")
-                      : t("record.liveOff")}
-                  </p>
-                ) : (
-                  <ul className="divide-y divide-border/70">
-                    {live.map((segment) => (
-                      <li
-                        key={segment.startMs}
-                        className="flex gap-3 px-3 py-2"
-                      >
-                        <span className="w-10 shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
-                          {formatTimestamp(segment.startMs)}
-                        </span>
-                        <span className="text-sm leading-snug">
-                          {segment.skippedMs ? (
-                            <span className="me-2 text-2xs text-muted-foreground italic">
-                              {t("record.liveSkipped", {
-                                seconds: Math.round(segment.skippedMs / 1000),
-                              })}
-                            </span>
-                          ) : null}
-                          <StreamedWords text={segment.text} />
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </section>
-
-            <section className="space-y-2">
-              <p className="text-xs font-medium text-muted-foreground">
-                {t("record.notes")}
-              </p>
-              <div className="rounded-xl border border-border/70 bg-card/30">
-                <RichNoteEditor
-                  value={notes}
-                  onChange={setNotes}
-                  placeholder={t("record.notesPlaceholder")}
-                  className="rich-editor h-[160px] w-full overflow-y-auto px-4 pt-3 pb-4 text-sm leading-relaxed outline-none"
-                />
-              </div>
-              <p className="text-2xs text-muted-foreground">
-                {t("record.notesHint")}
-              </p>
-            </section>
-          </div>
-
-          <div className="sticky bottom-4 z-10 flex justify-center">
-            <Button
-              variant="destructive"
-              size="lg"
-              className="h-10 px-5 shadow-lg"
-              disabled={recording.busy}
-              onClick={handleStop}
-            >
-              <Square className="size-3.5" strokeWidth={2.5} />
-              {recording.busy ? t("record.saving") : t("record.stop")}
-            </Button>
-          </div>
-        </div>
-      ) : (
+      {
         <div className="mt-6 grid grid-flow-dense gap-4 lg:grid-cols-3">
           <section className="rounded-2xl border border-border/70 bg-card/30 p-5 lg:col-span-2 lg:p-7">
             <div className="flex items-baseline justify-between gap-4">
@@ -1139,7 +894,7 @@ export function RecordView({
             )}
           </section>
         </div>
-      )}
+      }
 
       <AlertDialog
         open={consentOpen}
@@ -1220,39 +975,6 @@ function SourceRow({
         disabled={disabled}
       />
     </label>
-  )
-}
-
-function LevelMeter({
-  label,
-  value,
-  source,
-}: {
-  label: string
-  value: number
-  source: FrameEmitter<VisualFrame>
-}) {
-  // RMS is linear, and quiet speech sits around 0.02. A dB curve is what makes
-  // the bar move with the voice instead of hugging zero: -60 dB is silence and
-  // -12 dB is a healthy speaking level.
-  const db = 20 * Math.log10(Math.max(value, 1e-6))
-  const scaled = Math.min(1, Math.max(0, (db + 60) / 48))
-
-  return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between text-2xs text-muted-foreground">
-        <span>{label}</span>
-        <span className="font-mono tabular-nums">
-          {Math.round(scaled * 100)}
-        </span>
-      </div>
-      <LiveWaveform
-        aria-label={label}
-        className="h-10 w-full"
-        mode="scrolling"
-        source={source}
-      />
-    </div>
   )
 }
 

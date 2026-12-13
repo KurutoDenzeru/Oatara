@@ -2,17 +2,27 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowUp,
   ArrowUpRight,
-  CheckCircle2,
   Copy,
   History,
   Pencil,
   Plus,
   RotateCcw,
   Square,
-  Wrench,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
+import {
+  AttachButton,
+  VoiceButton,
+  AttachmentChips,
+  ChatRecipeMenu,
+  appendAttachments,
+  readTextFiles,
+  slashQuery,
+  useChatRecipes,
+  type ChatAttachment,
+} from "@/components/chat-extras"
+import { ThinkingBlock } from "@/components/thinking-block"
 import { ChatHistoryDialog } from "@/components/chat-history-dialog"
 import { ModelPanel } from "@/components/model-panel"
 import { MuesliMark } from "@/components/muesli-mark"
@@ -37,15 +47,6 @@ import {
   useMessageScroller,
   useMessageScrollerScrollable,
 } from "@/components/ui/message-scroller"
-import {
-  Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-  TraceIcon,
-  TraceLine,
-  TraceTitle,
-} from "@/components/ui/trace"
 import {
   Tooltip,
   TooltipContent,
@@ -102,6 +103,10 @@ export function ChatPanel({
   const [messages, setMessages] = useState<MessageRecord[]>([])
   const [input, setInput] = useState("")
   const [busy, setBusy] = useState(false)
+  const [attachments, setAttachments] = useState<ChatAttachment[]>([])
+  const { recipes: chatRecipes, reload: reloadChatRecipes } =
+    useChatRecipes("multiple")
+  const slash = slashQuery(input)
   const tokenRef = useRef("")
   const [error, setError] = useState<string | null>(null)
   const [conversation, setConversation] = useState<string | null>(null)
@@ -111,6 +116,7 @@ export function ChatPanel({
     text: string
   } | null>(null)
   const [trace, setTrace] = useState<TraceStep[]>([])
+  const [traceStartedAt, setTraceStartedAt] = useState<number | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [titleDraft, setTitleDraft] = useState("")
   // A send always returns to the latest, even when the reader scrolled up.
@@ -209,6 +215,7 @@ export function ChatPanel({
       const token = crypto.randomUUID()
       tokenRef.current = token
       setTrace([])
+      setTraceStartedAt(Date.now())
       setSends((count) => count + 1)
       let streamed = ""
       const stopDelta = await listen<string>("chat:delta", (event) => {
@@ -339,14 +346,16 @@ export function ChatPanel({
       if (!text || busy) {
         return
       }
+      const full = appendAttachments(text, attachments)
+      setAttachments([])
       const base = thread
       const history: ChatTurn[] = base.map((message) => ({
         role: message.role,
         content: message.content,
       }))
-      return run(text, [...base, { role: "user", content: text }], history)
+      return run(full, [...base, { role: "user", content: text }], history)
     },
-    [busy, run, thread]
+    [attachments, busy, run, thread]
   )
 
   const copyMessage = (content: string) => {
@@ -572,7 +581,11 @@ export function ChatPanel({
                               className={isUser ? "items-end" : undefined}
                             >
                               {!isUser && isLast && trace.length > 0 ? (
-                                <TraceSummary steps={trace} pending={busy} />
+                                <ThinkingBlock
+                                  steps={trace}
+                                  pending={busy}
+                                  startedAt={traceStartedAt}
+                                />
                               ) : null}
 
                               {isEditing ? (
@@ -802,13 +815,72 @@ export function ChatPanel({
         </Alert>
       ) : null}
 
+      <AttachmentChips
+        attachments={attachments}
+        onRemove={(index) =>
+          setAttachments((prev) => prev.filter((_, i) => i !== index))
+        }
+      />
       <form
         onSubmit={(event) => {
           event.preventDefault()
+          if (slash !== null) {
+            const first = chatRecipes.find(
+              (recipe) =>
+                recipe.name.toLowerCase().includes(slash.toLowerCase()) ||
+                recipe.prompt.toLowerCase().includes(slash.toLowerCase())
+            )
+            if (first) {
+              setInput(first.prompt)
+              return
+            }
+          }
           void ask(input)
         }}
-        className="flex items-center gap-2 rounded-full border border-border/70 bg-popover p-1.5 pl-4 shadow-sm"
+        className="relative flex items-center gap-2 rounded-full border border-border/70 bg-popover p-1.5 pl-4 shadow-sm"
       >
+        {slash !== null ? (
+          <ChatRecipeMenu
+            recipes={chatRecipes}
+            query={slash}
+            onPick={(recipe) => setInput(recipe.prompt)}
+            onCreate={async () => {
+              const name = window.prompt(t("chat.recipeNamePrompt"))
+              if (!name?.trim()) {
+                return
+              }
+              const promptText = window.prompt(
+                t("chat.recipePromptPrompt"),
+                input.slice(1)
+              )
+              if (!promptText?.trim()) {
+                return
+              }
+              await api.saveChatRecipe({
+                id: "",
+                name: name.trim(),
+                prompt: promptText.trim(),
+                scopeMode: "multiple",
+                createdAt: "",
+              })
+              reloadChatRecipes()
+              setInput("")
+            }}
+            onDelete={(id) => {
+              if (window.confirm(t("chat.deleteRecipeConfirm"))) {
+                void api.deleteChatRecipe(id).then(() => reloadChatRecipes())
+              }
+            }}
+          />
+        ) : null}
+        <AttachButton
+          onFiles={async (files) => {
+            const read = await readTextFiles(files)
+            if (read.length > 0) {
+              setAttachments((prev) => [...prev, ...read])
+            }
+          }}
+        />
         <input
           ref={composer}
           value={input}
@@ -817,8 +889,14 @@ export function ChatPanel({
           aria-label={t("meeting.askPlaceholder")}
           className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
         />
+        <VoiceButton
+          onText={(text) =>
+            setInput((prev) => (prev.trim() ? `${prev} ${text}` : text))
+          }
+        />
         {settings && onSettings ? (
           <ModelPanel
+            iconOnly
             settings={settings}
             onSelect={async ({ provider, command, modelId }) => {
               const next =
@@ -917,59 +995,6 @@ function ScrollerSync({ revision, send }: { revision: string; send: number }) {
   }, [send, scrollToEnd])
   return null
 }
-
-function TraceSummary({
-  steps,
-  pending,
-}: {
-  steps: TraceStep[]
-  pending: boolean
-}) {
-  const { t } = useTranslation()
-  if (steps.length === 0) {
-    return null
-  }
-  const running = steps.find((step) => step.status === "running")
-  const summary =
-    pending && running
-      ? running.title
-      : t("chat.usedTools", { count: steps.length })
-  return (
-    <TraceCollapsible>
-      <TraceCollapsibleTrigger>
-        <TraceTitle className={pending && running ? "shimmer" : undefined}>
-          {summary}
-        </TraceTitle>
-      </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent>
-        <Trace className="mt-1.5 border-l border-border/60 pl-3">
-          {steps.map((step) => (
-            <TraceLine
-              key={step.id}
-              status={
-                step.status === "running"
-                  ? "running"
-                  : step.status === "error"
-                    ? "error"
-                    : undefined
-              }
-            >
-              <TraceIcon>
-                {step.status === "done" ? (
-                  <CheckCircle2 strokeWidth={1.75} />
-                ) : (
-                  <Wrench strokeWidth={1.75} />
-                )}
-              </TraceIcon>
-              <TraceTitle>{step.title}</TraceTitle>
-            </TraceLine>
-          ))}
-        </Trace>
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
-  )
-}
-
 /** A stored row back into the shape the list renders. */
 function fromStored(turn: StoredTurn): MessageRecord {
   let sources: ChatSource[] | undefined

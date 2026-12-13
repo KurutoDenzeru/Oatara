@@ -71,9 +71,7 @@ export function NoteBody({
                 )}
               >
                 {block.items.map((item, i) => (
-                  <li key={i} className="pl-1">
-                    <Inline text={item} />
-                  </li>
+                  <ListItem key={i} item={item} />
                 ))}
               </ol>
             ) : (
@@ -85,9 +83,7 @@ export function NoteBody({
                 )}
               >
                 {block.items.map((item, i) => (
-                  <li key={i} className="pl-1">
-                    <Inline text={item} />
-                  </li>
+                  <ListItem key={i} item={item} />
                 ))}
               </ul>
             )
@@ -182,7 +178,29 @@ export function NoteBody({
   )
 }
 
-const TOKEN = /(<\/?(?:strong|em|code|s|a)\b[^>]*>)/
+function ListItem({ item }: { item: string }) {
+  const task = /^\[([ xX])\]\s+(.*)$/.exec(item)
+  if (task) {
+    return (
+      <li className="pl-1">
+        <input
+          type="checkbox"
+          checked={task[1].toLowerCase() === "x"}
+          readOnly
+          className="mr-1.5 align-[-2px]"
+        />
+        <Inline text={task[2]} />
+      </li>
+    )
+  }
+  return (
+    <li className="pl-1">
+      <Inline text={item} />
+    </li>
+  )
+}
+
+const TOKEN = /(<\/?(?:strong|em|code|s|a)\b[^>]*>|<img\b[^>]*>)/
 
 /**
  * Rebuild the allowlisted inline tags as elements. Text outside the tokens is
@@ -261,6 +279,22 @@ function Inline({
       flush()
       stack.pop()
       continue
+    }
+    if (part.startsWith("<img")) {
+      const src = /src="([^"]*)"/.exec(part)?.[1] ?? ""
+      const alt = /alt="([^"]*)"/.exec(part)?.[1] ?? ""
+      if (src) {
+        flush()
+        nodes.push(
+          <img
+            key={key++}
+            src={src}
+            alt={alt}
+            className="my-2 max-h-96 rounded-lg"
+          />
+        )
+        continue
+      }
     }
     if (opening) {
       stack.push(opening[1])

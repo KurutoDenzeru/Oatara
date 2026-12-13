@@ -103,6 +103,7 @@ export function ModelPanel({
   onFavorites,
   triggerClassName,
   label,
+  iconOnly,
 }: {
   settings: Settings
   onSelect: (next: {
@@ -115,6 +116,7 @@ export function ModelPanel({
   triggerClassName?: string
   /** Accessible name. Defaults to the Ask bar's "Model". */
   label?: string
+  iconOnly?: boolean
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
@@ -416,14 +418,19 @@ export function ModelPanel({
           <button
             type="button"
             aria-label={label ?? t("home.askModel")}
+            title={iconOnly ? currentLabel : undefined}
             className={cn(
               "flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-2xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground",
               triggerClassName
             )}
           >
             <AiModelMark id={currentModel} className="size-3" />
-            <span className="max-w-24 truncate">{currentLabel}</span>
-            <ChevronDown className="size-3" strokeWidth={2} />
+            {iconOnly ? null : (
+              <span className="max-w-24 truncate">{currentLabel}</span>
+            )}
+            {iconOnly ? null : (
+              <ChevronDown className="size-3" strokeWidth={2} />
+            )}
           </button>
         </PopoverTrigger>
         <PopoverContent

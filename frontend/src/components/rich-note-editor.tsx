@@ -2,9 +2,11 @@ import {
   Bold,
   Code2,
   Heading2,
+  ImagePlus,
   Italic,
   Link2,
   List,
+  ListChecks,
   ListOrdered,
   Quote,
   Strikethrough,
@@ -21,6 +23,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { htmlToMarkdown, markdownToHtml } from "@/lib/rich-text"
+import { api } from "@/lib/api"
 
 /**
  * Rich text editor over Markdown storage.
@@ -35,17 +38,25 @@ export function RichNoteEditor({
   onBlur,
   placeholder,
   className,
+  slashTemplates,
+  onSlashTemplate,
 }: {
   value: string
   onChange: (markdown: string) => void
   onBlur?: () => void
   placeholder?: string
   className?: string
+  slashTemplates?: { id: string; name: string }[]
+  onSlashTemplate?: (recipeId: string) => void
 }) {
   const { t } = useTranslation()
   const editor = useRef<HTMLDivElement | null>(null)
   const lastEmitted = useRef(value)
   const [marks, setMarks] = useState<string[]>([])
+  const fileInput = useRef<HTMLInputElement | null>(null)
+  const [slash, setSlash] = useState<{ query: string; index: number } | null>(
+    null
+  )
 
   const refreshMarks = useCallback(() => {
     const node = window.getSelection()?.anchorNode
@@ -146,8 +157,132 @@ export function RichNoteEditor({
     }
   }, [run, t])
 
+  const slashItems = [
+    { id: "heading", label: t("notes.heading") },
+    { id: "bullets", label: t("notes.bullets") },
+    { id: "numbers", label: t("notes.numbers") },
+    { id: "tasks", label: t("notes.tasks") },
+    { id: "quote", label: t("notes.quote") },
+    { id: "divider", label: t("notes.divider") },
+    ...(slashTemplates ?? []).map((template) => ({
+      id: `template:${template.id}`,
+      label: template.name,
+    })),
+  ]
+  const filteredSlash = slash
+    ? slashItems.filter((item) =>
+        item.label.toLowerCase().includes(slash.query.toLowerCase())
+      )
+    : []
+
+  const detectSlash = useCallback(() => {
+    const selection = window.getSelection()
+    const node = editor.current
+    if (!selection || selection.rangeCount === 0 || !node) {
+      setSlash(null)
+      return
+    }
+    const range = selection.getRangeAt(0)
+    if (!node.contains(range.endContainer)) {
+      setSlash(null)
+      return
+    }
+    const pre = range.cloneRange()
+    pre.selectNodeContents(node)
+    pre.setEnd(range.endContainer, range.endOffset)
+    const match = /(?:^|\n)\/([\w-]*)$/.exec(pre.toString())
+    if (match) {
+      setSlash((prev) =>
+        prev && prev.query === match[1] ? prev : { query: match[1], index: 0 }
+      )
+    } else {
+      setSlash(null)
+    }
+  }, [])
+
+  const applySlashItem = useCallback(
+    (item: { id: string; label: string }) => {
+      const selection = window.getSelection()
+      if (!selection || selection.rangeCount === 0 || !slash) {
+        return
+      }
+      const range = selection.getRangeAt(0)
+      const remove = slash.query.length + 1
+      if (range.startOffset >= remove) {
+        range.setStart(range.startContainer, range.startOffset - remove)
+      }
+      range.deleteContents()
+      range.collapse(true)
+      selection.removeAllRanges()
+      selection.addRange(range)
+      editor.current?.focus()
+      if (item.id === "heading") {
+        run("formatBlock", "h2")
+      } else if (item.id === "bullets") {
+        run("insertUnorderedList")
+      } else if (item.id === "numbers") {
+        run("insertOrderedList")
+      } else if (item.id === "tasks") {
+        run("insertHTML", `<ul><li><input type="checkbox"> </li></ul>`)
+      } else if (item.id === "quote") {
+        run("formatBlock", "blockquote")
+      } else if (item.id === "divider") {
+        run("insertHTML", "<hr><p><br></p>")
+      } else if (item.id.startsWith("template:")) {
+        onSlashTemplate?.(item.id.slice("template:".length))
+        run("insertHTML", `<h2>${escapeHtml(item.label)}</h2><p><br></p>`)
+      }
+      setSlash(null)
+    },
+    [onSlashTemplate, run, slash]
+  )
+
+  const insertImageFile = useCallback(
+    async (file: File) => {
+      const extByType: Record<string, string> = {
+        "image/png": "png",
+        "image/jpeg": "jpg",
+        "image/gif": "gif",
+        "image/webp": "webp",
+      }
+      const ext = extByType[file.type]
+      if (!ext || file.size > 5 << 20) {
+        return
+      }
+      try {
+        const url = await api.saveNoteAsset(
+          new Uint8Array(await file.arrayBuffer()),
+          ext
+        )
+        run("insertHTML", `<img src="${url}" alt="">`)
+      } catch {
+        // A failed image keeps the text-only note intact.
+      }
+    },
+    [run]
+  )
+
+  const insertFiles = useCallback(
+    (files: FileList | null) => {
+      if (!files) {
+        return
+      }
+      for (const file of Array.from(files)) {
+        if (file.type.startsWith("image/")) {
+          void insertImageFile(file)
+        }
+      }
+    },
+    [insertImageFile]
+  )
+
+  const handleInput = useCallback(() => {
+    emit()
+    detectSlash()
+  }, [detectSlash, emit])
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="relative flex min-h-0 flex-1 flex-col">
       <TooltipProvider delayDuration={300}>
         <div
           role="toolbar"
@@ -204,6 +339,33 @@ export function RichNoteEditor({
           <Tool label={t("notes.link")} onRun={link}>
             <Link2 className="size-3.5" />
           </Tool>
+          <Tool
+            label={t("notes.tasks")}
+            onRun={() =>
+              run("insertHTML", `<ul><li><input type="checkbox"> </li></ul>`)
+            }
+          >
+            <ListChecks className="size-3.5" />
+          </Tool>
+          <Tool
+            label={t("notes.image")}
+            onRun={() => fileInput.current?.click()}
+          >
+            <ImagePlus className="size-3.5" />
+          </Tool>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            multiple
+            className="hidden"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={(event) => {
+              insertFiles(event.target.files)
+              event.target.value = ""
+            }}
+          />
         </div>
       </TooltipProvider>
 
@@ -216,12 +378,56 @@ export function RichNoteEditor({
         suppressContentEditableWarning
         data-placeholder={placeholder}
         data-selectable
-        onInput={emit}
+        onInput={handleInput}
+        onPaste={(event) => {
+          if (event.clipboardData.files.length > 0) {
+            event.preventDefault()
+            insertFiles(event.clipboardData.files)
+          }
+        }}
+        onDrop={(event) => {
+          if (event.dataTransfer.files.length > 0) {
+            event.preventDefault()
+            editor.current?.focus()
+            insertFiles(event.dataTransfer.files)
+          }
+        }}
         onBlur={() => {
           emit()
           onBlur?.()
         }}
         onKeyDown={(event) => {
+          if (slash && filteredSlash.length > 0) {
+            if (event.key === "ArrowDown") {
+              event.preventDefault()
+              setSlash({
+                ...slash,
+                index: (slash.index + 1) % filteredSlash.length,
+              })
+              return
+            }
+            if (event.key === "ArrowUp") {
+              event.preventDefault()
+              setSlash({
+                ...slash,
+                index:
+                  (slash.index - 1 + filteredSlash.length) %
+                  filteredSlash.length,
+              })
+              return
+            }
+            if (event.key === "Enter") {
+              event.preventDefault()
+              applySlashItem(
+                filteredSlash[Math.min(slash.index, filteredSlash.length - 1)]
+              )
+              return
+            }
+            if (event.key === "Escape") {
+              setSlash(null)
+              return
+            }
+          }
           const meta = event.metaKey || event.ctrlKey
           if (!meta) {
             return
@@ -246,6 +452,27 @@ export function RichNoteEditor({
           "rich-editor min-h-[300px] w-full flex-1 overflow-y-auto px-4 pt-3 pb-4 text-sm leading-relaxed outline-none"
         }
       />
+      {slash && filteredSlash.length > 0 ? (
+        <div className="absolute top-12 left-3 z-30 w-60 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
+          {filteredSlash.map((item, i) => (
+            <button
+              key={item.id}
+              type="button"
+              className={
+                "block w-full px-3 py-1.5 text-left text-xs " +
+                (i === slash.index ? "bg-accent" : "")
+              }
+              onMouseDown={(event) => {
+                event.preventDefault()
+                applySlashItem(item)
+              }}
+              onMouseEnter={() => setSlash({ ...slash, index: i })}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   )
 }

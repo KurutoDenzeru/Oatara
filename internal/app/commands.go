@@ -1,6 +1,6 @@
 package app
 
-// Application command flows. Port of src-tauri/src/commands.rs (state,
+// Application command flows (state,
 // settings, meetings, folders, notes, recipes, calendar passthrough).
 // Recording and chat flows live in flows.go.
 
@@ -18,6 +18,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -65,13 +67,6 @@ type UpdateCheck struct {
 	URL     string `json:"url"`
 }
 
-// Panel is the tray popover surface owned by the shell in main.
-type Panel interface {
-	TogglePanel()
-	HidePanel()
-	ShowPanel()
-}
-
 // AppState holds the live app state the commands share.
 type AppState struct {
 	Store        *Store
@@ -91,14 +86,15 @@ type AppState struct {
 
 	// Emit sends frontend events; nil drops them.
 	Emit func(event string, payload any)
-	// Notify posts a system notification; nil uses Notify.
-	Notify func(title, body string)
-	// Panel hides or toggles the tray panel; set from main.
-	Panel Panel
 	// TrayRefresh swaps the tray menu after recording changes.
 	TrayRefresh func(recording bool)
 	// MainWindow shows the main window; set from main.
 	MainWindow func()
+	// OnOnboarded closes onboarding, shows the main window, and enables
+	// the tray and app menu. Set from main.
+	OnOnboarded func()
+	// OnOpenOnboarding shows the onboarding window; set from main.
+	OnOpenOnboarding func()
 	// Quit exits the app; set from main.
 	Quit func()
 	// Dialog shows save dialogs; set from main.
@@ -107,10 +103,18 @@ type AppState struct {
 	chatCancelsMu sync.Mutex
 	chatCancels   map[string]*atomic.Bool
 	indexRunning  atomic.Bool
+	indexMu       sync.Mutex
+	indexTimer    *time.Timer
+	backupRunning atomic.Bool
+	downloadDone  atomic.Int64
 }
 
 // NewAppState builds state from loaded settings and the store.
 func NewAppState(store *Store, settings Settings, settingsPath, modelsRoot, meetingsRoot, dataDir string) *AppState {
+	semantic := NewSemantic(dataDir)
+	if store != nil {
+		semantic.AttachDB(store.DB())
+	}
 	return &AppState{
 		Store:        store,
 		SettingsPath: settingsPath,
@@ -118,7 +122,7 @@ func NewAppState(store *Store, settings Settings, settingsPath, modelsRoot, meet
 		MeetingsRoot: meetingsRoot,
 		DataDir:      dataDir,
 		settings:     settings,
-		Semantic:     NewSemantic(dataDir),
+		Semantic:     semantic,
 		chatCancels:  map[string]*atomic.Bool{},
 	}
 }
@@ -129,12 +133,30 @@ func (s *AppState) emit(event string, payload any) {
 	}
 }
 
-func (s *AppState) notify(title, body string) {
-	if s.Notify != nil {
-		s.Notify(title, body)
-		return
-	}
-	Notify(title, body)
+// reportDownloadProgress emits the event. The Dock bar stays out of
+// model downloads: the OS icon must keep the app identity.
+func (s *AppState) reportDownloadProgress(family string, done, total uint64) {
+	s.emit("model:progress", map[string]any{
+		"family": family, "done": done, "total": total,
+	})
+}
+
+// finishDownload bumps the badge and emits the done event.
+func (s *AppState) finishDownload(name string) {
+	count := int(s.downloadDone.Add(1))
+	SetDockBadgeCount(count)
+	s.emit("model:done", map[string]any{"name": name, "count": count})
+}
+
+// ClearDownloadBadge clears the Dock badge after a Models visit.
+func (s *AppState) ClearDownloadBadge() {
+	s.downloadDone.Store(0)
+	SetDockBadgeCount(0)
+}
+
+// DownloadBadgeCount returns the pending download count.
+func (s *AppState) DownloadBadgeCount() int64 {
+	return s.downloadDone.Load()
 }
 
 func newUUIDv4() string {
@@ -196,6 +218,11 @@ func (s *AppState) SaveSettings(next Settings) (Settings, error) {
 
 func (s *AppState) Permissions() Permissions {
 	return permissionStatus()
+}
+
+// RequestMicrophoneAccess asks for microphone access and reports the decision.
+func (s *AppState) RequestMicrophoneAccess() bool {
+	return requestMicrophone()
 }
 
 func (s *AppState) OpenScreenRecordingSettings() Permissions {
@@ -324,6 +351,14 @@ func (s *AppState) DeleteFolderCmd(id string) error {
 	return err
 }
 
+// SetFolderShareCmd marks a folder shared or private.
+func (s *AppState) SetFolderShareCmd(id string, shared bool, mode string) error {
+	err := s.withStore(func(st *Store) error { return st.SetFolderShare(id, shared, mode) })
+	if err == nil {
+		s.emit("meetings:changed", nil)
+	}
+	return err
+}
 func (s *AppState) SetMeetingFolderCmd(id string, folder *string) (MeetingDetail, error) {
 	var detail MeetingDetail
 	err := s.withStore(func(st *Store) error {
@@ -399,6 +434,9 @@ func (s *AppState) SetItemDoneCmd(id string, itemID int64, done bool) (MeetingDe
 }
 
 func (s *AppState) DeleteMeetingCmd(id string) error {
+	return s.withStore(func(st *Store) error { return st.TrashMeeting(id) })
+}
+func (s *AppState) hardDeleteMeeting(id string) error {
 	var dir *string
 	var stale []int64
 	err := s.withStore(func(st *Store) error {
@@ -428,8 +466,84 @@ func (s *AppState) DeleteMeetingCmd(id string) error {
 	return nil
 }
 
+// TrashMeetingCmd moves one meeting to the trash.
+func (s *AppState) TrashMeetingCmd(id string) error {
+	return s.withStore(func(st *Store) error { return st.TrashMeeting(id) })
+}
+
+// RestoreMeetingCmd brings one trashed meeting back.
+func (s *AppState) RestoreMeetingCmd(id string) error {
+	return s.withStore(func(st *Store) error { return st.RestoreMeeting(id) })
+}
+
+// DeleteMeetingForeverCmd permanently deletes one trashed meeting.
+func (s *AppState) DeleteMeetingForeverCmd(id string) error {
+	return s.hardDeleteMeeting(id)
+}
+
+// TrashNoteCmd moves one standalone note to the trash.
+func (s *AppState) TrashNoteCmd(id string) error {
+	return s.withStore(func(st *Store) error { return st.TrashNote(id) })
+}
+
+// RestoreNoteCmd brings one trashed note back.
+func (s *AppState) RestoreNoteCmd(id string) error {
+	return s.withStore(func(st *Store) error { return st.RestoreNote(id) })
+}
+
+// DeleteNoteForeverCmd permanently deletes one trashed note.
+func (s *AppState) DeleteNoteForeverCmd(id string) error {
+	return s.withStore(func(st *Store) error { return st.DeleteNote(id) })
+}
+
+// ListTrashCmd lists trashed meetings and notes.
+func (s *AppState) ListTrashCmd() ([]TrashedItem, error) {
+	var out []TrashedItem
+	err := s.withStore(func(st *Store) error {
+		items, err := st.ListTrash()
+		out = items
+		return err
+	})
+	return out, err
+}
+
+// PurgeTrashNow removes trash past the retention window.
+func (s *AppState) PurgeTrashNow() {
+	var ids []string
+	err := s.withStore(func(st *Store) error {
+		found, err := st.PurgeTrashOlder(30 * 24 * time.Hour)
+		ids = found
+		return err
+	})
+	if err != nil {
+		return
+	}
+	for _, id := range ids {
+		dir := filepath.Join(s.MeetingsRoot, id)
+		_, _ = removeMeetingDir(s.MeetingsRoot, dir)
+	}
+}
+
 func (s *AppState) SetMeetingNotesCmd(id, notes string) error {
 	err := s.withStore(func(st *Store) error { return st.SetUserNotes(id, notes) })
+	if err == nil {
+		s.refreshSemantics(id)
+	}
+	return err
+}
+
+// SetMeetingSummaryCmd restores a summary after a chat edit undo.
+func (s *AppState) SetMeetingSummaryCmd(id, summary string) error {
+	err := s.withStore(func(st *Store) error { return st.SetSummary(id, summary) })
+	if err == nil {
+		s.refreshSemantics(id)
+	}
+	return err
+}
+
+// SetEnhancedSummaryCmd restores enhanced notes after a chat edit undo.
+func (s *AppState) SetEnhancedSummaryCmd(id, summary string) error {
+	err := s.withStore(func(st *Store) error { return st.SetEnhancedSummary(id, summary) })
 	if err == nil {
 		s.refreshSemantics(id)
 	}
@@ -452,6 +566,47 @@ func (s *AppState) SetSpeakersCmd(id string, speakers map[string]string) (Meetin
 	return detail, err
 }
 
+// EnrollSpeakerCmd stores one consented voice print from a meeting clip.
+// The clip comes from this meeting audio. Consent must be true.
+func (s *AppState) EnrollSpeakerCmd(meetingID, name string, consent bool) error {
+	if !consent {
+		return fmt.Errorf("voice enrollment needs consent")
+	}
+	var dir string
+	err := s.withStore(func(st *Store) error {
+		found, err := st.MeetingDir(meetingID)
+		if err != nil {
+			return err
+		}
+		if found == nil {
+			return fmt.Errorf("Meeting %s does not exist", meetingID)
+		}
+		dir = *found
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	clip := filepath.Join(dir, "mic.wav")
+	if !fileExists(clip) {
+		clip = filepath.Join(dir, "mixed.wav")
+	}
+	return EnrollSpeaker(s.ModelsRoot, clip, name, consent)
+}
+
+// EnrolledSpeakersCmd lists enrolled voice names for the speakers dialog.
+func (s *AppState) EnrolledSpeakersCmd() ([]string, error) {
+	speakers, err := LoadVoiceprints(s.ModelsRoot)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(speakers))
+	for _, speaker := range speakers {
+		names = append(names, speaker.Name)
+	}
+	return names, nil
+}
+
 func (s *AppState) refreshSemantics(meetingID string) {
 	var ids []int64
 	_ = s.withStore(func(st *Store) error {
@@ -462,6 +617,7 @@ func (s *AppState) refreshSemantics(meetingID string) {
 	if len(ids) > 0 {
 		_ = s.Semantic.Remove(ids)
 	}
+	s.scheduleSemanticIndex()
 }
 
 // --- Notes ---
@@ -470,6 +626,17 @@ func (s *AppState) ListNotesCmd() ([]Note, error) {
 	var out []Note
 	err := s.withStore(func(st *Store) error {
 		notes, err := st.ListNotes()
+		out = notes
+		return err
+	})
+	return out, err
+}
+
+// SearchNotesCmd returns notes matching a term in title or body.
+func (s *AppState) SearchNotesCmd(query string) ([]Note, error) {
+	var out []Note
+	err := s.withStore(func(st *Store) error {
+		notes, err := st.SearchNotes(query)
 		out = notes
 		return err
 	})
@@ -498,6 +665,32 @@ func (s *AppState) SetNoteFolderCmd(id string, folderID *string) error {
 	return s.withStore(func(st *Store) error { return st.SetNoteFolder(id, folderID) })
 }
 
+// SaveNoteAssetCmd stores one pasted or dropped note image and
+// returns the URL the editor embeds for it.
+func (s *AppState) SaveNoteAssetCmd(data []byte, ext string) (string, error) {
+	ext = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(ext)), ".")
+	switch ext {
+	case "png", "jpg", "jpeg", "gif", "webp":
+	default:
+		return "", fmt.Errorf("That image type is not supported")
+	}
+	if len(data) == 0 {
+		return "", fmt.Errorf("That image is empty")
+	}
+	if len(data) > 5<<20 {
+		return "", fmt.Errorf("That image is too large")
+	}
+	dir := filepath.Join(s.DataDir, "note-assets")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	name := newUUIDv4() + "." + ext
+	if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+		return "", err
+	}
+	return "/note-assets/" + name, nil
+}
+
 func (s *AppState) DeleteNoteCmd(id string) error {
 	return s.withStore(func(st *Store) error { return st.DeleteNote(id) })
 }
@@ -505,13 +698,14 @@ func (s *AppState) DeleteNoteCmd(id string) error {
 // --- Recipes ---
 
 func (s *AppState) ListRecipesCmd() []Recipe {
-	return ListRecipes(s.currentSettings().Recipes)
+	settings := s.currentSettings()
+	return ListRecipes(settings.Recipes, settings.FavoriteRecipes)
 }
 
+// SaveRecipeCmd stores a custom recipe. Saving under a builtin id
+// stores a local override that shadows the builtin everywhere.
 func (s *AppState) SaveRecipeCmd(recipe Recipe) ([]Recipe, error) {
-	if recipe.Builtin {
-		return nil, fmt.Errorf("Builtin recipes cannot be edited")
-	}
+	recipe.Builtin = false
 	name := strings.TrimSpace(recipe.Name)
 	if name == "" {
 		return nil, fmt.Errorf("A recipe needs a name")
@@ -533,6 +727,7 @@ func (s *AppState) SaveRecipeCmd(recipe Recipe) ([]Recipe, error) {
 		return nil, fmt.Errorf("The recipe list is full")
 	}
 	recipe.Name = name
+	recipe.Favorite = false
 	if strings.TrimSpace(recipe.ID) == "" {
 		recipe.ID = newUUIDv4()
 	}
@@ -551,18 +746,28 @@ func (s *AppState) SaveRecipeCmd(recipe Recipe) ([]Recipe, error) {
 		return nil, err
 	}
 	s.settings = settings
-	return ListRecipes(settings.Recipes), nil
+	return ListRecipes(settings.Recipes, settings.FavoriteRecipes), nil
 }
 
 func (s *AppState) DeleteRecipeCmd(id string) ([]Recipe, error) {
-	for _, entry := range builtinRecipes {
-		if entry.id == id {
-			return nil, fmt.Errorf("Builtin recipes cannot be deleted")
-		}
-	}
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	settings := s.settings
+	hasOverride := false
+	isBuiltin := false
+	for _, entry := range builtinRecipes {
+		if entry.id == id {
+			isBuiltin = true
+		}
+	}
+	for _, entry := range settings.Recipes {
+		if entry.ID == id {
+			hasOverride = true
+		}
+	}
+	if isBuiltin && !hasOverride {
+		return nil, fmt.Errorf("Builtin recipes cannot be deleted")
+	}
 	kept := []Recipe{}
 	for _, entry := range settings.Recipes {
 		if entry.ID != id {
@@ -570,17 +775,108 @@ func (s *AppState) DeleteRecipeCmd(id string) ([]Recipe, error) {
 		}
 	}
 	settings.Recipes = kept
+	favorites := []string{}
+	for _, fav := range settings.FavoriteRecipes {
+		if fav != id {
+			favorites = append(favorites, fav)
+		}
+	}
+	settings.FavoriteRecipes = favorites
+	if settings.DefaultRecipe == id && !isBuiltin {
+		settings.DefaultRecipe = ""
+	}
 	if err := saveSettingsFile(s.SettingsPath, settings); err != nil {
 		return nil, err
 	}
 	s.settings = settings
-	return ListRecipes(settings.Recipes), nil
+	return ListRecipes(settings.Recipes, settings.FavoriteRecipes), nil
+}
+
+// SetRecipeFavoriteCmd toggles a recipe in the favorite lists.
+func (s *AppState) SetRecipeFavoriteCmd(id string, favorite bool) ([]Recipe, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	settings := s.settings
+	found := false
+	for _, fav := range settings.FavoriteRecipes {
+		if fav == id {
+			found = true
+		}
+	}
+	if favorite && !found {
+		settings.FavoriteRecipes = append(settings.FavoriteRecipes, id)
+	}
+	if !favorite && found {
+		kept := []string{}
+		for _, fav := range settings.FavoriteRecipes {
+			if fav != id {
+				kept = append(kept, fav)
+			}
+		}
+		settings.FavoriteRecipes = kept
+	}
+	if err := saveSettingsFile(s.SettingsPath, settings); err != nil {
+		return nil, err
+	}
+	s.settings = settings
+	return ListRecipes(settings.Recipes, settings.FavoriteRecipes), nil
+}
+
+// SetMeetingRecipeCmd stores the template picked for one meeting.
+func (s *AppState) SetMeetingRecipeCmd(id string, recipeID *string) error {
+	return s.withStore(func(st *Store) error {
+		return st.SetMeetingRecipe(id, recipeID)
+	})
+}
+
+// ListChatRecipesCmd returns saved chat prompts.
+func (s *AppState) ListChatRecipesCmd() ([]ChatRecipe, error) {
+	var out []ChatRecipe
+	err := s.withStore(func(st *Store) error {
+		recipes, err := st.ListChatRecipes()
+		out = recipes
+		return err
+	})
+	return out, err
+}
+
+// SaveChatRecipeCmd stores one saved chat prompt.
+func (s *AppState) SaveChatRecipeCmd(recipe ChatRecipe) ([]ChatRecipe, error) {
+	recipe.Name = strings.TrimSpace(recipe.Name)
+	recipe.Prompt = strings.TrimSpace(recipe.Prompt)
+	if recipe.Name == "" {
+		return nil, fmt.Errorf("A chat recipe needs a name")
+	}
+	if recipe.Prompt == "" {
+		return nil, fmt.Errorf("A chat recipe needs a prompt")
+	}
+	if recipe.ScopeMode != "single" {
+		recipe.ScopeMode = "multiple"
+	}
+	if strings.TrimSpace(recipe.ID) == "" {
+		recipe.ID = newUUIDv4()
+		recipe.CreatedAt = nowRFC3339()
+	}
+	err := s.withStore(func(st *Store) error { return st.UpsertChatRecipe(recipe) })
+	if err != nil {
+		return nil, err
+	}
+	return s.ListChatRecipesCmd()
+}
+
+// DeleteChatRecipeCmd removes one saved chat prompt.
+func (s *AppState) DeleteChatRecipeCmd(id string) ([]ChatRecipe, error) {
+	err := s.withStore(func(st *Store) error { return st.DeleteChatRecipe(id) })
+	if err != nil {
+		return nil, err
+	}
+	return s.ListChatRecipesCmd()
 }
 
 // --- Misc commands ---
 
 func (s *AppState) Platform() string {
-	// The frontend compares against the Tauri-era names: macos, not darwin.
+	// The frontend compares against the public platform names: macos, not darwin.
 	if runtime.GOOS == "darwin" {
 		return "macos"
 	}
@@ -696,36 +992,6 @@ func (s *AppState) InstalledAgents(commands []string) []bool {
 		out[i] = AcpCommandInstalled(command)
 	}
 	return out
-}
-
-func (s *AppState) HidePanel() {
-	if s.Panel != nil {
-		s.Panel.HidePanel()
-	}
-}
-
-func (s *AppState) PanelCommand(command string) {
-	if id, ok := strings.CutPrefix(command, "open:"); ok {
-		if s.MainWindow != nil {
-			s.MainWindow()
-		}
-		s.emit("menu", "open-meeting:"+id)
-		return
-	}
-	if command == "quit" {
-		if s.Quit != nil {
-			s.Quit()
-		}
-		return
-	}
-	if command == "open-app" && s.MainWindow != nil {
-		s.MainWindow()
-		return
-	}
-	if s.MainWindow != nil {
-		s.MainWindow()
-	}
-	s.emit("menu", command)
 }
 
 func defaultTitle(startedAt string) string {

@@ -1,7 +1,6 @@
 package osintegrate
 
-// macOS permission checks for audio capture. Port of
-// src-tauri/src/permissions.rs.
+// macOS permission checks for audio capture.
 
 import (
 	"com.muesli.app/internal/audio"
@@ -12,6 +11,7 @@ import (
 // Permissions is the current OS permission snapshot for the UI.
 type Permissions struct {
 	ScreenRecording  bool `json:"screenRecording"`
+	Microphone       bool `json:"microphone"`
 	MicrophoneDevice bool `json:"microphoneDevice"`
 }
 
@@ -19,6 +19,7 @@ type Permissions struct {
 func PermissionStatus() Permissions {
 	return Permissions{
 		ScreenRecording:  ScreenRecordingGranted(),
+		Microphone:       MicrophoneGranted(),
 		MicrophoneDevice: HasInputDevice(),
 	}
 }
@@ -31,12 +32,18 @@ func HasInputDevice() bool {
 // OpenScreenRecordingSettings puts the app in the Screen Recording list and
 // opens the matching pane when access is not already granted.
 func OpenScreenRecordingSettings() Permissions {
-	if runtime.GOOS == "darwin" {
-		if !RequestScreenRecording() {
-			_ = exec.Command("open", "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture").Start()
+	p := PermissionStatus()
+	if runtime.GOOS == "darwin" && !p.ScreenRecording {
+		// CGRequest re-queries TCC; CGPreflight can stay cached at its
+		// first answer for the life of the process, so a user who just
+		// toggled the switch would still read "not granted" here.
+		if RequestScreenRecording() {
+			p.ScreenRecording = true
+			return p
 		}
+		_ = exec.Command("open", "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture").Start()
 	}
-	return PermissionStatus()
+	return p
 }
 
 // OpenCalendarSettings opens Privacy > Calendars.

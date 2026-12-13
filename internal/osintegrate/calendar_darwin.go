@@ -68,6 +68,10 @@ static void ekRequestAccess(void) {
 	dispatch_semaphore_wait(semaphore, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(180 * NSEC_PER_SEC)));
 }
 
+static int ekInAppBundle(void) {
+	return [[[NSBundle mainBundle].bundlePath pathExtension] isEqualToString:@"app"] ? 1 : 0;
+}
+
 static const char *ekCalendarsJSON(void) {
 	@autoreleasepool {
 		EKEventStore *store = [[EKEventStore alloc] init];
@@ -238,8 +242,11 @@ func CalendarStatusNow() CalendarStatus {
 }
 
 // CalendarRequestAccess prompts when the state is not determined.
+// A bare binary has no app bundle identity, so EventKit shows no
+// prompt and writes no TCC record for it. Skip the doomed request
+// and let the caller explain the bundle launch instead.
 func CalendarRequestAccess() CalendarStatus {
-	if ekState() == "notDetermined" {
+	if ekState() == "notDetermined" && C.ekInAppBundle() == 1 {
 		C.ekRequestAccess()
 	}
 	return CalendarStatusNow()

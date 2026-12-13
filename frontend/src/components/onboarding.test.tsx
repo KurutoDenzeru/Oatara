@@ -11,7 +11,9 @@ const mocks = vi.hoisted(() => ({
   permissions: vi.fn(),
   microphones: vi.fn(),
   modelProgress: vi.fn(),
+  modelDone: vi.fn(),
   asrMarket: vi.fn(async () => []),
+  refreshAsrMarket: vi.fn(async () => []),
   downloadedMarketModels: vi.fn(async () => []),
   downloadMarketModel: vi.fn(async () => []),
   removeMarketModel: vi.fn(async () => []),
@@ -25,6 +27,7 @@ vi.mock("@/lib/api", () => ({
     permissions: mocks.permissions,
     microphones: mocks.microphones,
     asrMarket: mocks.asrMarket,
+    refreshAsrMarket: mocks.refreshAsrMarket,
     downloadedMarketModels: mocks.downloadedMarketModels,
     downloadMarketModel: mocks.downloadMarketModel,
     removeMarketModel: mocks.removeMarketModel,
@@ -32,9 +35,14 @@ vi.mock("@/lib/api", () => ({
     calendarStatus: vi.fn(async () => ({ state: "granted" })),
     requestCalendarAccess: vi.fn(async () => ({ state: "granted" })),
     openCalendarSettings: vi.fn(async () => {}),
+    testNotification: vi.fn(async () => {}),
+    requestNotificationPermission: vi.fn(async () => {}),
+    openNotificationSettings: vi.fn(async () => {}),
+    notificationStatus: vi.fn(async () => 0),
   },
   events: {
     modelProgress: mocks.modelProgress,
+    modelDone: mocks.modelDone,
   },
 }))
 
@@ -96,6 +104,7 @@ const SETTINGS: Settings = {
     githubPath: "muesli/backups",
     lastBackupAt: null,
     lastBackupDetail: null,
+    schedule: "manual",
   },
   recipes: [],
   calendarEnabled: true,
@@ -129,6 +138,7 @@ describe("Onboarding", () => {
         sizeBytes: 645 * 1024 * 1024,
         diskBytes: 620 * 1024 * 1024,
         languages: ["English"],
+        engine: "ONNX",
       },
     ] satisfies FamilyStatus[])
     mocks.permissions.mockResolvedValue({
@@ -137,6 +147,7 @@ describe("Onboarding", () => {
     })
     mocks.microphones.mockResolvedValue(["MacBook Pro Mic"])
     mocks.modelProgress.mockResolvedValue(() => {})
+    mocks.modelDone.mockResolvedValue(() => {})
   })
 
   it("starts on the welcome step and advances", async () => {

@@ -12,7 +12,7 @@ export default defineConfig({
       "@": resolve(import.meta.dirname, "./src"),
     },
   },
-  // Tauri owns the terminal output and needs a fixed port.
+  // Wails owns the terminal output and needs a fixed port.
   clearScreen: false,
   server: {
     port: 1420,

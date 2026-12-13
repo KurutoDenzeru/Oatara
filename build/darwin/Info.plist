@@ -24,5 +24,11 @@
 		<string>true</string>
 		<key>NSHumanReadableCopyright</key>
 		<string>(c) 2026, KurutoDenzeru</string>
+		<key>NSCalendarsFullAccessUsageDescription</key>
+		<string>Muesli reads your upcoming meetings to show them on Home and start recordings with the event title. Nothing leaves this Mac.</string>
+		<key>NSCalendarsUsageDescription</key>
+		<string>Muesli reads your upcoming meetings to show them on Home and start recordings with the event title. Nothing leaves this Mac.</string>
+		<key>NSMicrophoneUsageDescription</key>
+		<string>Muesli records your voice and call audio on this Mac to transcribe the meeting locally.</string>
 	</dict>
 </plist>

@@ -73,8 +73,8 @@ tasks:
       # module cache. Copy them beside the binary; the binary carries
       # $ORIGIN rpaths (see the env below) so packaged layouts resolve them
       - >-
-        cp -f "$(go env GOMODCACHE)/github.com/k2-fsa/sherpa-onnx-go-linux@$(go
-        list -m github.com/k2-fsa/sherpa-onnx-go-linux | awk '{print
+        cp -f "$(go env GOMODCACHE)/github.com/k2-fsa/sherpa-onnx-go-linux/v2@$(go
+        list -m github.com/k2-fsa/sherpa-onnx-go-linux/v2 | awk '{print
         $2}')/lib/$(uname -m)-unknown-linux-gnu/"*.so* "{{.BIN_DIR}}/"
     vars:
       BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED

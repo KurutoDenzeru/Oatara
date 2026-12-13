@@ -1,9 +1,8 @@
-
 ![Muesli](./docs/banner.png)
 
 # 🥣 Muesli — Local Meeting Notes
 
-[![macOS](https://shieldcn.dev/badge/macOS-13%2B-111111.svg?variant=branded&size=xs&logo=apple)](https://www.apple.com/macos)
+[![macOS](https://shieldcn.dev/badge/macOS-14%2B-111111.svg?variant=branded&size=xs&logo=apple)](https://www.apple.com/macos)
 [![Wails](https://shieldcn.dev/badge/Wails-3-eb4969.svg?variant=branded&size=xs&logo=wails)](https://wails.io)
 [![Bun](https://shieldcn.dev/badge/Bun-1.2%2B-fbf0df.svg?variant=branded&size=xs&logo=bun)](https://bun.sh)
 [![Apache-2.0](https://shieldcn.dev/badge/license-Apache--2.0-2563eb.svg?variant=branded&size=xs&logo=opensourceinitiative)](./LICENSE)
@@ -38,43 +37,43 @@ source ./scripts/build-whisper.sh
 wails3 build
 ```
 
-The release app is unsigned. macOS asks for confirmation the first time you open
-it. Signing and notarization need an Apple Developer account.
+The release app uses ad-hoc signing. macOS may refuse the first launch.
+Right-click the app in Finder, choose Open, then confirm. Or remove the
+quarantine flag from a terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Muesli.app
+```
+
+Signing and notarization need an Apple Developer account.
 
 ### Requirements
 
-| Need     | Detail                                                                |
-| -------- | --------------------------------------------------------------------- |
-| OS       | macOS 14 or later, Windows 10 or later, or Linux with GTK 4.          |
-| Go       | 1.26 or later, through [go.dev](https://go.dev/dl/).                  |
-| Bun      | 1.2 or later, through [bun.sh](https://bun.sh).                       |
+- End users need only a supported OS.
+- Builders also need Go 1.26 and Bun 1.2.
+- **macOS 13.0+** — 65 MB
+- **Windows 10 (1809)+** — 53 MB
+- **Linux GTK 4.14+, x86_64** — 62 MB
+- Speech models download on first use. Budget 250 MB to 1.5 GB per model.
 
 Wails dev mode starts its own Vite server through the taskfile. Do not run
 `bun run dev` at the same time, or the second server fails with `EADDRINUSE`.
 
 ## 🎙️ ASR Market
 
-Speech models install from the ASR Market inside the app. The catalog
-searches Hugging Face for automatic-speech-recognition models and shows
-only ones Muesli can run: sherpa-onnx ONNX exports and whisper.cpp GGML
-binaries. Gated and closed-license listings stay filtered out.
+The ASR Market lists open speech models Muesli can run locally.
+Download, pause, resume, and uninstall run from each row.
 
-Installed models live in `~/Library/Application Support/com.muesli.app/models`.
-The market downloads with checksum verification, pause and resume, and
-uninstall from the same row. Nothing runs until you install it.
-
-The first-party families in Settings install from sherpa-onnx releases:
-
-| Family             | Size    | Voices in version 1                                                     | License    |
-| ------------------ | ------- | ----------------------------------------------------------------------- | ---------- |
-| NVIDIA Parakeet v3 | ~640 MB | English, Spanish, French, German, Portuguese, Italian, Dutch, Russian   | CC-BY-4.0  |
-| SenseVoice         | ~230 MB | Mandarin Chinese, Cantonese, Japanese, Korean                           | Apache-2.0 |
-| Whisper small      | ~490 MB | Thai, Hindi, Filipino, Arabic, Vietnamese, Indonesian, Bengali, Turkish | MIT        |
-| Whisper medium     | ~1.5 GB | Same languages as small, slower and more accurate                       | MIT        |
+| Model                      | Provider    |     Size | Languages                                                       |
+| -------------------------- | ----------- | -------: | --------------------------------------------------------------- |
+| NVIDIA Parakeet v3         | NVIDIA      |  ~465 MB | en, es, fr, de, pt, it, nl, ru                                  |
+| SenseVoice                 | FunAudioLLM |  ~999 MB | zh, en, ja, ko, yue                                             |
+| Whisper small              | OpenAI      |  ~610 MB | th, hi, fil, ar, vi, id, bn, tr                                 |
+| Cohere Transcribe 2.0 Nano | CohereLabs  |  ~492 MB | en, fr, de, it, es, pt, el, nl, pl, zh, ja, ko, vi, ar          |
+| Whisper large v3           | OpenAI      | ~1019 MB | 99 languages                                                    |
+| Qwen3-ASR 0.6B             | Qwen        |  ~838 MB | zh, yue, en, ar, de, es, fr, hi, it, ja, ko, pt, ru, th, tr, vi |
 
 Each language uses its dedicated model when one exists, and Whisper otherwise.
-Settings can force a family, and `Auto` lets Whisper detect the language.
-
 Diarization uses pyannote segmentation 3.0 (MIT) and the NVIDIA NeMo TitaNet
 small embedding model. The first transcription downloads both, about 45 MB.
 
@@ -118,39 +117,37 @@ An older install under `com.meetscribe.app` is moved into place on first launch.
 
 ## 📁 Layout
 
-```
-frontend/src/                 React UI
-  components/
-    chat-panel.tsx            Chat page: threads, streaming answers, model popout
-    notes-view.tsx            Scratchpad page: rich text editor and note dialog
-    meeting-view.tsx          One meeting: transcript, notes, charts, flow
-    meetings-view.tsx         Library list, search, tags, filters
-    record-view.tsx           Recording, live transcript, calendar events
-    settings-view.tsx         Settings sections and the model popout
-    ask-dock.tsx              Sticky Ask bar on every page
-  components/ui/              shadcn primitives, code block, context menu
-  hooks/                      Recording controller, async query helper, hotkeys
-  lib/api.ts                  Typed wrappers for every desktop command
-  lib/analytics.ts            Chart and flow derivation, unit tested
-  i18n/                       English and Spanish strings
-main.go, build/              Go desktop shell (Wails v3): window, menus,
-                              tray panel, build config, packaging tasks
-  audio, recorder, mix        Microphone and system audio per OS
-                              (ScreenCaptureKit, WASAPI loopback, PulseAudio
-                              monitor), resampler, WAV writer, recorder
-  engine, registry, market    Model catalog, sherpa-onnx and GGML engines,
-                              model installer and ASR market
-  menu, tray, panel           Native menu, tray menu, and the popover panel
-  store                       SQLite schema and queries
-  summary, chat               Provider prompts, SSE streaming, JSON parsing
-  semantic                    Local embeddings, chunking, and the search index
-  diarize                     Per-source speaker clustering
-  acp                         ACP agent client: models, effort, prompts
-  detect                      Window list and meeting classification
-  flows, commands             Desktop command surface
-  third_party/whisper.cpp     Vendored whisper.cpp for GGML models
-docs/                         Project documents
-```
+| Path                                         | Role                                           |
+| -------------------------------------------- | ---------------------------------------------- |
+| `main.go`, `Taskfile.yml`                    | Wails v3 shell: window, menus, tray, settings  |
+| `build/`                                     | Packaging tasks, Info.plist, tray icons, NSIS  |
+| `scripts/build-whisper.sh`                   | Builds whisper.cpp static libraries            |
+| `frontend/src/components/record-view.tsx`    | Home recording, live transcript, calendar      |
+| `frontend/src/components/meetings-view.tsx`  | Library list, search, filters, paging          |
+| `frontend/src/components/meeting-view.tsx`   | One meeting: notes, summary, transcript        |
+| `frontend/src/components/notes-view.tsx`     | Scratchpad notes                               |
+| `frontend/src/components/chat-panel.tsx`     | Chat across the library                        |
+| `frontend/src/components/settings-view.tsx`  | Settings tabs and model popout                 |
+| `frontend/src/components/app-shell.tsx`      | Sidebar, tags, navigation shell                |
+| `frontend/src/components/panel.tsx`          | Tray popover: status, sources, recents         |
+| `frontend/src/components/onboarding.tsx`     | First-run setup                                |
+| `frontend/src/components/ui/`                | shadcn primitives                              |
+| `frontend/src/hooks/`                        | Recording, player, query, hotkeys              |
+| `frontend/src/lib/api.ts`                    | Typed desktop command wrappers                 |
+| `frontend/src/lib/audio/`                    | Frame sources and waveform helpers             |
+| `frontend/src/i18n/locales/`                 | 22 UI languages                                |
+| `internal/app/`                              | Commands, flows, providers, summary, chat      |
+| `internal/app/engine.go, ggml.go, market.go` | ASR engines and model market                   |
+| `internal/app/diarize.go, voiceid.go`        | Speaker clusters and enrolled voices           |
+| `internal/app/semantic.go, embedder.go`      | Local embeddings and search index              |
+| `internal/app/acp.go, providers.go`          | Agent client and HTTP model clients            |
+| `internal/app/menu.go, panel_geometry.go`    | App menu, tray, panel placement                |
+| `internal/audio/`                            | Mic and system capture per OS, WAV, mix        |
+| `internal/store/`                            | SQLite schema, meetings, folders, comments     |
+| `internal/osintegrate/`                      | Calendar, notifications, permissions, detect   |
+| `internal/backup/`                           | Encrypted backup and restore                   |
+| `third_party/whisper.cpp/`                   | Vendored whisper.cpp, GGML models only         |
+| `docs/`                                      | Scorecard, signing notes, locale review, stash |
 
 ## 🤝 Contributing
 

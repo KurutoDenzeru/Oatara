@@ -1,8 +1,7 @@
 package app
 
 // MCP server over stdio, so external agents can read the meeting library.
-// Port of src-tauri/src/mcp.rs. Run the app binary with --mcp. Stdout
-// carries only protocol messages; logs go to stderr.
+// // carries only protocol messages; logs go to stderr.
 
 import (
 	"bufio"

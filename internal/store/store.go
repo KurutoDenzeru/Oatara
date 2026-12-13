@@ -1,7 +1,6 @@
 package store
 
-// Store port from src-tauri/src/store.rs (list/detail/insert slice).
-// Same schema, same migrations. Later phases port the rest.
+// Store core for the meeting list, detail, and insert slice.
 
 import (
 	"database/sql"
@@ -27,6 +26,9 @@ type Folder struct {
 	SortOrder int64   `json:"sortOrder"`
 	Count     int64   `json:"count"`
 	ParentID  *string `json:"parentId"`
+	Shared    bool    `json:"shared"`
+	ShareMode string  `json:"shareMode"`
+	Role      string  `json:"role"`
 }
 
 type MeetingListItem struct {
@@ -71,6 +73,7 @@ type MeetingDetail struct {
 	Status          string              `json:"status"`
 	Summary         *string             `json:"summary"`
 	EnhancedSummary *string             `json:"enhancedSummary"`
+	RecipeID        *string             `json:"recipeId"`
 	Error           *string             `json:"error"`
 	App             *string             `json:"app"`
 	UserNotes       string              `json:"userNotes"`
@@ -95,6 +98,10 @@ type Store struct {
 }
 
 func (s *Store) CloseDB() error { return s.db.Close() }
+
+// DB returns the shared database handle. The vector table lives in
+// this same file, so the semantic service binds to it directly.
+func (s *Store) DB() *sql.DB { return s.db }
 
 // QueryIntForTest runs a single-int query from tests.
 func (s *Store) QueryIntForTest(query string) int {
@@ -181,6 +188,13 @@ CREATE TABLE IF NOT EXISTS chat_turns (
 	created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS chat_turns_thread ON chat_turns(thread, id);
+CREATE TABLE IF NOT EXISTS chat_recipes (
+	id         TEXT PRIMARY KEY,
+	name       TEXT NOT NULL,
+	prompt     TEXT NOT NULL,
+	scope_mode TEXT NOT NULL DEFAULT 'multiple',
+	created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS items (
 	id         INTEGER PRIMARY KEY AUTOINCREMENT,
 	meeting_id TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
@@ -216,6 +230,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
 		{"folders", "parent_id", "ALTER TABLE folders ADD COLUMN parent_id TEXT"},
 		{"meetings", "user_notes", "ALTER TABLE meetings ADD COLUMN user_notes TEXT NOT NULL DEFAULT ''"},
 		{"meetings", "enhanced_summary", "ALTER TABLE meetings ADD COLUMN enhanced_summary TEXT"},
+		{"meetings", "recipe_id", "ALTER TABLE meetings ADD COLUMN recipe_id TEXT"},
 		{"meetings", "folder_id", "ALTER TABLE meetings ADD COLUMN folder_id TEXT"},
 		{"folders", "color", "ALTER TABLE folders ADD COLUMN color TEXT NOT NULL DEFAULT ''"},
 		{"folders", "sort_order", "ALTER TABLE folders ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0"},
@@ -223,7 +238,11 @@ CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
 		{"chat_conversations", "folder_id", "ALTER TABLE chat_conversations ADD COLUMN folder_id TEXT"},
 		{"notes", "pinned", "ALTER TABLE notes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"},
 		{"notes", "folder_id", "ALTER TABLE notes ADD COLUMN folder_id TEXT"},
+		{"meetings", "deleted_at", "ALTER TABLE meetings ADD COLUMN deleted_at TEXT"},
+		{"notes", "deleted_at", "ALTER TABLE notes ADD COLUMN deleted_at TEXT"},
 		{"meetings", "speakers", "ALTER TABLE meetings ADD COLUMN speakers TEXT NOT NULL DEFAULT '{}'"},
+		{"folders", "shared", "ALTER TABLE folders ADD COLUMN shared INTEGER NOT NULL DEFAULT 0"},
+		{"folders", "share_mode", "ALTER TABLE folders ADD COLUMN share_mode TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, a := range adds {
 		has, err := s.hasColumn(a.table, a.col)
@@ -298,8 +317,11 @@ func (s *Store) ListMeetings(query string, folder *string) ([]MeetingListItem, e
 		       COALESCE((SELECT s.text FROM segments s WHERE s.meeting_id = m.id ORDER BY s.idx LIMIT 1), ''),
 		       m.app
 		FROM meetings m
-		WHERE (?2 IS NULL OR m.folder_id = ?2)
+		WHERE m.deleted_at IS NULL
+		  AND (?2 IS NULL OR m.folder_id = ?2)
 		  AND (?1 = '%%' OR m.title LIKE ?1 OR COALESCE(m.summary, '') LIKE ?1
+		           OR COALESCE(m.enhanced_summary, '') LIKE ?1
+		           OR COALESCE(m.user_notes, '') LIKE ?1
 		           OR EXISTS (SELECT 1 FROM segments s WHERE s.meeting_id = m.id AND s.text LIKE ?1))
 		ORDER BY m.started_at DESC`, needle, folder)
 	if err != nil {
@@ -326,7 +348,7 @@ func (s *Store) ListFolders() ([]Folder, error) {
 	rows, err := s.db.Query(`
 		SELECT f.id, f.name, f.color, f.sort_order,
 		       (SELECT COUNT(*) FROM meetings m WHERE m.folder_id = f.id),
-		       f.parent_id
+		       f.parent_id, f.shared, f.share_mode
 		FROM folders f ORDER BY f.sort_order, f.name COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
@@ -336,13 +358,64 @@ func (s *Store) ListFolders() ([]Folder, error) {
 	for rows.Next() {
 		var f Folder
 		var parent sql.NullString
-		if err := rows.Scan(&f.ID, &f.Name, &f.Color, &f.SortOrder, &f.Count, &parent); err != nil {
+		var shared int64
+		var mode string
+		if err := rows.Scan(&f.ID, &f.Name, &f.Color, &f.SortOrder, &f.Count, &parent, &shared, &mode); err != nil {
 			return nil, err
 		}
 		f.ParentID = sqlNullStr(parent)
+		f.Shared = shared != 0
+		f.ShareMode = mode
+		f.Role = roleForFolder(f)
 		out = append(out, f)
 	}
 	return out, rows.Err()
+}
+
+// roleForFolder returns the local role for a folder. Owner stays owner.
+// Shared folders grant editor by default. Viewer mode grants view.
+func roleForFolder(f Folder) string {
+	if !f.Shared {
+		return "owner"
+	}
+	if f.ShareMode == "view" {
+		return "viewer"
+	}
+	return "editor"
+}
+
+// CanEditFolder reports whether the local role may edit a folder.
+func CanEditFolder(f Folder) bool {
+	return f.Role == "owner" || f.Role == "editor"
+}
+
+// SetFolderShare marks a folder shared or private with a mode.
+// Mode must be view or edit. Shared false clears the mode.
+func (s *Store) SetFolderShare(id string, shared bool, mode string) error {
+	mode = strings.TrimSpace(mode)
+	if shared {
+		if mode != "view" && mode != "edit" {
+			return fmt.Errorf("Share mode must be view or edit")
+		}
+	} else {
+		mode = ""
+	}
+	flag := int64(0)
+	if shared {
+		flag = 1
+	}
+	res, err := s.db.Exec("UPDATE folders SET shared = ?, share_mode = ? WHERE id = ?", flag, mode, id)
+	if err != nil {
+		return err
+	}
+	changed, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed == 0 {
+		return fmt.Errorf("Tag %s does not exist", id)
+	}
+	return nil
 }
 
 func parseSpeakers(raw string) map[string]string {
@@ -416,6 +489,9 @@ func (s *Store) Detail(id string) (MeetingDetail, error) {
 	var folderID sql.NullString
 	_ = s.db.QueryRow("SELECT folder_id FROM meetings WHERE id = ?", id).Scan(&folderID)
 	d.FolderID = sqlNullStr(folderID)
+	var recipeID sql.NullString
+	_ = s.db.QueryRow("SELECT recipe_id FROM meetings WHERE id = ?", id).Scan(&recipeID)
+	d.RecipeID = sqlNullStr(recipeID)
 
 	rows, err := s.db.Query(
 		"SELECT idx, start_ms, end_ms, speaker, text FROM segments WHERE meeting_id = ? ORDER BY idx", id)

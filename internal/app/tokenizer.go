@@ -1,9 +1,8 @@
 package app
 
-// SentencePiece Unigram tokenizer for multilingual E5. Port of the encoding
-// path the Rust app gets from the tokenizers crate with this tokenizer.json:
-// lowercase plus whitespace collapse, metaspace replacement, Viterbi over
-// piece scores, then <s> ... </s> wrapping capped at 512 tokens.
+// SentencePiece Unigram tokenizer for multilingual E5: lowercase plus
+// whitespace collapse, metaspace replacement, Viterbi over piece
+// scores, then <s> ... </s> wrapping capped at 512 tokens.
 
 import (
 	"encoding/json"

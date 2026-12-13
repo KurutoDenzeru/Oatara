@@ -1,18 +1,18 @@
 package backup
 
 // Manual backups: a zip archive of the library, uploaded where the user
-// says. Port of src-tauri/src/backup.rs. The archive holds backup.json
+// says.json
 // and, when enabled, audio/<meeting>.wav. Secrets stay on this machine.
 
 import (
 	"archive/zip"
-	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -20,7 +20,9 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,11 +39,13 @@ const backupSaltName = "backup.salt"
 const backupRequestTimeout = 600 * time.Second
 
 type backupArchiveFile struct {
-	Format    int                   `json:"format"`
-	App       string                `json:"app"`
-	CreatedAt string                `json:"createdAt"`
-	Folders   []store.BackupFolder  `json:"folders"`
-	Meetings  []store.BackupMeeting `json:"meetings"`
+	Format        int                        `json:"format"`
+	App           string                     `json:"app"`
+	CreatedAt     string                     `json:"createdAt"`
+	Folders       []store.BackupFolder       `json:"folders"`
+	Meetings      []store.BackupMeeting      `json:"meetings"`
+	Notes         []store.Note               `json:"notes,omitempty"`
+	Conversations []store.BackupConversation `json:"conversations,omitempty"`
 }
 
 // BackupResult reports one upload.
@@ -130,6 +134,7 @@ type BackupSettings struct {
 	LastBackupDetail *string
 	Passphrase       string
 	PassphraseHint   string
+	Schedule         string
 }
 
 // CreateArchive writes the library to a zip in the app data folder.
@@ -151,6 +156,7 @@ func CreateArchive(data store.BackupData, includeAudio bool, meetingsRoot, dataD
 	raw, err := json.MarshalIndent(backupArchiveFile{
 		Format: backupFormat, App: "Muesli", CreatedAt: createdAt,
 		Folders: data.Folders, Meetings: data.Meetings,
+		Notes: data.Notes, Conversations: data.Conversations,
 	}, "", "  ")
 	if err != nil {
 		return "", "", err
@@ -159,7 +165,14 @@ func CreateArchive(data store.BackupData, includeAudio bool, meetingsRoot, dataD
 	if passphrase != nil && *passphrase != "" {
 		secret = *passphrase
 	}
-	salt := "muesli-backup-" + createdAt
+	salt := ""
+	if secret != "" {
+		saltBytes := make([]byte, 16)
+		if _, err := rand.Read(saltBytes); err != nil {
+			return "", "", fmt.Errorf("Backup encryption failed")
+		}
+		salt = hex.EncodeToString(saltBytes)
+	}
 	if secret != "" {
 		encrypted, err := encryptBytes(secret, salt, raw)
 		if err != nil {
@@ -179,33 +192,79 @@ func CreateArchive(data store.BackupData, includeAudio bool, meetingsRoot, dataD
 
 	if includeAudio {
 		for _, meeting := range data.Meetings {
-			audio := filepath.Join(meetingsRoot, meeting.ID, "mixed.wav")
-			if !fileExists(audio) {
-				continue
+			for _, stem := range []string{"mixed", "mic", "system"} {
+				audio := filepath.Join(meetingsRoot, meeting.ID, stem+".wav")
+				if !fileExists(audio) {
+					continue
+				}
+				entry := "audio/" + meeting.ID + entrySuffix(stem)
+				if secret != "" {
+					wav, err := os.ReadFile(audio)
+					if err != nil {
+						return "", "", err
+					}
+					encrypted, err := encryptBytes(secret, salt, wav)
+					if err != nil {
+						return "", "", err
+					}
+					if err := zipStoreBytes(zw, entry+".enc", encrypted); err != nil {
+						return "", "", err
+					}
+				} else if err := zipStoreFile(zw, entry, audio); err != nil {
+					return "", "", err
+				}
 			}
-			if secret != "" {
-				wav, err := os.ReadFile(audio)
-				if err != nil {
-					return "", "", err
-				}
-				encrypted, err := encryptBytes(secret, salt, wav)
-				if err != nil {
-					return "", "", err
-				}
-				if err := zipStoreBytes(zw, "audio/"+meeting.ID+".wav.enc", encrypted); err != nil {
-					return "", "", err
-				}
-			} else {
-				if err := zipStoreFile(zw, "audio/"+meeting.ID+".wav", audio); err != nil {
-					return "", "", err
-				}
+		}
+	}
+	for _, name := range noteAssetNames(data) {
+		source := filepath.Join(dataDir, "note-assets", name)
+		if !fileExists(source) {
+			continue
+		}
+		entry := "note-assets/" + name
+		if secret != "" {
+			raw, err := os.ReadFile(source)
+			if err != nil {
+				return "", "", err
 			}
+			encrypted, err := encryptBytes(secret, salt, raw)
+			if err != nil {
+				return "", "", err
+			}
+			if err := zipStoreBytes(zw, entry+".enc", encrypted); err != nil {
+				return "", "", err
+			}
+		} else if err := zipStoreFile(zw, entry, source); err != nil {
+			return "", "", err
 		}
 	}
 	if err := zw.Close(); err != nil {
 		return "", "", zipWriteErr(err)
 	}
 	return archivePath, createdAt, nil
+}
+
+var noteAssetPattern = regexp.MustCompile(`/note-assets/([A-Za-z0-9._-]+)`)
+
+func noteAssetNames(data store.BackupData) []string {
+	seen := map[string]bool{}
+	names := []string{}
+	scan := func(text string) {
+		for _, match := range noteAssetPattern.FindAllStringSubmatch(text, -1) {
+			name := match[1]
+			if !seen[name] {
+				seen[name] = true
+				names = append(names, name)
+			}
+		}
+	}
+	for _, note := range data.Notes {
+		scan(note.Body)
+	}
+	for _, meeting := range data.Meetings {
+		scan(meeting.UserNotes)
+	}
+	return names
 }
 
 func zipStoreBytes(zw *zip.Writer, name string, data []byte) error {
@@ -276,7 +335,7 @@ func zipHasMember(zr *zip.ReadCloser, name string) bool {
 }
 
 // RestoreArchive reads a backup and adds meetings that do not exist yet.
-func RestoreArchive(st *store.Store, meetingsRoot, archivePath string, passphrase *string) (store.ImportOutcome, error) {
+func RestoreArchive(st *store.Store, meetingsRoot, dataDir, archivePath string, passphrase *string) (store.ImportOutcome, error) {
 	zr, err := zip.OpenReader(archivePath)
 	if err != nil {
 		return store.ImportOutcome{}, zipWriteErr(err)
@@ -320,7 +379,7 @@ func RestoreArchive(st *store.Store, meetingsRoot, archivePath string, passphras
 	if archive.Format > backupFormat {
 		return store.ImportOutcome{}, fmt.Errorf("This backup was made by a newer Muesli version")
 	}
-	data := store.BackupData{Folders: archive.Folders, Meetings: archive.Meetings}
+	data := store.BackupData{Folders: archive.Folders, Meetings: archive.Meetings, Notes: archive.Notes, Conversations: archive.Conversations}
 	outcome, err := st.ImportBackup(data, meetingsRoot)
 	if err != nil {
 		return store.ImportOutcome{}, err
@@ -330,45 +389,73 @@ func RestoreArchive(st *store.Store, meetingsRoot, archivePath string, passphras
 			continue
 		}
 		dir := filepath.Join(meetingsRoot, id)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return store.ImportOutcome{}, err
+		for _, stem := range []string{"mixed", "mic", "system"} {
+			entry := "audio/" + id + entrySuffix(stem)
+			member := entry
+			if secret != "" {
+				member = entry + ".enc"
+			}
+			if !zipHasMember(zr, member) {
+				continue
+			}
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return store.ImportOutcome{}, err
+			}
+			audioBytes, err := zipMemberBytes(zr, member)
+			if err != nil {
+				return store.ImportOutcome{}, err
+			}
+			if secret != "" {
+				audioBytes, err = decryptBytes(secret, salt, audioBytes)
+				if err != nil {
+					return store.ImportOutcome{}, err
+				}
+			}
+			if err := os.WriteFile(filepath.Join(dir, stem+".wav"), audioBytes, 0o644); err != nil {
+				return store.ImportOutcome{}, err
+			}
 		}
-		targetPath := filepath.Join(dir, "mixed.wav")
-		target, err := os.Create(targetPath)
+	}
+	assetsRoot := filepath.Join(dataDir, "note-assets")
+	for _, file := range zr.File {
+		if !strings.HasPrefix(file.Name, "note-assets/") {
+			continue
+		}
+		name := strings.TrimPrefix(file.Name, "note-assets/")
+		encrypted := strings.HasSuffix(name, ".enc")
+		name = strings.TrimSuffix(name, ".enc")
+		if strings.ContainsAny(name, "/\\") || name == "." || name == ".." {
+			continue
+		}
+		raw, err := zipMemberBytes(zr, file.Name)
 		if err != nil {
 			return store.ImportOutcome{}, err
 		}
-		if secret != "" {
-			encrypted, err := zipMemberBytes(zr, "audio/"+id+".wav.enc")
-			if err != nil {
-				target.Close()
-				os.Remove(targetPath)
+		if encrypted {
+			if secret == "" {
 				continue
 			}
-			wav, err := decryptBytes(secret, salt, encrypted)
+			raw, err = decryptBytes(secret, salt, raw)
 			if err != nil {
-				target.Close()
-				return store.ImportOutcome{}, err
-			}
-			if _, err := target.Write(wav); err != nil {
-				target.Close()
-				return store.ImportOutcome{}, err
-			}
-		} else {
-			audioBytes, err := zipMemberBytes(zr, "audio/"+id+".wav")
-			if err != nil {
-				target.Close()
-				os.Remove(targetPath)
-				continue
-			}
-			if _, err := target.Write(audioBytes); err != nil {
-				target.Close()
 				return store.ImportOutcome{}, err
 			}
 		}
-		target.Close()
+		if err := os.MkdirAll(assetsRoot, 0o755); err != nil {
+			return store.ImportOutcome{}, err
+		}
+		if err := os.WriteFile(filepath.Join(assetsRoot, name), raw, 0o644); err != nil {
+			return store.ImportOutcome{}, err
+		}
 	}
 	return outcome, nil
+}
+
+// entrySuffix keeps the mixed stem at its pre-stem archive name.
+func entrySuffix(stem string) string {
+	if stem == "mixed" {
+		return ".wav"
+	}
+	return "." + stem + ".wav"
 }
 
 // RemoveMeetingDir removes a meeting folder only when it resolves inside
@@ -398,8 +485,66 @@ func backupHTTPClient() *http.Client {
 	return &http.Client{Timeout: backupRequestTimeout}
 }
 
+type statusError struct {
+	code    int
+	message string
+}
+
+func (e *statusError) Error() string { return e.message }
+
 func backupHTTPError(contextName, status, detail string) error {
-	return fmt.Errorf("%s answered HTTP %s: %s", contextName, status, takeRunes(detail, 300))
+	code := 0
+	if fields := strings.Fields(status); len(fields) > 0 {
+		code, _ = strconv.Atoi(fields[0])
+	}
+	return &statusError{code: code, message: fmt.Sprintf("%s answered HTTP %s: %s", contextName, status, takeRunes(detail, 300))}
+}
+
+// uploadPause backs off between attempts. Tests replace it.
+var uploadPause = func(attempt int) {
+	time.Sleep(time.Duration(1<<attempt) * time.Second)
+}
+
+func retryableUpload(err error) bool {
+	var statusErr *statusError
+	if errors.As(err, &statusErr) {
+		return statusErr.code == 429 || statusErr.code >= 500
+	}
+	var urlErr *url.Error
+	return errors.As(err, &urlErr)
+}
+
+func withUploadRetry(op func() error) error {
+	var err error
+	for attempt := range 3 {
+		err = op()
+		if err == nil {
+			return nil
+		}
+		if attempt == 2 || !retryableUpload(err) {
+			break
+		}
+		uploadPause(attempt)
+	}
+	return err
+}
+
+func verifyRemoteSize(resp *http.Response, want int64, label string) error {
+	switch {
+	case resp.StatusCode == http.StatusOK:
+		if resp.ContentLength >= 0 && resp.ContentLength != want {
+			return fmt.Errorf("%s verification failed: remote size %d, want %d", label, resp.ContentLength, want)
+		}
+		return nil
+	case resp.StatusCode == http.StatusNotFound:
+		return backupHTTPError(label+" verify", resp.Status, "")
+	case resp.StatusCode == http.StatusMethodNotAllowed:
+		return nil
+	case resp.StatusCode/100 == 2:
+		return nil
+	default:
+		return backupHTTPError(label+" verify", resp.Status, "")
+	}
 }
 
 func fileExists(path string) bool {
@@ -502,6 +647,16 @@ func joinURLPath(base *url.URL, parts []string) string {
 }
 
 func PutWebDAV(settings BackupSettings, archivePath, name string) (string, error) {
+	var location string
+	err := withUploadRetry(func() error {
+		var err error
+		location, err = putWebDAVOnce(settings, archivePath, name)
+		return err
+	})
+	return location, err
+}
+
+func putWebDAVOnce(settings BackupSettings, archivePath, name string) (string, error) {
 	base := strings.TrimSpace(settings.WebDAVURL)
 	if base == "" {
 		return "", fmt.Errorf("Set a WebDAV server URL first")
@@ -536,14 +691,20 @@ func PutWebDAV(settings BackupSettings, archivePath, name string) (string, error
 		}
 	}
 	target := joinURLPath(baseURL, append(append([]string{}, parts...), name))
-	body, err := os.ReadFile(archivePath)
+	info, err := os.Stat(archivePath)
 	if err != nil {
 		return "", err
 	}
-	req, err := http.NewRequest(http.MethodPut, target, bytes.NewReader(body))
+	file, err := os.Open(archivePath)
 	if err != nil {
 		return "", err
 	}
+	defer file.Close()
+	req, err := http.NewRequest(http.MethodPut, target, file)
+	if err != nil {
+		return "", err
+	}
+	req.ContentLength = info.Size()
 	req.Header.Set("Content-Type", "application/zip")
 	applyAuth(req)
 	resp, err := client.Do(req)
@@ -554,6 +715,19 @@ func PutWebDAV(settings BackupSettings, archivePath, name string) (string, error
 	if resp.StatusCode/100 != 2 {
 		detail, _ := io.ReadAll(resp.Body)
 		return "", backupHTTPError("WebDAV upload", resp.Status, string(detail))
+	}
+	headReq, err := http.NewRequest(http.MethodHead, target, nil)
+	if err != nil {
+		return "", err
+	}
+	applyAuth(headReq)
+	headResp, err := client.Do(headReq)
+	if err != nil {
+		return "", err
+	}
+	defer headResp.Body.Close()
+	if err := verifyRemoteSize(headResp, info.Size(), "WebDAV"); err != nil {
+		return "", err
 	}
 	return target, nil
 }
@@ -667,6 +841,16 @@ func isNumericHost(host string) bool {
 }
 
 func putS3(settings BackupSettings, archivePath, name string) (string, error) {
+	var location string
+	err := withUploadRetry(func() error {
+		var err error
+		location, err = putS3Once(settings, archivePath, name)
+		return err
+	})
+	return location, err
+}
+
+func putS3Once(settings BackupSettings, archivePath, name string) (string, error) {
 	if strings.TrimSpace(settings.S3AccessKey) == "" || settings.S3Secret == "" {
 		return "", fmt.Errorf("Set the S3 access key and secret")
 	}
@@ -674,19 +858,38 @@ func putS3(settings BackupSettings, archivePath, name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	payload, err := os.ReadFile(archivePath)
+	info, err := os.Stat(archivePath)
 	if err != nil {
 		return "", err
 	}
-	payloadSum := sha256.Sum256(payload)
-	payloadHash := hex.EncodeToString(payloadSum[:])
+	hashFile, err := os.Open(archivePath)
+	if err != nil {
+		return "", err
+	}
+	hasher := sha256.New()
+	if _, err := io.Copy(hasher, hashFile); err != nil {
+		hashFile.Close()
+		return "", err
+	}
+	hashFile.Close()
+	payloadHash := hex.EncodeToString(hasher.Sum(nil))
 	amzDate := time.Now().UTC().Format("20060102T150405Z")
 	parsed, _ := url.Parse(urlString)
 	signed := signV4("PUT", host, parsed.EscapedPath(),
 		[][2]string{{"x-amz-content-sha256", payloadHash}, {"x-amz-date", amzDate}},
 		payloadHash, strings.TrimSpace(settings.S3Region),
 		strings.TrimSpace(settings.S3AccessKey), settings.S3Secret, amzDate)
-	req, err := http.NewRequest(http.MethodPut, urlString, bytes.NewReader(payload))
+	req, err := http.NewRequest(http.MethodPut, urlString, nil)
+	if err == nil {
+		var file *os.File
+		file, err = os.Open(archivePath)
+		if err == nil {
+			defer file.Close()
+			req.Body = file
+			req.ContentLength = info.Size()
+			req.GetBody = nil
+		}
+	}
 	if err != nil {
 		return "", err
 	}
@@ -702,10 +905,44 @@ func putS3(settings BackupSettings, archivePath, name string) (string, error) {
 		detail, _ := io.ReadAll(resp.Body)
 		return "", backupHTTPError("S3 upload", resp.Status, string(detail))
 	}
+	emptySum := sha256.Sum256(nil)
+	emptyHash := hex.EncodeToString(emptySum[:])
+	headDate := time.Now().UTC().Format("20060102T150405Z")
+	headSigned := signV4("HEAD", host, parsed.EscapedPath(),
+		[][2]string{{"x-amz-content-sha256", emptyHash}, {"x-amz-date", headDate}},
+		emptyHash, strings.TrimSpace(settings.S3Region),
+		strings.TrimSpace(settings.S3AccessKey), settings.S3Secret, headDate)
+	headReq, err := http.NewRequest(http.MethodHead, urlString, nil)
+	if err != nil {
+		return "", err
+	}
+	headReq.Header.Set("x-amz-content-sha256", emptyHash)
+	headReq.Header.Set("x-amz-date", headDate)
+	headReq.Header.Set("Authorization", headSigned.authorization)
+	headResp, err := backupHTTPClient().Do(headReq)
+	if err != nil {
+		return "", err
+	}
+	defer headResp.Body.Close()
+	if err := verifyRemoteSize(headResp, info.Size(), "S3"); err != nil {
+		return "", err
+	}
 	return urlString, nil
 }
 
 func putGitHub(settings BackupSettings, archivePath, name string) (string, error) {
+	var location string
+	err := withUploadRetry(func() error {
+		var err error
+		location, err = putGitHubOnce(settings, archivePath, name)
+		return err
+	})
+	return location, err
+}
+
+var githubAPIBaseURL = "https://api.github.com"
+
+func putGitHubOnce(settings BackupSettings, archivePath, name string) (string, error) {
 	owner := strings.TrimSpace(settings.GithubOwner)
 	repo := strings.TrimSpace(settings.GithubRepo)
 	token := strings.TrimSpace(settings.GithubToken)
@@ -719,7 +956,7 @@ func putGitHub(settings BackupSettings, archivePath, name string) (string, error
 			segments = append(segments, url.PathEscape(part))
 		}
 	}
-	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/%s/contents/%s", owner, repo, strings.Join(segments, "/"))
+	apiURL := fmt.Sprintf(githubAPIBaseURL+"/repos/%s/%s/contents/%s", owner, repo, strings.Join(segments, "/"))
 	client := backupHTTPClient()
 	newReq := func(method, target string, body io.Reader) *http.Request {
 		req, _ := http.NewRequest(method, target, body)
@@ -753,25 +990,55 @@ func putGitHub(settings BackupSettings, archivePath, name string) (string, error
 		existing.Body.Close()
 		return "", backupHTTPError("GitHub", status, string(detail))
 	}
-	payload, err := os.ReadFile(archivePath)
+	info, err := os.Stat(archivePath)
 	if err != nil {
 		return "", err
 	}
-	body := map[string]any{
-		"message": "Muesli backup " + name,
-		"content": base64.StdEncoding.EncodeToString(payload),
-	}
-	if branch := strings.TrimSpace(settings.GithubBranch); branch != "" {
-		body["branch"] = branch
-	}
-	if sha != "" {
-		body["sha"] = sha
-	}
-	data, err := json.Marshal(body)
+	file, err := os.Open(archivePath)
 	if err != nil {
 		return "", err
 	}
-	resp, err := client.Do(newReq(http.MethodPut, apiURL, bytes.NewReader(data)))
+	reader, writer := io.Pipe()
+	go func() {
+		defer file.Close()
+		ok := true
+		write := func(data []byte) {
+			if !ok {
+				return
+			}
+			if _, err := writer.Write(data); err != nil {
+				ok = false
+			}
+		}
+		message, _ := json.Marshal("Muesli backup " + name)
+		write([]byte(`{"message":`))
+		write(message)
+		write([]byte(`,"content":"`))
+		encoder := base64.NewEncoder(base64.StdEncoding, writer)
+		if _, err := io.Copy(encoder, file); err != nil {
+			_ = encoder.Close()
+			_ = writer.CloseWithError(err)
+			return
+		}
+		if err := encoder.Close(); err != nil {
+			_ = writer.CloseWithError(err)
+			return
+		}
+		write([]byte(`"`))
+		if branch := strings.TrimSpace(settings.GithubBranch); branch != "" {
+			encoded, _ := json.Marshal(branch)
+			write([]byte(`,"branch":`))
+			write(encoded)
+		}
+		if sha != "" {
+			encoded, _ := json.Marshal(sha)
+			write([]byte(`,"sha":`))
+			write(encoded)
+		}
+		write([]byte(`}`))
+		_ = writer.Close()
+	}()
+	resp, err := client.Do(newReq(http.MethodPut, apiURL, reader))
 	if err != nil {
 		return "", err
 	}
@@ -784,12 +1051,49 @@ func putGitHub(settings BackupSettings, archivePath, name string) (string, error
 	if err := json.NewDecoder(resp.Body).Decode(&value); err != nil {
 		return "", err
 	}
+	location := "GitHub backup uploaded"
 	if content, ok := value["content"].(map[string]any); ok {
 		if htmlURL, ok := content["html_url"].(string); ok {
-			return htmlURL, nil
+			location = htmlURL
 		}
 	}
-	return "GitHub backup uploaded", nil
+	verifyResp, err := client.Do(newReq(http.MethodGet, apiURL, nil))
+	if err != nil {
+		return "", err
+	}
+	defer verifyResp.Body.Close()
+	if verifyResp.StatusCode != http.StatusOK {
+		detail, _ := io.ReadAll(verifyResp.Body)
+		return "", backupHTTPError("GitHub verify", verifyResp.Status, string(detail))
+	}
+	var existingAfter map[string]any
+	if err := json.NewDecoder(verifyResp.Body).Decode(&existingAfter); err != nil {
+		return "", err
+	}
+	if size, ok := existingAfter["size"].(float64); ok && int64(size) != info.Size() {
+		return "", fmt.Errorf("GitHub verification failed: remote size %d, want %d", int64(size), info.Size())
+	}
+	return location, nil
+}
+
+// PruneLocalBackups keeps the newest keep archives in the local
+// backups folder and deletes older copies.
+func PruneLocalBackups(dataDir string, keep int) error {
+	if keep < 0 {
+		return nil
+	}
+	entries, err := filepath.Glob(filepath.Join(dataDir, "backups", "muesli-backup-*.zip"))
+	if err != nil {
+		return err
+	}
+	sort.Strings(entries)
+	for len(entries) > keep {
+		if err := os.Remove(entries[0]); err != nil {
+			return err
+		}
+		entries = entries[1:]
+	}
+	return nil
 }
 
 // StorageFolders lists known sync folders on this machine.

@@ -4,7 +4,7 @@ package app
 
 import "testing"
 
-// The frontend compares platform names against the Tauri-era values
+// The frontend compares platform names against the public values
 // (macos, windows, linux). A darwin answer silently disables system
 // audio, glass materials, and the Screen Recording banner.
 func TestPlatformNameDarwin(t *testing.T) {

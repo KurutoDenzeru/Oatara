@@ -1,8 +1,7 @@
 package osintegrate
 
-// Calendar access for the upcoming-meeting list. Port of
-// src-tauri/src/calendar/mod.rs. Nothing reads before permission is
-// granted, and the app never starts a recording on its own.
+// Calendar access for the upcoming-meeting list. Nothing reads before
+// permission is granted, and the app never starts a recording on its own.
 
 import (
 	"fmt"

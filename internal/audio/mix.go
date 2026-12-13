@@ -1,8 +1,7 @@
 package audio
 
 // Mixing the two capture streams into one file for transcription.
-// Port of src-tauri/src/audio/mix.rs. Both inputs are mono 16-bit PCM at
-// the target rate. The mix streams in blocks.
+// // the target rate. The mix streams in blocks.
 
 import (
 	"bufio"

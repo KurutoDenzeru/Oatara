@@ -22,7 +22,14 @@ export function markdownToHtml(source: string): string {
         case "list": {
           const tag = block.ordered ? "ol" : "ul"
           const items = block.items
-            .map((item) => `<li>${inlineToHtml(item)}</li>`)
+            .map((item) => {
+              const task = /^\[([ xX])\]\s+(.*)$/.exec(item)
+              if (task) {
+                const checked = task[1].toLowerCase() === "x" ? " checked" : ""
+                return `<li><input type="checkbox"${checked}> ${inlineToHtml(task[2])}</li>`
+              }
+              return `<li>${inlineToHtml(item)}</li>`
+            })
             .join("")
           return `<${tag}>${items}</${tag}>`
         }
@@ -87,6 +94,11 @@ export function htmlToMarkdown(root: HTMLElement): string {
         const href = element.getAttribute("href") ?? ""
         return href ? `[${inner}](${href})` : inner
       }
+      case "IMG": {
+        const src = element.getAttribute("src") ?? ""
+        const alt = element.getAttribute("alt") ?? ""
+        return src ? `![${alt}](${src})` : inner
+      }
       case "BR":
         return "\n"
       default:
@@ -128,7 +140,11 @@ export function htmlToMarkdown(root: HTMLElement): string {
             if (item.tagName !== "LI") {
               continue
             }
-            const mark = ordered ? `${index}. ` : "- "
+            const box = item.querySelector(
+              'input[type="checkbox"]'
+            ) as HTMLInputElement | null
+            const task = box ? `[${box.checked ? "x" : " "}] ` : ""
+            const mark = ordered ? `${index}. ` : `- ${task}`
             lines.push(mark + inline(item).trim())
             index += 1
           }

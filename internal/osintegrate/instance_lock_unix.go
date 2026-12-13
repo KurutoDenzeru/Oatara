@@ -13,8 +13,8 @@ import (
 var instanceLockFile *os.File
 
 // acquireInstanceLock takes an exclusive non-blocking flock on
-// <dataDir>/muesli.lock, replacing the Tauri single-instance plugin. A
-// second launch exits before it opens the store or migrates data.
+// <dataDir>/muesli.lock. A second launch exits before it opens the
+// store or migrates data.
 func AcquireInstanceLock(dataDir string) bool {
 	f, err := os.OpenFile(filepath.Join(dataDir, "muesli.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {

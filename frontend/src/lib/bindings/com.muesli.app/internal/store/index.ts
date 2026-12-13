@@ -7,6 +7,7 @@ export {
 };
 
 export {
+    ChatRecipe,
     Conversation,
     DashboardStats,
     Folder,
@@ -16,5 +17,6 @@ export {
     MeetingListItem,
     Note,
     StoredTurn,
-    TranscriptSegment
+    TranscriptSegment,
+    TrashedItem
 } from "./models.js";

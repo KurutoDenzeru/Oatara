@@ -1,6 +1,6 @@
 package audio
 
-// Audio capture core types. Port of src-tauri/src/audio/mod.rs.
+// Audio capture core types.
 
 import (
 	"math"

@@ -1,9 +1,8 @@
 package app
 
-// Local speaker diarization for the two audio sources. Port of
-// src-tauri/src/diarize.rs. The microphone and system audio diarize
-// separately, so a cluster never mixes a voice from the room with a voice
-// from the call.
+// Local speaker diarization for the two audio sources. The microphone and
+// system audio diarize separately, so a cluster never mixes a voice from
+// the room with a voice from the call.
 
 import (
 	"fmt"
@@ -12,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	sherpa_onnx "github.com/k2-fsa/sherpa-onnx-go/sherpa_onnx"
+	sherpa_onnx "github.com/k2-fsa/sherpa-onnx-go/v2/sherpa_onnx"
 )
 
 const diarizationSegmentationURL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2"

@@ -1,6 +1,6 @@
 package osintegrate
 
-// Meeting detection from the window list. Port of src-tauri/src/detect.rs.
+// Meeting detection from the window list.
 // Owner names identify native apps; window titles identify browser tabs.
 
 import "strings"

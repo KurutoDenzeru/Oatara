@@ -1,7 +1,6 @@
 package store
 
-// Backup export and import in the store. Port of export_backup and
-// import_backup from src-tauri/src/store.rs, plus the small writers the
+// Backup export and import in the store, plus the small writers the
 // restore flow and tests depend on.
 
 import (
@@ -44,28 +43,44 @@ type BackupFolder struct {
 
 // BackupMeeting is one meeting inside a backup.
 type BackupMeeting struct {
-	ID         string              `json:"id"`
-	FolderID   *string             `json:"folderId"`
-	Title      string              `json:"title"`
-	StartedAt  string              `json:"startedAt"`
-	EndedAt    *string             `json:"endedAt"`
-	DurationMs int64               `json:"durationMs"`
-	Language   string              `json:"language"`
-	Model      *string             `json:"model"`
-	Status     string              `json:"status"`
-	Summary    *string             `json:"summary"`
-	Error      *string             `json:"error"`
-	App        *string             `json:"app"`
-	UserNotes  string              `json:"userNotes"`
-	Speakers   map[string]string   `json:"speakers"`
-	Segments   []TranscriptSegment `json:"segments"`
-	Items      []BackupItem        `json:"items"`
+	ID              string              `json:"id"`
+	FolderID        *string             `json:"folderId"`
+	Title           string              `json:"title"`
+	StartedAt       string              `json:"startedAt"`
+	EndedAt         *string             `json:"endedAt"`
+	DurationMs      int64               `json:"durationMs"`
+	Language        string              `json:"language"`
+	Model           *string             `json:"model"`
+	Status          string              `json:"status"`
+	Summary         *string             `json:"summary"`
+	EnhancedSummary *string             `json:"enhancedSummary,omitempty"`
+	RecipeID        *string             `json:"recipeId,omitempty"`
+	Error           *string             `json:"error"`
+	App             *string             `json:"app"`
+	UserNotes       string              `json:"userNotes"`
+	Speakers        map[string]string   `json:"speakers"`
+	Segments        []TranscriptSegment `json:"segments"`
+	Items           []BackupItem        `json:"items"`
+}
+
+// BackupConversation is one chat thread inside a backup.
+type BackupConversation struct {
+	ID        string       `json:"id"`
+	Scope     string       `json:"scope"`
+	Title     string       `json:"title"`
+	CreatedAt string       `json:"createdAt"`
+	UpdatedAt string       `json:"updatedAt"`
+	Pinned    bool         `json:"pinned"`
+	FolderID  *string      `json:"folderId"`
+	Turns     []StoredTurn `json:"turns"`
 }
 
 // BackupData is the full library payload of one archive.
 type BackupData struct {
-	Folders  []BackupFolder  `json:"folders"`
-	Meetings []BackupMeeting `json:"meetings"`
+	Folders       []BackupFolder       `json:"folders"`
+	Meetings      []BackupMeeting      `json:"meetings"`
+	Notes         []Note               `json:"notes,omitempty"`
+	Conversations []BackupConversation `json:"conversations,omitempty"`
 }
 
 // ImportOutcome reports a restore.
@@ -119,6 +134,12 @@ func isUUID(s string) bool {
 	return true
 }
 
+// Note and conversation ids never become file paths, so they need
+// only stay free of separators, unlike meeting and folder ids.
+func safeBackupID(s string) bool {
+	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, `/\`)
+}
+
 // ExportBackup reads the whole library for an archive.
 func (s *Store) ExportBackup() (BackupData, error) {
 	rows, err := s.db.Query("SELECT id FROM meetings ORDER BY started_at")
@@ -152,7 +173,7 @@ func (s *Store) ExportBackup() (BackupData, error) {
 			ID: detail.ID, FolderID: detail.FolderID, Title: detail.Title,
 			StartedAt: detail.StartedAt, EndedAt: detail.EndedAt, DurationMs: detail.DurationMs,
 			Language: detail.Language, Model: detail.Model, Status: detail.Status,
-			Summary: detail.Summary, Error: detail.Error, App: detail.App,
+			Summary: detail.Summary, EnhancedSummary: detail.EnhancedSummary, RecipeID: detail.RecipeID, Error: detail.Error, App: detail.App,
 			UserNotes: detail.UserNotes, Speakers: detail.Speakers,
 			Segments: detail.Segments, Items: items,
 		})
@@ -174,7 +195,110 @@ func (s *Store) ExportBackup() (BackupData, error) {
 	if backupFolders == nil {
 		backupFolders = []BackupFolder{}
 	}
-	return BackupData{Folders: backupFolders, Meetings: meetings}, nil
+	notes, err := s.ListNotes()
+	if err != nil {
+		return BackupData{}, err
+	}
+	if notes == nil {
+		notes = []Note{}
+	}
+	conversations, err := s.backupConversations()
+	if err != nil {
+		return BackupData{}, err
+	}
+	return BackupData{Folders: backupFolders, Meetings: meetings, Notes: notes, Conversations: conversations}, nil
+}
+
+func (s *Store) backupConversations() ([]BackupConversation, error) {
+	rows, err := s.db.Query(`
+		SELECT id, scope, title, created_at, updated_at, pinned, folder_id
+		FROM chat_conversations ORDER BY updated_at, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []BackupConversation{}
+	for rows.Next() {
+		var conv BackupConversation
+		var pinned int64
+		var folderID sql.NullString
+		if err := rows.Scan(&conv.ID, &conv.Scope, &conv.Title, &conv.CreatedAt, &conv.UpdatedAt, &pinned, &folderID); err != nil {
+			return nil, err
+		}
+		conv.Pinned = pinned != 0
+		conv.FolderID = sqlNullStr(folderID)
+		conv.Turns = []StoredTurn{}
+		out = append(out, conv)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	turnRows, err := s.db.Query(`
+		SELECT thread, id, role, content, sources, created_at
+		FROM chat_turns ORDER BY thread, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer turnRows.Close()
+	byThread := map[string]int{}
+	for i := range out {
+		byThread[out[i].ID] = i
+	}
+	for turnRows.Next() {
+		var turn StoredTurn
+		var sources sql.NullString
+		if err := turnRows.Scan(&turn.Thread, &turn.ID, &turn.Role, &turn.Content, &sources, &turn.CreatedAt); err != nil {
+			return nil, err
+		}
+		turn.Sources = sqlNullStr(sources)
+		if index, ok := byThread[turn.Thread]; ok {
+			out[index].Turns = append(out[index].Turns, turn)
+		}
+	}
+	if err := turnRows.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (s *Store) insertBackupNotesAndChats(tx *sql.Tx, data BackupData) error {
+	for _, note := range data.Notes {
+		if _, err := tx.Exec(`
+			INSERT OR IGNORE INTO notes (id, title, body, created_at, updated_at, pinned, folder_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			note.ID, note.Title, note.Body, note.CreatedAt, note.UpdatedAt, boolToInt(note.Pinned), note.FolderID,
+		); err != nil {
+			return err
+		}
+	}
+	for _, conv := range data.Conversations {
+		result, err := tx.Exec(`
+			INSERT OR IGNORE INTO chat_conversations (id, scope, title, created_at, updated_at, pinned, folder_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			conv.ID, conv.Scope, conv.Title, conv.CreatedAt, conv.UpdatedAt, boolToInt(conv.Pinned), conv.FolderID,
+		)
+		if err != nil {
+			return err
+		}
+		inserted, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if inserted == 0 {
+			continue
+		}
+		for _, turn := range conv.Turns {
+			if _, err := tx.Exec(`
+				INSERT INTO chat_turns (thread, role, content, sources, created_at)
+				VALUES (?, ?, ?, ?, ?)`,
+				conv.ID, turn.Role, turn.Content, turn.Sources, turn.CreatedAt,
+			); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // ImportBackup adds meetings that are missing. Existing ids stay untouched.
@@ -189,6 +313,16 @@ func (s *Store) ImportBackup(data BackupData, meetingsRoot string) (ImportOutcom
 	for _, folder := range data.Folders {
 		if !isUUID(folder.ID) {
 			return ImportOutcome{}, fmt.Errorf("The backup contains an invalid folder id")
+		}
+	}
+	for _, note := range data.Notes {
+		if !safeBackupID(note.ID) {
+			return ImportOutcome{}, fmt.Errorf("The backup contains an invalid note id")
+		}
+	}
+	for _, conv := range data.Conversations {
+		if !safeBackupID(conv.ID) {
+			return ImportOutcome{}, fmt.Errorf("The backup contains an invalid conversation id")
 		}
 	}
 
@@ -240,11 +374,11 @@ func (s *Store) ImportBackup(data BackupData, meetingsRoot string) (ImportOutcom
 		if _, err := tx.Exec(`
 			INSERT INTO meetings
 			(id, title, started_at, ended_at, duration_ms, language, model, status,
-			 summary, error, dir, app, user_notes, speakers, folder_id)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 summary, enhanced_summary, error, dir, app, user_notes, speakers, folder_id, recipe_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			meeting.ID, meeting.Title, meeting.StartedAt, meeting.EndedAt, meeting.DurationMs,
-			meeting.Language, meeting.Model, meeting.Status, meeting.Summary, meeting.Error,
-			dir, meeting.App, meeting.UserNotes, string(speakersJSON), meeting.FolderID,
+			meeting.Language, meeting.Model, meeting.Status, meeting.Summary, meeting.EnhancedSummary, meeting.Error,
+			dir, meeting.App, meeting.UserNotes, string(speakersJSON), meeting.FolderID, meeting.RecipeID,
 		); err != nil {
 			return ImportOutcome{}, err
 		}
@@ -276,6 +410,9 @@ func (s *Store) ImportBackup(data BackupData, meetingsRoot string) (ImportOutcom
 		}
 		imported++
 		importedIDs = append(importedIDs, meeting.ID)
+	}
+	if err := s.insertBackupNotesAndChats(tx, data); err != nil {
+		return ImportOutcome{}, err
 	}
 	if err := tx.Commit(); err != nil {
 		return ImportOutcome{}, err

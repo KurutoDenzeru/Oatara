@@ -1,46 +1,38 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import {
   AlignJustify,
   AlignLeft,
   CalendarDays,
   Cloud,
+  Brain,
   Computer,
   Loader2,
+  Mic,
+  Radio,
   RefreshCw,
   CheckCircle2,
   CloudUpload,
-  Cpu,
   ExternalLink,
-  FileText,
+  FileDown,
   FolderOpen,
-  Info,
   Monitor,
   Moon,
-  Palette,
   Plus,
   Pencil,
   RefreshCcw,
   RotateCcw,
-  SlidersHorizontal,
-  Sparkles,
-  Square,
+  Star,
   Sun,
   Trash2,
+  Upload,
 } from "lucide-react"
 import { toast } from "sonner"
 import { siGithub, siGooglecalendar, siIcloud, siInstagram } from "simple-icons"
 import { useTranslation } from "react-i18next"
+import { favoriteFirst } from "@/lib/suggest-recipe"
 
 import { MuesliMark } from "@/components/muesli-mark"
 import { useTheme } from "@/components/theme-provider"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Dialogs } from "@wailsio/runtime"
 
 import {
@@ -120,6 +112,7 @@ const FAMILY_OPTIONS: { value: string; label: string }[] = [
   { value: "whisper", label: "Whisper small (fast)" },
   { value: "whisper_medium", label: "Whisper medium (accurate)" },
   { value: "cohere_transcribe", label: "Cohere Transcribe (14 languages)" },
+  { value: "cohere_nano", label: "Cohere Transcribe 2.0 Nano" },
   { value: "canary_flash", label: "NVIDIA Canary 180M Flash" },
   { value: "whisper_tiny", label: "Whisper tiny (fastest)" },
   { value: "whisper_base", label: "Whisper base" },
@@ -129,17 +122,24 @@ const FAMILY_OPTIONS: { value: string; label: string }[] = [
   { value: "parakeet_v2", label: "NVIDIA Parakeet v2" },
   { value: "moonshine_tiny", label: "Moonshine tiny (English)" },
   { value: "qwen3_asr", label: "Qwen3-ASR 0.6B" },
+  { value: "paraformer", label: "FunASR Paraformer (English)" },
 ]
 
 function familyOptions(
   models: FamilyStatus[]
 ): { value: string; label: string }[] {
-  const installed = new Set(
-    models.filter((model) => model.installed).map((model) => model.family)
-  )
+  const installed = models.filter((model) => model.installed)
+  const known = new Set(FAMILY_OPTIONS.map((option) => option.value))
   const options = FAMILY_OPTIONS.filter(
-    (option) => option.value === "auto" || installed.has(option.value as Family)
+    (option) =>
+      option.value === "auto" ||
+      installed.some((model) => model.family === option.value)
   )
+  for (const model of installed) {
+    if (!known.has(model.family)) {
+      options.push({ value: model.family, label: model.label || model.family })
+    }
+  }
   return options.length > 1
     ? options
     : [{ value: "auto", label: "Automatic (per language)" }]
@@ -182,20 +182,36 @@ type SettingsTab = (typeof SETTINGS_TABS)[number]
 
 const TAB_STORAGE_KEY = "muesli:settings-tab"
 
-const TAB_ICONS: Record<SettingsTab, typeof SlidersHorizontal> = {
-  general: SlidersHorizontal,
-  models: Cpu,
-  calendar: CalendarDays,
-  templates: FileText,
-  backup: CloudUpload,
-  appearance: Palette,
-  about: Info,
-}
+const RECIPE_EMOJIS = [
+  "📝",
+  "💼",
+  "👥",
+  "🎯",
+  "💡",
+  "📊",
+  "🔍",
+  "🏃",
+  "💰",
+  "🚀",
+  "🎓",
+  "⚖️",
+  "✅",
+  "✉️",
+  "☕",
+  "🎨",
+  "🏦",
+  "🧪",
+  "🔄",
+  "🏛️",
+  "🎙️",
+  "📅",
+  "🔁",
+  "🧑‍💼",
+] as const
 
 export function SettingsView({
   settings,
   languages,
-  platform,
   onSave,
   onRestartSetup,
 }: SettingsViewProps) {
@@ -251,11 +267,20 @@ export function SettingsView({
       ? (stored as SettingsTab)
       : "general"
   })
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([])
 
   useEffect(() => {
     window.localStorage.setItem(TAB_STORAGE_KEY, tab)
   }, [tab])
+  useEffect(() => {
+    const onTab = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail
+      if (SETTINGS_TABS.includes(detail as SettingsTab)) {
+        setTab(detail as SettingsTab)
+      }
+    }
+    window.addEventListener(TAB_STORAGE_KEY, onTab)
+    return () => window.removeEventListener(TAB_STORAGE_KEY, onTab)
+  }, [])
 
   useEffect(() => {
     const unlisten = events.modelProgress((payload) => {
@@ -348,12 +373,18 @@ export function SettingsView({
     async (family: Family) => {
       setError(null)
       setInstalling({ family, done: 0, total: 0 })
+      const toastId = `install-${family}`
+      toast.loading(t("settings.modelProcessing"), {
+        id: toastId,
+        duration: Infinity,
+      })
       try {
         models.setData(await api.installModel(family))
-        toast.success(t("settings.installDone"))
+        toast.success(t("settings.installDone"), { id: toastId })
       } catch (failure) {
         setError(String(failure))
         toast.error(t("settings.installFailed"), {
+          id: toastId,
           description: String(failure),
         })
       } finally {
@@ -446,18 +477,22 @@ export function SettingsView({
   const connectCalendar = useCallback(async () => {
     setError(null)
     setCalendarBusy(true)
+    const toastId = toast.loading(t("settings.calendarRequesting"))
     try {
       const next = await api.requestCalendarAccess()
       calendar.setData(next)
       calendarList.reload()
       if (next.state === "granted") {
-        toast.success(t("settings.calendarConnected"))
+        toast.success(t("settings.calendarConnected"), { id: toastId })
+      } else if (next.state === "notDetermined") {
+        toast.error(t("settings.calendarNoBundle"), { id: toastId })
       } else {
-        toast.error(t("settings.calendarDenied"))
+        toast.error(t("settings.calendarDenied"), { id: toastId })
       }
     } catch (failure) {
       setError(String(failure))
       toast.error(t("settings.calendarDenied"), {
+        id: toastId,
         description: String(failure),
       })
     } finally {
@@ -488,16 +523,6 @@ export function SettingsView({
   const builtinRecipes = (recipeList.data ?? []).filter(
     (entry) => entry.builtin
   )
-
-  const TAB_LABELS: Record<SettingsTab, string> = {
-    general: t("settings.tabGeneral"),
-    models: t("settings.tabModels"),
-    calendar: t("settings.tabCalendar"),
-    templates: t("settings.tabTemplates"),
-    backup: t("settings.tabBackup"),
-    appearance: t("settings.tabAppearance"),
-    about: t("settings.tabAbout"),
-  }
 
   const themeOptions = [
     {
@@ -640,30 +665,6 @@ export function SettingsView({
     },
   ]
 
-  const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const index = SETTINGS_TABS.indexOf(tab)
-    const last = SETTINGS_TABS.length - 1
-    // The rail is vertical on desktop and horizontal on narrow screens, so both
-    // arrow pairs move through it.
-    const forward = event.key === "ArrowDown" || event.key === "ArrowRight"
-    const backward = event.key === "ArrowUp" || event.key === "ArrowLeft"
-    const next = forward
-      ? (index + 1) % SETTINGS_TABS.length
-      : backward
-        ? (index - 1 + SETTINGS_TABS.length) % SETTINGS_TABS.length
-        : event.key === "Home"
-          ? 0
-          : event.key === "End"
-            ? last
-            : null
-    if (next === null) {
-      return
-    }
-    event.preventDefault()
-    setTab(SETTINGS_TABS[next])
-    tabRefs.current[next]?.focus()
-  }
-
   const languageOptions = [
     { value: "auto", label: t("meeting.languageAuto") },
     ...languages.map((language) => ({
@@ -676,65 +677,9 @@ export function SettingsView({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="shrink-0 border-b border-border/60 bg-background">
-        <div className="mx-auto w-full max-w-6xl px-6 py-5">
-          <div className="space-y-2">
-            <h1 className="font-serif text-3xl leading-[1.05] font-normal tracking-[-0.01em]">
-              {t("settings.title")}
-            </h1>
-            <p className="max-w-[56ch] text-sm leading-relaxed text-muted-foreground">
-              {t("settings.subtitle")}
-            </p>
-          </div>
-        </div>
-      </header>
-
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="animate-rise mx-auto w-full max-w-6xl px-6 py-6">
-          <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[216px_minmax(0,1fr)]">
-            <nav
-              role="tablist"
-              aria-orientation="vertical"
-              aria-label={t("settings.title")}
-              onKeyDown={handleTabKeyDown}
-              className="flex gap-1 overflow-x-auto pb-1 lg:sticky lg:top-6 lg:z-10 lg:flex-col lg:self-start lg:overflow-visible lg:pb-0"
-            >
-              {SETTINGS_TABS.map((id, index) => {
-                const Icon = TAB_ICONS[id]
-                const active = tab === id
-                return (
-                  <button
-                    key={id}
-                    ref={(node) => {
-                      tabRefs.current[index] = node
-                    }}
-                    type="button"
-                    role="tab"
-                    id={`settings-tab-${id}`}
-                    aria-selected={active}
-                    aria-controls={`settings-panel-${id}`}
-                    tabIndex={active ? 0 : -1}
-                    onClick={() => setTab(id)}
-                    className={cn(
-                      "flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-colors",
-                      active
-                        ? "bg-primary/15 text-foreground"
-                        : "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
-                    )}
-                  >
-                    <Icon
-                      className={cn(
-                        "size-4 shrink-0",
-                        active ? "text-primary" : undefined
-                      )}
-                      strokeWidth={1.75}
-                    />
-                    {TAB_LABELS[id]}
-                  </button>
-                )
-              })}
-            </nav>
-
+        <div className="animate-rise mx-auto w-full max-w-7xl px-6 py-6">
+          <div className="flex flex-col gap-8">
             <div
               key={tab}
               role="tabpanel"
@@ -887,12 +832,18 @@ export function SettingsView({
 
                       <div className="grid gap-3">
                         <label className="flex items-center justify-between gap-4 rounded-lg bg-muted/30 px-4 py-3">
-                          <span>
-                            <span className="block text-sm font-medium">
-                              {t("record.mic")}
-                            </span>
-                            <span className="block text-xs text-muted-foreground">
-                              {t("settings.recordSources")}
+                          <span className="flex items-center gap-2">
+                            <Mic
+                              className="size-4 text-muted-foreground"
+                              strokeWidth={1.75}
+                            />
+                            <span>
+                              <span className="block text-sm font-medium">
+                                {t("record.mic")}
+                              </span>
+                              <span className="block text-xs text-muted-foreground">
+                                {t("settings.recordSources")}
+                              </span>
                             </span>
                           </span>
                           <Switch
@@ -903,12 +854,18 @@ export function SettingsView({
                           />
                         </label>
                         <label className="flex items-center justify-between gap-4 rounded-lg bg-muted/30 px-4 py-3">
-                          <span>
-                            <span className="block text-sm font-medium">
-                              {t("record.system")}
-                            </span>
-                            <span className="block text-xs text-muted-foreground">
-                              {t("settings.recordSources")}
+                          <span className="flex items-center gap-2">
+                            <Radio
+                              className="size-4 text-muted-foreground"
+                              strokeWidth={1.75}
+                            />
+                            <span>
+                              <span className="block text-sm font-medium">
+                                {t("record.system")}
+                              </span>
+                              <span className="block text-xs text-muted-foreground">
+                                {t("settings.recordSources")}
+                              </span>
                             </span>
                           </span>
                           <Switch
@@ -921,6 +878,37 @@ export function SettingsView({
                       </div>
                     </div>
                   </Group>
+                  <Group
+                    title={t("settings.notifications")}
+                    description={t("settings.notificationsHint")}
+                  >
+                    <div className="space-y-2">
+                      {(
+                        [
+                          [
+                            "captureSharedScreens",
+                            "settings.captureSharedScreens",
+                          ],
+                        ] as const
+                      ).map(([field, labelKey]) => (
+                        <div
+                          key={field}
+                          className="flex items-center justify-between gap-4 rounded-lg bg-muted/30 px-4 py-3"
+                        >
+                          <span className="text-sm">{t(labelKey)}</span>
+                          <Switch
+                            checked={draft[field] ?? true}
+                            onCheckedChange={(value) =>
+                              setDraft({ ...draft, [field]: value })
+                            }
+                          />
+                        </div>
+                      ))}
+                      <p className="text-2xs leading-relaxed text-muted-foreground">
+                        {t("settings.captureHint")}
+                      </p>
+                    </div>
+                  </Group>
                 </div>
               ) : null}
 
@@ -930,31 +918,19 @@ export function SettingsView({
                     title={t("settings.asrCardTitle")}
                     description={t("settings.modelsHint")}
                   >
-                    {installing && installing.total > 0 ? (
-                      <div className="mb-3 space-y-1">
-                        <Progress
-                          value={Math.round(
-                            (installing.done / installing.total) * 100
-                          )}
-                          className="h-1"
-                        />
-                        <p className="text-2xs text-muted-foreground tabular-nums">
-                          {models.data?.find(
-                            (model) => model.id === installing.family
-                          )?.label ?? installing.family}{" "}
-                          ·{" "}
-                          {Math.round(
-                            (installing.done / installing.total) * 100
-                          )}
-                          %
-                        </p>
-                      </div>
-                    ) : null}
                     <AsrModelsList
                       families={models.data ?? []}
                       installing={installing}
                       onInstall={(family) => void install(family)}
                       onUninstall={(model) => setUninstall(model)}
+                      uninstallingFamily={
+                        uninstalling ? (uninstall?.family ?? null) : null
+                      }
+                      recommendedFamily={
+                        languages.find(
+                          (entry) => entry.code === draft.meetingLanguage
+                        )?.family ?? "whisper"
+                      }
                     />
 
                     {modelsPath.data ? (
@@ -968,6 +944,7 @@ export function SettingsView({
                   </Group>
 
                   <Group
+                    icon={<Brain className="size-4" strokeWidth={1.75} />}
                     title={t("settings.semanticTitle")}
                     description={t("settings.semanticHint")}
                     action={
@@ -975,12 +952,42 @@ export function SettingsView({
                         size="sm"
                         variant="outline"
                         disabled={semantic?.running === true}
-                        onClick={() => {
-                          api.indexSemantics().catch((failure) => {
-                            toast.error(t("settings.saveFailed"), {
-                              description: String(failure),
-                            })
-                          })
+                        onClick={async () => {
+                          const toastId = toast.loading(
+                            t("settings.semanticBuild")
+                          )
+                          try {
+                            await api.indexSemantics()
+                            let started = false
+                            for (let attempt = 0; attempt < 600; attempt++) {
+                              await new Promise<void>((resolve) =>
+                                setTimeout(resolve, 1000)
+                              )
+                              const progress = await api.semanticProgress()
+                              if (progress.running) {
+                                started = true
+                              }
+                              if (started && !progress.running) {
+                                if (progress.error) {
+                                  toast.error(progress.error, { id: toastId })
+                                } else {
+                                  toast.success(t("settings.semanticReady"), {
+                                    id: toastId,
+                                  })
+                                }
+                                return
+                              }
+                              if (!started && attempt >= 4) {
+                                toast.success(t("settings.semanticReady"), {
+                                  id: toastId,
+                                })
+                                return
+                              }
+                            }
+                            toast.dismiss(toastId)
+                          } catch (failure) {
+                            toast.error(String(failure), { id: toastId })
+                          }
                         }}
                       >
                         <RefreshCw
@@ -1045,46 +1052,48 @@ export function SettingsView({
                     description={t("settings.aiHint")}
                   >
                     <div className="flex flex-col gap-5">
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2">
-                        <span className="text-xs text-muted-foreground">
-                          {t("settings.aiActiveModel")}
-                        </span>
-                        <ModelPanel
-                          label={t("settings.aiActiveModel")}
-                          settings={draft}
-                          triggerClassName="h-7 rounded-md border border-border/70 bg-background px-2.5 text-xs text-foreground hover:bg-accent"
-                          onSelect={async ({ provider, command, modelId }) => {
-                            const next =
-                              provider === "acp"
-                                ? {
-                                    ...draft,
-                                    aiProvider: "acp" as const,
-                                    aiAcpCommand: command ?? draft.aiAcpCommand,
-                                    aiModel: modelId,
-                                  }
-                                : applyProviderSelection(
-                                    draft,
-                                    provider,
-                                    modelId
-                                  )
-                            setDraft(next)
-                            await saveImmediate(next)
-                          }}
-                          onEffort={async (effort) => {
-                            setDraft({ ...draft, thinkingEffort: effort })
-                            await saveImmediate({ thinkingEffort: effort })
-                          }}
-                          onFavorites={async (favorites) => {
-                            setDraft({ ...draft, favoriteModels: favorites })
-                            await saveImmediate({ favoriteModels: favorites })
-                          }}
-                        />
-                      </div>
                       <AiProviderFields
                         draft={draft}
                         onChange={setDraft}
                         onAgentToggle={(patch) => void saveImmediate(patch)}
                         idPrefix="settings"
+                        headerAccessory={
+                          <ModelPanel
+                            label={t("settings.aiActiveModel")}
+                            settings={draft}
+                            triggerClassName="h-7 rounded-md border border-border/70 bg-background px-2.5 text-xs text-foreground hover:bg-accent"
+                            onSelect={async ({
+                              provider,
+                              command,
+                              modelId,
+                            }) => {
+                              const next =
+                                provider === "acp"
+                                  ? {
+                                      ...draft,
+                                      aiProvider: "acp" as const,
+                                      aiAcpCommand:
+                                        command ?? draft.aiAcpCommand,
+                                      aiModel: modelId,
+                                    }
+                                  : applyProviderSelection(
+                                      draft,
+                                      provider,
+                                      modelId
+                                    )
+                              setDraft(next)
+                              await saveImmediate(next)
+                            }}
+                            onEffort={async (effort) => {
+                              setDraft({ ...draft, thinkingEffort: effort })
+                              await saveImmediate({ thinkingEffort: effort })
+                            }}
+                            onFavorites={async (favorites) => {
+                              setDraft({ ...draft, favoriteModels: favorites })
+                              await saveImmediate({ favoriteModels: favorites })
+                            }}
+                          />
+                        }
                       />
                       <p className="text-xs text-muted-foreground">
                         {t(
@@ -1409,6 +1418,38 @@ export function SettingsView({
                     </Button>
                   }
                 >
+                  <div className="mb-5">
+                    <Field>
+                      <FieldLabel htmlFor="default-template">
+                        {t("settings.defaultTemplate")}
+                      </FieldLabel>
+                      <Select
+                        value={draft.defaultRecipe || "standard"}
+                        onValueChange={(value) =>
+                          setDraft({ ...draft, defaultRecipe: value })
+                        }
+                      >
+                        <SelectTrigger
+                          id="default-template"
+                          className="w-full max-w-xs"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {favoriteFirst(recipeList.data ?? []).map(
+                            (recipe) => (
+                              <SelectItem key={recipe.id} value={recipe.id}>
+                                {recipe.name}
+                              </SelectItem>
+                            )
+                          )}
+                        </SelectContent>
+                      </Select>
+                      <FieldDescription>
+                        {t("settings.defaultTemplateHint")}
+                      </FieldDescription>
+                    </Field>
+                  </div>
                   {draft.recipes.length === 0 ? (
                     <p className="text-xs text-muted-foreground">
                       {t("settings.recipeEmpty")}
@@ -1427,6 +1468,37 @@ export function SettingsView({
                             </p>
                           </div>
                           <div className="flex shrink-0 items-center gap-1">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label={t("settings.recipeFavorite")}
+                              onClick={async () => {
+                                const favs = draft.favoriteRecipes ?? []
+                                const next = !favs.includes(recipe.id)
+                                const all = await api.setRecipeFavorite(
+                                  recipe.id,
+                                  next
+                                )
+                                recipeList.setData(all)
+                                setDraft({
+                                  ...draft,
+                                  favoriteRecipes: next
+                                    ? [...favs, recipe.id]
+                                    : favs.filter((id) => id !== recipe.id),
+                                })
+                              }}
+                            >
+                              <Star
+                                className={
+                                  (draft.favoriteRecipes ?? []).includes(
+                                    recipe.id
+                                  )
+                                    ? "size-3.5 fill-current"
+                                    : "size-3.5"
+                                }
+                                strokeWidth={1.75}
+                              />
+                            </Button>
                             <Button
                               size="sm"
                               variant="ghost"
@@ -1471,22 +1543,55 @@ export function SettingsView({
                                 {recipe.instructions}
                               </p>
                             </div>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="shrink-0"
-                              onClick={() => {
-                                setRecipeDraft({
-                                  id: "",
-                                  name: recipe.name,
-                                  instructions: recipe.instructions,
-                                  builtin: false,
-                                })
-                                setRecipeOpen(true)
-                              }}
-                            >
-                              {t("settings.recipeUseExample")}
-                            </Button>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-label={t("settings.recipeFavorite")}
+                                onClick={async () => {
+                                  const favs = draft.favoriteRecipes ?? []
+                                  const next = !favs.includes(recipe.id)
+                                  const all = await api.setRecipeFavorite(
+                                    recipe.id,
+                                    next
+                                  )
+                                  recipeList.setData(all)
+                                  setDraft({
+                                    ...draft,
+                                    favoriteRecipes: next
+                                      ? [...favs, recipe.id]
+                                      : favs.filter((id) => id !== recipe.id),
+                                  })
+                                }}
+                              >
+                                <Star
+                                  className={
+                                    (draft.favoriteRecipes ?? []).includes(
+                                      recipe.id
+                                    )
+                                      ? "size-3.5 fill-current"
+                                      : "size-3.5"
+                                  }
+                                  strokeWidth={1.75}
+                                />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="shrink-0"
+                                onClick={() => {
+                                  setRecipeDraft({
+                                    id: recipe.id,
+                                    name: recipe.name,
+                                    instructions: recipe.instructions,
+                                    builtin: false,
+                                  })
+                                  setRecipeOpen(true)
+                                }}
+                              >
+                                {t("settings.recipeEdit")}
+                              </Button>
+                            </div>
                           </li>
                         ))}
                       </ul>
@@ -1861,6 +1966,35 @@ export function SettingsView({
                   </Group>
 
                   <Group title={t("settings.backupRun")}>
+                    <Field>
+                      <FieldLabel htmlFor="backup-schedule">
+                        {t("settings.backupSchedule")}
+                      </FieldLabel>
+                      <Select
+                        value={draft.backup.schedule ?? "manual"}
+                        onValueChange={(value) =>
+                          patchBackup({ schedule: value })
+                        }
+                      >
+                        <SelectTrigger id="backup-schedule" className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="manual">
+                            {t("settings.backupScheduleManual")}
+                          </SelectItem>
+                          <SelectItem value="daily">
+                            {t("settings.backupScheduleDaily")}
+                          </SelectItem>
+                          <SelectItem value="weekly">
+                            {t("settings.backupScheduleWeekly")}
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FieldDescription>
+                        {t("settings.backupScheduleHint")}
+                      </FieldDescription>
+                    </Field>
                     <div className="flex flex-wrap items-center gap-3">
                       <Button
                         size="sm"
@@ -1879,6 +2013,22 @@ export function SettingsView({
                       >
                         <RotateCcw className="size-3.5" strokeWidth={1.75} />
                         {t("settings.backupRestore")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void api.exportMeetingsCsv()}
+                      >
+                        <FileDown className="size-3.5" strokeWidth={1.75} />
+                        {t("share.exportMeetingsCsv")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void api.exportNotesCsv()}
+                      >
+                        <FileDown className="size-3.5" strokeWidth={1.75} />
+                        {t("share.exportNotesCsv")}
                       </Button>
                       <span className="text-xs text-muted-foreground">
                         {draft.backup.lastBackupAt
@@ -1910,6 +2060,83 @@ export function SettingsView({
                     ) : null}
                     <p className="mt-3 text-2xs leading-relaxed text-muted-foreground">
                       {t("settings.backupNote")}
+                    </p>
+                  </Group>
+                  <Group
+                    title={t("settings.exportAllTitle")}
+                    description={t("settings.exportAllHint")}
+                  >
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button
+                        size="sm"
+                        onClick={async () => {
+                          const toastId = toast.loading(
+                            t("settings.exportAllWorking")
+                          )
+                          try {
+                            await onSave(draft)
+                            const target = await api.exportAll()
+                            if (target) {
+                              toast.success(t("settings.exportAllDone"), {
+                                id: toastId,
+                                description: target,
+                              })
+                            } else {
+                              toast.dismiss(toastId)
+                            }
+                          } catch (failure) {
+                            toast.error(String(failure), { id: toastId })
+                          }
+                        }}
+                      >
+                        <FileDown className="size-3.5" strokeWidth={1.75} />
+                        {t("settings.exportAll")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          const selected = await Dialogs.OpenFile({
+                            Title: t("settings.importAllTitle"),
+                            Filters: [
+                              {
+                                DisplayName: "Muesli export",
+                                Pattern: "*.zip",
+                              },
+                            ],
+                          })
+                          const [first] = selected
+                          if (typeof first !== "string") {
+                            return
+                          }
+                          const toastId = toast.loading(
+                            t("settings.importAllWorking")
+                          )
+                          try {
+                            const outcome = await api.importAll(
+                              first,
+                              draft.backup.passphrase?.trim()
+                                ? draft.backup.passphrase
+                                : undefined
+                            )
+                            toast.success(
+                              t("settings.backupRestored", {
+                                imported: outcome.imported,
+                                skipped: outcome.skipped,
+                              }),
+                              { id: toastId }
+                            )
+                          } catch (failure) {
+                            toast.error(String(failure), { id: toastId })
+                          }
+                        }}
+                      >
+                        <Upload className="size-3.5" strokeWidth={1.75} />
+                        {t("settings.importAll")}
+                      </Button>
+                    </div>
+                    <p className="mt-3 text-2xs leading-relaxed text-muted-foreground">
+                      {t("settings.importAllNote")}
                     </p>
                   </Group>
                 </div>
@@ -2113,56 +2340,6 @@ export function SettingsView({
                         />
                       </label>
                     </div>
-                  </Group>
-
-                  <Group
-                    title={t("settings.window")}
-                    description={
-                      platform === "macos" || platform === "windows"
-                        ? t("settings.materialHint")
-                        : t("settings.materialUnsupported")
-                    }
-                  >
-                    <Tabs
-                      value={draft.windowStyle}
-                      onValueChange={(value) =>
-                        void saveImmediate({
-                          windowStyle: value as Settings["windowStyle"],
-                        })
-                      }
-                    >
-                      <TabsList className="w-full">
-                        {[
-                          {
-                            id: "glass" as const,
-                            label: t("settings.styleGlass"),
-                            icon: Sparkles,
-                          },
-                          {
-                            id: "classic" as const,
-                            label: t("settings.styleClassic"),
-                            icon: Square,
-                          },
-                        ].map((option) => {
-                          const Icon = option.icon
-                          const disabled =
-                            option.id === "glass" &&
-                            platform !== "macos" &&
-                            platform !== "windows"
-                          return (
-                            <TabsTrigger
-                              key={option.id}
-                              value={option.id}
-                              disabled={disabled}
-                              className="gap-1.5"
-                            >
-                              <Icon className="size-3.5" strokeWidth={1.75} />
-                              {option.label}
-                            </TabsTrigger>
-                          )
-                        })}
-                      </TabsList>
-                    </Tabs>
                   </Group>
                 </div>
               ) : null}
@@ -2395,6 +2572,26 @@ export function SettingsView({
                     }
                   />
                 </Field>
+                <div className="flex flex-wrap gap-1">
+                  {RECIPE_EMOJIS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      aria-label={emoji}
+                      className="rounded-md px-1.5 py-1 text-base hover:bg-accent"
+                      onClick={() =>
+                        setRecipeDraft({
+                          ...recipeDraft,
+                          name: recipeDraft.name.trim()
+                            ? `${emoji} ${recipeDraft.name.trim()}`
+                            : emoji,
+                        })
+                      }
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
                 <Field>
                   <FieldLabel htmlFor="recipe-instructions">
                     {t("settings.recipeInstructions")}
@@ -2442,12 +2639,14 @@ function Group({
   action,
   children,
   className,
+  icon,
 }: {
   title?: string
   description?: string
   action?: ReactNode
   children: ReactNode
   className?: string
+  icon?: ReactNode
 }) {
   const hasHeader = Boolean(title || description || action)
   return (
@@ -2461,7 +2660,10 @@ function Group({
         <div className="flex items-start justify-between gap-3 px-5 pt-5">
           <div className="space-y-1">
             {title ? (
-              <h2 className="text-sm font-medium tracking-tight">{title}</h2>
+              <h2 className="flex items-center gap-2 text-sm font-medium tracking-tight">
+                {icon}
+                {title}
+              </h2>
             ) : null}
             {description ? (
               <p className="text-xs leading-relaxed text-muted-foreground">

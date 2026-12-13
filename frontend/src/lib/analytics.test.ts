@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import {
-  flowGraph,
-  paceSeries,
-  segmentAt,
-  talkTime,
-  topWords,
-} from "./analytics"
+import { flowGraph, segmentAt } from "./analytics"
 import type { MeetingItem, TranscriptSegment } from "./types"
 
 function segment(
@@ -36,74 +30,6 @@ const SEGMENTS: TranscriptSegment[] = [
     "Legal review, then the beta ships."
   ),
 ]
-
-describe("talkTime", () => {
-  it("totals speech per speaker", () => {
-    const slices = talkTime(SEGMENTS)
-    expect(slices).toHaveLength(2)
-    expect(slices[0]).toMatchObject({
-      speaker: "Speaker 1",
-      ms: 90_000,
-      turns: 2,
-    })
-    expect(slices[1]).toMatchObject({
-      speaker: "Speaker 2",
-      ms: 30_000,
-      turns: 1,
-    })
-  })
-
-  it("computes shares that add up to one", () => {
-    const slices = talkTime(SEGMENTS)
-    const total = slices.reduce((sum, slice) => sum + slice.percent, 0)
-    expect(total).toBeCloseTo(1, 5)
-    expect(slices[0].percent).toBeCloseTo(0.75, 5)
-  })
-
-  it("returns nothing for an empty transcript", () => {
-    expect(talkTime([])).toEqual([])
-  })
-})
-
-describe("paceSeries", () => {
-  it("counts words in each minute bucket", () => {
-    const series = paceSeries(SEGMENTS, 120_000)
-    expect(series).toHaveLength(2)
-    expect(series[0].wpm).toBe(14)
-    expect(series[1].wpm).toBe(6)
-  })
-
-  it("spreads a long line across the minutes it covers", () => {
-    // 120 words spoken evenly over two minutes is 60 wpm each minute, not a
-    // 120 spike in one bucket.
-    const words = Array.from({ length: 120 }, () => "word").join(" ")
-    const series = paceSeries(
-      [segment(0, 0, 120_000, "Speaker 1", words)],
-      120_000
-    )
-    expect(series).toEqual([
-      { minute: 0, wpm: 60 },
-      { minute: 1, wpm: 60 },
-    ])
-  })
-
-  it("always covers at least one minute", () => {
-    expect(paceSeries([], 0)).toEqual([{ minute: 0, wpm: 0 }])
-  })
-})
-
-describe("topWords", () => {
-  it("counts frequent words and drops stop words", () => {
-    const words = topWords(SEGMENTS)
-    expect(words[0]).toEqual({ word: "beta", count: 3 })
-    expect(words.map((entry) => entry.word)).toContain("legal")
-    expect(words.map((entry) => entry.word)).not.toContain("the")
-  })
-
-  it("respects the limit", () => {
-    expect(topWords(SEGMENTS, 1)).toHaveLength(1)
-  })
-})
 
 describe("flowGraph", () => {
   const items: MeetingItem[] = [

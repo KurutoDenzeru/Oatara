@@ -37,5 +37,12 @@ Azure Trusted Signing works too, but needs a different step shape
 
 ## Linux
 
+Linux release builds target x86_64 Ubuntu only.
+
 No signing step. `.deb` and `.rpm` packages ship unsigned. Add GPG
 package signing only if distribution channels require it.
+
+Windows and Linux signing needs a Windows or Linux runner.
+macOS cannot run `signtool` for Authenticode, and macOS cannot
+sign `.deb` or `.rpm` packages with the channels' expected keys.
+Cross-compile from macOS for testing only.

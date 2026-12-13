@@ -8,12 +8,13 @@ import { ChatPanel } from "@/components/chat-panel"
 import { CommandPalette } from "@/components/command-palette"
 import { DesktopRequired } from "@/components/desktop-required"
 import { MeetingsView } from "@/components/meetings-view"
-import { NotesView } from "@/components/notes-view"
+import { TrashView } from "@/components/trash-view"
 import { Onboarding } from "@/components/onboarding"
 import { RecordView } from "@/components/record-view"
 import { SettingsView } from "@/components/settings-view"
 import { ShortcutsDialog } from "@/components/shortcuts-dialog"
 import { Splash, markSplashPlayed, splashPlayed } from "@/components/splash"
+import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { useHotkeys } from "@/hooks/use-hotkeys"
 import { useQuery } from "@/hooks/use-query"
@@ -36,12 +37,46 @@ const MeetingView = lazy(() =>
 )
 
 export function App() {
-  return isDesktopShell() ? <DesktopApp /> : <DesktopRequired />
+  if (!isDesktopShell()) {
+    return <DesktopRequired />
+  }
+  return <DesktopApp />
+}
+
+/** Onboarding as a modal dialog over the main window. */
+function OnboardingDialog({
+  open,
+  onOpenChange,
+  settings,
+  languages,
+  onDone,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  settings: Settings
+  languages: Parameters<typeof Onboarding>[0]["languages"]
+  onDone: (next: Settings) => Promise<void>
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        overlayClassName="bg-black/40 backdrop-blur-md"
+        onPointerDownOutside={(event) => event.preventDefault()}
+        onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => event.preventDefault()}
+        className="overflow-hidden p-0 sm:max-w-2xl"
+      >
+        <Onboarding settings={settings} languages={languages} onDone={onDone} />
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 function DesktopApp() {
   const { t } = useTranslation()
   const [view, setView] = useState<View>({ name: "record" })
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [paletteOpen, setPaletteOpen] = useState(false)
   // Bumped when the backend settles a recording it recovered at launch, so
   // every list remounts and shows the new state.
@@ -53,21 +88,29 @@ function DesktopApp() {
   )
   // The intro covers the first paint, including the settings read.
   const [splash, setSplash] = useState(() => !splashPlayed())
+  const [forcedOnboardingOpen, setForcedOnboardingOpen] = useState(false)
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false)
+  useEffect(() => {
+    const unlisten = listen("onboarding:open", () => {
+      setForcedOnboardingOpen(true)
+      setOnboardingDismissed(false)
+    })
+    return () => {
+      void unlisten.then((stop) => stop())
+    }
+  }, [])
   // The dataset flag mirrors the derived material state below. The Go shell
   // sets the native backdrop at window creation, so no async accept step
   // gates the CSS fallback layering.
 
   const settings = useQuery(api.getSettings, [])
+  const onboardingOpen =
+    !onboardingDismissed &&
+    (forcedOnboardingOpen || (settings.data ? !settings.data.onboarded : false))
   const languages = useQuery(api.languages, [])
   const platform = useQuery(api.platform, [])
   const recording = useRecording()
   const os = platform.data
-  const windowStyle = settings.data?.windowStyle ?? "classic"
-  // Glass asks the OS for a material. Only macOS and Windows have one, so the
-  // setting falls back to the opaque surface elsewhere instead of a broken window.
-  const glassSupported = os === "macos" || os === "windows"
-  const materialEnabled = windowStyle === "glass" && glassSupported
-  const materialApplied = isDesktopShell() ? materialEnabled : false
   const accent = settings.data?.accent ?? "ink"
   const fontSize = settings.data?.fontSize ?? "default"
   const dyslexicFont = settings.data?.dyslexicFont ?? false
@@ -97,10 +140,6 @@ function DesktopApp() {
     root.dataset.contrast = highContrast ? "high" : "normal"
     root.dataset.motion = reduceMotion ? "reduce" : "full"
   }, [accent, fontSize, dyslexicFont, highContrast, reduceMotion])
-
-  useEffect(() => {
-    document.documentElement.dataset.material = materialApplied ? "on" : "off"
-  }, [materialApplied])
 
   useEffect(() => {
     if (!isDesktopShell()) {
@@ -190,9 +229,9 @@ function DesktopApp() {
       return
     }
     await saveSettings({ ...settings.data, onboarded: false })
+    setForcedOnboardingOpen(true)
+    setOnboardingDismissed(false)
   }, [saveSettings, settings.data])
-
-  const showOnboarding = Boolean(settings.data && !settings.data.onboarded)
 
   const handleMenu = useCallback(
     (id: string) => {
@@ -251,16 +290,27 @@ function DesktopApp() {
   }, [])
 
   useEffect(() => {
-    if (showOnboarding) {
-      return undefined
+    const unlisten = listen<{ title: string; body: string }>(
+      "notify",
+      (event) => {
+        toast(event.payload.title, {
+          description: event.payload.body || undefined,
+        })
+      }
+    )
+    return () => {
+      void unlisten.then((stop) => stop())
     }
+  }, [])
+
+  useEffect(() => {
     const unlisten = listen<string>("menu", (event) =>
       handleMenu(event.payload)
     )
     return () => {
       void unlisten.then((stop) => stop())
     }
-  }, [handleMenu, showOnboarding])
+  }, [handleMenu])
 
   useHotkeys(
     [
@@ -283,11 +333,6 @@ function DesktopApp() {
         combo: "mod+3",
         allowInInput: true,
         run: () => navigate({ name: "settings" }),
-      },
-      {
-        combo: "mod+4",
-        allowInInput: true,
-        run: () => navigate({ name: "notes" }),
       },
       {
         combo: "mod+5",
@@ -316,7 +361,7 @@ function DesktopApp() {
       },
       { combo: "mod+\\", allowInInput: true, run: toggleSidebar },
     ],
-    !showOnboarding
+    true
   )
 
   const splashLayer = splash ? (
@@ -328,25 +373,6 @@ function DesktopApp() {
     />
   ) : null
 
-  if (showOnboarding && settings.data) {
-    return (
-      <div className="relative flex h-svh w-full items-center justify-center overflow-hidden bg-background">
-        {splashLayer}
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(55%_55%_at_50%_0%,var(--accent),transparent_72%)] opacity-60"
-        />
-        <Onboarding
-          settings={settings.data}
-          languages={languages.data ?? []}
-          onDone={async (next) => {
-            await saveSettings(next)
-          }}
-        />
-      </div>
-    )
-  }
-
   return (
     <>
       {splashLayer}
@@ -356,8 +382,9 @@ function DesktopApp() {
         collapsed={collapsed}
         onToggleSidebar={toggleSidebar}
         onPalette={() => setPaletteOpen(true)}
-        material={materialApplied}
+        material={false}
         recordingActive={recording.status.active}
+        selectedIds={selectedIds}
       >
         <div key={dataVersion} className="contents">
           {settings.error ? (
@@ -379,9 +406,6 @@ function DesktopApp() {
             <RecordView
               settings={settings.data}
               recording={recording}
-              onSaved={(meetingId) =>
-                setView({ name: "meeting", id: meetingId })
-              }
               onSettings={saveSettings}
               onOpenMeeting={(id) => setView({ name: "meeting", id })}
               onOpenModels={() => {
@@ -403,6 +427,7 @@ function DesktopApp() {
               onOpen={(id) => setView({ name: "meeting", id })}
               onRecord={newRecording}
               folderId={view.folderId}
+              onCheckedChange={setSelectedIds}
             />
           ) : null}
 
@@ -419,12 +444,23 @@ function DesktopApp() {
                 meetingId={view.id}
                 languages={languages.data ?? []}
                 onBack={() => navigate({ name: "meetings" })}
+                onStopRecording={
+                  recording.status.active &&
+                  recording.status.meetingId === view.id
+                    ? () => void stopAndOpen()
+                    : undefined
+                }
+                recordingStatus={
+                  recording.status.active &&
+                  recording.status.meetingId === view.id
+                    ? recording.status
+                    : null
+                }
               />
             </Suspense>
           ) : null}
 
-          {settings.data && view.name === "notes" ? <NotesView /> : null}
-
+          {settings.data && view.name === "trash" ? <TrashView /> : null}
           {settings.data && view.name === "chat" ? (
             <div
               className={`animate-rise mx-auto flex h-full min-h-0 w-full flex-col px-6 py-8 ${
@@ -464,12 +500,20 @@ function DesktopApp() {
         onSetup={() => void runSetup()}
       />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-      {showOnboarding && settings.data ? (
-        <Onboarding
+      {settings.data && languages.data ? (
+        <OnboardingDialog
+          open={onboardingOpen}
+          onOpenChange={(open) => {
+            if (!open) {
+              setOnboardingDismissed(true)
+            }
+          }}
           settings={settings.data}
-          languages={languages.data ?? []}
+          languages={languages.data}
           onDone={async (next) => {
-            await saveSettings(next)
+            await api.saveSettings(next)
+            await api.completeOnboarding()
+            setOnboardingDismissed(true)
           }}
         />
       ) : null}

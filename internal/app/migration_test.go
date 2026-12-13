@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,7 +40,7 @@ func copyFileBytes(t *testing.T, src, dst string) {
 	}
 }
 
-// TestRealLibraryOpens verifies the Go store reads the Tauri-era library
+// TestRealLibraryOpens verifies the Go store reads the existing library
 // (schema, settings shape, models) from a copy of the real data folder.
 func TestRealLibraryOpens(t *testing.T) {
 	src := realLibraryDir(t)
@@ -166,15 +167,18 @@ func TestSemanticVectorsFixtureLoads(t *testing.T) {
 	dir := t.TempDir()
 	semantic := NewSemantic(dir)
 	if got := semantic.Size(); got != 0 {
-		t.Fatalf("empty index size = %d", got)
+		t.Fatalf("size without a database = %d, want 0", got)
 	}
 	fixture := `{"7":[0.1,0.2],"9":[0.3,0.4]}`
 	if err := os.WriteFile(filepath.Join(dir, "semantic.vectors.json"), []byte(fixture), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	restarted := NewSemantic(dir)
-	if got := restarted.Size(); got != 2 {
-		t.Fatalf("loaded index size = %d, want 2", got)
+	legacy := semantic.legacyVectors()
+	if len(legacy) != 2 {
+		t.Fatalf("legacy vectors = %d, want 2", len(legacy))
+	}
+	if math.Abs(float64(legacy[7][0]-0.1)) > 1e-6 {
+		t.Fatalf("legacy vector 7 = %v, want [0.1 0.2]", legacy[7])
 	}
 }
 

@@ -1,14 +1,12 @@
 package app
 
-// Semantic chunking and vector search math. Port of the pure parts of
-// src-tauri/src/semantic.rs: meeting chunking with overlap, timestamps, and
-// cosine ranking. The E5 embedder and its on-disk index land in the
-// embedding slice; search here runs over caller-supplied vectors.
+// Semantic chunking and vector search math: meeting chunking with overlap,
+// timestamps, and cosine similarity. Storage and ranking live in the
+// sqlite-vec backed service; this file keeps chunk shaping only.
 
 import (
 	"fmt"
 	"math"
-	"sort"
 	"strings"
 )
 
@@ -121,22 +119,4 @@ func CosineSimilarity(a, b []float32) float64 {
 type VectorHit struct {
 	ID         int64
 	Similarity float32
-}
-
-// SearchVectors ranks ids by cosine similarity to the query, best first.
-func SearchVectors(query []float32, vectors map[int64][]float32, count int) []VectorHit {
-	hits := []VectorHit{}
-	for id, vector := range vectors {
-		hits = append(hits, VectorHit{ID: id, Similarity: float32(CosineSimilarity(query, vector))})
-	}
-	sort.Slice(hits, func(i, j int) bool {
-		if hits[i].Similarity != hits[j].Similarity {
-			return hits[i].Similarity > hits[j].Similarity
-		}
-		return hits[i].ID < hits[j].ID
-	})
-	if count >= 0 && len(hits) > count {
-		hits = hits[:count]
-	}
-	return hits
 }

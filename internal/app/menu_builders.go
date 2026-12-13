@@ -77,6 +77,17 @@ func BuildAppMenu(onCommand MenuCommandSink) *application.Menu {
 	return root
 }
 
+// MinimalAppMenu holds only About and Quit. The shell uses it while
+// onboarding runs, so recording and navigation commands stay hidden.
+func MinimalAppMenu() *application.Menu {
+	root := application.NewMenu()
+	appMenu := root.AddSubmenu("Muesli")
+	appMenu.AddRole(application.About)
+	appMenu.AddSeparator()
+	appMenu.AddRole(application.Quit)
+	return root
+}
+
 // TrayMenu builds the tray menu. Stop is only enabled while recording.
 func TrayMenu(recording bool, onCommand MenuCommandSink) *application.Menu {
 	click := func(id string) func(*application.Context) {
@@ -88,7 +99,6 @@ func TrayMenu(recording bool, onCommand MenuCommandSink) *application.Menu {
 	}
 	menu := application.NewMenu()
 	menu.Add("Open Muesli").OnClick(click("open-app"))
-	menu.Add("Quick Panel").OnClick(click("panel"))
 	menu.AddSeparator()
 	menu.Add("New Recording").OnClick(click("new-recording"))
 	menu.Add("Stop Recording").OnClick(click("stop-recording")).SetEnabled(recording)

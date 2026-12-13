@@ -22,12 +22,8 @@ if [[ $(uname -m) == *x86_64* ]]; then
     # Run linuxdeploy to bundle the application
     ./linuxdeploy-x86_64.AppImage --appdir "${APP_DIR}" --output appimage
 else
-    # Download linuxdeploy and make it executable (arm64)
-    wget -q -4 -N https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-aarch64.AppImage
-    chmod +x linuxdeploy-aarch64.AppImage
-
-    # Run linuxdeploy to bundle the application (arm64)
-    ./linuxdeploy-aarch64.AppImage --appdir "${APP_DIR}" --output appimage
+    echo "Muesli Linux builds target x86_64 only. Detected: $(uname -m)" >&2
+    exit 1
 fi
 
 # Rename the generated AppImage

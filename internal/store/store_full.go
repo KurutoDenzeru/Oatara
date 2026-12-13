@@ -1,8 +1,7 @@
 package store
 
 // Remaining store methods: meeting setters, folder order, notes writes,
-// stats, search hits, unfinished list, and chat threads. Port of the
-// matching sections of src-tauri/src/store.rs.
+// stats, search hits, unfinished list, and chat threads.
 
 import (
 	"database/sql"
@@ -160,6 +159,12 @@ func (s *Store) SetLanguage(id, language string) error {
 // SetEnhancedSummary stores the Enhanced note variant.
 func (s *Store) SetEnhancedSummary(id, summary string) error {
 	_, err := s.db.Exec("UPDATE meetings SET enhanced_summary = ? WHERE id = ?", summary, id)
+	return err
+}
+
+// SetMeetingRecipe stores the template picked for one meeting.
+func (s *Store) SetMeetingRecipe(id string, recipeID *string) error {
+	_, err := s.db.Exec("UPDATE meetings SET recipe_id = ? WHERE id = ?", recipeID, id)
 	return err
 }
 

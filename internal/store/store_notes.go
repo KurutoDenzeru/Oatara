@@ -1,6 +1,6 @@
 package store
 
-// Standalone quick notes. Port of list_notes from src-tauri/src/store.rs.
+// Standalone quick notes.
 
 import "database/sql"
 
@@ -19,7 +19,34 @@ type Note struct {
 func (s *Store) ListNotes() ([]Note, error) {
 	rows, err := s.db.Query(`
 		SELECT id, title, body, created_at, updated_at, pinned, folder_id
-		FROM notes ORDER BY pinned DESC, updated_at DESC`)
+		FROM notes WHERE deleted_at IS NULL ORDER BY pinned DESC, updated_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Note{}
+	for rows.Next() {
+		var note Note
+		var pinned int64
+		var folderID sql.NullString
+		if err := rows.Scan(&note.ID, &note.Title, &note.Body, &note.CreatedAt, &note.UpdatedAt, &pinned, &folderID); err != nil {
+			return nil, err
+		}
+		note.Pinned = pinned != 0
+		note.FolderID = sqlNullStr(folderID)
+		out = append(out, note)
+	}
+	return out, rows.Err()
+}
+
+// SearchNotes returns notes matching a term in title or body.
+func (s *Store) SearchNotes(query string) ([]Note, error) {
+	needle := "%" + query + "%"
+	rows, err := s.db.Query(`
+		SELECT id, title, body, created_at, updated_at, pinned, folder_id
+		FROM notes
+		WHERE deleted_at IS NULL AND (title LIKE ?1 OR body LIKE ?1)
+		ORDER BY pinned DESC, updated_at DESC`, needle)
 	if err != nil {
 		return nil, err
 	}

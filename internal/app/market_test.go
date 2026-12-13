@@ -8,7 +8,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func hubModelFixture(tags []string, gated string) hubModel {
@@ -97,9 +100,9 @@ func TestMarketRunnableShapes(t *testing.T) {
 	if marketRunnable(nil) {
 		t.Fatal("empty accepted")
 	}
-	// Nested files never count toward the layout check.
-	if marketRunnable([]hubSibling{siblingFixture("sub/encoder.onnx"), siblingFixture("sub/decoder.onnx"), siblingFixture("sub/tokens.txt")}) {
-		t.Fatal("nested layout accepted")
+	// Nested ONNX exports count: the resolver scans one level down.
+	if !marketRunnable([]hubSibling{siblingFixture("onnx/encoder.onnx"), siblingFixture("onnx/decoder.onnx"), siblingFixture("onnx/tokens.txt")}) {
+		t.Fatal("nested onnx layout rejected")
 	}
 }
 
@@ -193,6 +196,129 @@ func TestFetchMarketFiltersAndSorts(t *testing.T) {
 	}
 	if len(models) != 1 || models[0].ID != "b/runnable" {
 		t.Fatalf("models = %+v", models)
+	}
+}
+
+func countingHubHandler(listCalls *atomic.Int32, fail *atomic.Bool) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/api/models/") && r.URL.Path != "/api/models":
+			w.WriteHeader(http.StatusNotFound)
+		case r.URL.Path == "/api/models":
+			listCalls.Add(1)
+			if fail.Load() {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			fmt.Fprint(w, `[
+				{"id":"b/runnable","downloads":9,"trendingScore":50,"tags":["license:apache-2.0"],"siblings":[{"rfilename":"encoder.onnx"},{"rfilename":"decoder.onnx"},{"rfilename":"tokens.txt"}]}
+			]`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+}
+
+func TestFetchMarketCachesAndForces(t *testing.T) {
+	var listCalls atomic.Int32
+	var fail atomic.Bool
+	root := pointHubAt(t, countingHubHandler(&listCalls, &fail))
+
+	first, err := FetchMarket(nil, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first) != 1 || first[0].ID != "b/runnable" {
+		t.Fatalf("first = %+v", first)
+	}
+	second, err := FetchMarket(nil, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(second) != 1 {
+		t.Fatalf("second = %+v", second)
+	}
+	if got := listCalls.Load(); got != 1 {
+		t.Fatalf("list calls after two fetches = %d, want 1", got)
+	}
+
+	if _, err := fetchMarketCached(nil, root, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := listCalls.Load(); got != 2 {
+		t.Fatalf("list calls after force = %d, want 2", got)
+	}
+
+	fail.Store(true)
+	stale, err := fetchMarketCached(nil, root, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stale) != 1 || stale[0].ID != "b/runnable" {
+		t.Fatalf("stale = %+v, want the cached model", stale)
+	}
+}
+
+func TestFetchMarketDiskCacheSurvivesMemoryClear(t *testing.T) {
+	var listCalls atomic.Int32
+	var fail atomic.Bool
+	root := pointHubAt(t, countingHubHandler(&listCalls, &fail))
+
+	if _, err := FetchMarket(nil, root); err != nil {
+		t.Fatal(err)
+	}
+	marketCacheState.Lock()
+	marketCacheState.mem = map[string]marketCacheEntry{}
+	marketCacheState.Unlock()
+
+	fail.Store(true)
+	models, err := FetchMarket(nil, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(models) != 1 || models[0].ID != "b/runnable" {
+		t.Fatalf("models = %+v", models)
+	}
+	if got := listCalls.Load(); got != 1 {
+		t.Fatalf("list calls = %d, want 1 (disk cache hit)", got)
+	}
+}
+
+func TestFetchMarketSharesInflightCall(t *testing.T) {
+	var listCalls atomic.Int32
+	var fail atomic.Bool
+	root := pointHubAt(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/models":
+			listCalls.Add(1)
+			time.Sleep(50 * time.Millisecond)
+			if fail.Load() {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			fmt.Fprint(w, `[{"id":"b/runnable","downloads":9,"tags":["license:apache-2.0"],"siblings":[{"rfilename":"encoder.onnx"},{"rfilename":"decoder.onnx"},{"rfilename":"tokens.txt"}]}]`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+
+	var wg sync.WaitGroup
+	errs := make([]error, 5)
+	for i := range errs {
+		wg.Add(1)
+		go func(slot int) {
+			defer wg.Done()
+			_, errs[slot] = FetchMarket(nil, root)
+		}(i)
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := listCalls.Load(); got != 1 {
+		t.Fatalf("list calls = %d, want 1 shared call", got)
 	}
 }
 

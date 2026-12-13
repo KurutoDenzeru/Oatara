@@ -137,7 +137,7 @@ export function ModelMark({
   ) {
     return <MaskedBrand url={BRAND_ICON_URLS.openai} className={className} />
   }
-  if (family === "cohere_transcribe") {
+  if (family === "cohere_transcribe" || family === "cohere_nano") {
     return <CohereMark className={className} />
   }
   return (
@@ -169,22 +169,19 @@ function MaskedBrand({ url, className }: { url: string; className?: string }) {
   )
 }
 
-/** Cohere mark: the official Hub organization avatar. */
+/** Cohere mark: three-dot glyph from the Cohere logo, drawn in currentColor. */
 function CohereMark({ className }: { className?: string }) {
   return (
-    <span
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
       aria-hidden
-      className={cn(
-        "inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted",
-        className
-      )}
+      className={cn("size-4 shrink-0", className)}
     >
-      <img
-        src="https://huggingface.co/api/avatars/CohereLabs"
-        alt=""
-        className="size-full object-cover"
-      />
-    </span>
+      <circle cx="6.5" cy="17.5" r="3.2" />
+      <circle cx="10.2" cy="9.9" r="3.8" />
+      <circle cx="17.6" cy="14.6" r="2.7" />
+    </svg>
   )
 }
 

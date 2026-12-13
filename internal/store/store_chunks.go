@@ -1,7 +1,6 @@
 package store
 
-// Chunk rows for semantic search. Port of the chunk methods in
-// src-tauri/src/store.rs.
+// Chunk rows for semantic search.
 
 import (
 	"database/sql"

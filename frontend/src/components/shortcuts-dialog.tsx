@@ -28,7 +28,6 @@ export function ShortcutsDialog({ open, onOpenChange }: ShortcutsDialogProps) {
         { keys: ["⌘", "1"], label: t("shortcuts.record") },
         { keys: ["⌘", "2"], label: t("shortcuts.meetings") },
         { keys: ["⌘", "3"], label: t("shortcuts.settings") },
-        { keys: ["⌘", "4"], label: t("shortcuts.notes") },
         { keys: ["⌘", "5"], label: t("shortcuts.chat") },
         { keys: ["⌘", "\\"], label: t("shortcuts.sidebar") },
         { keys: ["⌘", "/"], label: t("shortcuts.help") },

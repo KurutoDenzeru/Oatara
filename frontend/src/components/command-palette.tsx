@@ -5,7 +5,6 @@ import {
   Library,
   House,
   MessageSquare,
-  NotebookPen,
   PanelLeft,
   Settings2,
   Square,
@@ -109,14 +108,6 @@ export function CommandPalette({
               <Library className="size-3.5" strokeWidth={1.75} />
               {t("nav.meetings")}
               <CommandShortcut>⌘2</CommandShortcut>
-            </CommandItem>
-            <CommandItem
-              value="notes quick capture"
-              onSelect={() => go({ name: "notes" })}
-            >
-              <NotebookPen className="size-3.5" strokeWidth={1.75} />
-              {t("nav.notes")}
-              <CommandShortcut>⌘4</CommandShortcut>
             </CommandItem>
             <CommandItem
               value="chat ask anything"

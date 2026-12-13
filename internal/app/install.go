@@ -1,7 +1,7 @@
 package app
 
 // Model installation: download the official sherpa-onnx archive and extract
-// it. Port of src-tauri/src/stt/install.rs.
+// it.
 
 import (
 	"crypto/sha256"
@@ -97,7 +97,7 @@ func InstallFamily(family Family, modelsRoot string, onProgress func(downloaded,
 	if err := runTarExtract(archive, staging); err != nil {
 		os.RemoveAll(staging)
 		os.Remove(archive)
-		return "", fmt.Errorf("Cannot extract the %s archive", family.Label())
+		return "", fmt.Errorf("Cannot extract the %s archive: %w", family.Label(), err)
 	}
 	extracted, err := FindExtractedModel(staging, family)
 	if err != nil {
@@ -172,8 +172,19 @@ func archiveSHA256(path string) (string, error) {
 }
 
 func runTarExtract(archive, dest string) error {
-	cmd := exec.Command("tar", "-xjf", "--no-same-owner", "--no-same-permissions", archive, "-C", dest)
-	return cmd.Run()
+	cmd := exec.Command("tar", "-xjf", archive, "-C", dest)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		detail := strings.TrimSpace(string(out))
+		if detail == "" {
+			detail = err.Error()
+		}
+		if len(detail) > 300 {
+			detail = detail[len(detail)-300:]
+		}
+		return fmt.Errorf("tar extract failed: %s", detail)
+	}
+	return nil
 }
 
 // ArchiveEntriesInside reports true when every tar entry resolves inside

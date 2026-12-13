@@ -1,18 +1,12 @@
 package app
 
-// Save dialogs for text export, plus the notification passthrough.
-// Rust used blocking Tauri save dialogs; Wails prompts the same way.
+// Save dialogs for text export. Wails prompts for save destinations.
 
 import (
 	"fmt"
 	"os"
 	"strings"
 )
-
-// SendNotification posts one system notification.
-func (s *AppState) SendNotification(title, body string) {
-	s.notify(title, body)
-}
 
 func (s *AppState) saveDialog(filename, filterName, pattern string) (string, error) {
 	if s.Dialog == nil {
@@ -67,60 +61,58 @@ func (s *AppState) ExportMeetingCmd(id string) (*string, error) {
 	return &target, nil
 }
 
-// ExportNoteHtmlCmd exports one note as a standalone HTML page.
-func (s *AppState) ExportNoteHtmlCmd(id string) (*string, error) {
-	var note *Note
+// ExportMeetingsCsvCmd exports every meeting as CSV through a save dialog.
+func (s *AppState) ExportMeetingsCsvCmd() (*string, error) {
+	var details []MeetingDetail
 	err := s.withStore(func(st *Store) error {
-		notes, err := st.ListNotes()
+		items, err := st.ListMeetings("", nil)
 		if err != nil {
 			return err
 		}
-		for i := range notes {
-			if notes[i].ID == id {
-				note = &notes[i]
-				break
+		for _, item := range items {
+			loaded, err := st.Detail(item.ID)
+			if err != nil {
+				return err
 			}
+			details = append(details, loaded)
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	if note == nil {
-		return nil, fmt.Errorf("Note %s does not exist", id)
-	}
-	target, err := s.saveDialog(slugify(note.Title, "note")+".html", "Web page", "*.html")
+	target, err := s.saveDialog("muesli-meetings.csv", "CSV", "*.csv")
 	if err != nil {
 		return nil, err
 	}
 	if target == "" {
 		return nil, nil
 	}
-	if err := os.WriteFile(target, []byte(NoteHTML(*note)), 0o644); err != nil {
+	if err := os.WriteFile(target, []byte(MeetingsCSV(details)), 0o644); err != nil {
 		return nil, err
 	}
 	return &target, nil
 }
 
-// ExportMeetingHtmlCmd exports one meeting as a standalone HTML page.
-func (s *AppState) ExportMeetingHtmlCmd(id string) (*string, error) {
-	var detail MeetingDetail
+// ExportNotesCsvCmd exports every note as CSV through a save dialog.
+func (s *AppState) ExportNotesCsvCmd() (*string, error) {
+	var notes []Note
 	err := s.withStore(func(st *Store) error {
-		loaded, err := st.Detail(id)
-		detail = loaded
+		loaded, err := st.ListNotes()
+		notes = loaded
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-	target, err := s.saveDialog(slugify(detail.Title, "meeting")+".html", "Web page", "*.html")
+	target, err := s.saveDialog("muesli-notes.csv", "CSV", "*.csv")
 	if err != nil {
 		return nil, err
 	}
 	if target == "" {
 		return nil, nil
 	}
-	if err := os.WriteFile(target, []byte(MeetingHTML(detail)), 0o644); err != nil {
+	if err := os.WriteFile(target, []byte(NotesCSV(notes)), 0o644); err != nil {
 		return nil, err
 	}
 	return &target, nil

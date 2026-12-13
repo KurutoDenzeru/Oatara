@@ -2,10 +2,9 @@
 
 package audio
 
-// System audio capture on macOS through ScreenCaptureKit. Port of
-// src-tauri/src/audio/system.rs: audio-only SCStream, 48 kHz stereo,
-// downmixed to mono in the output handler. Screen Recording permission
-// covers the capture.
+// System audio capture on macOS through ScreenCaptureKit: audio-only
+// SCStream, 48 kHz stereo, downmixed to mono in the output handler.
+// Screen Recording permission covers the capture.
 
 /*
 #cgo CFLAGS: -x objective-c -fobjc-arc

@@ -45,7 +45,10 @@ func TestRealSherpaTranscribe(t *testing.T) {
 			t.Fatalf("resolve market %s: %v", entries[0], err)
 		}
 	}
-	wav := filepath.Join("third_party", "whisper.cpp", "samples", "jfk.wav")
+	wav := os.Getenv("MUESLI_TEST_WAV")
+	if wav == "" {
+		wav = filepath.Join("..", "..", "third_party", "whisper.cpp", "samples", "jfk.wav")
+	}
 	lang := os.Getenv("MUESLI_TEST_SHERPA_LANG")
 	if lang == "" {
 		lang = "en"
@@ -59,7 +62,11 @@ func TestRealSherpaTranscribe(t *testing.T) {
 	}
 	joined := strings.Join(segmentTexts(segments), " ")
 	t.Logf("transcript: %q", joined)
-	if !strings.Contains(strings.ToLower(joined), "fellow") {
+	expect := os.Getenv("MUESLI_TEST_EXPECT")
+	if expect == "" {
+		expect = "fellow"
+	}
+	if !strings.Contains(strings.ToLower(joined), strings.ToLower(expect)) {
 		t.Fatalf("unexpected transcript: %q", joined)
 	}
 }

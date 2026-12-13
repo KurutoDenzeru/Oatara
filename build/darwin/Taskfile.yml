@@ -57,6 +57,15 @@ tasks:
           install_name_tool -add_rpath @executable_path/../Frameworks \
             "{{.OUTPUT}}"
         fi
+      - |
+        # Sign the bare binary with the stable identity when present so TCC
+        # grants survive rebuilds; pin the identifier so bare runs share the
+        # bundle DR instead of a fresh adhoc cdhash every build.
+        if security find-identity -p codesigning 2>/dev/null | grep -q '"Muesli Local"'; then
+          codesign --force --sign "Muesli Local" --identifier com.muesli.app "{{.OUTPUT}}";
+        else
+          codesign --force --sign - --identifier com.muesli.app "{{.OUTPUT}}";
+        fi
     vars:
       BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED
         "true")}}-tags {{if eq .OBFUSCATED "true"}}wails_obfuscated{{if
@@ -204,8 +213,8 @@ tasks:
       # build:native env below), so the packaged app loads them from inside
       # the bundle on any machine. Universal builds copy host-arch only.
       - >-
-        cp "$(go env GOMODCACHE)/github.com/k2-fsa/sherpa-onnx-go-macos@$(go
-        list -m github.com/k2-fsa/sherpa-onnx-go-macos | awk '{print
+        cp "$(go env GOMODCACHE)/github.com/k2-fsa/sherpa-onnx-go-macos/v2@$(go
+        list -m github.com/k2-fsa/sherpa-onnx-go-macos/v2 | awk '{print
         $2}')/lib/$(uname -m | sed 's/arm64/aarch64/')-apple-darwin/"*.dylib
         "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Frameworks/"
       - chmod u+w "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Frameworks/"*.dylib
@@ -216,12 +225,19 @@ tasks:
       - task: '{{if eq OS "darwin"}}codesign:adhoc{{else}}codesign:skip{{end}}'
 
   codesign:adhoc:
-    summary: Ad-hoc signs the app bundle (macOS only)
+    summary: Signs with the stable Muesli Local identity when present, else ad-hoc (macOS only)
     internal: true
     cmds:
       - xattr -cr "{{.BIN_DIR}}/{{.APP_NAME}}.app"
-      - codesign --force --deep --sign - "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+      - >-
+        if security find-identity -p codesigning 2>/dev/null | grep -q '"Muesli Local"';
+        then codesign --force --deep --sign "Muesli Local" "{{.BIN_DIR}}/{{.APP_NAME}}.app";
+        else codesign --force --deep --sign - "{{.BIN_DIR}}/{{.APP_NAME}}.app"; fi
       - codesign --verify --deep --strict "{{.BIN_DIR}}/{{.APP_NAME}}.app"
+      - >-
+        if security find-identity -p codesigning 2>/dev/null | grep -q '"Muesli Local"';
+        then codesign --force --sign "Muesli Local" "{{.BIN_DIR}}/{{.APP_NAME}}";
+        else codesign --force --sign - "{{.BIN_DIR}}/{{.APP_NAME}}"; fi
 
   codesign:skip:
     summary: Skips codesigning when cross-compiling
@@ -245,7 +261,10 @@ tasks:
         cp "build/darwin/Info.dev.plist"
         "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/Info.plist"
       - xattr -cr "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"
-      - codesign --force --deep --sign - "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"
+      - >-
+        if security find-identity -p codesigning 2>/dev/null | grep -q '"Muesli Local"';
+        then codesign --force --deep --sign "Muesli Local" "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app";
+        else codesign --force --deep --sign - "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"; fi
       - codesign --verify --deep --strict "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"
       - '"{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS/{{.APP_NAME}}"'
 

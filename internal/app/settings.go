@@ -1,8 +1,6 @@
 package app
 
-// Settings port from src-tauri/src/settings.rs.
-// JSON shape matches the Rust file byte-for-byte at the field level.
-// Secrets move to the OS keychain. The webview holds SECRET_PRESERVE.
+// Settings persistence. Secrets move to the OS keychain.
 
 import (
 	"encoding/json"
@@ -23,6 +21,7 @@ type Recipe struct {
 	Name         string `json:"name"`
 	Instructions string `json:"instructions"`
 	Builtin      bool   `json:"builtin"`
+	Favorite     bool   `json:"favorite"`
 }
 
 type FavoriteModel struct {
@@ -63,11 +62,13 @@ type BackupSettings struct {
 	LastBackupDetail *string `json:"lastBackupDetail"`
 	Passphrase       string  `json:"passphrase"`
 	PassphraseHint   string  `json:"passphraseHint"`
+	Schedule         string  `json:"schedule"`
 }
 
 func defaultBackup() BackupSettings {
 	return BackupSettings{
 		Destination:  "folder",
+		Schedule:     "manual",
 		WebDAVPath:   "muesli",
 		S3Endpoint:   "https://s3.amazonaws.com",
 		S3Region:     "us-east-1",
@@ -101,7 +102,11 @@ type Settings struct {
 	ConsentSeen             bool             `json:"consentSeen"`
 	Onboarded               bool             `json:"onboarded"`
 	LiveTranscript          bool             `json:"liveTranscript"`
+	CaptureSharedScreens    bool             `json:"captureSharedScreens"`
+	CapturePausedApps       []string         `json:"capturePausedApps"`
 	Recipes                 []Recipe         `json:"recipes"`
+	DefaultRecipe           string           `json:"defaultRecipe"`
+	FavoriteRecipes         []string         `json:"favoriteRecipes"`
 	WindowStyle             string           `json:"windowStyle"`
 	Accent                  string           `json:"accent"`
 	FontSize                string           `json:"fontSize"`
@@ -141,6 +146,8 @@ func defaultSettings() Settings {
 		RecordMic:               true,
 		RecordSystem:            true,
 		LiveTranscript:          true,
+		CaptureSharedScreens:    true,
+		CapturePausedApps:       []string{},
 		Recipes:                 []Recipe{},
 		WindowStyle:             "glass",
 		Accent:                  "sage",

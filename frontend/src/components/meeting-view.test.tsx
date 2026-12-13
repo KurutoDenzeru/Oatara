@@ -1,8 +1,10 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { MeetingView } from "@/components/meeting-view"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { Toaster } from "sonner"
 import type { FamilyStatus, Language, MeetingDetail } from "@/lib/types"
 
 const mocks = vi.hoisted(() => ({
@@ -139,7 +141,12 @@ function setup(meeting = detail(), models: FamilyStatus[] = []) {
     answer: "You agreed to ship on Friday.",
     sources: [{ meetingId: "m1", title: "Q3 planning sync", startMs: null }],
   })
-  render(<MeetingView meetingId="m1" languages={LANGUAGES} onBack={vi.fn()} />)
+  render(
+    <TooltipProvider>
+      <MeetingView meetingId="m1" languages={LANGUAGES} onBack={vi.fn()} />
+      <Toaster />
+    </TooltipProvider>
+  )
 }
 
 describe("MeetingView", () => {
@@ -204,6 +211,7 @@ describe("MeetingView", () => {
         sizeBytes: 500_000_000,
         diskBytes: 500_000_000,
         languages: [],
+        engine: "GGML",
       },
     ])
     await screen.findByText("Your notes")
@@ -249,20 +257,14 @@ describe("MeetingView", () => {
     expect(await screen.findByText("Cannot reach Ollama")).toBeInTheDocument()
   })
 
-  it("jumps to the transcript when a timeline block is clicked", async () => {
+  it("renders no per-meeting insight charts", async () => {
     setup()
     await screen.findByText("Your notes")
-    const block = await screen.findByRole("button", {
-      name: "Legal needs a review.",
-    })
-    await userEvent.click(block)
 
-    // The transcript pane is always visible now; the click selects its row.
-    const pane = document.getElementById("meeting-pane")!
-    const row = within(pane)
-      .getByText("Legal needs a review.")
-      .closest("button")
-    expect(row?.className).toContain("bg-primary/15")
+    expect(screen.queryByText("Talk time")).toBeNull()
+    expect(screen.queryByText("Speaking pace")).toBeNull()
+    expect(screen.queryByText("Timeline")).toBeNull()
+    expect(screen.getByText("Insights")).toBeInTheDocument()
   })
 
   it("offers recovery when a recording never mixed", async () => {
@@ -287,6 +289,7 @@ describe("MeetingView", () => {
   it("renames speakers from the transcript", async () => {
     setup()
     await screen.findByText("Your notes")
+    await userEvent.click(screen.getByRole("tab", { name: /transcript/i }))
     await userEvent.click(screen.getByRole("button", { name: "Speakers" }))
 
     const input = await screen.findByRole("textbox", { name: "Speaker 1" })
@@ -321,6 +324,7 @@ describe("MeetingView", () => {
   it("searches the transcript", async () => {
     setup()
     await screen.findByText("Your notes")
+    await userEvent.click(screen.getByRole("tab", { name: /transcript/i }))
     await userEvent.type(screen.getByLabelText("Search transcript"), "legal")
     expect(await screen.findByText("Matches: 1")).toBeInTheDocument()
   })

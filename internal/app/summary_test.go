@@ -489,19 +489,7 @@ func TestMeetingChunksHeaderOnly(t *testing.T) {
 	}
 }
 
-func TestCosineSearchRanking(t *testing.T) {
-	vectors := map[int64][]float32{
-		1: {1, 0, 0},
-		2: {0, 1, 0},
-		3: {0.9, 0.1, 0},
-	}
-	hits := SearchVectors([]float32{1, 0, 0}, vectors, 2)
-	if len(hits) != 2 || hits[0].ID != 1 || hits[1].ID != 3 {
-		t.Fatalf("hits = %+v", hits)
-	}
-	if hits[0].Similarity < 0.99 {
-		t.Fatalf("top similarity = %v", hits[0].Similarity)
-	}
+func TestCosineSimilarityOrthogonal(t *testing.T) {
 	if got := CosineSimilarity([]float32{1, 0}, []float32{0, 1}); got != 0 {
 		t.Fatalf("orthogonal = %v", got)
 	}

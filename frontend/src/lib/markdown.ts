@@ -217,6 +217,11 @@ export function inlineToHtml(value: string): string {
   out = out.replace(/(^|[\s(])_([^_\n]+)_/g, "$1<em>$2</em>")
   out = out.replace(/~~([^~]+)~~/g, "<s>$1</s>")
   out = out.replace(
+    /!\[([^\]]*)\]\((\/note-assets\/[A-Za-z0-9._-]+)\)/g,
+    (_match, alt: string, src: string) =>
+      `<img src="${src}" alt="${alt.replace(/"/g, "&quot;")}">`
+  )
+  out = out.replace(
     /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
     // The URL already went through escapeText, so only a quote can break out.
     // It would close the attribute and install a handler in the editor DOM.

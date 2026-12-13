@@ -226,12 +226,16 @@ export class NewCalendarEvent {
  */
 export class Permissions {
     "screenRecording": boolean;
+    "microphone": boolean;
     "microphoneDevice": boolean;
 
     /** Creates a new Permissions instance. */
     constructor($$source: Partial<Permissions> = {}) {
         if (!("screenRecording" in $$source)) {
             this["screenRecording"] = false;
+        }
+        if (!("microphone" in $$source)) {
+            this["microphone"] = false;
         }
         if (!("microphoneDevice" in $$source)) {
             this["microphoneDevice"] = false;

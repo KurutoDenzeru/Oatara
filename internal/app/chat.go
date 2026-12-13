@@ -1,6 +1,6 @@
 package app
 
-// Context for questions about meetings. Port of src-tauri/src/chat.rs.
+// Context for questions about meetings.
 
 import (
 	"fmt"

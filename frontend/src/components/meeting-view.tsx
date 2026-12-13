@@ -1,19 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react"
 import {
   ArrowLeft,
   Check,
   ChevronDown,
   Download,
+  FileText,
   Mail,
   Loader2,
   MoreHorizontal,
-  PanelRightClose,
-  PanelRightOpen,
   Pencil,
   Quote,
+  RefreshCw,
   Search,
-  ShieldAlert,
   Sparkles,
+  Square,
   Trash2,
   Users,
   Wand2,
@@ -24,14 +31,19 @@ import { ActionFlow } from "@/components/action-flow"
 import { AudioPlayer } from "@/components/audio-player"
 import { MeetingAppMark } from "@/components/brand-icon"
 import { NoteBody } from "@/components/note-body"
-import { ChartGrid } from "@/components/charts"
 import { ShareMenu } from "@/components/share-menu"
 import { MetaDot, Section } from "@/components/page-header"
 import { StatusBadge } from "@/components/status-badge"
 import { RichNoteEditor } from "@/components/rich-note-editor"
 import { TranscriptView } from "@/components/transcript-view"
 import { StreamedText } from "@/components/ui/streamed-text"
-import { formatDate, formatLongDuration } from "@/lib/format"
+import { formatDate, formatLongDuration, formatTimestamp } from "@/lib/format"
+import {
+  bestSourceForParagraph,
+  splitParagraphs,
+  type SourceSegment,
+} from "@/lib/provenance"
+import { favoriteFirst, suggestRecipeId } from "@/lib/suggest-recipe"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -52,6 +64,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Combobox } from "@/components/ui/combobox"
 import {
   DropdownMenu,
@@ -75,6 +88,11 @@ import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { Progress } from "@/components/ui/progress"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { useHotkeys } from "@/hooks/use-hotkeys"
 import { useQuery } from "@/hooks/use-query"
 import { toast } from "sonner"
@@ -82,24 +100,79 @@ import { toast } from "sonner"
 import { api, events } from "@/lib/api"
 import { toastSuccessDelayed } from "@/lib/toast-delay"
 import { cn } from "@/lib/utils"
-import { paceSeries, talkTime } from "@/lib/analytics"
 import type {
   Folder,
   Family,
   Language,
+  RecordingStatus,
   TranscriptionProgress,
 } from "@/lib/types"
+import { LiveWaveform } from "@/components/ui/live-waveform"
+import { createFrameEmitter } from "@/lib/audio/frame-source"
+import type { VisualFrame } from "@/lib/audio/types"
+import { levelHistory, pushLevel } from "@/lib/level-history"
+
+function Tip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  )
+}
 
 interface MeetingViewProps {
+  recordingStatus?: RecordingStatus | null
   meetingId: string
   languages: Language[]
   onBack: () => void
+  onStopRecording?: () => void
+}
+
+function EnhancedSources({
+  source,
+  segments,
+  onJump,
+}: {
+  source: string
+  segments: SourceSegment[]
+  onJump: (index: number) => void
+}) {
+  const { t } = useTranslation()
+  const blocks = splitParagraphs(source)
+  return (
+    <div>
+      {blocks.map((block, i) => {
+        const seg = block.startsWith("#")
+          ? null
+          : bestSourceForParagraph(block, segments)
+        return (
+          <div key={i} className="group relative">
+            <NoteBody source={block} />
+            {seg ? (
+              <button
+                type="button"
+                onClick={() => onJump(seg.index)}
+                className="absolute top-0 right-0 rounded-full border border-border bg-background px-2 py-0.5 text-[11px] text-muted-foreground opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus:opacity-100"
+              >
+                {t("meeting.summarySource", {
+                  time: formatTimestamp(seg.startMs),
+                })}
+              </button>
+            ) : null}
+          </div>
+        )
+      })}
+    </div>
+  )
 }
 
 export function MeetingView({
   meetingId,
   languages,
   onBack,
+  onStopRecording,
+  recordingStatus,
 }: MeetingViewProps) {
   const processingToast = useRef(false)
   const { t, i18n } = useTranslation()
@@ -119,7 +192,6 @@ export function MeetingView({
   const [recovering, setRecovering] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [speakersOpen, setSpeakersOpen] = useState(false)
-  const [transcriptOpen, setTranscriptOpen] = useState(true)
   const [emailOpen, setEmailOpen] = useState(false)
   const [emailText, setEmailText] = useState("")
   const [emailBusy, setEmailBusy] = useState(false)
@@ -139,9 +211,51 @@ export function MeetingView({
   }, [meetingId, t])
   const headerRef = useRef<HTMLElement>(null)
   const [stuck, setStuck] = useState(false)
-  const [variant, setVariant] = useState<"default" | "enhanced">("default")
+  const [variant, setVariant] = useState<"default" | "enhanced" | "transcript">(
+    "default"
+  )
+  const tabRef = useRef(variant)
   const [liveEnhanced, setLiveEnhanced] = useState("")
   const liveEnhancedMeeting = useRef<string | null>(null)
+  const [reviseText, setReviseText] = useState("")
+  const [lastRecipeId, setLastRecipeId] = useState<string | undefined>(
+    undefined
+  )
+  const [revising, setRevising] = useState(false)
+  const [summaryReviseText, setSummaryReviseText] = useState("")
+  const [lastEdit, setLastEdit] = useState<{
+    kind: "summary" | "enhanced" | "notes"
+    previous: string
+    next: string
+    undone: boolean
+  } | null>(null)
+  const [passageEdit, setPassageEdit] = useState<{
+    kind: "summary" | "enhanced" | "notes"
+    text: string
+  } | null>(null)
+  const [passageInstruction, setPassageInstruction] = useState("")
+  const jumpToSegment = useCallback((index: number) => {
+    setSelected(index)
+    setVariant("transcript")
+    requestAnimationFrame(() => {
+      document
+        .getElementById("meeting-pane")
+        ?.scrollIntoView?.({ behavior: "smooth", block: "start" })
+    })
+  }, [])
+
+  useEffect(() => {
+    tabRef.current = variant
+  }, [variant])
+  useEffect(() => {
+    const live =
+      meeting.data?.status === "recording" ||
+      meeting.data?.status === "transcribing"
+    if (live && tabRef.current === "default") {
+      setVariant("transcript")
+      tabRef.current = "transcript"
+    }
+  }, [meeting.data?.status])
   const [notesDraft, setNotesDraft] = useState<string | null>(null)
   const [notesSaved, setNotesSaved] = useState(false)
   const notesTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
@@ -161,8 +275,12 @@ export function MeetingView({
     []
   )
   const folders = useQuery(api.folders, [meetingId])
-  const audioPath = useQuery(() => api.meetingAudio(meetingId), [meetingId])
   const models = useQuery(api.models, [])
+  const recipes = useQuery(api.recipes, [])
+  const sortedRecipes = useMemo(
+    () => favoriteFirst(recipes.data ?? []),
+    [recipes.data]
+  )
 
   useEffect(() => {
     const unlisten = events.transcriptionProgress((payload) => {
@@ -228,6 +346,101 @@ export function MeetingView({
   }, [meetingId, reloadMeeting])
 
   const detail = meeting.data
+  const suggestedId = detail
+    ? suggestRecipeId(detail.title, recipes.data ?? [])
+    : null
+  const suggestedRecipe = suggestedId
+    ? (recipes.data ?? []).find((recipe) => recipe.id === suggestedId)
+    : undefined
+  const runRevise = useCallback(
+    async (
+      kind: "summary" | "enhanced" | "notes",
+      instruction: string,
+      passage: string = ""
+    ) => {
+      if (!detail) {
+        return
+      }
+      const previous =
+        kind === "summary"
+          ? (detail.summary ?? "")
+          : kind === "enhanced"
+            ? (detail.enhancedSummary ?? "")
+            : (notesDraft ?? detail.userNotes)
+      if (!previous.trim()) {
+        toast.error(t("meeting.reviseFailed"))
+        return
+      }
+      setRevising(true)
+      if (kind === "enhanced") {
+        setVariant("enhanced")
+        liveEnhancedMeeting.current = meetingId
+        setLiveEnhanced("")
+      }
+      try {
+        const updated =
+          kind === "enhanced"
+            ? await api.reviseEnhanced(meetingId, instruction, passage)
+            : kind === "summary"
+              ? await api.reviseSummary(meetingId, instruction, passage)
+              : await api.reviseNotes(meetingId, instruction, passage)
+        const next =
+          kind === "enhanced"
+            ? (updated.enhancedSummary ?? "")
+            : kind === "summary"
+              ? (updated.summary ?? "")
+              : updated.userNotes
+        setMeetingData(updated)
+        setLastEdit({ kind, previous, next, undone: false })
+        if (kind === "notes") {
+          setNotesDraft(null)
+        }
+        toast.success(t("meeting.notesWritten"))
+      } catch (err) {
+        toast.error(t("meeting.reviseFailed"), {
+          description: String(err),
+        })
+      } finally {
+        setRevising(false)
+        if (kind === "enhanced") {
+          setLiveEnhanced("")
+        }
+      }
+    },
+    [detail, meetingId, notesDraft, t]
+  )
+  const applyLastEdit = useCallback(
+    async (direction: "undo" | "redo") => {
+      if (!lastEdit) {
+        return
+      }
+      const value = direction === "undo" ? lastEdit.previous : lastEdit.next
+      const { kind } = lastEdit
+      try {
+        if (kind === "summary") {
+          await api.setMeetingSummary(meetingId, value)
+        } else if (kind === "enhanced") {
+          await api.setEnhancedSummary(meetingId, value)
+        } else {
+          await api.setMeetingNotes(meetingId, value)
+          setNotesDraft(null)
+        }
+        setLastEdit({ ...lastEdit, undone: direction === "undo" })
+        reloadMeeting()
+      } catch (err) {
+        toast.error(t("meeting.reviseFailed"), {
+          description: String(err),
+        })
+      }
+    },
+    [lastEdit, meetingId, reloadMeeting, t]
+  )
+  const capturePassage = (kind: "summary" | "enhanced" | "notes") => () => {
+    const text = window.getSelection()?.toString().trim() ?? ""
+    if (text.length >= 8) {
+      setPassageEdit({ kind, text })
+    }
+  }
 
   const [enhancedSeenFor, setEnhancedSeenFor] = useState<string | null>(null)
   if (detail?.enhancedSummary && enhancedSeenFor !== meetingId) {
@@ -325,16 +538,6 @@ export function MeetingView({
     }
   }, [detail])
 
-  const analytics = useMemo(() => {
-    if (!detail) {
-      return null
-    }
-    return {
-      slices: talkTime(display.segments),
-      pace: paceSeries(display.segments, detail.durationMs),
-    }
-  }, [detail, display.segments])
-
   const installedFamilies = (models.data ?? []).filter(
     (model) => model.installed
   )
@@ -346,6 +549,9 @@ export function MeetingView({
       family?: Family | null
     ) => {
       setPending(kind)
+      if (recipeId) {
+        setLastRecipeId(recipeId)
+      }
       setActionError(null)
       if (kind === "enhance") {
         setVariant("enhanced")
@@ -479,6 +685,44 @@ export function MeetingView({
     segmentCount > 0
   )
 
+  const micVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
+  const systemVisual = useMemo(() => createFrameEmitter<VisualFrame>(), [])
+  const micHistory = useRef(levelHistory())
+  const systemHistory = useRef(levelHistory())
+  useEffect(() => {
+    if (!recordingStatus?.active) {
+      return
+    }
+    pushLevel(micHistory.current, recordingStatus.micLevel, micVisual, 800)
+    pushLevel(
+      systemHistory.current,
+      recordingStatus.systemLevel,
+      systemVisual,
+      800
+    )
+  }, [recordingStatus, micVisual, systemVisual])
+  const shownErrorRef = useRef<string | null>(null)
+  useEffect(() => {
+    const message = actionError ?? detail?.error ?? null
+    const audioMissing =
+      !message &&
+      detail &&
+      !detail.audioPresent &&
+      !detail.canRecover &&
+      detail.segments.length === 0 &&
+      detail.status !== "recording"
+        ? t("meeting.audioMissing")
+        : null
+    const shown = message ?? audioMissing
+    if (shown && shownErrorRef.current !== shown) {
+      shownErrorRef.current = shown
+      toast.error(message ? t("status.failed") : shown, {
+        id: `meeting-error-${meetingId}`,
+        description: message ?? undefined,
+        duration: Infinity,
+      })
+    }
+  }, [actionError, detail, meetingId, t])
   if (meeting.error) {
     return (
       <div className="mx-auto w-full max-w-3xl p-6">
@@ -511,6 +755,104 @@ export function MeetingView({
     progress && progress.total > 0
       ? Math.round((progress.done / progress.total) * 100)
       : 0
+
+  const detailLive =
+    detail.status === "recording" || detail.status === "transcribing"
+  const elapsedMs = recordingStatus?.elapsedMs ?? 0
+  const transcriptPanel = (
+    <section id="meeting-pane">
+      <div className="flex items-center justify-between gap-3 border-b border-border/70 pb-2">
+        <p className="flex items-center gap-2 text-sm font-medium">
+          {t("meeting.transcript")}
+          {detail.segments.length > 0 ? (
+            <Badge variant="outline" className="text-2xs tabular-nums">
+              {detail.segments.length}
+            </Badge>
+          ) : null}
+        </p>
+        <Tip label={t("meeting.speakers")}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setSpeakersOpen(true)}
+          >
+            <Users className="size-3.5" strokeWidth={1.75} />
+            {t("meeting.speakers")}
+          </Button>
+        </Tip>
+      </div>
+      {detail.segments.length > 0 ? (
+        <>
+          <div className="mt-3 flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                ref={transcriptSearch}
+                value={transcriptQuery}
+                onChange={(event) => setTranscriptQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault()
+                    stepMatch(event.shiftKey ? -1 : 1)
+                  }
+                }}
+                placeholder={t("meeting.searchTranscript")}
+                aria-label={t("meeting.searchTranscript")}
+                className="h-8 ps-8 text-xs"
+              />
+            </div>
+            {transcriptQuery.trim() ? (
+              <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
+                {t("meeting.matches", {
+                  count: matchIndexes.length,
+                })}
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-2 flex items-center gap-1.5 text-2xs text-muted-foreground">
+            <KbdGroup>
+              <Kbd>J</Kbd>
+              <Kbd>K</Kbd>
+            </KbdGroup>
+            {t("meeting.transcriptHint")}
+          </p>
+          <div className="mt-3 max-h-[min(640px,calc(100svh-300px))] overflow-y-auto pe-1">
+            <TranscriptView
+              segments={display.segments}
+              selected={selected}
+              activeIndex={
+                playing && activeIndex >= 0
+                  ? activeIndex
+                  : playMs > 0 && activeIndex >= 0
+                    ? activeIndex
+                    : selected
+              }
+              onSelect={setSelected}
+              query={transcriptQuery}
+            />
+          </div>
+        </>
+      ) : (
+        <div className="mt-4 space-y-3" aria-busy={detailLive}>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="flex gap-3">
+              <Skeleton className="h-3 w-8 shrink-0" />
+              <div className="flex-1 space-y-1.5">
+                <Skeleton className="h-3 w-20" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-2/3" />
+              </div>
+            </div>
+          ))}
+          <p className="text-2xs text-muted-foreground">
+            {detailLive
+              ? t("meeting.transcriptListening")
+              : t("meeting.transcriptEmpty")}
+          </p>
+        </div>
+      )}
+    </section>
+  )
 
   return (
     <div className="animate-rise mx-auto flex w-full max-w-6xl flex-col gap-6 px-6 py-8">
@@ -603,16 +945,18 @@ export function MeetingView({
                     : t("meeting.transcribe")}
                 </Button>
                 <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      size="sm"
-                      className="px-1.5"
-                      disabled={busy || pending === "export" || transcribing}
-                      aria-label={t("meeting.transcribeModel")}
-                    >
-                      <ChevronDown className="size-3.5" strokeWidth={2} />
-                    </Button>
-                  </DropdownMenuTrigger>
+                  <Tip label={t("meeting.transcribeModel")}>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size="sm"
+                        className="px-1.5"
+                        disabled={busy || pending === "export" || transcribing}
+                        aria-label={t("meeting.transcribeModel")}
+                      >
+                        <ChevronDown className="size-3.5" strokeWidth={2} />
+                      </Button>
+                    </DropdownMenuTrigger>
+                  </Tip>
                   <DropdownMenuContent align="end" className="min-w-56">
                     <DropdownMenuItem
                       disabled={busy || transcribing}
@@ -635,56 +979,85 @@ export function MeetingView({
                 </DropdownMenu>
               </ButtonGroup>
             ) : (
-              <Button
-                title={
-                  detail.summary ? t("meeting.writeNotesAgain") : undefined
-                }
-                size="sm"
-                variant={detail.summary ? "outline" : "default"}
-                disabled={busy || pending === "enhance" || summarizing}
-                onClick={() => void run("summarize")}
-              >
-                <Sparkles className="size-3.5" strokeWidth={1.75} />
-                {pending === "summarize"
-                  ? t("meeting.summarizing")
-                  : t("meeting.writeNotes")}
-              </Button>
-            )}
-            {detail.segments.length > 0 && !transcriptOpen ? (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title={t("meeting.showTranscript")}
-                aria-label={t("meeting.showTranscript")}
-                aria-expanded={false}
-                onClick={() => setTranscriptOpen(true)}
-              >
-                <PanelRightOpen className="size-3.5" strokeWidth={1.75} />
-              </Button>
-            ) : null}
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!detail.summary}
-              onClick={() => void openEmailDraft()}
-            >
-              <Mail className="size-3.5" strokeWidth={1.75} />
-              <span className="hidden md:inline">
-                {t("meeting.draftEmail")}
-              </span>
-            </Button>
-            <ShareMenu target={{ kind: "meeting", id: meetingId }} />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
+              <ButtonGroup>
                 <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("meeting.more")}
+                  title={
+                    detail.summary ? t("meeting.writeNotesAgain") : undefined
+                  }
+                  size="sm"
+                  variant={detail.summary ? "outline" : "default"}
+                  disabled={busy || pending === "enhance" || summarizing}
+                  onClick={() => void run("summarize")}
                 >
-                  <MoreHorizontal className="size-4" strokeWidth={1.75} />
+                  <Sparkles className="size-3.5" strokeWidth={1.75} />
+                  {pending === "summarize"
+                    ? t("meeting.summarizing")
+                    : t("meeting.writeNotes")}
                 </Button>
-              </DropdownMenuTrigger>
+                <DropdownMenu>
+                  <Tip label={t("meeting.chooseTemplate")}>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="px-1.5"
+                        disabled={busy || pending === "enhance" || summarizing}
+                        aria-label={t("meeting.chooseTemplate")}
+                      >
+                        <ChevronDown className="size-3.5" strokeWidth={2} />
+                      </Button>
+                    </DropdownMenuTrigger>
+                  </Tip>
+                  <DropdownMenuContent align="end" className="min-w-56">
+                    {suggestedRecipe ? (
+                      <>
+                        <DropdownMenuItem
+                          disabled={busy}
+                          onSelect={() =>
+                            void run("summarize", suggestedRecipe.id)
+                          }
+                        >
+                          <Sparkles className="size-3.5" strokeWidth={1.75} />
+                          {t("meeting.suggestedTemplate", {
+                            name: suggestedRecipe.name,
+                          })}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                      </>
+                    ) : null}
+                    {sortedRecipes.map((recipe) => (
+                      <DropdownMenuItem
+                        key={recipe.id}
+                        disabled={busy}
+                        onSelect={() => void run("summarize", recipe.id)}
+                      >
+                        {recipe.name}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </ButtonGroup>
+            )}
+            <DropdownMenu>
+              <Tip label={t("meeting.more")}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t("meeting.more")}
+                  >
+                    <MoreHorizontal className="size-4" strokeWidth={1.75} />
+                  </Button>
+                </DropdownMenuTrigger>
+              </Tip>
               <DropdownMenuContent align="end" className="min-w-52">
+                <DropdownMenuItem
+                  disabled={!detail.summary}
+                  onSelect={() => void openEmailDraft()}
+                >
+                  <Mail className="size-3.5" strokeWidth={1.75} />
+                  {t("meeting.draftEmail")}
+                </DropdownMenuItem>
                 {detail.segments.length > 0 ? (
                   <DropdownMenuItem
                     disabled={busy}
@@ -711,6 +1084,7 @@ export function MeetingView({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+            <ShareMenu target={{ kind: "meeting", id: meetingId }} />
           </div>
         </div>
       </header>
@@ -751,14 +1125,6 @@ export function MeetingView({
         </Alert>
       ) : null}
 
-      {actionError || detail.error ? (
-        <Alert variant="destructive">
-          <ShieldAlert />
-          <AlertTitle>{t("status.failed")}</AlertTitle>
-          <AlertDescription>{actionError ?? detail.error}</AlertDescription>
-        </Alert>
-      ) : null}
-
       {detail.canRecover ? (
         <div className="space-y-2 rounded-xl border border-border/70 bg-muted/40 p-4">
           <p className="text-sm font-medium">{t("meeting.recoverTitle")}</p>
@@ -776,24 +1142,8 @@ export function MeetingView({
         </div>
       ) : null}
 
-      {!detail.audioPresent &&
-      !detail.canRecover &&
-      detail.segments.length === 0 ? (
-        <Alert variant="destructive">
-          <AlertTitle>{t("meeting.audioMissing")}</AlertTitle>
-        </Alert>
-      ) : null}
-
-      <div
-        className={cn(
-          "grid gap-10",
-          // A closed transcript gives the notes the full width.
-          transcriptOpen && detail.segments.length > 0
-            ? "xl:grid-cols-[minmax(0,1fr)_400px]"
-            : ""
-        )}
-      >
-        <div className="space-y-8">
+      <div>
+        <div className="flex flex-col gap-8">
           {detail.segments.length > 0 ? (
             <div className="flex flex-wrap items-center gap-2">
               <div className="min-w-0 flex-1">
@@ -809,41 +1159,87 @@ export function MeetingView({
               </div>
             </div>
           ) : null}
-          <Section
-            title={t("meeting.userNotes")}
-            actions={
-              notesSaved ? (
-                <span className="animate-rise flex items-center gap-1 text-2xs text-success">
-                  <Check className="size-3" strokeWidth={2.5} />
-                  {t("meeting.notesSaved")}
+          <div className={detailLive ? "order-last" : undefined}>
+            <Section
+              title={t("meeting.userNotes")}
+              actions={
+                <span className="flex items-center gap-2">
+                  {notesSaved ? (
+                    <span className="animate-rise flex items-center gap-1 text-2xs text-success">
+                      <Check className="size-3" strokeWidth={2.5} />
+                      {t("meeting.notesSaved")}
+                    </span>
+                  ) : null}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={revising}
+                    onClick={() => {
+                      const instruction = window
+                        .prompt(t("meeting.revisePlaceholder"))
+                        ?.trim()
+                      if (instruction) {
+                        void runRevise("notes", instruction)
+                      }
+                    }}
+                  >
+                    <Wand2 className="size-3.5" strokeWidth={1.75} />
+                    {t("meeting.reviseButton")}
+                  </Button>
                 </span>
-              ) : null
-            }
-          >
-            <div
-              className={cn(
-                "rounded-xl border border-border/70 bg-card/30",
-                transcriptOpen ? "max-w-[72ch]" : "max-w-none"
-              )}
+              }
             >
-              <RichNoteEditor
-                value={notesDraft ?? detail.userNotes}
-                onChange={(markdown) => {
-                  setNotesDraft(markdown)
-                  // The badge means "this text is on disk", so typing clears it
-                  // until the next write lands.
-                  setNotesSaved(false)
-                  pendingNotes.current = { id: meetingId, text: markdown }
-                  clearTimeout(notesTimer.current)
-                  notesTimer.current = setTimeout(() => {
+              <div
+                className="rounded-xl border border-border/70 bg-card/30"
+                onMouseUp={capturePassage("notes")}
+              >
+                <RichNoteEditor
+                  value={notesDraft ?? detail.userNotes}
+                  onChange={(markdown) => {
+                    setNotesDraft(markdown)
+                    // The badge means "this text is on disk", so typing clears it
+                    // until the next write lands.
+                    setNotesSaved(false)
+                    pendingNotes.current = { id: meetingId, text: markdown }
+                    clearTimeout(notesTimer.current)
+                    notesTimer.current = setTimeout(() => {
+                      void api
+                        .setMeetingNotes(meetingId, markdown)
+                        .then(() => {
+                          pendingNotes.current = null
+                          setNotesSaved(true)
+                          toastSuccessDelayed(t("meeting.notesSaved"), {
+                            id: "meeting-notes-saved",
+                          })
+                          reloadMeeting()
+                        })
+                        .catch((failure) => {
+                          setNotesSaved(false)
+                          toast.error(t("settings.saveFailed"), {
+                            description: String(failure),
+                          })
+                        })
+                    }, 800)
+                  }}
+                  placeholder={t("meeting.userNotesPlaceholder")}
+                  slashTemplates={sortedRecipes}
+                  onSlashTemplate={(recipeId) => {
                     void api
-                      .setMeetingNotes(meetingId, markdown)
+                      .setMeetingRecipe(meetingId, recipeId)
+                      .catch(() => {})
+                  }}
+                  onBlur={() => {
+                    // Blur is the common exit, so flush here too.
+                    const pending = pendingNotes.current
+                    if (!pending) {
+                      return
+                    }
+                    clearTimeout(notesTimer.current)
+                    void api
+                      .setMeetingNotes(pending.id, pending.text)
                       .then(() => {
                         pendingNotes.current = null
                         setNotesSaved(true)
-                        toastSuccessDelayed(t("meeting.notesSaved"), {
-                          id: "meeting-notes-saved",
-                        })
                         reloadMeeting()
                       })
                       .catch((failure) => {
@@ -852,36 +1248,13 @@ export function MeetingView({
                           description: String(failure),
                         })
                       })
-                  }, 800)
-                }}
-                placeholder={t("meeting.userNotesPlaceholder")}
-                onBlur={() => {
-                  // Blur is the common exit, so flush here too.
-                  const pending = pendingNotes.current
-                  if (!pending) {
-                    return
-                  }
-                  clearTimeout(notesTimer.current)
-                  void api
-                    .setMeetingNotes(pending.id, pending.text)
-                    .then(() => {
-                      pendingNotes.current = null
-                      setNotesSaved(true)
-                      reloadMeeting()
-                    })
-                    .catch((failure) => {
-                      setNotesSaved(false)
-                      toast.error(t("settings.saveFailed"), {
-                        description: String(failure),
-                      })
-                    })
-                }}
-                className="rich-editor min-h-24 px-4 py-3 text-sm outline-none"
-              />
-            </div>
-          </Section>
-
-          {detail.segments.length === 0 ? (
+                  }}
+                  className="rich-editor min-h-24 px-4 py-3 text-sm outline-none"
+                />
+              </div>
+            </Section>
+          </div>
+          {detail.segments.length === 0 && variant !== "transcript" ? (
             <Section title={t("meeting.results")}>
               <div className="flex max-w-[68ch] flex-col items-start gap-3 rounded-xl border border-dashed border-border/70 bg-muted/20 px-5 py-6">
                 <span className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -902,264 +1275,372 @@ export function MeetingView({
             </Section>
           ) : (
             <>
-              <Section
-                title={t("meeting.summary")}
-                actions={
-                  detail.summary ? (
-                    <Tabs
-                      value={variant}
-                      onValueChange={(value) =>
-                        setVariant(value as "default" | "enhanced")
-                      }
-                    >
-                      <TabsList>
-                        <TabsTrigger value="default">
-                          {t("meeting.variantDefault")}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="flex items-center gap-1">
+                  {detail.enhancedSummary ? (
+                    <Tip label={t("meeting.regenerate")}>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t("meeting.regenerate")}
+                        disabled={pending === "enhance"}
+                        onClick={() => void run("enhance", lastRecipeId)}
+                      >
+                        <RefreshCw className="size-3.5" strokeWidth={1.75} />
+                      </Button>
+                    </Tip>
+                  ) : null}
+                  <Tabs
+                    value={variant}
+                    onValueChange={(value) =>
+                      setVariant(value as "default" | "enhanced" | "transcript")
+                    }
+                  >
+                    <TabsList>
+                      <Tip label={t("meeting.variantDefault")}>
+                        <TabsTrigger
+                          value="default"
+                          className={cn(
+                            variant === "default" &&
+                              "bg-primary text-primary-foreground! shadow-sm hover:text-primary-foreground!"
+                          )}
+                          aria-label={t("meeting.variantDefault")}
+                        >
+                          <FileText className="size-3.5" strokeWidth={1.75} />
+                          {variant === "default" ? (
+                            <span>{t("meeting.variantDefault")}</span>
+                          ) : null}
                         </TabsTrigger>
-                        <TabsTrigger value="enhanced">
-                          {t("meeting.variantEnhanced")}
+                      </Tip>
+                      <Tip label={t("meeting.transcript")}>
+                        <TabsTrigger
+                          value="transcript"
+                          className={cn(
+                            variant === "transcript" &&
+                              "bg-primary text-primary-foreground! shadow-sm hover:text-primary-foreground!"
+                          )}
+                          aria-label={t("meeting.transcript")}
+                        >
+                          <Quote className="size-3.5" strokeWidth={1.75} />
+                          {variant === "transcript" ? (
+                            <span>{t("meeting.transcript")}</span>
+                          ) : null}
                         </TabsTrigger>
-                      </TabsList>
-                    </Tabs>
-                  ) : null
-                }
-              >
-                {variant === "enhanced" ? (
-                  liveEnhanced ? (
-                    <div className="text-sm leading-relaxed">
-                      <NoteBody source={liveEnhanced} />
-                    </div>
-                  ) : detail.enhancedSummary ? (
-                    <div className="text-sm leading-relaxed">
-                      <NoteBody source={detail.enhancedSummary} />
-                    </div>
+                      </Tip>
+                      <Tip label={t("meeting.variantEnhanced")}>
+                        <TabsTrigger
+                          value="enhanced"
+                          className={cn(
+                            variant === "enhanced" &&
+                              "bg-primary text-primary-foreground! shadow-sm hover:text-primary-foreground!"
+                          )}
+                          aria-label={t("meeting.variantEnhanced")}
+                        >
+                          <Sparkles className="size-3.5" strokeWidth={1.75} />
+                          {variant === "enhanced" ? (
+                            <span>{t("meeting.variantEnhanced")}</span>
+                          ) : null}
+                        </TabsTrigger>
+                      </Tip>
+                    </TabsList>
+                  </Tabs>
+                </span>
+                {detail.status === "recording" && onStopRecording ? (
+                  <div className="flex items-center gap-2">
+                    <LiveWaveform
+                      aria-label={t("record.mic")}
+                      className="h-5 w-20"
+                      mode="scrolling"
+                      source={micVisual}
+                    />
+                    <span className="font-mono text-sm tabular-nums">
+                      {formatTimestamp(elapsedMs)}
+                    </span>
+                    <Tip label={t("record.stop")}>
+                      <Button
+                        size="icon-sm"
+                        variant="destructive"
+                        aria-label={t("record.stop")}
+                        onClick={onStopRecording}
+                      >
+                        <Square className="size-3.5" strokeWidth={2} />
+                      </Button>
+                    </Tip>
+                  </div>
+                ) : null}
+              </div>
+              {variant === "transcript" ? (
+                transcriptPanel
+              ) : (
+                <Section title={t("meeting.summary")}>
+                  {variant === "enhanced" ? (
+                    liveEnhanced ? (
+                      <div className="text-sm leading-relaxed">
+                        <NoteBody source={liveEnhanced} />
+                      </div>
+                    ) : detail.enhancedSummary ? (
+                      <div
+                        className="text-sm leading-relaxed"
+                        onMouseUp={capturePassage("enhanced")}
+                      >
+                        <EnhancedSources
+                          source={detail.enhancedSummary}
+                          segments={detail.segments}
+                          onJump={jumpToSegment}
+                        />
+                        <form
+                          className="mt-4 flex gap-2"
+                          onSubmit={async (event) => {
+                            event.preventDefault()
+                            const instruction = reviseText.trim()
+                            if (!instruction || revising) {
+                              return
+                            }
+                            await runRevise("enhanced", instruction)
+                            setReviseText("")
+                          }}
+                        >
+                          <Input
+                            value={reviseText}
+                            onChange={(event) =>
+                              setReviseText(event.target.value)
+                            }
+                            placeholder={t("meeting.revisePlaceholder")}
+                            disabled={revising}
+                          />
+                          <Button
+                            type="submit"
+                            size="sm"
+                            variant="outline"
+                            disabled={revising || !reviseText.trim()}
+                          >
+                            <Wand2 className="size-3.5" strokeWidth={1.75} />
+                            {t("meeting.reviseButton")}
+                          </Button>
+                        </form>
+                      </div>
+                    ) : detail.summary ? (
+                      <StreamedText key={meetingId} text={detail.summary} />
+                    ) : (
+                      <p className="max-w-[72ch] text-sm leading-relaxed text-muted-foreground">
+                        {t("meeting.enhancedPending")}
+                      </p>
+                    )
                   ) : detail.summary ? (
-                    <StreamedText key={meetingId} text={detail.summary} />
+                    <div onMouseUp={capturePassage("summary")}>
+                      <StreamedText key={meetingId} text={detail.summary} />
+                      <form
+                        className="mt-4 flex gap-2"
+                        onSubmit={async (event) => {
+                          event.preventDefault()
+                          const instruction = summaryReviseText.trim()
+                          if (!instruction || revising) {
+                            return
+                          }
+                          await runRevise("summary", instruction)
+                          setSummaryReviseText("")
+                        }}
+                      >
+                        <Input
+                          value={summaryReviseText}
+                          onChange={(event) =>
+                            setSummaryReviseText(event.target.value)
+                          }
+                          placeholder={t("meeting.revisePlaceholder")}
+                          disabled={revising}
+                        />
+                        <Button
+                          type="submit"
+                          size="sm"
+                          variant="outline"
+                          disabled={revising || !summaryReviseText.trim()}
+                        >
+                          <Wand2 className="size-3.5" strokeWidth={1.75} />
+                          {t("meeting.reviseButton")}
+                        </Button>
+                      </form>
+                    </div>
                   ) : (
                     <p className="max-w-[72ch] text-sm leading-relaxed text-muted-foreground">
-                      {t("meeting.enhancedPending")}
+                      {t("meeting.noSummary")}
                     </p>
-                  )
-                ) : detail.summary ? (
-                  <StreamedText key={meetingId} text={detail.summary} />
-                ) : (
-                  <p className="max-w-[72ch] text-sm leading-relaxed text-muted-foreground">
-                    {t("meeting.noSummary")}
-                  </p>
-                )}
-              </Section>
+                  )}
+                </Section>
+              )}
 
-              <div className="grid gap-8 md:grid-cols-2">
-                <Section
-                  title={
-                    actions.length > 0
-                      ? `${t("meeting.actionItems")} (${actions.length})`
-                      : t("meeting.actionItems")
-                  }
-                >
-                  {actions.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">
-                      {t("meeting.noItems")}
-                    </p>
-                  ) : (
-                    <ul className="space-y-3">
-                      {actions.map((item) => (
-                        <li key={item.id} className="flex items-start gap-3">
-                          <Checkbox
-                            checked={item.done}
-                            onCheckedChange={(checked) =>
-                              void toggleItem(item.id, checked === true)
-                            }
-                            aria-label={item.text}
-                            className="mt-0.5"
-                          />
-                          <div className="min-w-0">
-                            <p
-                              className={cn(
-                                "text-sm leading-snug",
-                                item.done &&
-                                  "text-muted-foreground line-through"
-                              )}
-                            >
-                              {item.text}
-                            </p>
-                            <div className="mt-1 flex flex-wrap items-center gap-2">
-                              {item.owner ? (
-                                <Badge variant="secondary" className="text-2xs">
-                                  {item.owner}
-                                </Badge>
-                              ) : null}
+              {detail.segments.length > 0 ? (
+                <div className="grid gap-8 md:grid-cols-2">
+                  <Section
+                    title={
+                      actions.length > 0
+                        ? `${t("meeting.actionItems")} (${actions.length})`
+                        : t("meeting.actionItems")
+                    }
+                  >
+                    {actions.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        {t("meeting.noItems")}
+                      </p>
+                    ) : (
+                      <ul className="space-y-3">
+                        {actions.map((item) => (
+                          <li key={item.id} className="flex items-start gap-3">
+                            <Checkbox
+                              checked={item.done}
+                              onCheckedChange={(checked) =>
+                                void toggleItem(item.id, checked === true)
+                              }
+                              aria-label={item.text}
+                              className="mt-0.5"
+                            />
+                            <div className="min-w-0">
+                              <p
+                                className={cn(
+                                  "text-sm leading-snug",
+                                  item.done &&
+                                    "text-muted-foreground line-through"
+                                )}
+                              >
+                                {item.text}
+                              </p>
+                              <div className="mt-1 flex flex-wrap items-center gap-2">
+                                {item.owner ? (
+                                  <Badge
+                                    variant="secondary"
+                                    className="text-2xs"
+                                  >
+                                    {item.owner}
+                                  </Badge>
+                                ) : null}
+                                {item.quote ? (
+                                  <SourceQuote text={item.quote} />
+                                ) : null}
+                              </div>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </Section>
+
+                  <Section
+                    title={
+                      decisions.length > 0
+                        ? `${t("meeting.decisions")} (${decisions.length})`
+                        : t("meeting.decisions")
+                    }
+                  >
+                    {decisions.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        {t("meeting.noItems")}
+                      </p>
+                    ) : (
+                      <ul className="space-y-3">
+                        {decisions.map((item) => (
+                          <li
+                            key={item.id}
+                            className="flex items-start gap-2.5"
+                          >
+                            <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-success" />
+                            <div className="min-w-0">
+                              <p className="text-sm leading-snug">
+                                {item.text}
+                              </p>
                               {item.quote ? (
-                                <SourceQuote text={item.quote} />
+                                <div className="mt-1">
+                                  <SourceQuote text={item.quote} />
+                                </div>
                               ) : null}
                             </div>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </Section>
-
-                <Section
-                  title={
-                    decisions.length > 0
-                      ? `${t("meeting.decisions")} (${decisions.length})`
-                      : t("meeting.decisions")
-                  }
-                >
-                  {decisions.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">
-                      {t("meeting.noItems")}
-                    </p>
-                  ) : (
-                    <ul className="space-y-3">
-                      {decisions.map((item) => (
-                        <li key={item.id} className="flex items-start gap-2.5">
-                          <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-success" />
-                          <div className="min-w-0">
-                            <p className="text-sm leading-snug">{item.text}</p>
-                            {item.quote ? (
-                              <div className="mt-1">
-                                <SourceQuote text={item.quote} />
-                              </div>
-                            ) : null}
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </Section>
-              </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </Section>
+                </div>
+              ) : null}
             </>
           )}
         </div>
-
-        {transcriptOpen && detail.segments.length > 0 ? (
-          <aside
-            id="meeting-pane"
-            className="rounded-2xl border border-border/70 bg-card/40 p-4 xl:sticky xl:top-6 xl:self-start"
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-border/70 pb-2">
-              <p className="flex items-center gap-2 text-sm font-medium">
-                {t("meeting.transcript")}
-                {detail.segments.length > 0 ? (
-                  <Badge variant="outline" className="text-2xs tabular-nums">
-                    {detail.segments.length}
-                  </Badge>
-                ) : null}
-              </p>
-              <ButtonGroup>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setSpeakersOpen(true)}
-                >
-                  <Users className="size-3.5" strokeWidth={1.75} />
-                  {t("meeting.speakers")}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="px-1.5"
-                  title={t("meeting.hideTranscript")}
-                  aria-label={t("meeting.hideTranscript")}
-                  aria-expanded={true}
-                  onClick={() => setTranscriptOpen(false)}
-                >
-                  <PanelRightClose className="size-3.5" strokeWidth={1.75} />
-                </Button>
-              </ButtonGroup>
-            </div>
-
-            <>
-              {detail.segments.length > 0 ? (
-                <div className="mt-3 flex items-center gap-2">
-                  <div className="relative min-w-0 flex-1">
-                    <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      ref={transcriptSearch}
-                      value={transcriptQuery}
-                      onChange={(event) =>
-                        setTranscriptQuery(event.target.value)
-                      }
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") {
-                          event.preventDefault()
-                          stepMatch(event.shiftKey ? -1 : 1)
-                        }
-                      }}
-                      placeholder={t("meeting.searchTranscript")}
-                      aria-label={t("meeting.searchTranscript")}
-                      className="h-8 ps-8 text-xs"
-                    />
-                  </div>
-                  {transcriptQuery.trim() ? (
-                    <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
-                      {t("meeting.matches", { count: matchIndexes.length })}
-                    </span>
-                  ) : null}
-                </div>
-              ) : null}
-              {detail.segments.length > 0 ? (
-                <p className="mt-2 flex items-center gap-1.5 text-2xs text-muted-foreground">
-                  <KbdGroup>
-                    <Kbd>J</Kbd>
-                    <Kbd>K</Kbd>
-                  </KbdGroup>
-                  {t("meeting.transcriptHint")}
-                </p>
-              ) : null}
-              <div className="mt-3 max-h-[min(560px,calc(100svh-340px))] overflow-y-auto pe-1">
-                <TranscriptView
-                  segments={display.segments}
-                  selected={selected}
-                  activeIndex={
-                    playing && activeIndex >= 0 ? activeIndex : undefined
-                  }
-                  onSelect={setSelected}
-                  query={transcriptQuery}
-                />
-              </div>
-            </>
-          </aside>
-        ) : null}
       </div>
 
-      <section className="mt-12 space-y-8 border-t border-border/70 pt-8">
-        <h2 className="font-serif text-2xl leading-none">
-          {t("meeting.insights")}
-        </h2>
-        {detail.segments.length === 0 &&
-        actions.length === 0 &&
-        decisions.length === 0 ? (
-          <p className="max-w-[68ch] text-xs leading-relaxed text-muted-foreground">
-            {t("meeting.insightsEmpty")}
-          </p>
-        ) : analytics ? (
-          <ChartGrid
-            slices={analytics.slices}
-            segments={display.segments}
-            durationMs={detail.durationMs}
-            pace={analytics.pace}
-            audioSrc={audioPath.data ?? null}
-            onSelect={(index) => {
-              setSelected(index)
-              // A chart jump needs the transcript on screen; open it first.
-              setTranscriptOpen(true)
-              requestAnimationFrame(() => {
-                document
-                  .getElementById("meeting-pane")
-                  ?.scrollIntoView?.({ behavior: "smooth", block: "start" })
-              })
-            }}
-          />
-        ) : null}
-        {detail.segments.length === 0 &&
-        actions.length === 0 &&
-        decisions.length === 0 ? null : (
+      {actions.length + decisions.length > 0 ? (
+        <section className="mt-12 space-y-8 border-t border-border/70 pt-8">
+          <h2 className="font-serif text-2xl leading-none">
+            {t("meeting.insights")}
+          </h2>
           <ActionFlow items={display.items} />
-        )}
-      </section>
+        </section>
+      ) : null}
+
+      {passageEdit ? (
+        <div className="fixed right-4 bottom-24 z-40 w-80 rounded-xl border border-border bg-popover p-3 shadow-lg">
+          <p className="line-clamp-2 text-xs text-muted-foreground">
+            {passageEdit.text}
+          </p>
+          <form
+            className="mt-2 flex gap-2"
+            onSubmit={async (event) => {
+              event.preventDefault()
+              const instruction = passageInstruction.trim()
+              if (!instruction || revising) {
+                return
+              }
+              await runRevise(passageEdit.kind, instruction, passageEdit.text)
+              setPassageEdit(null)
+              setPassageInstruction("")
+            }}
+          >
+            <Input
+              value={passageInstruction}
+              onChange={(event) => setPassageInstruction(event.target.value)}
+              placeholder={t("meeting.revisePlaceholder")}
+              disabled={revising}
+              autoFocus
+            />
+            <Button
+              type="submit"
+              size="sm"
+              variant="outline"
+              disabled={revising || !passageInstruction.trim()}
+            >
+              {t("meeting.reviseButton")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setPassageEdit(null)}
+            >
+              {t("common.cancel")}
+            </Button>
+          </form>
+        </div>
+      ) : null}
+      {lastEdit ? (
+        <div className="fixed bottom-24 left-4 z-40 flex items-center gap-2 rounded-full border border-border bg-popover px-3 py-1.5 shadow-lg">
+          <span className="text-xs text-muted-foreground">
+            {t("meeting.lastEdit")}
+          </span>
+          {!lastEdit.undone ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void applyLastEdit("undo")}
+            >
+              {t("meeting.undoEdit")}
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void applyLastEdit("redo")}
+            >
+              {t("meeting.reapplyEdit")}
+            </Button>
+          )}
+        </div>
+      ) : null}
 
       <SpeakersDialog
         open={speakersOpen}
@@ -1388,20 +1869,21 @@ function EditableTitle({
 
   if (!editing) {
     return (
-      <button
-        type="button"
-        onClick={() => setEditing(true)}
-        title={t("meeting.title")}
-        className="group flex max-w-full items-center gap-2 text-start"
-      >
-        <h1 className="line-clamp-2 font-serif text-3xl font-normal tracking-[-0.015em]">
-          {value}
-        </h1>
-        <Pencil
-          className="size-3.5 shrink-0 text-muted-foreground opacity-40 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-          strokeWidth={1.75}
-        />
-      </button>
+      <Tip label={t("meeting.title")}>
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className="group flex max-w-full items-center gap-2 text-start"
+        >
+          <h1 className="line-clamp-2 font-serif text-3xl font-normal tracking-[-0.015em]">
+            {value}
+          </h1>
+          <Pencil
+            className="size-3.5 shrink-0 text-muted-foreground opacity-40 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+            strokeWidth={1.75}
+          />
+        </button>
+      </Tip>
     )
   }
 

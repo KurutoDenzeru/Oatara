@@ -1,6 +1,6 @@
 package audio
 
-// Streaming sample-rate conversion. Port of src-tauri/src/audio/resample.rs.
+// Streaming sample-rate conversion.
 // Chunking never changes the result. The Rust tests pin that invariant.
 
 import "math"

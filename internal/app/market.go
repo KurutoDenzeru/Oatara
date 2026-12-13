@@ -1,8 +1,7 @@
 package app
 
 // ASR market: open-weight speech models listed from the Hugging Face Hub.
-// Port of src-tauri/src/stt/market.rs. The market browses and downloads;
-// sherpa-onnx families in the registry run the files.
+// // sherpa-onnx families in the registry run the files.
 
 import (
 	"encoding/json"
@@ -45,6 +44,8 @@ type AsrMarketModel struct {
 	SizeBytes     uint64   `json:"sizeBytes"`
 	AvatarURL     string   `json:"avatarUrl"`
 	Runnable      bool     `json:"runnable"`
+	Languages     []string `json:"languages"`
+	Engine        string   `json:"engine"`
 }
 
 type hubSibling struct {
@@ -66,6 +67,11 @@ type hubModel struct {
 	CreatedAt     *string         `json:"createdAt"`
 	TrendingScore *float64        `json:"trendingScore"`
 	Siblings      []hubSibling    `json:"siblings"`
+	CardData      *hubCardData    `json:"cardData"`
+}
+
+type hubCardData struct {
+	Language []string `json:"language"`
 }
 
 func licenseOf(tags []string) string {
@@ -97,10 +103,17 @@ func isGated(gated json.RawMessage) bool {
 // marketRunnable reports whether sherpa-onnx can run this repo layout.
 // Safetensors repos stay downloadable references only.
 func marketRunnable(siblings []hubSibling) bool {
+	base := func(name string) string {
+		name = strings.ToLower(name)
+		if idx := strings.LastIndex(name, "/"); idx >= 0 {
+			return name[idx+1:]
+		}
+		return name
+	}
 	hasOnnx := func(needle string) bool {
 		for _, sibling := range siblings {
-			name := strings.ToLower(sibling.Rfilename)
-			if !strings.Contains(name, "/") && strings.HasSuffix(name, ".onnx") && strings.Contains(name, needle) {
+			name := base(sibling.Rfilename)
+			if strings.HasSuffix(name, ".onnx") && strings.Contains(name, needle) {
 				return true
 			}
 		}
@@ -109,10 +122,7 @@ func marketRunnable(siblings []hubSibling) bool {
 	hasTokens := false
 	hasGgml := false
 	for _, sibling := range siblings {
-		name := strings.ToLower(sibling.Rfilename)
-		if strings.Contains(name, "/") {
-			continue
-		}
+		name := base(sibling.Rfilename)
 		if strings.HasSuffix(name, ".txt") && strings.Contains(name, "token") {
 			hasTokens = true
 		}
@@ -127,6 +137,39 @@ func marketRunnable(siblings []hubSibling) bool {
 		return false
 	}
 	return (hasOnnx("encoder") && hasOnnx("decoder")) || hasOnnx("model")
+}
+
+// languagesOf reads Hub card metadata first, then language tags.
+func languagesOf(model hubModel) []string {
+	if model.CardData != nil && len(model.CardData.Language) > 0 {
+		return model.CardData.Language
+	}
+	languages := []string{}
+	for _, tag := range model.Tags {
+		if language, ok := strings.CutPrefix(tag, "language:"); ok {
+			languages = append(languages, language)
+		}
+	}
+	return languages
+}
+
+// engineLabelOf names the weight format a repo ships.
+func engineLabelOf(siblings []hubSibling) string {
+	engine := "Other"
+	for _, sibling := range siblings {
+		name := strings.ToLower(sibling.Rfilename)
+		switch {
+		case strings.HasPrefix(name, "ggml") && strings.HasSuffix(name, ".bin"):
+			return "GGML"
+		case strings.HasSuffix(name, ".onnx"):
+			engine = "ONNX"
+		case engine == "Other" && strings.HasSuffix(name, ".safetensors"):
+			engine = "Safetensors"
+		case engine == "Other" && strings.HasSuffix(name, ".gguf"):
+			engine = "GGUF"
+		}
+	}
+	return engine
 }
 
 func toMarketModel(model hubModel) (AsrMarketModel, bool) {
@@ -165,6 +208,8 @@ func toMarketModel(model hubModel) (AsrMarketModel, bool) {
 		SizeBytes:     sizeBytes,
 		AvatarURL:     hubPage + "/api/avatars/" + author,
 		Runnable:      marketRunnable(model.Siblings),
+		Languages:     languagesOf(model),
+		Engine:        engineLabelOf(model.Siblings),
 	}, true
 }
 
@@ -198,11 +243,17 @@ func marketListed(model AsrMarketModel, downloaded map[string]bool) bool {
 }
 
 // FetchMarket lists trending open-weight ASR models from the Hub.
+// Results come from the local cache when fresh. See market_cache.go.
 func FetchMarket(query *string, root string) ([]AsrMarketModel, error) {
+	return fetchMarketCached(query, root, false)
+}
+
+// fetchMarketFromHub makes the network calls. The cache wraps this.
+func fetchMarketFromHub(query *string, root string) ([]AsrMarketModel, error) {
 	client := &http.Client{Timeout: 120 * time.Second}
 	params := url.Values{}
 	params.Set("pipeline_tag", "automatic-speech-recognition")
-	params.Set("limit", "100")
+	params.Set("limit", "1000")
 	params.Set("full", "true")
 	if query != nil && strings.TrimSpace(*query) != "" {
 		params.Set("search", strings.TrimSpace(*query))
@@ -229,22 +280,44 @@ func FetchMarket(query *string, root string) ([]AsrMarketModel, error) {
 	for _, model := range market {
 		seen[model.ID] = true
 	}
+	// Missing curated repos fetch in parallel, capped at four at once.
+	// Results land in curated order, so the listing stays stable.
+	var missing []string
 	for _, id := range curatedMarketIDs {
-		if seen[id] {
-			continue
+		if !seen[id] {
+			missing = append(missing, id)
 		}
-		curatedResp, err := client.Get(hubAPI + "/" + id + "?full=true")
-		if err != nil {
-			continue
+	}
+	if len(missing) > 0 {
+		found := make([]*AsrMarketModel, len(missing))
+		sem := make(chan struct{}, 4)
+		var wg sync.WaitGroup
+		for i, id := range missing {
+			wg.Add(1)
+			go func(index int, repo string) {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				curatedResp, err := client.Get(hubAPI + "/" + repo + "?full=true")
+				if err != nil {
+					return
+				}
+				var model hubModel
+				decodeErr := json.NewDecoder(curatedResp.Body).Decode(&model)
+				curatedResp.Body.Close()
+				if decodeErr != nil || curatedResp.StatusCode/100 != 2 {
+					return
+				}
+				if converted, ok := toMarketModel(model); ok {
+					found[index] = &converted
+				}
+			}(i, id)
 		}
-		var model hubModel
-		decodeErr := json.NewDecoder(curatedResp.Body).Decode(&model)
-		curatedResp.Body.Close()
-		if decodeErr != nil || curatedResp.StatusCode/100 != 2 {
-			continue
-		}
-		if converted, ok := toMarketModel(model); ok {
-			market = append(market, converted)
+		wg.Wait()
+		for _, model := range found {
+			if model != nil {
+				market = append(market, *model)
+			}
 		}
 	}
 	downloaded := map[string]bool{}

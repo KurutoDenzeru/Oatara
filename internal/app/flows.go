@@ -1,18 +1,22 @@
 package app
 
 // Recording lifecycle, transcription and summary pipeline, chat, models,
-// and backup commands. Port of the flow half of src-tauri/src/commands.rs.
-// Market model commands land with the market slice; engine resolution
-// already reads downloaded market folders.
+// and backup commands. Engine resolution reads downloaded market folders.
 
 import (
+	"archive/zip"
 	"com.muesli.app/internal/audio"
 	"com.muesli.app/internal/store"
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // --- Recording lifecycle ---
@@ -139,16 +143,6 @@ func familyFromSettings(force *string) *Family {
 	return &family
 }
 
-func savedBody(started *bool) string {
-	if started == nil {
-		return "This meeting is saved."
-	}
-	if *started {
-		return "Notes are being written on this Mac."
-	}
-	return "Add a speech model in Settings to transcribe this meeting."
-}
-
 // StopRecordingCmd settles the active recording and kicks the pipeline.
 func (s *AppState) StopRecordingCmd() (StopResult, error) {
 	s.recorderMu.Lock()
@@ -164,8 +158,8 @@ func (s *AppState) StopRecordingCmd() (StopResult, error) {
 			if err != nil {
 				return StopResult{}, err
 			}
-			started := s.autoFinish(orphan)
-			s.notify("Recording saved", savedBody(&started))
+			s.autoFinish(orphan)
+			s.emit("notify", map[string]any{"title": "Recording saved", "body": "This meeting is saved."})
 			return result, nil
 		}
 		return StopResult{}, fmt.Errorf("No recording is running")
@@ -190,7 +184,7 @@ func (s *AppState) StopRecordingCmd() (StopResult, error) {
 		if err != nil {
 			return StopResult{}, err
 		}
-		s.notify("Recording stopped early", message)
+		s.emit("notify", map[string]any{"title": "Recording stopped early", "body": message})
 		return StopResult{Meeting: detail, Warnings: []string{message}}, nil
 	}
 	var detail MeetingDetail
@@ -205,12 +199,10 @@ func (s *AppState) StopRecordingCmd() (StopResult, error) {
 	if err != nil {
 		return StopResult{}, err
 	}
-	var startedPtr *bool
 	if len(detail.Segments) == 0 && len(recording.Warnings) == 0 {
-		started := s.autoFinish(detail.ID)
-		startedPtr = &started
+		s.autoFinish(detail.ID)
+		s.emit("notify", map[string]any{"title": "Recording saved", "body": "Notes are being written on this Mac."})
 	}
-	s.notify("Recording saved", savedBody(startedPtr))
 	return StopResult{Meeting: detail, Warnings: recording.Warnings}, nil
 }
 
@@ -334,10 +326,10 @@ func (s *AppState) autoFinish(id string) bool {
 		}()
 		detail, err := s.runPipeline(id)
 		if err == nil {
-			s.notify("Notes ready", fmt.Sprintf("%s is transcribed and summarized.", detail.Title))
+			s.emit("notify", map[string]any{"title": "Notes ready", "body": fmt.Sprintf("%s is transcribed and summarized.", detail.Title)})
 		} else {
 			_ = s.withStore(func(st *Store) error { return st.SetError(id, err.Error()) })
-			s.notify("Notes unavailable", err.Error())
+			s.emit("notify", map[string]any{"title": "Notes unavailable", "body": err.Error()})
 			s.emit("summary:done", map[string]any{"meetingId": id})
 		}
 		s.emit("meetings:changed", nil)
@@ -523,6 +515,7 @@ func (s *AppState) runTranscription(id string, languageOverride *string, familyO
 		}
 		if micTurns != nil || systemTurns != nil {
 			segments = AssignSpeakerLabels(segments, micTurns, systemTurns)
+			segments = applyEnrolledVoices(dir, segments, diarizeModels.Embedding, s.ModelsRoot)
 		}
 	}
 
@@ -593,6 +586,15 @@ func (s *AppState) resolveEngine(language string, force *Family) (resolvedEngine
 				return resolvedEngine{family: family, ggml: model}, nil
 			}
 		}
+		for _, repoID := range DownloadedMarketIDs(s.ModelsRoot) {
+			repoDir, err := MarketDir(s.ModelsRoot, repoID)
+			if err != nil {
+				continue
+			}
+			if files, err := ResolveMarketFiles(repoDir); err == nil {
+				return resolvedEngine{family: family, files: &files}, nil
+			}
+		}
 		return resolvedEngine{family: preferred}, fmt.Errorf("The %s model is not installed. Install it in Settings.", family.Label())
 	}
 	if resolved, err := load(preferred); err == nil {
@@ -640,6 +642,21 @@ func transcriptText(detail MeetingDetail) string {
 	return out.String()
 }
 
+// effectiveRecipe picks the template for one run: an explicit pick
+// wins, then the meeting's own choice, then the default setting.
+func effectiveRecipe(explicit *string, detail MeetingDetail, settings Settings) string {
+	if explicit != nil && *explicit != "" {
+		return *explicit
+	}
+	if detail.RecipeID != nil && *detail.RecipeID != "" {
+		return *detail.RecipeID
+	}
+	if settings.DefaultRecipe != "" {
+		return settings.DefaultRecipe
+	}
+	return "standard"
+}
+
 func (s *AppState) runSummary(id string, recipeID *string) (MeetingDetail, error) {
 	var detail MeetingDetail
 	err := s.withStore(func(st *Store) error {
@@ -651,10 +668,7 @@ func (s *AppState) runSummary(id string, recipeID *string) (MeetingDetail, error
 		return detail, err
 	}
 	settings := s.currentSettings()
-	recipe := "standard"
-	if recipeID != nil {
-		recipe = *recipeID
-	}
+	recipe := effectiveRecipe(recipeID, detail, settings)
 	instructions, _ := RecipeInstructions(recipe, settings.Recipes)
 	if len(detail.Segments) == 0 {
 		return detail, fmt.Errorf("Transcribe the meeting first")
@@ -716,10 +730,7 @@ func (s *AppState) enhanceFor(id string, recipeID *string) (MeetingDetail, error
 		return detail, err
 	}
 	settings := s.currentSettings()
-	recipe := "standard"
-	if recipeID != nil {
-		recipe = *recipeID
-	}
+	recipe := effectiveRecipe(recipeID, detail, settings)
 	instructions, _ := RecipeInstructions(recipe, settings.Recipes)
 	if len(detail.Segments) == 0 {
 		return detail, fmt.Errorf("Transcribe the meeting first")
@@ -787,6 +798,271 @@ func (s *AppState) SummarizeCmd(id string, recipeID *string) (MeetingDetail, err
 // EnhanceNotesCmd writes the Enhanced variant only.
 func (s *AppState) EnhanceNotesCmd(id string, recipeID *string) (MeetingDetail, error) {
 	return s.enhanceFor(id, recipeID)
+}
+
+// runRevision rewrites one meeting text block from a chat instruction.
+// An optional passage targets the edit at one highlighted span.
+func (s *AppState) runRevision(detail MeetingDetail, label, current, instruction, passage string, sink DeltaSink) (string, error) {
+	settings := s.currentSettings()
+	passageBlock := ""
+	if strings.TrimSpace(passage) != "" {
+		passageBlock = fmt.Sprintf("\n\nPassage to revise in place:\n\n%s\n\nKeep the rest unchanged except where the edit requires a fit.", strings.TrimSpace(passage))
+	}
+	question := fmt.Sprintf("Current %s:\n\n%s%s\n\nInstruction: %s\n\nTranscript for detail:\n\n%s",
+		label, current, passageBlock, instruction, transcriptText(detail))
+	revised, err := AskStream(settings,
+		"You revise meeting notes. Output only the full revised text in Markdown, with no preamble.",
+		nil, question, sink, nil)
+	if err != nil {
+		return "", err
+	}
+	revised = strings.TrimSpace(revised)
+	if revised == "" {
+		return "", fmt.Errorf("The revision came back empty")
+	}
+	return revised, nil
+}
+
+func (s *AppState) loadDetail(id string) (MeetingDetail, error) {
+	var detail MeetingDetail
+	err := s.withStore(func(st *Store) error {
+		loaded, err := st.Detail(id)
+		detail = loaded
+		return err
+	})
+	return detail, err
+}
+
+// ReviseEnhancedCmd rewrites the Enhanced variant from one chat instruction.
+func (s *AppState) ReviseEnhancedCmd(id string, instruction string, passage string) (MeetingDetail, error) {
+	detail, err := s.loadDetail(id)
+	if err != nil {
+		return detail, err
+	}
+	instruction = strings.TrimSpace(instruction)
+	if instruction == "" {
+		return detail, fmt.Errorf("Tell Muesli how to revise the notes")
+	}
+	if detail.EnhancedSummary == nil || strings.TrimSpace(*detail.EnhancedSummary) == "" {
+		return detail, fmt.Errorf("Write the Enhanced notes first")
+	}
+	sink := func(text string) {
+		s.emit("summary:delta", map[string]any{
+			"meetingId": id, "kind": "enhanced", "text": text,
+		})
+	}
+	revised, err := s.runRevision(detail, "enhanced notes", *detail.EnhancedSummary, instruction, passage, sink)
+	if err != nil {
+		return detail, err
+	}
+	err = s.withStore(func(st *Store) error {
+		if err := st.SetEnhancedSummary(id, revised); err != nil {
+			return err
+		}
+		loaded, err := st.Detail(id)
+		detail = loaded
+		return err
+	})
+	if err != nil {
+		return detail, err
+	}
+	s.refreshSemantics(id)
+	s.emit("summary:done", map[string]any{"meetingId": id})
+	return detail, nil
+}
+
+// ReviseSummaryCmd rewrites the standard summary from one chat instruction.
+func (s *AppState) ReviseSummaryCmd(id string, instruction string, passage string) (MeetingDetail, error) {
+	detail, err := s.loadDetail(id)
+	if err != nil {
+		return detail, err
+	}
+	instruction = strings.TrimSpace(instruction)
+	if instruction == "" {
+		return detail, fmt.Errorf("Tell Muesli how to revise the summary")
+	}
+	if detail.Summary == nil || strings.TrimSpace(*detail.Summary) == "" {
+		return detail, fmt.Errorf("Write the notes first")
+	}
+	revised, err := s.runRevision(detail, "summary", *detail.Summary, instruction, passage, func(string) {})
+	if err != nil {
+		return detail, err
+	}
+	err = s.withStore(func(st *Store) error {
+		if err := st.SetSummary(id, revised); err != nil {
+			return err
+		}
+		loaded, err := st.Detail(id)
+		detail = loaded
+		return err
+	})
+	if err != nil {
+		return detail, err
+	}
+	s.refreshSemantics(id)
+	s.emit("summary:done", map[string]any{"meetingId": id})
+	return detail, nil
+}
+
+// ReviseNotesCmd rewrites the private meeting notes from one chat instruction.
+func (s *AppState) ReviseNotesCmd(id string, instruction string, passage string) (MeetingDetail, error) {
+	detail, err := s.loadDetail(id)
+	if err != nil {
+		return detail, err
+	}
+	instruction = strings.TrimSpace(instruction)
+	if instruction == "" {
+		return detail, fmt.Errorf("Tell Muesli how to revise the notes")
+	}
+	revised, err := s.runRevision(detail, "private notes", detail.UserNotes, instruction, passage, func(string) {})
+	if err != nil {
+		return detail, err
+	}
+	err = s.withStore(func(st *Store) error {
+		if err := st.SetUserNotes(id, revised); err != nil {
+			return err
+		}
+		loaded, err := st.Detail(id)
+		detail = loaded
+		return err
+	})
+	if err != nil {
+		return detail, err
+	}
+	s.refreshSemantics(id)
+	s.emit("summary:done", map[string]any{"meetingId": id})
+	return detail, nil
+}
+
+var transcriptLinePattern = regexp.MustCompile(`^\[(\d{1,2}):(\d{2})(?::(\d{2}))?\]\s*([^:\]]{1,40}):\s*(.+)$`)
+
+// ImportTranscriptCmd turns pasted or uploaded transcript text into
+// a meeting, then writes its first notes best-effort.
+func (s *AppState) ImportTranscriptCmd(title string, text string) (MeetingDetail, error) {
+	segments := []TranscriptSegment{}
+	for _, raw := range strings.Split(text, "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			continue
+		}
+		if strings.TrimSpace(title) == "" && strings.HasPrefix(line, "#") {
+			title = strings.TrimSpace(strings.TrimPrefix(line, "#"))
+			continue
+		}
+		match := transcriptLinePattern.FindStringSubmatch(line)
+		if match == nil {
+			start := int64(0)
+			if len(segments) > 0 {
+				start = segments[len(segments)-1].StartMs
+			}
+			segments = append(segments, TranscriptSegment{
+				Index: int64(len(segments)), StartMs: start, EndMs: start + 5000,
+				Speaker: "Speaker", Text: line,
+			})
+			continue
+		}
+		var startMs int64
+		if match[3] != "" {
+			hours, _ := strconv.ParseInt(match[1], 10, 64)
+			minutes, _ := strconv.ParseInt(match[2], 10, 64)
+			seconds, _ := strconv.ParseInt(match[3], 10, 64)
+			startMs = ((hours*60+minutes)*60 + seconds) * 1000
+		} else {
+			minutes, _ := strconv.ParseInt(match[1], 10, 64)
+			seconds, _ := strconv.ParseInt(match[2], 10, 64)
+			startMs = (minutes*60 + seconds) * 1000
+		}
+		segments = append(segments, TranscriptSegment{
+			Index: int64(len(segments)), StartMs: startMs, EndMs: startMs + 5000,
+			Speaker: strings.TrimSpace(match[4]), Text: strings.TrimSpace(match[5]),
+		})
+	}
+	if len(segments) == 0 {
+		return MeetingDetail{}, fmt.Errorf("That transcript is empty")
+	}
+	for i := range segments {
+		if i+1 < len(segments) {
+			segments[i].EndMs = segments[i+1].StartMs
+		}
+	}
+	title = strings.TrimSpace(title)
+	if title == "" {
+		title = "Imported transcript"
+	}
+	id := newUUIDv4()
+	settings := s.currentSettings()
+	meeting := NewMeeting{
+		ID: id, Title: title, StartedAt: nowRFC3339(),
+		Language: settings.MeetingLanguage,
+		Dir:      filepath.Join(s.MeetingsRoot, id),
+	}
+	err := s.withStore(func(st *Store) error {
+		if err := st.InsertMeeting(meeting); err != nil {
+			return err
+		}
+		return st.ReplaceSegments(id, segments)
+	})
+	if err != nil {
+		return MeetingDetail{}, err
+	}
+	detail, err := s.loadDetail(id)
+	if err != nil {
+		return detail, err
+	}
+	if summarized, err := s.runSummary(id, nil); err == nil {
+		detail = summarized
+	}
+	return detail, nil
+}
+
+// DictateCmd transcribes one short voice clip (WAV bytes from the
+// chat composer) with the configured local STT engine.
+func (s *AppState) DictateCmd(data []byte) (string, error) {
+	if len(data) == 0 {
+		return "", fmt.Errorf("That recording is empty")
+	}
+	if len(data) > 25<<20 {
+		return "", fmt.Errorf("That recording is too long")
+	}
+	settings := s.currentSettings()
+	resolved, err := s.resolveEngine(settings.MeetingLanguage, familyFromSettings(settings.ForceFamily))
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(s.DataDir, "dictation")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	tmp, err := os.CreateTemp(dir, "clip-*.wav")
+	if err != nil {
+		return "", err
+	}
+	path := tmp.Name()
+	defer os.Remove(path)
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		return "", err
+	}
+	if err := tmp.Close(); err != nil {
+		return "", err
+	}
+	progress := func(done, total uint32) {}
+	var raw []RawSegment
+	if resolved.ggml != "" {
+		raw, err = TranscribeGgml(path, resolved.ggml, settings.MeetingLanguage, progress)
+	} else {
+		raw, err = Transcribe(path, *resolved.files, resolved.family, settings.MeetingLanguage, progress)
+	}
+	if err != nil {
+		return "", err
+	}
+	parts := []string{}
+	for _, segment := range raw {
+		if isSpeechLike(segment.Text) {
+			parts = append(parts, strings.TrimSpace(segment.Text))
+		}
+	}
+	return strings.Join(parts, " "), nil
 }
 
 // DraftEmailCmd drafts a follow-up email from a finished note.
@@ -863,13 +1139,12 @@ func (s *AppState) UninstallModelCmd(family Family) ([]FamilyStatus, error) {
 // InstallModelCmd downloads and unpacks one family with progress events.
 func (s *AppState) InstallModelCmd(family Family) ([]FamilyStatus, error) {
 	_, err := InstallFamily(family, s.ModelsRoot, func(done, total uint64) {
-		s.emit("model:progress", map[string]any{
-			"family": family.ID(), "done": done, "total": total,
-		})
+		s.reportDownloadProgress(family.ID(), done, total)
 	})
 	if err != nil {
 		return nil, err
 	}
+	s.finishDownload(family.Label())
 	return s.ModelsStatusCmd(), nil
 }
 
@@ -890,6 +1165,14 @@ func (s *AppState) BackupFoldersCmd() []StorageFolder {
 
 // BackupNowCmd archives the library and uploads it manually.
 func (s *AppState) BackupNowCmd(settings Settings) (BackupResult, error) {
+	return s.runBackup(settings)
+}
+
+func (s *AppState) runBackup(settings Settings) (BackupResult, error) {
+	if !s.backupRunning.CompareAndSwap(false, true) {
+		return BackupResult{}, fmt.Errorf("A backup is already running")
+	}
+	defer s.backupRunning.Store(false)
 	s.recorderMu.Lock()
 	recording := s.recorder != nil
 	s.recorderMu.Unlock()
@@ -918,6 +1201,7 @@ func (s *AppState) BackupNowCmd(settings Settings) (BackupResult, error) {
 	if err != nil {
 		return BackupResult{}, err
 	}
+	_ = pruneLocalBackups(s.DataDir, 5)
 	s.settingsMu.Lock()
 	stored := s.settings
 	stored.Backup.LastBackupAt = &result.CreatedAt
@@ -931,6 +1215,43 @@ func (s *AppState) BackupNowCmd(settings Settings) (BackupResult, error) {
 		return BackupResult{}, saveErr
 	}
 	return result, nil
+}
+
+// StartScheduledBackup checks the backup schedule hourly and runs
+// due backups in the background.
+func (s *AppState) StartScheduledBackup() {
+	go func() {
+		s.runScheduledBackup()
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for range ticker.C {
+			s.runScheduledBackup()
+		}
+	}()
+}
+
+func (s *AppState) runScheduledBackup() {
+	settings := s.currentSettings()
+	var period time.Duration
+	switch settings.Backup.Schedule {
+	case "daily":
+		period = 24 * time.Hour
+	case "weekly":
+		period = 7 * 24 * time.Hour
+	default:
+		return
+	}
+	if settings.Backup.LastBackupAt != nil {
+		if last, err := time.Parse(time.RFC3339, *settings.Backup.LastBackupAt); err == nil && time.Since(last) < period {
+			return
+		}
+	}
+	result, err := s.runBackup(settings)
+	if err != nil {
+		s.emit("notify", map[string]any{"title": "Backup failed", "body": err.Error()})
+		return
+	}
+	s.emit("notify", map[string]any{"title": "Backup complete", "body": result.Location})
 }
 
 // RestoreBackupCmd restores one archive file. Existing meetings stay put.
@@ -957,11 +1278,252 @@ func (s *AppState) RestoreBackupCmd(path string, passphrase *string) (ImportOutc
 	}
 	var outcome ImportOutcome
 	err := s.withStore(func(st *Store) error {
-		loaded, err := restoreArchive(st, s.MeetingsRoot, path, storedPassphrase)
+		loaded, err := restoreArchive(st, s.MeetingsRoot, s.DataDir, path, storedPassphrase)
 		outcome = loaded
 		return err
 	})
 	return outcome, err
+}
+
+// ExportAllCmd writes one zip with the library archive, the settings
+// file as stored (secrets stay in the keychain), chat recipes, and
+// note asset files. Audio follows the backup audio toggle setting.
+func (s *AppState) ExportAllCmd() (*string, error) {
+	s.recorderMu.Lock()
+	recording := s.recorder != nil
+	s.recorderMu.Unlock()
+	if recording {
+		return nil, fmt.Errorf("Stop the recording before you export")
+	}
+	settings := s.currentSettings()
+	var data BackupData
+	err := s.withStore(func(st *Store) error {
+		exported, err := st.ExportBackup()
+		data = exported
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	var passphrase *string
+	if strings.TrimSpace(settings.Backup.Passphrase) != "" {
+		passphrase = &settings.Backup.Passphrase
+	}
+	archivePath, _, err := createArchive(data, settings.Backup.IncludeAudio, s.MeetingsRoot, s.DataDir, passphrase)
+	if err != nil {
+		return nil, err
+	}
+	defer os.Remove(archivePath)
+	name := "muesli-export-" + time.Now().UTC().Format("20060102-150405") + ".zip"
+	target, err := s.saveDialog(name, "ZIP", "*.zip")
+	if err != nil {
+		return nil, err
+	}
+	if target == "" {
+		return nil, nil
+	}
+	out, err := os.Create(target)
+	if err != nil {
+		return nil, err
+	}
+	defer out.Close()
+	zw := zip.NewWriter(out)
+	copyEntry := func(entry, source string) error {
+		file, err := os.Open(source)
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		header := &zip.FileHeader{Name: entry, Method: zip.Store}
+		writer, err := zw.CreateHeader(header)
+		if err != nil {
+			return err
+		}
+		_, err = io.Copy(writer, file)
+		return err
+	}
+	if err := copyEntry("library.zip", archivePath); err != nil {
+		return nil, err
+	}
+	if fileExists(s.SettingsPath) {
+		if err := copyEntry("settings.json", s.SettingsPath); err != nil {
+			return nil, err
+		}
+	}
+	var chatRecipes []ChatRecipe
+	err = s.withStore(func(st *Store) error {
+		recipes, err := st.ListChatRecipes()
+		chatRecipes = recipes
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if chatRecipes == nil {
+		chatRecipes = []ChatRecipe{}
+	}
+	recipesJSON, err := json.Marshal(chatRecipes)
+	if err != nil {
+		return nil, err
+	}
+	header := &zip.FileHeader{Name: "chat-recipes.json", Method: zip.Deflate}
+	writer, err := zw.CreateHeader(header)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := writer.Write(recipesJSON); err != nil {
+		return nil, err
+	}
+	assetsDir := filepath.Join(s.DataDir, "note-assets")
+	if entries, err := os.ReadDir(assetsDir); err == nil {
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+			if err := copyEntry("note-assets/"+entry.Name(), filepath.Join(assetsDir, entry.Name())); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return &target, nil
+}
+
+// ImportAllCmd restores a full export: library meetings additively,
+// chat recipes, note assets, and settings as stored on disk.
+func (s *AppState) ImportAllCmd(path string, passphrase *string) (ImportOutcome, error) {
+	s.recorderMu.Lock()
+	recording := s.recorder != nil
+	s.recorderMu.Unlock()
+	if recording {
+		return ImportOutcome{}, fmt.Errorf("Stop the recording before you import")
+	}
+	if !fileExists(path) {
+		return ImportOutcome{}, fmt.Errorf("That export file does not exist")
+	}
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		return ImportOutcome{}, err
+	}
+	defer zr.Close()
+	readEntry := func(name string) ([]byte, bool) {
+		for _, file := range zr.File {
+			if file.Name != name {
+				continue
+			}
+			rc, err := file.Open()
+			if err != nil {
+				return nil, false
+			}
+			defer rc.Close()
+			data, err := io.ReadAll(rc)
+			if err != nil {
+				return nil, false
+			}
+			return data, true
+		}
+		return nil, false
+	}
+	var settingsBytes []byte
+	if data, ok := readEntry("settings.json"); ok {
+		settingsBytes = data
+	}
+	var chatRecipes []ChatRecipe
+	if data, ok := readEntry("chat-recipes.json"); ok {
+		_ = json.Unmarshal(data, &chatRecipes)
+	}
+	type assetFile struct {
+		name string
+		data []byte
+	}
+	assets := []assetFile{}
+	for _, file := range zr.File {
+		if !strings.HasPrefix(file.Name, "note-assets/") {
+			continue
+		}
+		name := strings.TrimPrefix(file.Name, "note-assets/")
+		if strings.ContainsAny(name, "/\\") || name == "." || name == ".." {
+			continue
+		}
+		if data, ok := readEntry(file.Name); ok {
+			assets = append(assets, assetFile{name: name, data: data})
+		}
+	}
+	var outcome ImportOutcome
+	if library, ok := func() ([]byte, bool) {
+		for _, file := range zr.File {
+			if file.Name != "library.zip" {
+				continue
+			}
+			rc, err := file.Open()
+			if err != nil {
+				return nil, false
+			}
+			defer rc.Close()
+			data, err := io.ReadAll(rc)
+			return data, err == nil
+		}
+		return nil, false
+	}(); ok {
+		tmp, err := os.CreateTemp(filepath.Join(s.DataDir, "backups"), "library-*.zip")
+		if err != nil {
+			return ImportOutcome{}, err
+		}
+		tmpPath := tmp.Name()
+		defer os.Remove(tmpPath)
+		if _, err := tmp.Write(library); err != nil {
+			tmp.Close()
+			return ImportOutcome{}, err
+		}
+		tmp.Close()
+		pass := passphrase
+		err = s.withStore(func(st *Store) error {
+			loaded, err := restoreArchive(st, s.MeetingsRoot, s.DataDir, tmpPath, pass)
+			outcome = loaded
+			return err
+		})
+		if err != nil {
+			return ImportOutcome{}, err
+		}
+	}
+	if len(assets) > 0 {
+		assetsDir := filepath.Join(s.DataDir, "note-assets")
+		if err := os.MkdirAll(assetsDir, 0o755); err != nil {
+			return ImportOutcome{}, err
+		}
+		for _, asset := range assets {
+			if err := os.WriteFile(filepath.Join(assetsDir, asset.name), asset.data, 0o644); err != nil {
+				return ImportOutcome{}, err
+			}
+		}
+	}
+	if len(chatRecipes) > 0 {
+		err := s.withStore(func(st *Store) error {
+			for _, recipe := range chatRecipes {
+				if err := st.UpsertChatRecipe(recipe); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return ImportOutcome{}, err
+		}
+	}
+	if len(settingsBytes) > 0 {
+		merged := LoadSettings(s.SettingsPath)
+		if err := json.Unmarshal(settingsBytes, &merged); err == nil {
+			HydrateSecrets(&merged)
+			s.settingsMu.Lock()
+			if err := saveSettingsFile(s.SettingsPath, merged); err == nil {
+				s.settings = merged
+			}
+			s.settingsMu.Unlock()
+		}
+	}
+	return outcome, nil
 }
 
 // --- Export and audio passthrough ---
@@ -993,6 +1555,34 @@ func (s *AppState) MeetingMarkdownCmd(id string) (string, error) {
 		return "", err
 	}
 	return MeetingMarkdown(detail), nil
+}
+
+// MeetingEnhancedNotesCmd returns summary plus user notes only.
+func (s *AppState) MeetingEnhancedNotesCmd(id string) (string, error) {
+	var detail MeetingDetail
+	err := s.withStore(func(st *Store) error {
+		loaded, err := st.Detail(id)
+		detail = loaded
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return MeetingEnhancedNotes(detail), nil
+}
+
+// MeetingTranscriptCmd returns timestamped speaker lines only.
+func (s *AppState) MeetingTranscriptCmd(id string) (string, error) {
+	var detail MeetingDetail
+	err := s.withStore(func(st *Store) error {
+		loaded, err := st.Detail(id)
+		detail = loaded
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return MeetingTranscript(detail), nil
 }
 
 func (s *AppState) NoteMarkdownCmd(id string) (string, error) {

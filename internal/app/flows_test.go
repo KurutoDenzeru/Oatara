@@ -304,17 +304,41 @@ func TestAnalyticsTimeline(t *testing.T) {
 }
 
 func TestRecipesResolve(t *testing.T) {
-	all := ListRecipes(nil)
-	if len(all) < 10 || all[0].ID != "standard" || !all[0].Builtin {
+	all := ListRecipes(nil, nil)
+	if len(all) != 24 || all[0].ID != "standard" || !all[0].Builtin {
 		t.Fatalf("builtins = %+v", all)
 	}
+	if !strings.HasPrefix(all[0].Name, "📝") {
+		t.Fatalf("standard name lacks its emoji: %q", all[0].Name)
+	}
+	for _, id := range []string{"discovery", "sprint_planning", "investor_update", "pipeline_review", "project_kickoff", "standup", "prd_review", "ic_memo", "retrospective", "design_crit", "board_update"} {
+		if _, ok := RecipeInstructions(id, nil); !ok {
+			t.Fatalf("builtin %s missing", id)
+		}
+	}
+	override := []Recipe{{ID: "sales_call", Name: "💼 My sales", Instructions: "Custom sales."}}
+	if text, ok := RecipeInstructions("sales_call", override); !ok || text != "Custom sales." {
+		t.Fatalf("override = %q %v", text, ok)
+	}
+	listed := ListRecipes(override, []string{"standup"})
+	for _, entry := range listed {
+		if entry.ID == "sales_call" && (entry.Builtin || entry.Name != "💼 My sales") {
+			t.Fatalf("override slot = %+v", entry)
+		}
+		if entry.ID == "standup" && !entry.Favorite {
+			t.Fatalf("standup favorite = %+v", entry)
+		}
+	}
 	custom := []Recipe{{ID: "abc", Name: "Sales call", Instructions: "Summarize objections.", Builtin: false}}
-	all = ListRecipes(custom)
+	all = ListRecipes(custom, nil)
 	if all[len(all)-1].ID != "abc" || all[len(all)-1].Builtin {
 		t.Fatalf("custom last = %+v", all[len(all)-1])
 	}
 	if text, ok := RecipeInstructions("followup", nil); !ok || !strings.Contains(text, "email") {
 		t.Fatalf("followup = %q %v", text, ok)
+	}
+	if text, ok := RecipeInstructions("customer_interview", nil); !ok || !strings.Contains(text, "direct quotes") {
+		t.Fatalf("customer interview = %q %v", text, ok)
 	}
 	if _, ok := RecipeInstructions("missing", custom); ok {
 		t.Fatal("missing recipe resolved")
@@ -371,7 +395,7 @@ func TestChatContextBuilders(t *testing.T) {
 	}
 }
 
-func TestExportMarkdownAndHTML(t *testing.T) {
+func TestExportMarkdown(t *testing.T) {
 	summaryText := "We shipped."
 	detail := MeetingDetail{
 		ID: "m1", Title: "Design <review>", StartedAt: "2026-12-10T10:00:00Z",
@@ -392,17 +416,6 @@ func TestExportMarkdownAndHTML(t *testing.T) {
 		if !strings.Contains(md, want) {
 			t.Fatalf("markdown missing %q:\n%s", want, md)
 		}
-	}
-	html := MeetingHTML(detail)
-	if !strings.Contains(html, "&lt;review&gt;") {
-		t.Fatalf("html not escaped:\n%s", html[:300])
-	}
-	if strings.Contains(html, "<b>there</b>") {
-		t.Fatal("html injected markup from transcript")
-	}
-	noteHTML := NoteHTML(Note{Title: "Hi", Body: "# Head\nplain & simple", CreatedAt: "2026-12-10"})
-	if !strings.Contains(noteHTML, "<h2>Head</h2>") || !strings.Contains(noteHTML, "plain &amp; simple") {
-		t.Fatalf("note html = %s", noteHTML)
 	}
 }
 

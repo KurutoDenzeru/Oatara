@@ -18,6 +18,7 @@ export {
     CalendarInfo,
     CalendarStatus,
     ChatAnswer,
+    ChatRecipe,
     ChatSource,
     ChatTurn,
     Conversation,
@@ -45,5 +46,6 @@ export {
     StopResult,
     StorageFolder,
     StoredTurn,
+    TrashedItem,
     UpdateCheck
 } from "./models.js";

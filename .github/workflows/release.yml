@@ -67,7 +67,7 @@ jobs:
         shell: pwsh
         run: choco install nsis -y --no-progress
       - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.0.0
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
       - name: Bun install
         run: bun install --frozen-lockfile
       - name: Build whisper.cpp libraries

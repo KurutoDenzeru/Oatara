@@ -114,6 +114,24 @@ export function ChatHistoryCmd(conversation: string): $CancellablePromise<$model
 }
 
 /**
+ * ChatSelectedCmd answers over one explicit set of meetings.
+ */
+export function ChatSelectedCmd(ids: string[], question: string, history: $models.ChatTurn[], conversation: string | null): $CancellablePromise<$models.ChatAnswer> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.ChatSelectedCmd", ids, question, history, conversation).then(($result: any) => {
+        return $$createType11($result);
+    });
+}
+
+/**
+ * ChatSelectedStreamCmd streams one selected-meetings answer.
+ */
+export function ChatSelectedStreamCmd(ids: string[], question: string, history: $models.ChatTurn[], conversation: string | null, token: string | null): $CancellablePromise<$models.ChatAnswer> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.ChatSelectedStreamCmd", ids, question, history, conversation, token).then(($result: any) => {
+        return $$createType11($result);
+    });
+}
+
+/**
  * ChatStreamCmd streams fragments as they arrive.
  */
 export function ChatStreamCmd(meetingID: string | null, question: string, history: $models.ChatTurn[], folderID: string | null, conversation: string | null, token: string | null): $CancellablePromise<$models.ChatAnswer> {
@@ -130,6 +148,22 @@ export function CheckUpdate(): $CancellablePromise<$models.UpdateCheck> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.CheckUpdate").then(($result: any) => {
         return $$createType16($result);
     });
+}
+
+/**
+ * ClearDownloadBadge clears the Dock badge after a Models visit.
+ */
+export function ClearDownloadBadge(): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.ClearDownloadBadge");
+}
+
+/**
+ * CompleteOnboardingCmd marks onboarding done in the saved settings, then
+ * runs the shell hook (menu and tray). Persisting here keeps completion
+ * safe even when the caller's save raced or never landed.
+ */
+export function CompleteOnboardingCmd(): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.CompleteOnboardingCmd");
 }
 
 export function CreateCalendarEvent(event: $models.NewCalendarEvent): $CancellablePromise<$models.CalendarEvent> {
@@ -158,6 +192,15 @@ export function DeleteChatConversationCmd(conversation: string): $CancellablePro
     return $Call.ByName("com.muesli.app/internal/app.AppState.DeleteChatConversationCmd", conversation);
 }
 
+/**
+ * DeleteChatRecipeCmd removes one saved chat prompt.
+ */
+export function DeleteChatRecipeCmd(id: string): $CancellablePromise<$models.ChatRecipe[]> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.DeleteChatRecipeCmd", id).then(($result: any) => {
+        return $$createType21($result);
+    });
+}
+
 export function DeleteFolderCmd(id: string): $CancellablePromise<void> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.DeleteFolderCmd", id);
 }
@@ -166,20 +209,49 @@ export function DeleteMeetingCmd(id: string): $CancellablePromise<void> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.DeleteMeetingCmd", id);
 }
 
+/**
+ * DeleteMeetingForeverCmd permanently deletes one trashed meeting.
+ */
+export function DeleteMeetingForeverCmd(id: string): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.DeleteMeetingForeverCmd", id);
+}
+
 export function DeleteNoteCmd(id: string): $CancellablePromise<void> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.DeleteNoteCmd", id);
 }
 
+/**
+ * DeleteNoteForeverCmd permanently deletes one trashed note.
+ */
+export function DeleteNoteForeverCmd(id: string): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.DeleteNoteForeverCmd", id);
+}
+
 export function DeleteRecipeCmd(id: string): $CancellablePromise<$models.Recipe[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.DeleteRecipeCmd", id).then(($result: any) => {
-        return $$createType21($result);
+        return $$createType23($result);
     });
 }
 
 export function DetectMeeting(): $CancellablePromise<$models.DetectedMeeting | null> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.DetectMeeting").then(($result: any) => {
-        return $$createType23($result);
+        return $$createType25($result);
     });
+}
+
+/**
+ * DictateCmd transcribes one short voice clip (WAV bytes from the
+ * chat composer) with the configured local STT engine.
+ */
+export function DictateCmd(data: string): $CancellablePromise<string> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.DictateCmd", data);
+}
+
+/**
+ * DownloadBadgeCount returns the pending download count.
+ */
+export function DownloadBadgeCount(): $CancellablePromise<number> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.DownloadBadgeCount");
 }
 
 /**
@@ -187,7 +259,7 @@ export function DetectMeeting(): $CancellablePromise<$models.DetectedMeeting | n
  */
 export function DownloadMarketModelCmd(id: string): $CancellablePromise<string[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.DownloadMarketModelCmd", id).then(($result: any) => {
-        return $$createType24($result);
+        return $$createType26($result);
     });
 }
 
@@ -196,7 +268,7 @@ export function DownloadMarketModelCmd(id: string): $CancellablePromise<string[]
  */
 export function DownloadedMarketModelsCmd(): $CancellablePromise<string[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.DownloadedMarketModelsCmd").then(($result: any) => {
-        return $$createType24($result);
+        return $$createType26($result);
     });
 }
 
@@ -212,8 +284,34 @@ export function DraftEmailCmd(meetingID: string): $CancellablePromise<string> {
  */
 export function EnhanceNotesCmd(id: string, recipeID: string | null): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.EnhanceNotesCmd", id, recipeID).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType27($result);
     });
+}
+
+/**
+ * EnrollSpeakerCmd stores one consented voice print from a meeting clip.
+ * The clip comes from this meeting audio. Consent must be true.
+ */
+export function EnrollSpeakerCmd(meetingID: string, name: string, consent: boolean): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.EnrollSpeakerCmd", meetingID, name, consent);
+}
+
+/**
+ * EnrolledSpeakersCmd lists enrolled voice names for the speakers dialog.
+ */
+export function EnrolledSpeakersCmd(): $CancellablePromise<string[]> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.EnrolledSpeakersCmd").then(($result: any) => {
+        return $$createType26($result);
+    });
+}
+
+/**
+ * ExportAllCmd writes one zip with the library archive, the settings
+ * file as stored (secrets stay in the keychain), chat recipes, and
+ * note asset files. Audio follows the backup audio toggle setting.
+ */
+export function ExportAllCmd(): $CancellablePromise<string | null> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.ExportAllCmd");
 }
 
 /**
@@ -224,22 +322,22 @@ export function ExportMeetingCmd(id: string): $CancellablePromise<string | null>
 }
 
 /**
- * ExportMeetingHtmlCmd exports one meeting as a standalone HTML page.
+ * ExportMeetingsCsvCmd exports every meeting as CSV through a save dialog.
  */
-export function ExportMeetingHtmlCmd(id: string): $CancellablePromise<string | null> {
-    return $Call.ByName("com.muesli.app/internal/app.AppState.ExportMeetingHtmlCmd", id);
+export function ExportMeetingsCsvCmd(): $CancellablePromise<string | null> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.ExportMeetingsCsvCmd");
 }
 
 /**
- * ExportNoteHtmlCmd exports one note as a standalone HTML page.
+ * ExportNotesCsvCmd exports every note as CSV through a save dialog.
  */
-export function ExportNoteHtmlCmd(id: string): $CancellablePromise<string | null> {
-    return $Call.ByName("com.muesli.app/internal/app.AppState.ExportNoteHtmlCmd", id);
+export function ExportNotesCsvCmd(): $CancellablePromise<string | null> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.ExportNotesCsvCmd");
 }
 
 export function GetMeetingCmd(id: string): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.GetMeetingCmd", id).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType27($result);
     });
 }
 
@@ -248,12 +346,28 @@ export function GetMeetingCmd(id: string): $CancellablePromise<$models.MeetingDe
  */
 export function GetSettings(): $CancellablePromise<$models.Settings> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.GetSettings").then(($result: any) => {
-        return $$createType26($result);
+        return $$createType28($result);
     });
 }
 
-export function HidePanel(): $CancellablePromise<void> {
-    return $Call.ByName("com.muesli.app/internal/app.AppState.HidePanel");
+/**
+ * ImportAllCmd restores a full export: library meetings additively,
+ * chat recipes, note assets, and settings as stored on disk.
+ */
+export function ImportAllCmd(path: string, passphrase: string | null): $CancellablePromise<$models.ImportOutcome> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.ImportAllCmd", path, passphrase).then(($result: any) => {
+        return $$createType29($result);
+    });
+}
+
+/**
+ * ImportTranscriptCmd turns pasted or uploaded transcript text into
+ * a meeting, then writes its first notes best-effort.
+ */
+export function ImportTranscriptCmd(title: string, text: string): $CancellablePromise<$models.MeetingDetail> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.ImportTranscriptCmd", title, text).then(($result: any) => {
+        return $$createType27($result);
+    });
 }
 
 /**
@@ -268,49 +382,67 @@ export function IndexSemanticsCmd(): $CancellablePromise<void> {
  */
 export function InstallModelCmd(family: $models.Family): $CancellablePromise<$models.FamilyStatus[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.InstallModelCmd", family).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType31($result);
     });
 }
 
 export function InstalledAgents(commands: string[]): $CancellablePromise<boolean[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.InstalledAgents", commands).then(($result: any) => {
-        return $$createType29($result);
+        return $$createType32($result);
     });
 }
 
 export function LanguagesCmd(): $CancellablePromise<$models.Language[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.LanguagesCmd").then(($result: any) => {
-        return $$createType31($result);
+        return $$createType34($result);
+    });
+}
+
+/**
+ * ListChatRecipesCmd returns saved chat prompts.
+ */
+export function ListChatRecipesCmd(): $CancellablePromise<$models.ChatRecipe[]> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.ListChatRecipesCmd").then(($result: any) => {
+        return $$createType21($result);
     });
 }
 
 export function ListFoldersCmd(): $CancellablePromise<$models.Folder[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.ListFoldersCmd").then(($result: any) => {
-        return $$createType32($result);
+        return $$createType35($result);
     });
 }
 
 export function ListMeetingsCmd(query: string, folder: string | null): $CancellablePromise<$models.MeetingListItem[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.ListMeetingsCmd", query, folder).then(($result: any) => {
-        return $$createType34($result);
+        return $$createType37($result);
     });
 }
 
 export function ListMicrophones(): $CancellablePromise<string[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.ListMicrophones").then(($result: any) => {
-        return $$createType24($result);
+        return $$createType26($result);
     });
 }
 
 export function ListNotesCmd(): $CancellablePromise<$models.Note[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.ListNotesCmd").then(($result: any) => {
-        return $$createType36($result);
+        return $$createType39($result);
     });
 }
 
 export function ListRecipesCmd(): $CancellablePromise<$models.Recipe[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.ListRecipesCmd").then(($result: any) => {
-        return $$createType21($result);
+        return $$createType23($result);
+    });
+}
+
+/**
+ * ListTrashCmd lists trashed meetings and notes.
+ */
+export function ListTrashCmd(): $CancellablePromise<$models.TrashedItem[]> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.ListTrashCmd").then(($result: any) => {
+        return $$createType41($result);
     });
 }
 
@@ -318,8 +450,22 @@ export function MeetingAudioCmd(id: string): $CancellablePromise<string | null> 
     return $Call.ByName("com.muesli.app/internal/app.AppState.MeetingAudioCmd", id);
 }
 
+/**
+ * MeetingEnhancedNotesCmd returns summary plus user notes only.
+ */
+export function MeetingEnhancedNotesCmd(id: string): $CancellablePromise<string> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.MeetingEnhancedNotesCmd", id);
+}
+
 export function MeetingMarkdownCmd(id: string): $CancellablePromise<string> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.MeetingMarkdownCmd", id);
+}
+
+/**
+ * MeetingTranscriptCmd returns timestamped speaker lines only.
+ */
+export function MeetingTranscriptCmd(id: string): $CancellablePromise<string> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.MeetingTranscriptCmd", id);
 }
 
 export function ModelsRootPath(): $CancellablePromise<string> {
@@ -331,7 +477,7 @@ export function ModelsRootPath(): $CancellablePromise<string> {
  */
 export function ModelsStatusCmd(): $CancellablePromise<$models.FamilyStatus[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.ModelsStatusCmd").then(($result: any) => {
-        return $$createType28($result);
+        return $$createType31($result);
     });
 }
 
@@ -345,7 +491,7 @@ export function NoteMarkdownCmd(id: string): $CancellablePromise<string> {
 
 export function OllamaStatusCmd(url: string | null): $CancellablePromise<$models.OllamaStatus> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.OllamaStatusCmd", url).then(($result: any) => {
-        return $$createType37($result);
+        return $$createType42($result);
     });
 }
 
@@ -357,18 +503,22 @@ export function OpenInternetAccounts(): $CancellablePromise<void> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.OpenInternetAccounts");
 }
 
+/**
+ * OpenOnboardingCmd shows the onboarding window again, for example from
+ * the re-run setup action in Settings.
+ */
+export function OpenOnboardingCmd(): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.OpenOnboardingCmd");
+}
+
 export function OpenScreenRecordingSettings(): $CancellablePromise<$models.Permissions> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.OpenScreenRecordingSettings").then(($result: any) => {
-        return $$createType38($result);
+        return $$createType43($result);
     });
 }
 
 export function OpenURL(url: string): $CancellablePromise<void> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.OpenURL", url);
-}
-
-export function PanelCommand(command: string): $CancellablePromise<void> {
-    return $Call.ByName("com.muesli.app/internal/app.AppState.PanelCommand", command);
 }
 
 export function PauseMarketDownloadCmd(id: string): $CancellablePromise<void> {
@@ -381,7 +531,7 @@ export function PauseModelInstallCmd(family: $models.Family): $CancellablePromis
 
 export function Permissions(): $CancellablePromise<$models.Permissions> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.Permissions").then(($result: any) => {
-        return $$createType38($result);
+        return $$createType43($result);
     });
 }
 
@@ -397,9 +547,16 @@ export function Platform(): $CancellablePromise<string> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.Platform");
 }
 
+/**
+ * PurgeTrashNow removes trash past the retention window.
+ */
+export function PurgeTrashNow(): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.PurgeTrashNow");
+}
+
 export function RecordingStatusCmd(): $CancellablePromise<$models.RecordingStatus> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.RecordingStatusCmd").then(($result: any) => {
-        return $$createType39($result);
+        return $$createType44($result);
     });
 }
 
@@ -408,7 +565,16 @@ export function RecordingStatusCmd(): $CancellablePromise<$models.RecordingStatu
  */
 export function RecoverMeetingCmd(id: string): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.RecoverMeetingCmd", id).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType27($result);
+    });
+}
+
+/**
+ * RefreshAsrMarketCmd bypasses the local cache and fetches a fresh listing.
+ */
+export function RefreshAsrMarketCmd(): $CancellablePromise<$models.AsrMarketModel[]> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.RefreshAsrMarketCmd").then(($result: any) => {
+        return $$createType4($result);
     });
 }
 
@@ -417,7 +583,7 @@ export function RecoverMeetingCmd(id: string): $CancellablePromise<$models.Meeti
  */
 export function RemoveMarketModelCmd(id: string): $CancellablePromise<string[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.RemoveMarketModelCmd", id).then(($result: any) => {
-        return $$createType24($result);
+        return $$createType26($result);
     });
 }
 
@@ -431,7 +597,7 @@ export function RenameFolderCmd(id: string, name: string): $CancellablePromise<v
 
 export function RenameMeetingCmd(id: string, title: string): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.RenameMeetingCmd", id, title).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType27($result);
     });
 }
 
@@ -450,12 +616,33 @@ export function RequestCalendarAccess(): $CancellablePromise<$models.CalendarSta
 }
 
 /**
+ * RequestMicrophoneAccess asks for microphone access and reports the decision.
+ */
+export function RequestMicrophoneAccess(): $CancellablePromise<boolean> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.RequestMicrophoneAccess");
+}
+
+/**
  * RestoreBackupCmd restores one archive file. Existing meetings stay put.
  */
 export function RestoreBackupCmd(path: string, passphrase: string | null): $CancellablePromise<$models.ImportOutcome> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.RestoreBackupCmd", path, passphrase).then(($result: any) => {
-        return $$createType40($result);
+        return $$createType29($result);
     });
+}
+
+/**
+ * RestoreMeetingCmd brings one trashed meeting back.
+ */
+export function RestoreMeetingCmd(id: string): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.RestoreMeetingCmd", id);
+}
+
+/**
+ * RestoreNoteCmd brings one trashed note back.
+ */
+export function RestoreNoteCmd(id: string): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.RestoreNoteCmd", id);
 }
 
 export function ResumeMarketDownloadCmd(id: string): $CancellablePromise<void> {
@@ -466,15 +653,63 @@ export function ResumeModelInstallCmd(family: $models.Family): $CancellablePromi
     return $Call.ByName("com.muesli.app/internal/app.AppState.ResumeModelInstallCmd", family);
 }
 
-export function SaveNoteCmd(note: $models.Note): $CancellablePromise<$models.Note> {
-    return $Call.ByName("com.muesli.app/internal/app.AppState.SaveNoteCmd", note).then(($result: any) => {
-        return $$createType35($result);
+/**
+ * ReviseEnhancedCmd rewrites the Enhanced variant from one chat instruction.
+ */
+export function ReviseEnhancedCmd(id: string, instruction: string, passage: string): $CancellablePromise<$models.MeetingDetail> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.ReviseEnhancedCmd", id, instruction, passage).then(($result: any) => {
+        return $$createType27($result);
     });
 }
 
+/**
+ * ReviseNotesCmd rewrites the private meeting notes from one chat instruction.
+ */
+export function ReviseNotesCmd(id: string, instruction: string, passage: string): $CancellablePromise<$models.MeetingDetail> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.ReviseNotesCmd", id, instruction, passage).then(($result: any) => {
+        return $$createType27($result);
+    });
+}
+
+/**
+ * ReviseSummaryCmd rewrites the standard summary from one chat instruction.
+ */
+export function ReviseSummaryCmd(id: string, instruction: string, passage: string): $CancellablePromise<$models.MeetingDetail> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.ReviseSummaryCmd", id, instruction, passage).then(($result: any) => {
+        return $$createType27($result);
+    });
+}
+
+/**
+ * SaveChatRecipeCmd stores one saved chat prompt.
+ */
+export function SaveChatRecipeCmd(recipe: $models.ChatRecipe): $CancellablePromise<$models.ChatRecipe[]> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.SaveChatRecipeCmd", recipe).then(($result: any) => {
+        return $$createType21($result);
+    });
+}
+
+/**
+ * SaveNoteAssetCmd stores one pasted or dropped note image and
+ * returns the URL the editor embeds for it.
+ */
+export function SaveNoteAssetCmd(data: string, ext: string): $CancellablePromise<string> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.SaveNoteAssetCmd", data, ext);
+}
+
+export function SaveNoteCmd(note: $models.Note): $CancellablePromise<$models.Note> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.SaveNoteCmd", note).then(($result: any) => {
+        return $$createType38($result);
+    });
+}
+
+/**
+ * SaveRecipeCmd stores a custom recipe. Saving under a builtin id
+ * stores a local override that shadows the builtin everywhere.
+ */
 export function SaveRecipeCmd(recipe: $models.Recipe): $CancellablePromise<$models.Recipe[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.SaveRecipeCmd", recipe).then(($result: any) => {
-        return $$createType21($result);
+        return $$createType23($result);
     });
 }
 
@@ -483,7 +718,7 @@ export function SaveRecipeCmd(recipe: $models.Recipe): $CancellablePromise<$mode
  */
 export function SaveSettings(next: $models.Settings): $CancellablePromise<$models.Settings> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.SaveSettings", next).then(($result: any) => {
-        return $$createType26($result);
+        return $$createType28($result);
     });
 }
 
@@ -495,23 +730,32 @@ export function SaveTextCmd(fileName: string, contents: string, extension: strin
 }
 
 /**
- * SemanticProgressNow returns the current index progress.
+ * SearchNotesCmd returns notes matching a term in title or body.
  */
-export function SemanticProgressNow(): $CancellablePromise<$models.SemanticProgress> {
-    return $Call.ByName("com.muesli.app/internal/app.AppState.SemanticProgressNow").then(($result: any) => {
-        return $$createType41($result);
+export function SearchNotesCmd(query: string): $CancellablePromise<$models.Note[]> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.SearchNotesCmd", query).then(($result: any) => {
+        return $$createType39($result);
     });
 }
 
 /**
- * SendNotification posts one system notification.
+ * SemanticProgressNow returns the current index progress.
  */
-export function SendNotification(title: string, body: string): $CancellablePromise<void> {
-    return $Call.ByName("com.muesli.app/internal/app.AppState.SendNotification", title, body);
+export function SemanticProgressNow(): $CancellablePromise<$models.SemanticProgress> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.SemanticProgressNow").then(($result: any) => {
+        return $$createType45($result);
+    });
 }
 
 export function SetChatFolderCmd(id: string, folderID: string | null): $CancellablePromise<void> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.SetChatFolderCmd", id, folderID);
+}
+
+/**
+ * SetEnhancedSummaryCmd restores enhanced notes after a chat edit undo.
+ */
+export function SetEnhancedSummaryCmd(id: string, summary: string): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.SetEnhancedSummaryCmd", id, summary);
 }
 
 export function SetFolderColorCmd(id: string, color: string): $CancellablePromise<void> {
@@ -522,15 +766,22 @@ export function SetFolderParentCmd(id: string, parent: string | null): $Cancella
     return $Call.ByName("com.muesli.app/internal/app.AppState.SetFolderParentCmd", id, parent);
 }
 
+/**
+ * SetFolderShareCmd marks a folder shared or private.
+ */
+export function SetFolderShareCmd(id: string, shared: boolean, mode: string): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.SetFolderShareCmd", id, shared, mode);
+}
+
 export function SetItemDoneCmd(id: string, itemID: number, done: boolean): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.SetItemDoneCmd", id, itemID, done).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType27($result);
     });
 }
 
 export function SetMeetingFolderCmd(id: string, folder: string | null): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.SetMeetingFolderCmd", id, folder).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType27($result);
     });
 }
 
@@ -538,8 +789,31 @@ export function SetMeetingNotesCmd(id: string, notes: string): $CancellablePromi
     return $Call.ByName("com.muesli.app/internal/app.AppState.SetMeetingNotesCmd", id, notes);
 }
 
+/**
+ * SetMeetingRecipeCmd stores the template picked for one meeting.
+ */
+export function SetMeetingRecipeCmd(id: string, recipeID: string | null): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.SetMeetingRecipeCmd", id, recipeID);
+}
+
+/**
+ * SetMeetingSummaryCmd restores a summary after a chat edit undo.
+ */
+export function SetMeetingSummaryCmd(id: string, summary: string): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.SetMeetingSummaryCmd", id, summary);
+}
+
 export function SetNoteFolderCmd(id: string, folderID: string | null): $CancellablePromise<void> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.SetNoteFolderCmd", id, folderID);
+}
+
+/**
+ * SetRecipeFavoriteCmd toggles a recipe in the favorite lists.
+ */
+export function SetRecipeFavoriteCmd(id: string, favorite: boolean): $CancellablePromise<$models.Recipe[]> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.SetRecipeFavoriteCmd", id, favorite).then(($result: any) => {
+        return $$createType23($result);
+    });
 }
 
 /**
@@ -551,14 +825,31 @@ export function SetRecordingSources(mic: boolean, system: boolean): $Cancellable
 
 export function SetSpeakersCmd(id: string, speakers: { [_ in string]?: string }): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.SetSpeakersCmd", id, speakers).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType27($result);
     });
+}
+
+/**
+ * StartBackgroundIndex catches Memory up at launch when a model is
+ * already on disk. A first launch downloads nothing on its own; the
+ * model arrives through Settings or a library chat.
+ */
+export function StartBackgroundIndex(): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.StartBackgroundIndex");
 }
 
 export function StartRecordingCmd(options: $models.StartOptions): $CancellablePromise<$models.RecordingStatus> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.StartRecordingCmd", options).then(($result: any) => {
-        return $$createType39($result);
+        return $$createType44($result);
     });
+}
+
+/**
+ * StartScheduledBackup checks the backup schedule hourly and runs
+ * due backups in the background.
+ */
+export function StartScheduledBackup(): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.StartScheduledBackup");
 }
 
 /**
@@ -566,7 +857,7 @@ export function StartRecordingCmd(options: $models.StartOptions): $CancellablePr
  */
 export function StopRecordingCmd(): $CancellablePromise<$models.StopResult> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.StopRecordingCmd").then(($result: any) => {
-        return $$createType42($result);
+        return $$createType46($result);
     });
 }
 
@@ -575,7 +866,7 @@ export function StopRecordingCmd(): $CancellablePromise<$models.StopResult> {
  */
 export function SummarizeCmd(id: string, recipeID: string | null): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.SummarizeCmd", id, recipeID).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType27($result);
     });
 }
 
@@ -588,8 +879,22 @@ export function TestAiCmd(settings: $models.Settings): $CancellablePromise<strin
  */
 export function TranscribeCmd(id: string, language: string | null, family: $models.Family | null): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.TranscribeCmd", id, language, family).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType27($result);
     });
+}
+
+/**
+ * TrashMeetingCmd moves one meeting to the trash.
+ */
+export function TrashMeetingCmd(id: string): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.TrashMeetingCmd", id);
+}
+
+/**
+ * TrashNoteCmd moves one standalone note to the trash.
+ */
+export function TrashNoteCmd(id: string): $CancellablePromise<void> {
+    return $Call.ByName("com.muesli.app/internal/app.AppState.TrashNoteCmd", id);
 }
 
 /**
@@ -597,13 +902,13 @@ export function TranscribeCmd(id: string, language: string | null, family: $mode
  */
 export function UninstallModelCmd(family: $models.Family): $CancellablePromise<$models.FamilyStatus[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.UninstallModelCmd", family).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType31($result);
     });
 }
 
 export function UpcomingEvents(limit: number | null): $CancellablePromise<$models.CalendarEvent[]> {
     return $Call.ByName("com.muesli.app/internal/app.AppState.UpcomingEvents", limit).then(($result: any) => {
-        return $$createType43($result);
+        return $$createType47($result);
     });
 }
 
@@ -634,27 +939,31 @@ const $$createType16 = $models.UpdateCheck.createFrom;
 const $$createType17 = osintegrate$0.CalendarEvent.createFrom;
 const $$createType18 = store$0.Folder.createFrom;
 const $$createType19 = store$0.DashboardStats.createFrom;
-const $$createType20 = $models.Recipe.createFrom;
+const $$createType20 = store$0.ChatRecipe.createFrom;
 const $$createType21 = $Create.Array($$createType20);
-const $$createType22 = osintegrate$0.DetectedMeeting.createFrom;
-const $$createType23 = $Create.Nullable($$createType22);
-const $$createType24 = $Create.Array($Create.Any);
-const $$createType25 = store$0.MeetingDetail.createFrom;
-const $$createType26 = $models.Settings.createFrom;
-const $$createType27 = $models.FamilyStatus.createFrom;
-const $$createType28 = $Create.Array($$createType27);
-const $$createType29 = $Create.Array($Create.Any);
-const $$createType30 = $models.Language.createFrom;
+const $$createType22 = $models.Recipe.createFrom;
+const $$createType23 = $Create.Array($$createType22);
+const $$createType24 = osintegrate$0.DetectedMeeting.createFrom;
+const $$createType25 = $Create.Nullable($$createType24);
+const $$createType26 = $Create.Array($Create.Any);
+const $$createType27 = store$0.MeetingDetail.createFrom;
+const $$createType28 = $models.Settings.createFrom;
+const $$createType29 = store$0.ImportOutcome.createFrom;
+const $$createType30 = $models.FamilyStatus.createFrom;
 const $$createType31 = $Create.Array($$createType30);
-const $$createType32 = $Create.Array($$createType18);
-const $$createType33 = store$0.MeetingListItem.createFrom;
+const $$createType32 = $Create.Array($Create.Any);
+const $$createType33 = $models.Language.createFrom;
 const $$createType34 = $Create.Array($$createType33);
-const $$createType35 = store$0.Note.createFrom;
-const $$createType36 = $Create.Array($$createType35);
-const $$createType37 = $models.OllamaStatus.createFrom;
-const $$createType38 = osintegrate$0.Permissions.createFrom;
-const $$createType39 = $models.RecordingStatus.createFrom;
-const $$createType40 = store$0.ImportOutcome.createFrom;
-const $$createType41 = $models.SemanticProgress.createFrom;
-const $$createType42 = $models.StopResult.createFrom;
-const $$createType43 = $Create.Array($$createType17);
+const $$createType35 = $Create.Array($$createType18);
+const $$createType36 = store$0.MeetingListItem.createFrom;
+const $$createType37 = $Create.Array($$createType36);
+const $$createType38 = store$0.Note.createFrom;
+const $$createType39 = $Create.Array($$createType38);
+const $$createType40 = store$0.TrashedItem.createFrom;
+const $$createType41 = $Create.Array($$createType40);
+const $$createType42 = $models.OllamaStatus.createFrom;
+const $$createType43 = osintegrate$0.Permissions.createFrom;
+const $$createType44 = $models.RecordingStatus.createFrom;
+const $$createType45 = $models.SemanticProgress.createFrom;
+const $$createType46 = $models.StopResult.createFrom;
+const $$createType47 = $Create.Array($$createType17);

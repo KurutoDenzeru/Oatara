@@ -1,6 +1,6 @@
 package audio
 
-// Mono 16-bit WAV read and write. Port of src-tauri/src/audio/wav.rs.
+// Mono 16-bit WAV read and write.
 // Recording streams straight to disk so a long meeting never sits in memory.
 // The header keeps zero sizes until Finish, so a killed writer leaves a
 // repairable file, same as the Rust writer.

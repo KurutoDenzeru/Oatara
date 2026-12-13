@@ -1,7 +1,6 @@
 package app
 
 // Legacy fields synced from the active custom provider, for routing.
-// Port of Settings::effective_settings in src-tauri/src/settings.rs.
 
 func (s Settings) activeCustomProvider() *CustomProvider {
 	if s.ActiveCustomProviderID == nil {

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
   CalendarDays,
+  BadgeCheck,
   Check,
+  Mic,
   Loader2,
   Languages,
   RefreshCcw,
@@ -19,12 +21,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Combobox } from "@/components/ui/combobox"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
 import {
@@ -67,10 +63,20 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
 
   const connectCalendar = useCallback(async () => {
     setCalendarBusy(true)
+    const toastId = toast.loading(t("settings.calendarRequesting"))
     try {
-      calendar.setData(await api.requestCalendarAccess())
+      const status = await api.requestCalendarAccess()
+      calendar.setData(status)
+      if (status.state === "granted") {
+        toast.success(t("settings.calendarConnected"), { id: toastId })
+      } else if (status.state === "notDetermined") {
+        toast.error(t("settings.calendarNoBundle"), { id: toastId })
+      } else {
+        toast.error(t("settings.calendarDenied"), { id: toastId })
+      }
     } catch (failure) {
       toast.error(t("settings.calendarDenied"), {
+        id: toastId,
         description: String(failure),
       })
     } finally {
@@ -95,6 +101,24 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // The onboarding window loads once at startup, often while hidden.
+  // Refetch on focus and on entering the model step so installs and
+  // uninstalls made in Settings show here right away.
+  const reloadModels = models.reload
+  useEffect(() => {
+    if (step === 2) {
+      reloadModels()
+    }
+  }, [step, reloadModels])
+  useEffect(() => {
+    const refetch = () => reloadModels()
+    window.addEventListener("focus", refetch)
+    document.addEventListener("visibilitychange", refetch)
+    return () => {
+      window.removeEventListener("focus", refetch)
+      document.removeEventListener("visibilitychange", refetch)
+    }
+  }, [reloadModels])
   // Show the OS prompt on arrival instead of waiting for a click. macOS only
   // ever asks once, so this is exactly the moment it should happen.
   // Prefer the agents this Mac can already run. Nothing is downloaded here.
@@ -225,240 +249,277 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
   )
 
   return (
-    <Dialog open onOpenChange={() => {}}>
-      <DialogContent
-        showCloseButton={false}
-        className="gap-0 overflow-hidden p-0 sm:max-w-[620px]"
-        onEscapeKeyDown={(event) => event.preventDefault()}
-        onInteractOutside={(event) => event.preventDefault()}
-      >
-        <DialogTitle className="sr-only">
-          {t("onboarding.progress")}
-        </DialogTitle>
-        <DialogDescription className="sr-only">
-          {t("onboarding.welcome.body")}
-        </DialogDescription>
+    <div className="flex max-h-[92svh] min-h-0 flex-col bg-background">
+      <span className="sr-only">{t("onboarding.progress")}</span>
+      <span className="sr-only">{t("onboarding.welcome.body")}</span>
 
-        <header className="flex items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <MuesliMark className="size-7" />
-            <span className="font-serif text-lg">{t("app.name")}</span>
-          </div>
-          <div
-            className="flex items-center gap-1.5"
-            aria-label={t("onboarding.progress")}
-          >
-            {STEP_KEYS.map((key, index) => (
-              <span
-                key={key}
-                className={cn(
-                  "h-1.5 rounded-full transition-all",
-                  index === step
-                    ? "w-5 bg-foreground"
-                    : index < step
-                      ? "w-1.5 bg-foreground/40"
-                      : "w-1.5 bg-border"
-                )}
-              />
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => void finish({})}
-            disabled={busy}
-            className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-          >
-            {t("onboarding.skip")}
-          </button>
-        </header>
-
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
+        <div className="flex items-center gap-2.5">
+          <MuesliMark className="size-7" />
+          <span className="font-serif text-lg">{t("app.name")}</span>
+        </div>
         <div
-          key={step}
-          className="animate-rise max-h-[68vh] overflow-y-auto px-6 py-6"
+          className="flex items-center gap-1.5"
+          aria-label={t("onboarding.progress")}
         >
-          {step === 0 ? (
-            <div className="space-y-5">
-              <h1 className="font-serif text-3xl leading-[1.05] tracking-[-0.015em]">
-                {t("onboarding.welcome.title")}
-              </h1>
-              <p className="max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
-                {t("onboarding.welcome.body")}
-              </p>
-              <ul className="space-y-3 pt-1">
-                <Point
-                  icon={<ShieldCheck />}
-                  title={t("onboarding.welcome.point1")}
-                />
-                <Point
-                  icon={<Languages />}
-                  title={t("onboarding.welcome.point2")}
-                />
-                <Point
-                  icon={<ListChecks />}
-                  title={t("onboarding.welcome.point3")}
-                />
-              </ul>
-            </div>
-          ) : null}
+          {STEP_KEYS.map((key, index) => (
+            <span
+              key={key}
+              className={cn(
+                "h-1.5 rounded-full transition-all",
+                index === step
+                  ? "w-5 bg-foreground"
+                  : index < step
+                    ? "w-1.5 bg-foreground/40"
+                    : "w-1.5 bg-border"
+              )}
+            />
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => void finish({})}
+          disabled={busy}
+          className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+        >
+          {t("onboarding.skip")}
+        </button>
+      </header>
 
-          {step === 1 ? (
-            <div className="space-y-5" ref={accessStep}>
-              <h1 className="font-serif text-3xl leading-[1.1] font-normal tracking-[-0.01em]">
-                {t("onboarding.access.title")}
-              </h1>
-              <p className="max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
-                {t("onboarding.access.body")}
-              </p>
+      <div
+        key={step}
+        className="animate-rise mx-auto min-h-0 w-full flex-1 overflow-y-auto px-6 py-6"
+      >
+        {step === 0 ? (
+          <div className="space-y-5">
+            <h1 className="font-serif text-3xl leading-[1.05] tracking-[-0.015em]">
+              {t("onboarding.welcome.title")}
+            </h1>
+            <p className="max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
+              {t("onboarding.welcome.body")}
+            </p>
+            <ul className="space-y-3 pt-1">
+              <Point
+                icon={<ShieldCheck />}
+                title={t("onboarding.welcome.point1")}
+              />
+              <Point
+                icon={<Languages />}
+                title={t("onboarding.welcome.point2")}
+              />
+              <Point
+                icon={<ListChecks />}
+                title={t("onboarding.welcome.point3")}
+              />
+            </ul>
+          </div>
+        ) : null}
 
-              <div className="divide-y divide-border/70 rounded-xl border border-border/70">
-                <div className="flex flex-wrap items-center justify-between gap-3 p-4">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <MonitorSpeaker
-                      className="mt-0.5 size-4 text-muted-foreground"
-                      strokeWidth={1.75}
-                    />
-                    <div>
-                      <p className="text-sm font-medium">
-                        {t("onboarding.access.screen")}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {permissions.data?.screenRecording
-                          ? t("onboarding.access.granted")
-                          : t("onboarding.access.missing")}
-                      </p>
-                    </div>
+        {step === 1 ? (
+          <div className="space-y-5" ref={accessStep}>
+            <h1 className="font-serif text-3xl leading-[1.1] font-normal tracking-[-0.01em]">
+              {t("onboarding.access.title")}
+            </h1>
+            <p className="max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
+              {t("onboarding.access.body")}
+            </p>
+
+            <div className="divide-y divide-border/70 rounded-xl border border-border/70">
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+                <div className="flex min-w-0 items-start gap-3">
+                  <MonitorSpeaker
+                    className="mt-0.5 size-4 text-muted-foreground"
+                    strokeWidth={1.75}
+                  />
+                  <div>
+                    <p className="text-sm font-medium">
+                      {t("onboarding.access.screen")}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {permissions.data?.screenRecording
+                        ? t("onboarding.access.granted")
+                        : t("onboarding.access.missing")}
+                    </p>
                   </div>
-                  {permissions.data?.screenRecording ? (
-                    <Badge variant="secondary" className="gap-1 text-2xs">
-                      <Check className="size-3" strokeWidth={2.5} />
-                      {t("onboarding.access.granted")}
-                    </Badge>
-                  ) : (
-                    <div className="flex gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={async () => {
-                          permissions.setData(
-                            await api.openScreenRecordingSettings()
-                          )
-                        }}
-                      >
-                        {t("record.permissionGrant")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={permissions.reload}
-                      >
-                        {t("record.permissionRecheck")}
-                      </Button>
-                    </div>
-                  )}
                 </div>
-
-                <div className="grid gap-4 p-4 sm:grid-cols-2">
-                  <Field>
-                    <FieldLabel htmlFor="onboarding-mic">
-                      {t("settings.microphone")}
-                    </FieldLabel>
-                    <Select
-                      value={
-                        draft.micDevice &&
-                        (microphones.data ?? []).includes(draft.micDevice)
-                          ? draft.micDevice
-                          : "default"
-                      }
-                      onValueChange={(value) =>
-                        setDraft({
-                          ...draft,
-                          micDevice: value === "default" ? null : value,
-                        })
-                      }
+                {permissions.data?.screenRecording ? (
+                  <Badge variant="secondary" className="gap-1 text-2xs">
+                    <BadgeCheck className="size-3.5" strokeWidth={2} />
+                    {t("onboarding.access.granted")}
+                  </Badge>
+                ) : (
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        permissions.setData(
+                          await api.openScreenRecordingSettings()
+                        )
+                      }}
                     >
-                      <SelectTrigger id="onboarding-mic" className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="default">
-                          {t("settings.systemDefault")}
-                        </SelectItem>
-                        {(microphones.data ?? []).map((name) => (
-                          <SelectItem key={name} value={name}>
-                            {name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="onboarding-language">
-                      {t("settings.meetingLanguage")}
-                    </FieldLabel>
-                    <Combobox
-                      id="onboarding-language"
-                      value={draft.meetingLanguage}
-                      onChange={(value) =>
-                        setDraft({ ...draft, meetingLanguage: value })
-                      }
-                      options={[
-                        { value: "auto", label: t("meeting.languageAuto") },
-                        ...languages.map((entry) => ({
-                          value: entry.code,
-                          label: entry.label,
-                        })),
-                      ]}
-                      aria-label={t("settings.meetingLanguage")}
-                    />
-                  </Field>
+                      {t("record.permissionGrant")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        permissions.setData(
+                          await api.openScreenRecordingSettings()
+                        )
+                      }}
+                    >
+                      {t("record.permissionRecheck")}
+                    </Button>
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4">
+                <div className="flex min-w-0 items-start gap-3">
+                  <Mic
+                    className="mt-0.5 size-4 text-muted-foreground"
+                    strokeWidth={1.75}
+                  />
+                  <div>
+                    <p className="text-sm font-medium">
+                      {t("settings.microphone")}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {permissions.data?.microphone
+                        ? t("onboarding.access.granted")
+                        : t("onboarding.access.missing")}
+                    </p>
+                  </div>
                 </div>
+                {permissions.data?.microphone ? (
+                  <Badge variant="secondary" className="gap-1 text-2xs">
+                    <BadgeCheck className="size-3.5" strokeWidth={2} />
+                    {t("onboarding.access.granted")}
+                  </Badge>
+                ) : (
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        await api.requestMicrophoneAccess()
+                        permissions.reload()
+                      }}
+                    >
+                      {t("record.permissionGrant")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={permissions.reload}
+                    >
+                      {t("record.permissionRecheck")}
+                    </Button>
+                  </div>
+                )}
               </div>
 
-              {microphones.data && microphones.data.length === 0 ? (
-                <p className="text-xs text-destructive">
-                  {t("record.permissionMic")}
-                </p>
-              ) : null}
+              <div className="grid gap-4 p-4 sm:grid-cols-2">
+                <Field>
+                  <FieldLabel htmlFor="onboarding-mic">
+                    {t("settings.microphone")}
+                  </FieldLabel>
+                  <Select
+                    value={
+                      draft.micDevice &&
+                      (microphones.data ?? []).includes(draft.micDevice)
+                        ? draft.micDevice
+                        : "default"
+                    }
+                    onValueChange={(value) =>
+                      setDraft({
+                        ...draft,
+                        micDevice: value === "default" ? null : value,
+                      })
+                    }
+                  >
+                    <SelectTrigger id="onboarding-mic" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="default">
+                        {t("settings.systemDefault")}
+                      </SelectItem>
+                      {(microphones.data ?? []).map((name) => (
+                        <SelectItem key={name} value={name}>
+                          {name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="onboarding-language">
+                    {t("settings.meetingLanguage")}
+                  </FieldLabel>
+                  <Combobox
+                    id="onboarding-language"
+                    value={draft.meetingLanguage}
+                    onChange={(value) =>
+                      setDraft({ ...draft, meetingLanguage: value })
+                    }
+                    options={[
+                      { value: "auto", label: t("meeting.languageAuto") },
+                      ...languages.map((entry) => ({
+                        value: entry.code,
+                        label: entry.label,
+                      })),
+                    ]}
+                    aria-label={t("settings.meetingLanguage")}
+                  />
+                </Field>
+              </div>
             </div>
-          ) : null}
 
-          {step === 2 ? (
-            <div className="space-y-5">
-              <h1 className="font-serif text-3xl leading-[1.1] font-normal tracking-[-0.01em]">
-                {t("onboarding.model.title")}
-              </h1>
-              <p className="max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
-                {t("onboarding.model.body")}
+            {microphones.data && microphones.data.length === 0 ? (
+              <p className="text-xs text-destructive">
+                {t("record.permissionMic")}
               </p>
+            ) : null}
+          </div>
+        ) : null}
 
-              <AsrModelsList
-                families={models.data ?? []}
-                installing={installing}
-                onInstall={(target) => void install(target)}
-                recommendedFamily={family}
-                showTips
-                bordered
-              />
+        {step === 2 ? (
+          <div className="space-y-5">
+            <h1 className="font-serif text-3xl leading-[1.1] font-normal tracking-[-0.01em]">
+              {t("onboarding.model.title")}
+            </h1>
+            <p className="max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
+              {t("onboarding.model.body")}
+            </p>
 
-              <p className="text-xs text-muted-foreground">
-                {t("onboarding.model.skip")}
-              </p>
-            </div>
-          ) : null}
+            <AsrModelsList
+              families={models.data ?? []}
+              installing={installing}
+              onInstall={(target) => void install(target)}
+              recommendedFamily={family}
+            />
 
-          {step === 3 ? (
-            <div className="space-y-5">
-              <h1 className="font-serif text-3xl leading-[1.1] font-normal tracking-[-0.01em]">
-                {t("onboarding.notes.title")}
-              </h1>
-              <p className="max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
-                {t("onboarding.notes.body")}
-              </p>
+            <p className="text-xs text-muted-foreground">
+              {t("onboarding.model.skip")}
+            </p>
+          </div>
+        ) : null}
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 px-4 py-3">
-                <span className="text-xs text-muted-foreground">
-                  {t("settings.aiActiveModel")}
-                </span>
+        {step === 3 ? (
+          <div className="space-y-5">
+            <h1 className="font-serif text-3xl leading-[1.1] font-normal tracking-[-0.01em]">
+              {t("onboarding.notes.title")}
+            </h1>
+            <p className="max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
+              {t("onboarding.notes.body")}
+            </p>
+
+            <AiProviderFields
+              draft={draft}
+              onChange={setDraft}
+              idPrefix="onboarding"
+              headerAccessory={
                 <ModelPanel
                   label={t("settings.aiActiveModel")}
                   settings={draft}
@@ -482,178 +543,173 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
                     setDraft({ ...draft, favoriteModels: favorites })
                   }
                 />
-              </div>
-              <AiProviderFields
-                draft={draft}
-                onChange={setDraft}
-                idPrefix="onboarding"
-              />
+              }
+            />
 
-              <div className="flex flex-wrap items-center gap-3">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={testingAi}
-                  onClick={() => void runAiTest()}
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={testingAi}
+                onClick={() => void runAiTest()}
+              >
+                {testingAi ? (
+                  <Loader2
+                    className="size-3.5 animate-spin"
+                    strokeWidth={1.75}
+                  />
+                ) : (
+                  <RefreshCcw className="size-3.5" strokeWidth={1.75} />
+                )}
+                {t("settings.aiTest")}
+              </Button>
+              {aiTest ? (
+                <span
+                  className={
+                    aiTest.ok
+                      ? "text-xs text-success"
+                      : "text-xs text-destructive"
+                  }
                 >
-                  {testingAi ? (
-                    <Loader2
-                      className="size-3.5 animate-spin"
-                      strokeWidth={1.75}
-                    />
-                  ) : (
-                    <RefreshCcw className="size-3.5" strokeWidth={1.75} />
-                  )}
-                  {t("settings.aiTest")}
-                </Button>
-                {aiTest ? (
-                  <span
-                    className={
-                      aiTest.ok
-                        ? "text-xs text-success"
-                        : "text-xs text-destructive"
-                    }
-                  >
-                    {aiTest.text}
-                  </span>
-                ) : null}
-              </div>
-
-              <FieldDescription>
-                {t("onboarding.notes.optional")}
-              </FieldDescription>
-            </div>
-          ) : null}
-
-          {step === 4 ? (
-            <div className="space-y-5">
-              <h1 className="font-serif text-3xl leading-[1.1] font-normal tracking-[-0.01em]">
-                {t("onboarding.calendar.title")}
-              </h1>
-              <p className="max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
-                {t("onboarding.calendar.body")}
-              </p>
-
-              <label className="flex items-start justify-between gap-4 rounded-xl border border-border/70 p-4">
-                <span>
-                  <span className="block text-sm font-medium">
-                    {t("onboarding.calendar.toggle")}
-                  </span>
-                  <span className="block text-xs leading-relaxed text-muted-foreground">
-                    {t("onboarding.calendar.toggleHint")}
-                  </span>
+                  {aiTest.text}
                 </span>
-                <Switch
-                  checked={draft.calendarEnabled}
-                  onCheckedChange={(value) =>
-                    setDraft({ ...draft, calendarEnabled: value })
-                  }
-                  aria-label={t("onboarding.calendar.toggle")}
-                />
-              </label>
-
-              {draft.calendarEnabled ? (
-                <CalendarPermission
-                  current={calendar.data}
-                  onConnect={connectCalendar}
-                  busy={calendarBusy}
-                />
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  {t("onboarding.calendar.skipped")}
-                </p>
-              )}
-
-              <p className="text-xs text-muted-foreground">
-                {t("onboarding.calendar.later")}
-              </p>
+              ) : null}
             </div>
-          ) : null}
 
-          {step === 5 ? (
-            <div className="space-y-5">
-              <h1 className="font-serif text-3xl leading-[1.1] font-normal tracking-[-0.01em]">
-                {t("onboarding.done.title")}
-              </h1>
-              <p className="max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
-                {t("onboarding.done.body")}
-              </p>
-
-              <ul className="divide-y divide-border/70 rounded-xl border border-border/70 text-sm">
-                <SummaryRow
-                  label={t("onboarding.access.screen")}
-                  value={
-                    permissions.data?.screenRecording
-                      ? t("onboarding.access.granted")
-                      : t("onboarding.access.later")
-                  }
-                />
-                <SummaryRow
-                  label={t("settings.meetingLanguage")}
-                  value={language?.label ?? draft.meetingLanguage.toUpperCase()}
-                />
-                <SummaryRow
-                  label={t("settings.models")}
-                  value={
-                    model?.installed
-                      ? t("settings.modelInstalled")
-                      : t("onboarding.access.later")
-                  }
-                />
-              </ul>
-
-              <label className="flex items-start gap-3 rounded-xl border border-border/70 p-4">
-                <Checkbox
-                  checked={consent}
-                  onCheckedChange={(checked) => setConsent(checked === true)}
-                  aria-label={t("onboarding.consent")}
-                  className="mt-0.5"
-                />
-                <span className="text-xs leading-relaxed text-muted-foreground">
-                  {t("onboarding.consent")}
-                </span>
-              </label>
-            </div>
-          ) : null}
-
-          {error ? (
-            <p className="mt-4 text-xs text-destructive" role="alert">
-              {error}
-            </p>
-          ) : null}
-        </div>
-
-        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-border/70 px-5 py-3">
-          <Button
-            variant="ghost"
-            disabled={step === 0 || busy}
-            onClick={() => setStep((current) => Math.max(0, current - 1))}
-          >
-            {t("onboarding.back")}
-          </Button>
-          <div className="flex items-center gap-3">
-            {step === 5 ? (
-              <Button
-                disabled={!consent || busy}
-                onClick={() => void finish({ consentSeen: true })}
-              >
-                {t("onboarding.finish")}
-              </Button>
-            ) : (
-              <Button
-                onClick={() =>
-                  setStep((current) =>
-                    Math.min(STEP_KEYS.length - 1, current + 1)
-                  )
-                }
-              >
-                {t("onboarding.continue")}
-              </Button>
-            )}
+            <FieldDescription>
+              {t("onboarding.notes.optional")}
+            </FieldDescription>
           </div>
-        </footer>
-      </DialogContent>
-    </Dialog>
+        ) : null}
+
+        {step === 4 ? (
+          <div className="space-y-5">
+            <h1 className="font-serif text-3xl leading-[1.1] font-normal tracking-[-0.01em]">
+              {t("onboarding.calendar.title")}
+            </h1>
+            <p className="max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
+              {t("onboarding.calendar.body")}
+            </p>
+
+            <label className="flex items-start justify-between gap-4 rounded-xl border border-border/70 p-4">
+              <span>
+                <span className="block text-sm font-medium">
+                  {t("onboarding.calendar.toggle")}
+                </span>
+                <span className="block text-xs leading-relaxed text-muted-foreground">
+                  {t("onboarding.calendar.toggleHint")}
+                </span>
+              </span>
+              <Switch
+                checked={draft.calendarEnabled}
+                onCheckedChange={(value) =>
+                  setDraft({ ...draft, calendarEnabled: value })
+                }
+                aria-label={t("onboarding.calendar.toggle")}
+              />
+            </label>
+
+            {draft.calendarEnabled ? (
+              <CalendarPermission
+                current={calendar.data}
+                onConnect={connectCalendar}
+                busy={calendarBusy}
+              />
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                {t("onboarding.calendar.skipped")}
+              </p>
+            )}
+
+            <p className="text-xs text-muted-foreground">
+              {t("onboarding.calendar.later")}
+            </p>
+          </div>
+        ) : null}
+
+        {step === 5 ? (
+          <div className="space-y-5">
+            <h1 className="font-serif text-3xl leading-[1.1] font-normal tracking-[-0.01em]">
+              {t("onboarding.done.title")}
+            </h1>
+            <p className="max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
+              {t("onboarding.done.body")}
+            </p>
+
+            <ul className="divide-y divide-border/70 rounded-xl border border-border/70 text-sm">
+              <SummaryRow
+                label={t("onboarding.access.screen")}
+                value={
+                  permissions.data?.screenRecording
+                    ? t("onboarding.access.granted")
+                    : t("onboarding.access.later")
+                }
+              />
+              <SummaryRow
+                label={t("settings.meetingLanguage")}
+                value={language?.label ?? draft.meetingLanguage.toUpperCase()}
+              />
+              <SummaryRow
+                label={t("settings.models")}
+                value={
+                  model?.installed
+                    ? t("settings.modelInstalled")
+                    : t("onboarding.access.later")
+                }
+              />
+            </ul>
+
+            <label className="flex items-start gap-3 rounded-xl border border-border/70 p-4">
+              <Checkbox
+                checked={consent}
+                onCheckedChange={(checked) => setConsent(checked === true)}
+                aria-label={t("onboarding.consent")}
+                className="mt-0.5"
+              />
+              <span className="text-xs leading-relaxed text-muted-foreground">
+                {t("onboarding.consent")}
+              </span>
+            </label>
+          </div>
+        ) : null}
+
+        {error ? (
+          <p className="mt-4 text-xs text-destructive" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+
+      <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-border/70 px-5 py-3">
+        <Button
+          variant="ghost"
+          disabled={step === 0 || busy}
+          onClick={() => setStep((current) => Math.max(0, current - 1))}
+        >
+          {t("onboarding.back")}
+        </Button>
+        <div className="flex items-center gap-3">
+          {step === 5 ? (
+            <Button
+              disabled={!consent || busy}
+              onClick={() => void finish({ consentSeen: true })}
+            >
+              {t("onboarding.finish")}
+            </Button>
+          ) : (
+            <Button
+              onClick={() =>
+                setStep((current) =>
+                  Math.min(STEP_KEYS.length - 1, current + 1)
+                )
+              }
+            >
+              {t("onboarding.continue")}
+            </Button>
+          )}
+        </div>
+      </footer>
+    </div>
   )
 }
 

@@ -2,7 +2,6 @@ package app
 
 // Chat commands: context build, keyword plus semantic hits, streaming ask
 // with cancel tokens, conversations, and the background index pass.
-// Port of the chat half of src-tauri/src/commands.rs.
 
 import (
 	"encoding/json"
@@ -53,7 +52,11 @@ func (s *AppState) semanticHits(question string, folder *string, limit int) []Se
 	if s.Semantic.Size() == 0 {
 		return []SegmentHit{}
 	}
-	neighbors, err := s.Semantic.Search(question, limit)
+	fetchCount := limit
+	if folder != nil {
+		fetchCount = limit * 4
+	}
+	neighbors, err := s.Semantic.Search(question, fetchCount)
 	if err != nil {
 		return []SegmentHit{}
 	}
@@ -88,12 +91,34 @@ func (s *AppState) semanticHits(question string, folder *string, limit int) []Se
 			MeetingID: row.MeetingID, Title: row.Title, StartMs: start, Text: row.Text,
 		})
 	}
+	if len(hits) > limit {
+		hits = hits[:limit]
+	}
 	return hits
 }
 
 // ChatCmd answers one question over prepared context.
 func (s *AppState) ChatCmd(meetingID *string, question string, history []ChatTurn, folderID *string, conversation *string) (ChatAnswer, error) {
-	return s.chatImpl(meetingID, question, history, folderID, conversation, nil, nil)
+	return s.chatImpl(meetingID, question, history, folderID, conversation, nil, nil, nil)
+}
+
+// ChatSelectedCmd answers over one explicit set of meetings.
+func (s *AppState) ChatSelectedCmd(ids []string, question string, history []ChatTurn, conversation *string) (ChatAnswer, error) {
+	return s.chatImpl(nil, question, history, nil, conversation, ids, nil, nil)
+}
+
+// ChatSelectedStreamCmd streams one selected-meetings answer.
+func (s *AppState) ChatSelectedStreamCmd(ids []string, question string, history []ChatTurn, conversation *string, token *string) (ChatAnswer, error) {
+	s.spawnIndex()
+	var flag *atomic.Bool
+	if token != nil {
+		flag = s.chatCancelFlag(*token)
+	}
+	result, err := s.chatImpl(nil, question, history, nil, conversation, ids, s.Emit, flag)
+	if token != nil {
+		s.dropChatFlag(*token)
+	}
+	return result, err
 }
 
 // ChatStreamCmd streams fragments as they arrive.
@@ -105,16 +130,19 @@ func (s *AppState) ChatStreamCmd(meetingID *string, question string, history []C
 	if token != nil {
 		flag = s.chatCancelFlag(*token)
 	}
-	result, err := s.chatImpl(meetingID, question, history, folderID, conversation, s.Emit, flag)
+	result, err := s.chatImpl(meetingID, question, history, folderID, conversation, nil, s.Emit, flag)
 	if token != nil {
 		s.dropChatFlag(*token)
 	}
 	return result, err
 }
 
-func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTurn, folderID *string, conversation *string, emit func(string, any), cancel *atomic.Bool) (ChatAnswer, error) {
+func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTurn, folderID *string, conversation *string, selected []string, emit func(string, any), cancel *atomic.Bool) (ChatAnswer, error) {
 	settings := s.currentSettings()
 	scope := threadName(meetingID, folderID)
+	if len(selected) > 0 {
+		scope = "selected"
+	}
 	thread := ""
 	if conversation != nil && strings.TrimSpace(*conversation) != "" {
 		thread = *conversation
@@ -133,7 +161,50 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 	_ = s.withStore(func(st *Store) error { return st.TouchConversation(thread) })
 
 	var context ChatContext
-	if meetingID != nil {
+	if len(selected) > 0 {
+		selectedSet := map[string]bool{}
+		for _, id := range selected {
+			selectedSet[id] = true
+		}
+		summaries := []SummaryRow{}
+		var lexical []SegmentHit
+		err := s.withStore(func(st *Store) error {
+			capped := selected
+			if len(capped) > 24 {
+				capped = capped[:24]
+			}
+			for _, id := range capped {
+				detail, err := st.Detail(id)
+				if err != nil || detail.Summary == nil {
+					continue
+				}
+				summaries = append(summaries, SummaryRow{
+					ID: detail.ID, Title: detail.Title, Summary: *detail.Summary,
+				})
+			}
+			loadedHits, err := st.SegmentMatches(ChatKeywords(question), 48, nil)
+			if err != nil {
+				return err
+			}
+			for _, hit := range loadedHits {
+				if selectedSet[hit.MeetingID] {
+					lexical = append(lexical, hit)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return ChatAnswer{}, err
+		}
+		semanticAll := s.semanticHits(question, nil, 48)
+		semantic := []SegmentHit{}
+		for _, hit := range semanticAll {
+			if selectedSet[hit.MeetingID] {
+				semantic = append(semantic, hit)
+			}
+		}
+		context = LibraryChatContext(summaries, MergeChatHits(lexical, semantic, 24))
+	} else if meetingID != nil {
 		var detail MeetingDetail
 		err := s.withStore(func(st *Store) error {
 			loaded, err := st.Detail(*meetingID)
@@ -148,20 +219,20 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 		var summaries []SummaryRow
 		var lexical []SegmentHit
 		err := s.withStore(func(st *Store) error {
-			loadedSummaries, err := st.RecentSummaries(20, folderID)
+			loadedSummaries, err := st.RecentSummaries(60, folderID)
 			if err != nil {
 				return err
 			}
 			summaries = loadedSummaries
-			loadedHits, err := st.SegmentMatches(ChatKeywords(question), 12, folderID)
+			loadedHits, err := st.SegmentMatches(ChatKeywords(question), 24, folderID)
 			lexical = loadedHits
 			return err
 		})
 		if err != nil {
 			return ChatAnswer{}, err
 		}
-		semantic := s.semanticHits(question, folderID, 12)
-		context = LibraryChatContext(summaries, MergeChatHits(lexical, semantic, 12))
+		semantic := s.semanticHits(question, folderID, 24)
+		context = LibraryChatContext(summaries, MergeChatHits(lexical, semantic, 24))
 	}
 
 	system := fmt.Sprintf("%s\n%s", context.System, EffortNote(settings.ThinkingEffort))
@@ -282,6 +353,27 @@ func semanticProgressPayload(progress SemanticProgress, errText *string) map[str
 	}
 }
 
+// scheduleSemanticIndex coalesces edit bursts into one background
+// pass a few seconds after the last change.
+func (s *AppState) scheduleSemanticIndex() {
+	s.indexMu.Lock()
+	defer s.indexMu.Unlock()
+	if s.indexTimer != nil {
+		s.indexTimer.Stop()
+	}
+	s.indexTimer = time.AfterFunc(3*time.Second, func() { s.spawnIndex() })
+}
+
+// StartBackgroundIndex catches Memory up at launch when a model is
+// already on disk. A first launch downloads nothing on its own; the
+// model arrives through Settings or a library chat.
+func (s *AppState) StartBackgroundIndex() {
+	if _, found := ResolveE5ModelDir(s.Semantic.dir); !found {
+		return
+	}
+	s.spawnIndex()
+}
+
 // SpawnIndex kicks off a background index pass. Download byte events
 // coalesce to a few updates per second.
 func (s *AppState) spawnIndex() {
@@ -307,6 +399,7 @@ func (s *AppState) spawnIndex() {
 				"downloadDone": done, "downloadTotal": total, "error": nil,
 			})
 		})
+		_ = s.Semantic.EnsureQuantized()
 		err := EnsureSemanticIndex(s.Store, s.Semantic, func(progress SemanticProgress) {
 			s.emit("semantic:progress", semanticProgressPayload(progress, nil))
 		})

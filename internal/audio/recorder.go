@@ -1,8 +1,7 @@
 package audio
 
 // One recording session: start capture streams, stream to disk, then mix
-// the result into a single 16 kHz file. Port of recorder.rs, live hook
-// included.
+// the result into a single 16 kHz file, live hook included.
 
 import (
 	"fmt"

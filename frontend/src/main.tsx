@@ -4,21 +4,12 @@ import { createRoot } from "react-dom/client"
 import "./index.css"
 import "./i18n"
 import App from "@/App"
-import { Panel } from "@/components/panel"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
-// One bundle serves both windows. The panel window loads with ?window=panel
-// and picks its tree from the query, so detection never depends on a runtime
-// call racing webview startup.
 function boot() {
-  const isPanel =
-    new URLSearchParams(window.location.search).get("window") === "panel"
-
-  // The two windows need different chrome: the main window paints a surface, the
-  // panel must stay transparent so its rounded corners show through.
-  document.documentElement.dataset.window = isPanel ? "panel" : "main"
+  document.documentElement.dataset.window = "main"
 
   // ThemeProvider applies the class in an effect, which is one paint too late:
   // the splash and the first frame would use the wrong tokens. Resolve the same
@@ -36,8 +27,8 @@ function boot() {
     <StrictMode>
       <ThemeProvider>
         <TooltipProvider delayDuration={150}>
-          {isPanel ? <Panel /> : <App />}
-          {isPanel ? null : <Toaster position="bottom-right" />}
+          <App />
+          <Toaster position="bottom-right" />
         </TooltipProvider>
       </ThemeProvider>
     </StrictMode>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Check, Plus, Trash2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
@@ -32,6 +32,7 @@ export function AiProviderFields({
   onChange,
   onAgentToggle,
   idPrefix,
+  headerAccessory,
 }: {
   draft: Settings
   onChange: (next: Settings) => void
@@ -39,6 +40,8 @@ export function AiProviderFields({
   onAgentToggle?: (patch: Partial<Settings>) => void
   /** Keeps input ids unique when both screens are mounted. */
   idPrefix: string
+  /** Right-side header slot. Callers pass the Active model popout. */
+  headerAccessory?: ReactNode
 }) {
   const { t } = useTranslation()
   const [installed, setInstalled] = useState<Record<string, boolean>>({})
@@ -169,12 +172,15 @@ export function AiProviderFields({
 
   return (
     <div className="flex flex-col gap-5">
-      <Tabs value={group} onValueChange={chooseGroup}>
-        <TabsList>
-          <TabsTrigger value="api">{t("settings.aiApi")}</TabsTrigger>
-          <TabsTrigger value="agent">{t("settings.aiAgent")}</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs value={group} onValueChange={chooseGroup}>
+          <TabsList>
+            <TabsTrigger value="api">{t("settings.aiApi")}</TabsTrigger>
+            <TabsTrigger value="agent">{t("settings.aiAgent")}</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {headerAccessory}
+      </div>
 
       {group === "api" ? (
         <div className="flex flex-col gap-3">

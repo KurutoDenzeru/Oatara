@@ -1,7 +1,6 @@
 import { useEffect, useRef } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-import { isDesktopShell } from "@/lib/runtime"
 
 import { api } from "@/lib/api"
 import type { Settings } from "@/lib/types"
@@ -33,9 +32,8 @@ function remember(keys: Set<string>) {
 }
 
 /**
- * Notify shortly before a calendar meeting starts. The OS notification is
- * the primary surface; a toast covers denied permission and browser runs.
- * Runs stop reminders, since the recording surface already shows the event.
+ * Toast shortly before a calendar meeting starts. Runs stop reminders,
+ * since the recording surface already shows the event.
  */
 export function useCalendarReminders(
   settings: Settings | null | undefined,
@@ -74,18 +72,7 @@ export function useCalendarReminders(
             title: event.title,
           })
           const body = translate.current("settings.calendarReminderBody")
-          let sent = false
-          try {
-            if (isDesktopShell()) {
-              await api.sendNotification(title, body)
-              sent = true
-            }
-          } catch {
-            // No desktop shell here; the toast below still reaches the user.
-          }
-          if (!sent) {
-            toast(title, { description: body })
-          }
+          toast(title, { description: body })
           remember(seen)
         }
       } catch {

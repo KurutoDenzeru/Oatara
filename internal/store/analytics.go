@@ -1,8 +1,7 @@
 package store
 
-// Meeting analytics: who spoke when, and how much. Port of
-// src-tauri/src/analytics.rs. Energy per 50 ms frame decides which stream
-// carried speech; the louder stream wins overlaps.
+// Meeting analytics: who spoke when, and how much. Energy per 50 ms
+// frame decides which stream carried speech; the louder stream wins overlaps.
 
 import (
 	"math"

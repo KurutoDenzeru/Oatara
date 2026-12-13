@@ -1,7 +1,6 @@
 package app
 
-// AI provider HTTP clients. Port of the provider half of
-// src-tauri/src/summary.rs: Ollama, OpenAI-compatible, Responses, Anthropic,
+// AI provider HTTP clients: Ollama, OpenAI-compatible, Responses, Anthropic,
 // Gemini, plus SSE streaming. ACP agents run through acp.go.
 
 import (

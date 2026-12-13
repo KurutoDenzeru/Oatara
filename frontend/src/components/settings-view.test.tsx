@@ -23,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   downloadMarketModel: vi.fn(async () => []),
   removeMarketModel: vi.fn(async () => []),
   asrMarket: vi.fn(async (): Promise<AsrMarketModel[]> => []),
+  refreshAsrMarket: vi.fn(async (): Promise<AsrMarketModel[]> => []),
   calendarStatus: vi.fn(),
   requestCalendarAccess: vi.fn(),
   openCalendarSettings: vi.fn(),
@@ -52,6 +53,7 @@ vi.mock("@/lib/api", () => ({
     uninstallModel: mocks.uninstallModel,
     recipes: mocks.recipes,
     asrMarket: mocks.asrMarket,
+    refreshAsrMarket: mocks.refreshAsrMarket,
     calendarStatus: mocks.calendarStatus,
     requestCalendarAccess: mocks.requestCalendarAccess,
     openCalendarSettings: mocks.openCalendarSettings,
@@ -86,6 +88,7 @@ vi.mock("@/lib/api", () => ({
   events: {
     transcriptionProgress: vi.fn(async () => () => {}),
     modelProgress: vi.fn(async () => () => {}),
+    modelDone: vi.fn(async () => () => {}),
     semanticProgress: mocks.semanticProgress,
   },
 }))
@@ -155,6 +158,7 @@ const SETTINGS: Settings = {
     githubPath: "muesli/backups",
     lastBackupAt: null,
     lastBackupDetail: null,
+    schedule: "manual",
   },
   recipes: [],
   calendarEnabled: true,
@@ -172,6 +176,7 @@ function models(installed = false): FamilyStatus[] {
       sizeBytes: 500 * 1024 * 1024,
       diskBytes: installed ? 480 * 1024 * 1024 : 0,
       languages: ["hi"],
+      engine: "GGML",
     },
     {
       id: "nemo-parakeet-tdt-0.6b-v3-int8",
@@ -182,12 +187,19 @@ function models(installed = false): FamilyStatus[] {
       sizeBytes: 645 * 1024 * 1024,
       diskBytes: 620 * 1024 * 1024,
       languages: ["en"],
+      engine: "ONNX",
     },
   ]
 }
 
 async function openTab(name: string | RegExp) {
-  await userEvent.click(await screen.findByRole("tab", { name }))
+  const label = typeof name === "string" ? name : ""
+  window.dispatchEvent(
+    new CustomEvent("muesli:settings-tab", { detail: label.toLowerCase() })
+  )
+  if (label) {
+    await screen.findByRole("tabpanel")
+  }
 }
 
 function setup() {
@@ -256,11 +268,19 @@ describe("SettingsView", () => {
   it("lists model families with their license state", async () => {
     setup()
     await openTab("Models")
-    expect(await screen.findByText("Whisper small")).toBeInTheDocument()
-    expect(screen.getByText("NVIDIA Parakeet v3")).toBeInTheDocument()
-    expect(screen.getByText(/MIT \(OpenAI Whisper\)/)).toBeInTheDocument()
-    expect(screen.getByText("MIT")).toBeInTheDocument()
-    expect(screen.getByText("CC-BY-4.0")).toBeInTheDocument()
+    expect(
+      (await screen.findAllByText("NVIDIA Parakeet v3")).length
+    ).toBeGreaterThan(0)
+    await userEvent.click(
+      await screen.findByRole("button", { name: /NVIDIA Parakeet v3/ })
+    )
+    expect(await screen.findByText(/CC-BY-4.0/)).toBeInTheDocument()
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Whisper small/ })
+    )
+    expect(
+      await screen.findByText(/MIT \(OpenAI Whisper\)/)
+    ).toBeInTheDocument()
   })
 
   it("moves the semantic progress as events arrive", async () => {
@@ -273,7 +293,7 @@ describe("SettingsView", () => {
     )
     setup()
     // The index row sits on the Models tab, not the landing tab.
-    await userEvent.click(await screen.findByRole("tab", { name: "Models" }))
+    await openTab("Models")
     await screen.findByRole("button", { name: /build index/i })
     act(() => {
       fire?.({
@@ -309,7 +329,7 @@ describe("SettingsView", () => {
       }
     )
     setup()
-    await userEvent.click(await screen.findByRole("tab", { name: "Models" }))
+    await openTab("Models")
     act(() => {
       fire?.({
         running: true,
@@ -368,16 +388,25 @@ describe("SettingsView", () => {
     setup()
     await openTab("Models")
 
-    expect(await screen.findByText(/620 MB on disk/)).toBeInTheDocument()
-    expect(screen.getByText(/≈ 500 MB download/)).toBeInTheDocument()
+    await userEvent.click(
+      await screen.findByRole("button", { name: /NVIDIA Parakeet v3/ })
+    )
+    expect(await screen.findByText(/620 MB/)).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole("button", { name: "Uninstall" }))
+    await userEvent.click(
+      screen.getAllByRole("button", { name: "Uninstall" })[0]
+    )
     await userEvent.click(
       await screen.findByRole("button", { name: "Remove model" })
     )
     await waitFor(() =>
       expect(mocks.uninstallModel).toHaveBeenCalledWith("parakeet")
     )
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Whisper small/ })
+    )
+    expect(await screen.findByText(/500 MB/)).toBeInTheDocument()
   })
 
   it("confirms before it uninstalls downloaded market files", async () => {
@@ -397,6 +426,8 @@ describe("SettingsView", () => {
         url: "https://huggingface.co/acme/acme-voice-base",
         avatarUrl: "",
         runnable: false,
+        languages: ["en"],
+        engine: "ONNX",
       },
     ])
     mocks.downloadedMarketModels.mockResolvedValue(["acme/acme-voice-base"])
@@ -404,9 +435,10 @@ describe("SettingsView", () => {
     await openTab("Models")
 
     await userEvent.click(
-      await screen.findByRole("button", {
-        name: "Uninstall: acme/acme-voice-base",
-      })
+      await screen.findByRole("button", { name: /Acme Voice Base/ })
+    )
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Uninstall" })
     )
     expect(mocks.removeMarketModel).not.toHaveBeenCalled()
 
@@ -423,16 +455,18 @@ describe("SettingsView", () => {
   it("installs a model and shows the new state", async () => {
     setup()
     await openTab("Models")
-    await screen.findByText("Whisper small")
-
-    const buttons = screen.getAllByRole("button", { name: "Install" })
-    await userEvent.click(buttons[0])
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Whisper small/ })
+    )
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Install" })
+    )
 
     expect(mocks.installModel).toHaveBeenCalledWith("whisper")
-    await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: "Uninstall" })).toHaveLength(
-        2
-      )
+    await waitFor(async () =>
+      expect(
+        await screen.findByRole("button", { name: "Uninstall" })
+      ).toBeInTheDocument()
     )
   })
 
@@ -466,16 +500,6 @@ describe("SettingsView", () => {
     )
     expect(await screen.findByText(/Answered: OK/)).toBeInTheDocument()
   })
-
-  it("applies a window style immediately", async () => {
-    const { onSave } = setup()
-    await openTab("Appearance")
-    await userEvent.click(await screen.findByRole("tab", { name: "Classic" }))
-    expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ windowStyle: "classic" })
-    )
-  })
-
   it("applies appearance changes immediately", async () => {
     const { onSave } = setup()
     await openTab("Appearance")
@@ -513,19 +537,12 @@ describe("SettingsView", () => {
     expect(await screen.findByText(/Backup complete/)).toBeInTheDocument()
   })
 
-  it("switches tabs with the keyboard", async () => {
+  it("switches tabs from the sidebar event", async () => {
     setup()
-    const general = await screen.findByRole("tab", { name: "General" })
-    expect(general).toHaveAttribute("aria-selected", "true")
-    expect(screen.getAllByRole("tabpanel")).toHaveLength(1)
+    expect(await screen.findByRole("tabpanel")).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole("tab", { name: "Models" }))
+    await openTab("Models")
     expect(await screen.findByText("Whisper small")).toBeInTheDocument()
-
-    await userEvent.keyboard("{ArrowRight}")
-    expect(
-      await screen.findByRole("tab", { name: "Calendar" })
-    ).toHaveAttribute("aria-selected", "true")
     expect(screen.getAllByRole("tabpanel")).toHaveLength(1)
   })
 

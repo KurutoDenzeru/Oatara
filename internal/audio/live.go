@@ -1,8 +1,7 @@
 package audio
 
 // Live transcript: read the growing Source files in windows, mix them, and
-// decode each window while the meeting still runs. Port of
-// src-tauri/src/audio/live.rs.
+// decode each window while the meeting still runs.
 
 import (
 	"encoding/binary"

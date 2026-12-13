@@ -1,6 +1,6 @@
 package app
 
-// Language and model catalog. Port of src-tauri/src/stt/registry.rs.
+// Language and model catalog.
 // Three model families cover the 20 version-1 languages. A language gets a
 // dedicated model when one exists, and Whisper otherwise.
 
@@ -12,6 +12,7 @@ const (
 	FamilyWhisper          Family = "whisper"
 	FamilyWhisperMedium    Family = "whisper_medium"
 	FamilyCohereTranscribe Family = "cohere_transcribe"
+	FamilyCohereNano       Family = "cohere_nano"
 	FamilyCanaryFlash      Family = "canary_flash"
 	FamilyWhisperTiny      Family = "whisper_tiny"
 	FamilyWhisperBase      Family = "whisper_base"
@@ -21,6 +22,7 @@ const (
 	FamilyParakeetV2       Family = "parakeet_v2"
 	FamilyMoonshineTiny    Family = "moonshine_tiny"
 	FamilyQwen3Asr         Family = "qwen3_asr"
+	FamilyParaformer       Family = "paraformer"
 )
 
 var allFamilies = []Family{
@@ -29,6 +31,7 @@ var allFamilies = []Family{
 	FamilyWhisper,
 	FamilyWhisperMedium,
 	FamilyCohereTranscribe,
+	FamilyCohereNano,
 	FamilyCanaryFlash,
 	FamilyWhisperTiny,
 	FamilyWhisperBase,
@@ -38,6 +41,7 @@ var allFamilies = []Family{
 	FamilyParakeetV2,
 	FamilyMoonshineTiny,
 	FamilyQwen3Asr,
+	FamilyParaformer,
 }
 
 func AllFamilies() []Family {
@@ -69,6 +73,8 @@ func (f Family) ID() string {
 		return "whisper-medium"
 	case FamilyCohereTranscribe:
 		return "cohere-transcribe-14-lang-int8-2026-04-01"
+	case FamilyCohereNano:
+		return "cohere-transcribe-2.0-nano-int8"
 	case FamilyCanaryFlash:
 		return "nemo-canary-180m-flash-en-es-de-fr-int8"
 	case FamilyWhisperTiny:
@@ -87,6 +93,8 @@ func (f Family) ID() string {
 		return "moonshine-tiny-en-int8"
 	case FamilyQwen3Asr:
 		return "qwen3-asr-0.6B-int8-2026-03-25"
+	case FamilyParaformer:
+		return "paraformer-en-2024-03-09"
 	}
 	return string(f)
 }
@@ -103,6 +111,8 @@ func (f Family) Label() string {
 		return "Whisper medium"
 	case FamilyCohereTranscribe:
 		return "Cohere Transcribe"
+	case FamilyCohereNano:
+		return "Cohere Transcribe 2.0 Nano"
 	case FamilyCanaryFlash:
 		return "NVIDIA Canary 180M Flash"
 	case FamilyWhisperTiny:
@@ -121,6 +131,8 @@ func (f Family) Label() string {
 		return "Moonshine tiny"
 	case FamilyQwen3Asr:
 		return "Qwen3-ASR 0.6B"
+	case FamilyParaformer:
+		return "FunASR Paraformer"
 	}
 	return string(f)
 }
@@ -139,6 +151,8 @@ func (f Family) ArchiveURL() string {
 		return prefix + "whisper-medium" + suffix
 	case FamilyCohereTranscribe:
 		return prefix + "cohere-transcribe-14-lang-int8-2026-04-01" + suffix
+	case FamilyCohereNano:
+		return prefix + "cohere-transcribe-2.0-nano-int8" + suffix
 	case FamilyCanaryFlash:
 		return prefix + "nemo-canary-180m-flash-en-es-de-fr-int8" + suffix
 	case FamilyWhisperTiny:
@@ -181,6 +195,8 @@ func (f Family) ArchiveSize() uint64 {
 		return 1842 * mb
 	case FamilyCohereTranscribe:
 		return 1621 * mb
+	case FamilyCohereNano:
+		return 492 * mb
 	case FamilyCanaryFlash:
 		return 147 * mb
 	case FamilyWhisperTiny:
@@ -199,8 +215,18 @@ func (f Family) ArchiveSize() uint64 {
 		return 103 * mb
 	case FamilyQwen3Asr:
 		return 838 * mb
+	case FamilyParaformer:
+		return 975 * mb
 	}
 	return 0
+}
+
+// Engine names the weight format the family installs from.
+func (f Family) Engine() string {
+	if isWhisperFamily(f) {
+		return "GGML"
+	}
+	return "ONNX"
 }
 
 func (f Family) License() string {
@@ -209,7 +235,7 @@ func (f Family) License() string {
 		return "CC-BY-4.0 (NVIDIA Parakeet)"
 	case FamilySenseVoice:
 		return "Apache-2.0 (FunAudioLLM)"
-	case FamilyCohereTranscribe:
+	case FamilyCohereTranscribe, FamilyCohereNano:
 		return "Apache-2.0 (CohereLabs)"
 	case FamilyCanaryFlash:
 		return "CC-BY-4.0 (NVIDIA Canary)"
@@ -217,6 +243,8 @@ func (f Family) License() string {
 		return "MIT (Useful Sensors Moonshine)"
 	case FamilyQwen3Asr:
 		return "Apache-2.0 (Qwen)"
+	case FamilyParaformer:
+		return "Apache-2.0 (FunASR)"
 	default:
 		return "MIT (OpenAI Whisper)"
 	}
@@ -331,6 +359,8 @@ func Supports(family Family, code string) bool {
 		return code == "en"
 	case FamilyQwen3Asr:
 		return containsCode(QwenLangs, code)
+	case FamilyParaformer:
+		return code == "en"
 	}
 	lang, ok := LanguageFor(code)
 	return ok && lang.Family == family
@@ -376,6 +406,7 @@ type FamilyStatus struct {
 	SizeBytes uint64   `json:"sizeBytes"`
 	DiskBytes uint64   `json:"diskBytes"`
 	Languages []string `json:"languages"`
+	Engine    string   `json:"engine"`
 }
 
 // FamilyStatuses probes each family for install state and disk usage.
@@ -398,6 +429,7 @@ func FamilyStatuses(probe func(Family) (bool, uint64)) []FamilyStatus {
 			SizeBytes: family.ArchiveSize(),
 			DiskBytes: diskBytes,
 			Languages: langs,
+			Engine:    family.Engine(),
 		})
 	}
 	return out

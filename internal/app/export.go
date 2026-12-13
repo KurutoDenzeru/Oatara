@@ -1,7 +1,6 @@
 package app
 
-// Markdown and HTML export of meetings and notes. Port of
-// src-tauri/src/export.rs.
+// Markdown and HTML export of meetings and notes.
 
 import (
 	"fmt"
@@ -120,6 +119,37 @@ func MeetingMarkdown(detail MeetingDetail) string {
 	return out.String()
 }
 
+// MeetingEnhancedNotes renders only the AI summary plus user notes.
+// It mirrors Granola copy enhanced notes: no transcript, no actions.
+func MeetingEnhancedNotes(detail MeetingDetail) string {
+	var out strings.Builder
+	out.WriteString(fmt.Sprintf("# %s\n\n", detail.Title))
+	if detail.Summary != nil && strings.TrimSpace(*detail.Summary) != "" {
+		out.WriteString(strings.TrimSpace(*detail.Summary) + "\n")
+	}
+	if strings.TrimSpace(detail.UserNotes) != "" {
+		if out.Len() > 0 {
+			out.WriteString("\n")
+		}
+		out.WriteString(strings.TrimSpace(detail.UserNotes) + "\n")
+	}
+	return out.String()
+}
+
+// MeetingTranscript renders only timestamped speaker lines.
+func MeetingTranscript(detail MeetingDetail) string {
+	var out strings.Builder
+	for _, segment := range detail.Segments {
+		startMs := segment.StartMs
+		if startMs < 0 {
+			startMs = 0
+		}
+		out.WriteString(fmt.Sprintf("[%s] %s: %s\n",
+			TimestampMs(uint64(startMs)), displaySpeakerName(detail, segment.Speaker), strings.TrimSpace(segment.Text)))
+	}
+	return out.String()
+}
+
 // NoteMarkdown renders one standalone note as Markdown.
 func NoteMarkdown(note Note) string {
 	title := strings.TrimSpace(note.Title)
@@ -135,197 +165,58 @@ func NoteMarkdown(note Note) string {
 	return out.String()
 }
 
-func htmlEscape(value string) string {
-	value = strings.ReplaceAll(value, "&", "&amp;")
-	value = strings.ReplaceAll(value, "<", "&lt;")
-	value = strings.ReplaceAll(value, ">", "&gt;")
-	value = strings.ReplaceAll(value, "\"", "&quot;")
+// csvField quotes a field when it holds a comma, quote, or newline.
+func csvField(value string) string {
+	if strings.ContainsAny(value, ",\"\n\r") {
+		return "\"" + strings.ReplaceAll(value, "\"", "\"\"") + "\""
+	}
 	return value
 }
 
-// htmlInline escapes first, then applies inline markup in longest-first
-// order, so a note cannot inject markup.
-func htmlInline(value string) string {
-	text := htmlEscape(value)
-	type marker struct{ open, close, tag string }
-	for _, m := range []marker{
-		{"**", "**", "strong"},
-		{"__", "__", "strong"},
-		{"~~", "~~", "s"},
-		{"`", "`", "code"},
-		{"*", "*", "em"},
-		{"_", "_", "em"},
-	} {
-		for {
-			start := strings.Index(text, m.open)
-			if start < 0 {
-				break
-			}
-			rel := strings.Index(text[start+len(m.open):], m.close)
-			if rel < 0 {
-				break
-			}
-			end := start + len(m.open) + rel
-			if end == start+len(m.open) {
-				break
-			}
-			inner := text[start+len(m.open) : end]
-			text = text[:start] + "<" + m.tag + ">" + inner + "</" + m.tag + ">" + text[end+len(m.close):]
-		}
-	}
-	// Links last, http/https only.
+// MeetingsCSV renders every meeting as one CSV row.
+func MeetingsCSV(details []MeetingDetail) string {
 	var out strings.Builder
-	rest := text
-	for {
-		open := strings.Index(rest, "[")
-		if open < 0 {
-			break
+	out.WriteString("id,title,started_at,duration_ms,language,status,summary,user_notes,transcript\n")
+	for _, detail := range details {
+		summary := ""
+		if detail.Summary != nil {
+			summary = *detail.Summary
 		}
-		closeRel := strings.Index(rest[open:], "](")
-		if closeRel < 0 {
-			break
+		fields := []string{
+			detail.ID,
+			detail.Title,
+			detail.StartedAt,
+			fmt.Sprintf("%d", detail.DurationMs),
+			detail.Language,
+			detail.Status,
+			summary,
+			detail.UserNotes,
+			MeetingTranscript(detail),
 		}
-		labelEnd := open + closeRel
-		urlRel := strings.Index(rest[labelEnd+2:], ")")
-		if urlRel < 0 {
-			break
+		for i, field := range fields {
+			if i > 0 {
+				out.WriteString(",")
+			}
+			out.WriteString(csvField(field))
 		}
-		target := rest[labelEnd+2 : labelEnd+2+urlRel]
-		if !strings.HasPrefix(target, "https://") && !strings.HasPrefix(target, "http://") {
-			out.WriteString(rest[:labelEnd+2])
-			rest = rest[labelEnd+2:]
-			continue
-		}
-		out.WriteString(rest[:open])
-		out.WriteString(fmt.Sprintf("<a href=\"%s\">%s</a>", target, rest[open+1:labelEnd]))
-		rest = rest[labelEnd+2+urlRel+1:]
-	}
-	out.WriteString(rest)
-	return out.String()
-}
-
-const noteHTMLStyle = ":root{color-scheme:light dark}" +
-	"body{margin:0 auto;padding:64px 24px;max-width:68ch;" +
-	"font:17px/1.7 ui-sans-serif,-apple-system,'Segoe UI',sans-serif;" +
-	"color:#221f1b;background:#f7f2e8}" +
-	"h1{font-size:34px;line-height:1.15;margin:0 0 8px;letter-spacing:-.01em}" +
-	"h2{font-size:23px;margin:36px 0 10px}h3{font-size:19px;margin:28px 0 8px}" +
-	"p,li{margin:0 0 12px}ul,ol{padding-left:22px}" +
-	"blockquote{margin:24px 0;padding-left:16px;border-left:3px solid #c9bfae;color:#5b5348}" +
-	"code{font:.9em ui-monospace,'SF Mono',Menlo,monospace;background:#efe6d6;padding:1px 5px;border-radius:4px}" +
-	".meta{color:#6d6559;font-size:14px;margin-bottom:36px}" +
-	".speaker{font-weight:600}.ts{font-variant-numeric:tabular-nums;color:#8b8377;font-size:13px}" +
-	"@media (prefers-color-scheme:dark){body{color:#ece6da;background:#171513}" +
-	"blockquote{border-color:#4a443a;color:#b9b1a3}code{background:#241f19}.meta{color:#8b8377}.ts{color:#8b8377}}"
-
-func noteParagraphs(body string) string {
-	var out strings.Builder
-	for _, raw := range strings.Split(body, "\n") {
-		line := strings.TrimRight(raw, " \t\r")
-		if strings.TrimSpace(line) == "" {
-			continue
-		}
-		trimmed := strings.TrimSpace(line)
-		switch {
-		case strings.HasPrefix(line, "### "):
-			out.WriteString(fmt.Sprintf("<h3>%s</h3>\n", htmlInline(strings.TrimSpace(line[4:]))))
-		case strings.HasPrefix(line, "## "):
-			out.WriteString(fmt.Sprintf("<h2>%s</h2>\n", htmlInline(strings.TrimSpace(line[3:]))))
-		case strings.HasPrefix(line, "# "):
-			out.WriteString(fmt.Sprintf("<h2>%s</h2>\n", htmlInline(strings.TrimSpace(line[2:]))))
-		case strings.HasPrefix(trimmed, "- "):
-			out.WriteString(fmt.Sprintf("<li>%s</li>\n", htmlInline(trimmed[2:])))
-		case strings.HasPrefix(trimmed, "* "):
-			out.WriteString(fmt.Sprintf("<li>%s</li>\n", htmlInline(trimmed[2:])))
-		case strings.HasPrefix(trimmed, "> "):
-			out.WriteString(fmt.Sprintf("<blockquote>%s</blockquote>\n", htmlInline(trimmed[2:])))
-		default:
-			out.WriteString(fmt.Sprintf("<p>%s</p>\n", htmlInline(trimmed)))
-		}
+		out.WriteString("\n")
 	}
 	return out.String()
 }
 
-// NoteHTML renders one standalone HTML document for a note.
-func NoteHTML(note Note) string {
-	title := strings.TrimSpace(note.Title)
-	if title == "" {
-		title = "Quick note"
-	}
-	return fmt.Sprintf("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"+
-		"<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"+
-		"<title>%s</title><style>%s</style></head><body>"+
-		"<h1>%s</h1><p class=\"meta\">Created %s</p>\n%s\n"+
-		"<p class=\"meta\" style=\"margin-top:48px\">Shared from Muesli</p>"+
-		"</body></html>",
-		htmlEscape(title), noteHTMLStyle, htmlEscape(title), htmlEscape(note.CreatedAt), noteParagraphs(note.Body))
-}
-
-// MeetingHTML renders one standalone HTML document for a meeting.
-func MeetingHTML(detail MeetingDetail) string {
-	var body strings.Builder
-	if detail.Summary != nil && strings.TrimSpace(*detail.Summary) != "" {
-		body.WriteString("<h2>Summary</h2>\n")
-		body.WriteString(noteParagraphs(*detail.Summary))
-	}
-	if detail.EnhancedSummary != nil && strings.TrimSpace(*detail.EnhancedSummary) != "" {
-		body.WriteString("<h2>Enhanced notes</h2>\n")
-		body.WriteString(noteParagraphs(*detail.EnhancedSummary))
-	}
-	if strings.TrimSpace(detail.UserNotes) != "" {
-		body.WriteString("<h2>Notes</h2>\n")
-		body.WriteString(noteParagraphs(detail.UserNotes))
-	}
-	actions := []MeetingItem{}
-	decisions := []MeetingItem{}
-	for _, item := range detail.Items {
-		if item.Kind == "action" {
-			actions = append(actions, item)
-		}
-		if item.Kind == "decision" {
-			decisions = append(decisions, item)
-		}
-	}
-	if len(actions) > 0 {
-		body.WriteString("<h2>Action items</h2><ul>\n")
-		for _, item := range actions {
-			owner := ""
-			if item.Owner != nil && strings.TrimSpace(*item.Owner) != "" {
-				owner = "<strong>" + htmlEscape(*item.Owner) + "</strong>: "
+// NotesCSV renders every note as one CSV row.
+func NotesCSV(notes []Note) string {
+	var out strings.Builder
+	out.WriteString("id,title,created_at,body\n")
+	for _, note := range notes {
+		fields := []string{note.ID, note.Title, note.CreatedAt, note.Body}
+		for i, field := range fields {
+			if i > 0 {
+				out.WriteString(",")
 			}
-			body.WriteString(fmt.Sprintf("<li>%s%s</li>\n", owner, htmlInline(item.Text)))
+			out.WriteString(csvField(field))
 		}
-		body.WriteString("</ul>\n")
+		out.WriteString("\n")
 	}
-	if len(decisions) > 0 {
-		body.WriteString("<h2>Decisions</h2><ul>\n")
-		for _, item := range decisions {
-			body.WriteString(fmt.Sprintf("<li>%s</li>\n", htmlInline(item.Text)))
-		}
-		body.WriteString("</ul>\n")
-	}
-	if len(detail.Segments) > 0 {
-		body.WriteString("<h2>Transcript</h2>\n")
-		for _, segment := range detail.Segments {
-			startMs := segment.StartMs
-			if startMs < 0 {
-				startMs = 0
-			}
-			body.WriteString(fmt.Sprintf("<p><span class=\"ts\">%s</span> <span class=\"speaker\">%s</span> %s</p>\n",
-				TimestampMs(uint64(startMs)), htmlEscape(displaySpeakerName(detail, segment.Speaker)), htmlInline(segment.Text)))
-		}
-	}
-	duration := detail.DurationMs
-	if duration < 0 {
-		duration = 0
-	}
-	return fmt.Sprintf("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"+
-		"<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"+
-		"<title>%s</title><style>%s</style></head><body>"+
-		"<h1>%s</h1><p class=\"meta\">%s · %s · %s</p>\n%s\n"+
-		"<p class=\"meta\" style=\"margin-top:48px\">Shared from Muesli</p>"+
-		"</body></html>",
-		htmlEscape(detail.Title), noteHTMLStyle,
-		htmlEscape(detail.Title), htmlEscape(detail.StartedAt),
-		humanDuration(uint64(duration)), htmlEscape(detail.Language), body.String())
+	return out.String()
 }

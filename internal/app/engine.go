@@ -1,6 +1,6 @@
 package app
 
-// sherpa-onnx offline recognition. Port of src-tauri/src/stt/engine.rs.
+// sherpa-onnx offline recognition.
 // Model files resolve by role word because archive names differ per model.
 // Transcription chunks audio at 30 seconds with a 2 second overlap; seam
 // duplication is removed after decoding.
@@ -9,11 +9,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"unicode"
 
-	sherpa_onnx "github.com/k2-fsa/sherpa-onnx-go/sherpa_onnx"
+	sherpa_onnx "github.com/k2-fsa/sherpa-onnx-go/v2/sherpa_onnx"
 )
 
 const (
@@ -47,34 +46,16 @@ type ModelFiles struct {
 	CachedDecoder string
 	ConvFrontend  string
 	Tokenizer     string
+	Engine        string
 }
 
 // ResolveModelFiles locates the ONNX files inside an extracted model
 // directory by role words in the file names.
 func ResolveModelFiles(dir string, family Family) (ModelFiles, error) {
-	info, err := os.Stat(dir)
-	if err != nil || !info.IsDir() {
-		return ModelFiles{}, fmt.Errorf("Model not installed: %s", dir)
-	}
-	entries, err := os.ReadDir(dir)
+	onnx, texts, err := scanModelDir(dir)
 	if err != nil {
 		return ModelFiles{}, err
 	}
-	var onnx, texts []string
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		path := filepath.Join(dir, entry.Name())
-		switch strings.ToLower(filepath.Ext(entry.Name())) {
-		case ".onnx":
-			onnx = append(onnx, path)
-		case ".txt":
-			texts = append(texts, path)
-		}
-	}
-	sort.Strings(onnx)
-	sort.Strings(texts)
 
 	tokens := ""
 	for _, p := range texts {
@@ -118,7 +99,7 @@ func ResolveModelFiles(dir string, family Family) (ModelFiles, error) {
 
 	files := ModelFiles{Tokens: tokens}
 	switch family {
-	case FamilySenseVoice:
+	case FamilySenseVoice, FamilyParaformer:
 		files.Single = byRole("model")
 		if files.Single == "" {
 			files.Single = first(onnx)
@@ -173,7 +154,14 @@ func buildRecognizerConfig(files ModelFiles, family Family, language string) she
 	config.ModelConfig.Tokens = files.Tokens
 	config.ModelConfig.NumThreads = 2
 
+	// Market-detected engines override the family switch.
+	if files.Engine != "" {
+		applyEngineConfig(&config, files, language)
+		return config
+	}
 	switch family {
+	case FamilyParaformer:
+		config.ModelConfig.Paraformer.Model = files.Single
 	case FamilySenseVoice:
 		config.ModelConfig.SenseVoice.Model = files.Single
 		config.ModelConfig.SenseVoice.Language = SenseVoiceLanguage(language)
@@ -183,7 +171,7 @@ func buildRecognizerConfig(files ModelFiles, family Family, language string) she
 		config.ModelConfig.Transducer.Decoder = files.Decoder
 		config.ModelConfig.Transducer.Joiner = files.Joiner
 		config.ModelConfig.ModelType = "nemo_transducer"
-	case FamilyCohereTranscribe:
+	case FamilyCohereTranscribe, FamilyCohereNano:
 		config.ModelConfig.CohereTranscribe.Encoder = files.Encoder
 		config.ModelConfig.CohereTranscribe.Decoder = files.Decoder
 		config.ModelConfig.CohereTranscribe.Language = CohereLanguage(language)
