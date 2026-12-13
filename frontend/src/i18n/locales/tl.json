@@ -369,6 +369,7 @@
     "calendarConnect": "Ikonekta ang kalendaryo",
     "calendarConnected": "Nakonekta ang kalendaryo",
     "calendarDenied": "Naka-off ang access. I-on ito sa System Settings.",
+    "calendarNoBundle": "Ilunsad ang Muesli mula sa app bundle nito, pagkatapos kumonekta sa isang click.",
     "calendarOpen": "Buksan ang System Settings",
     "calendarUnsupported": "Available sa macOS ang calendar access.",
     "calendarRequesting": "Naghihintay sa macOS…",

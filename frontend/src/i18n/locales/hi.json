@@ -369,6 +369,7 @@
     "calendarConnect": "कैलेंडर जोड़ें",
     "calendarConnected": "कैलेंडर जुड़ा",
     "calendarDenied": "पहुँच बंद है। सिस्टम सेटिंग में चालू करें।",
+    "calendarNoBundle": "Launch Muesli from its app bundle, then connect in one click.",
     "calendarOpen": "सिस्टम सेटिंग खोलें",
     "calendarUnsupported": "कैलेंडर पहुँच macOS पर उपलब्ध है।",
     "calendarRequesting": "macOS की प्रतीक्षा है…",

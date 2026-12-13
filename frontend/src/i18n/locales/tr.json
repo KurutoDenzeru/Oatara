@@ -369,6 +369,7 @@
     "calendarConnect": "Takvimi bağla",
     "calendarConnected": "Takvim bağlandı",
     "calendarDenied": "Erişim kapalı. Sistem Ayarları'nda açın.",
+    "calendarNoBundle": "Launch Muesli from its app bundle, then connect in one click.",
     "calendarOpen": "Sistem Ayarları'nı aç",
     "calendarUnsupported": "Takvim erişimi macOS'ta kullanılabilir.",
     "calendarRequesting": "macOS bekleniyor…",

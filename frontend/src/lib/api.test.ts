@@ -178,6 +178,7 @@ describe("api", () => {
             name: "Sales",
             instructions: "Objections.",
             builtin: false,
+            favorite: false,
           },
         ],
       ],

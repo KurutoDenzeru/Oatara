@@ -369,6 +369,7 @@
     "calendarConnect": "Kết nối lịch",
     "calendarConnected": "Đã kết nối lịch",
     "calendarDenied": "Quyền truy cập đang tắt. Bật trong Cài đặt hệ thống.",
+    "calendarNoBundle": "Launch Muesli from its app bundle, then connect in one click.",
     "calendarOpen": "Mở Cài đặt hệ thống",
     "calendarUnsupported": "Truy cập lịch khả dụng trên macOS.",
     "calendarRequesting": "Đang chờ macOS…",

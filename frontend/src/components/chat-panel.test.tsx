@@ -22,6 +22,12 @@ vi.mock("@/lib/api", () => ({
     chatConversations: mocks.chatConversations,
     chatTruncate: mocks.chatTruncate,
     deleteChatConversation: mocks.deleteChatConversation,
+    listChatRecipes: vi.fn(async () => []),
+    saveChatRecipe: vi.fn(async () => []),
+    deleteChatRecipe: vi.fn(async () => []),
+    renameChatConversation: vi.fn(async () => undefined),
+    cancelChat: vi.fn(async () => undefined),
+    dictate: vi.fn(async () => ""),
   },
 }))
 

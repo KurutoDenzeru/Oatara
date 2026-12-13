@@ -369,6 +369,7 @@
     "calendarConnect": "连接日历",
     "calendarConnected": "日历已连接",
     "calendarDenied": "访问已关闭。请在系统设置中开启。",
+    "calendarNoBundle": "Launch Muesli from its app bundle, then connect in one click.",
     "calendarOpen": "打开系统设置",
     "calendarUnsupported": "日历访问在 macOS 上可用。",
     "calendarRequesting": "正在等待 macOS…",

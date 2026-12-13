@@ -369,6 +369,7 @@
     "calendarConnect": "Kalender verbinden",
     "calendarConnected": "Kalender verbunden",
     "calendarDenied": "Der Zugriff ist aus. Schalten Sie ihn in den Systemeinstellungen ein.",
+    "calendarNoBundle": "Launch Muesli from its app bundle, then connect in one click.",
     "calendarOpen": "Systemeinstellungen öffnen",
     "calendarUnsupported": "Der Kalenderzugriff ist unter macOS verfügbar.",
     "calendarRequesting": "Warten auf macOS…",

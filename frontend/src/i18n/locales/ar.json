@@ -369,6 +369,7 @@
     "calendarConnect": "ربط التقويم",
     "calendarConnected": "رُبط التقويم",
     "calendarDenied": "الوصول متوقف. فعّله في إعدادات النظام.",
+    "calendarNoBundle": "Launch Muesli from its app bundle, then connect in one click.",
     "calendarOpen": "فتح إعدادات النظام",
     "calendarUnsupported": "الوصول إلى التقويم متاح على macOS.",
     "calendarRequesting": "في انتظار macOS…",

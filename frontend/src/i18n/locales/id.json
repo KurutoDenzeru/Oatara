@@ -369,6 +369,7 @@
     "calendarConnect": "Hubungkan kalender",
     "calendarConnected": "Kalender terhubung",
     "calendarDenied": "Akses mati. Aktifkan di Pengaturan Sistem.",
+    "calendarNoBundle": "Launch Muesli from its app bundle, then connect in one click.",
     "calendarOpen": "Buka Pengaturan Sistem",
     "calendarUnsupported": "Akses kalender tersedia di macOS.",
     "calendarRequesting": "Menunggu macOS…",

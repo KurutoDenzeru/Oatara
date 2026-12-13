@@ -369,6 +369,7 @@
     "calendarConnect": "חבר לוח שנה",
     "calendarConnected": "הלוח חובר",
     "calendarDenied": "הגישה כבויה. הפעל אותה בהגדרות מערכת.",
+    "calendarNoBundle": "Launch Muesli from its app bundle, then connect in one click.",
     "calendarOpen": "פתח הגדרות מערכת",
     "calendarUnsupported": "גישה ללוח זמינה ב-macOS.",
     "calendarRequesting": "מחכה ל-macOS…",

@@ -369,6 +369,7 @@
     "calendarConnect": "وصل‌کردن تقویم",
     "calendarConnected": "تقویم وصل شد",
     "calendarDenied": "دسترسی خاموش است. در تنظیمات سیستم روشن کنید.",
+    "calendarNoBundle": "Launch Muesli from its app bundle, then connect in one click.",
     "calendarOpen": "بازکردن تنظیمات سیستم",
     "calendarUnsupported": "دسترسی به تقویم در macOS در دسترس است.",
     "calendarRequesting": "در انتظار macOS…",
