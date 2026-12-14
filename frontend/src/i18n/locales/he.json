@@ -135,7 +135,11 @@
     "pagination": "דפי פגישות",
     "previousPage": "הקודם",
     "nextPage": "הבא",
-    "pageOf": "עמוד {{page}} מתוך {{total}} · {{count}} פגישות"
+    "pageOf": "עמוד {{page}} מתוך {{total}} · {{count}} פגישות",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "נכשל",
@@ -206,6 +210,7 @@
     "insights": "תובנות",
     "play": "נגן הקלטה",
     "pause": "השהה הקלטה",
+    "resumeRecording": "המשך הקלטה",
     "seek": "מיקום הקלטה",
     "audioBlocked": "Mac זה לא יכול לנגן את ההקלטה כאן.",
     "variantDefault": "ברירת מחדל",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "נסח שוב",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "{{count}} נבחרו",
+    "imagesDeleteBody": "להעביר {{count}} צילומים לאשפה? ניתן לשחזר מהאשפה.",
+    "imagesClear": "נקה בחירה",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "משך ממוצע",
     "analyticsAllTime": "סך הכול",
     "analyticsStreak": "רצף שבועות",
+    "crashReports": "דוחות התרסקות",
+    "crashReportsHint": "שגיאות חזית, פאניקות שוחזרו ודוחות אבחון של macOS. נשמרים במחשב זה בלבד.",
+    "crashReportsEmpty": "אין דוחות שמורים.",
     "analyticsShareTitle": "ה-Oatara Crunched שלך",
     "analyticsShareCopy": "העתק תמונה",
     "analyticsShareDownload": "הורד תמונה",
@@ -981,6 +992,7 @@
     "usedTools_other": "נעשה שימוש ב-{{count}} כלים"
   },
   "trash": {
+    "image": "צילום",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

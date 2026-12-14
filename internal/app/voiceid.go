@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 
+	"com.oatara.app/internal/audio"
+
 	sherpa_onnx "github.com/k2-fsa/sherpa-onnx-go/v2/sherpa_onnx"
 )
 
@@ -193,7 +195,7 @@ func ApplyVoiceName(segments []TranscriptSegment, label, name string) []Transcri
 const clusterMergeThreshold float32 = 0.55
 
 func loadSourceSamples(dir, name string) []float32 {
-	path := filepath.Join(dir, name)
+	path := audio.SourcePath(dir, name)
 	if !fileExists(path) {
 		return nil
 	}
@@ -312,8 +314,8 @@ func mergeSimilarClusters(dir string, segments []TranscriptSegment, embeddingMod
 		return segments
 	}
 	defer sherpa_onnx.DeleteSpeakerEmbeddingExtractor(extractor)
-	micSamples := loadSourceSamples(dir, "mic.wav")
-	systemSamples := loadSourceSamples(dir, "system.wav")
+	micSamples := loadSourceSamples(dir, "mic")
+	systemSamples := loadSourceSamples(dir, "system")
 	embeddings := map[string][]float32{}
 	for _, label := range labels {
 		var longest *TranscriptSegment
@@ -378,8 +380,8 @@ func applyEnrolledVoices(dir string, segments []TranscriptSegment, embeddingMode
 			manager.Register(speaker.Name, speaker.Embedding)
 		}
 	}
-	micSamples := loadSourceSamples(dir, "mic.wav")
-	systemSamples := loadSourceSamples(dir, "system.wav")
+	micSamples := loadSourceSamples(dir, "mic")
+	systemSamples := loadSourceSamples(dir, "system")
 	for _, label := range labelOrder(segments) {
 		candidates := []TranscriptSegment{}
 		for _, segment := range segments {

@@ -219,7 +219,7 @@ func (s *AppState) runTranscription(id string, languageOverride *string, familyO
 	}); err != nil {
 		return MeetingDetail{}, err
 	}
-	mixed := filepath.Join(dir, "mixed.wav")
+	mixed := audio.SourcePath(dir, "mixed")
 	if !fileExists(mixed) {
 		return MeetingDetail{}, fmt.Errorf("This meeting has no audio file")
 	}
@@ -265,12 +265,12 @@ func (s *AppState) runTranscription(id string, languageOverride *string, familyO
 	diarizationStatus := ""
 	if hasDiarize {
 		var micTurns, systemTurns []SpeakerTurn
-		if micPath := filepath.Join(dir, "mic.wav"); fileExists(micPath) {
+		if micPath := audio.SourcePath(dir, "mic"); fileExists(micPath) {
 			if turns, err := RunDiarization(micPath, diarizeModels); err == nil {
 				micTurns = turns
 			}
 		}
-		if systemPath := filepath.Join(dir, "system.wav"); fileExists(systemPath) {
+		if systemPath := audio.SourcePath(dir, "system"); fileExists(systemPath) {
 			if turns, err := RunDiarization(systemPath, diarizeModels); err == nil {
 				systemTurns = turns
 			}
@@ -316,8 +316,8 @@ func (s *AppState) runTranscription(id string, languageOverride *string, familyO
 }
 
 func speakerTimeline(dir string) []SpeakerSegment {
-	read := func(name string) []float32 {
-		path := filepath.Join(dir, name)
+	read := func(stem string) []float32 {
+		path := audio.SourcePath(dir, stem)
 		if !fileExists(path) {
 			return nil
 		}
@@ -327,8 +327,8 @@ func speakerTimeline(dir string) []SpeakerSegment {
 		}
 		return samples
 	}
-	mic := read("mic.wav")
-	system := read("system.wav")
+	mic := read("mic")
+	system := read("system")
 	if len(mic) == 0 && len(system) == 0 {
 		return []SpeakerSegment{}
 	}

@@ -66,9 +66,12 @@ func TestPipelineRecordStopE2E(t *testing.T) {
 		t.Logf("status=%q segments=%d", detail.Status, len(detail.Segments))
 		switch detail.Status {
 		case "done", "summarized", "ready", "error", "failed":
-			mixed := filepath.Join(dir, "meetings", id, "mixed.wav")
-			if _, err := os.Stat(mixed); err != nil {
-				t.Fatalf("mixed.wav missing: %v", err)
+			mixedFlac := filepath.Join(dir, "meetings", id, "mixed.flac")
+			mixedWav := filepath.Join(dir, "meetings", id, "mixed.wav")
+			if _, err := os.Stat(mixedFlac); err != nil {
+				if _, err := os.Stat(mixedWav); err != nil {
+					t.Fatalf("mixed audio missing: %v", err)
+				}
 			}
 			return
 		}

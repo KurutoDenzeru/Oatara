@@ -27,6 +27,8 @@ import type {
   StoredTurn,
   Conversation,
   DashboardStats,
+  CrashInput,
+  CrashReportInfo,
   DetectedMeeting,
   AsrMarketModel,
   Family,
@@ -136,6 +138,10 @@ export const api = {
   getMeeting: (id: string) =>
     AppState.GetMeetingCmd(id) as Promise<MeetingDetail>,
   stats: () => AppState.DashboardStatsCmd() as Promise<DashboardStats>,
+  saveCrashReport: (input: CrashInput) =>
+    AppState.SaveCrashReportCmd(input) as Promise<void>,
+  listCrashReports: () =>
+    AppState.ListCrashReportsCmd() as Promise<CrashReportInfo[]>,
   indexSemantics: () => AppState.IndexSemanticsCmd() as Promise<void>,
   semanticProgress: () =>
     AppState.SemanticProgressNow() as Promise<SemanticProgress>,
@@ -143,6 +149,8 @@ export const api = {
     AppState.RecordingStatusCmd() as Promise<RecordingStatus>,
   setRecordingSources: (mic: boolean, system: boolean) =>
     AppState.SetRecordingSources(mic, system) as Promise<void>,
+  setRecordingPaused: (paused: boolean) =>
+    AppState.SetRecordingPausedCmd(paused) as Promise<void>,
   startRecording: (options: StartOptions) =>
     AppState.StartRecordingCmd(
       asStartOptions(options)
@@ -180,6 +188,8 @@ export const api = {
     AppState.SetEnhancedSummaryCmd(id, summary) as Promise<void>,
   importTranscript: (title: string, text: string) =>
     AppState.ImportTranscriptCmd(title, text) as Promise<MeetingDetail>,
+  importAudio: (path: string) =>
+    AppState.ImportAudioCmd(path) as Promise<MeetingDetail>,
   dictate: (wav: Uint8Array) =>
     AppState.DictateCmd(bytesToBase64(wav)) as Promise<string>,
   setMeetingRecipe: (id: string, recipeId: string) =>
@@ -393,6 +403,10 @@ export const api = {
   restoreNote: (id: string) => AppState.RestoreNoteCmd(id) as Promise<void>,
   deleteNoteForever: (id: string) =>
     AppState.DeleteNoteForeverCmd(id) as Promise<void>,
+  restoreMeetingImage: (id: string) =>
+    AppState.RestoreMeetingImageCmd(id) as Promise<void>,
+  deleteMeetingImageForever: (id: string) =>
+    AppState.DeleteMeetingImageForeverCmd(id) as Promise<void>,
   requestMicrophoneAccess: () =>
     AppState.RequestMicrophoneAccess() as Promise<boolean>,
 }

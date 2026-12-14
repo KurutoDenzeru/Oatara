@@ -135,7 +135,11 @@
     "pagination": "Pagine riunioni",
     "previousPage": "Precedente",
     "nextPage": "Successivo",
-    "pageOf": "Pagina {{page}} di {{total}} · {{count}} riunioni"
+    "pageOf": "Pagina {{page}} di {{total}} · {{count}} riunioni",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "Non riuscita",
@@ -206,6 +210,7 @@
     "insights": "Approfondimenti",
     "play": "Riproduci registrazione",
     "pause": "Pausa registrazione",
+    "resumeRecording": "Riprendi registrazione",
     "seek": "Posizione nella registrazione",
     "audioBlocked": "Questo Mac non può riprodurre la registrazione qui.",
     "variantDefault": "Predefinita",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "Redigi di nuovo",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "{{count}} selezionati",
+    "imagesDeleteBody": "Spostare {{count}} snapshot nel cestino? Puoi ripristinarli dal cestino.",
+    "imagesClear": "Cancella selezione",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "Durata media",
     "analyticsAllTime": "Totale",
     "analyticsStreak": "Serie settimanale",
+    "crashReports": "Segnalazioni di arresto anomalo",
+    "crashReportsHint": "Errori frontend, panici recuperati e rapporti diagnostici macOS. Solo su questo Mac.",
+    "crashReportsEmpty": "Nessuna segnalazione salvata.",
     "analyticsShareTitle": "Il tuo Oatara Crunched",
     "analyticsShareCopy": "Copia immagine",
     "analyticsShareDownload": "Scarica immagine",
@@ -981,6 +992,7 @@
     "usedTools_other": "{{count}} strumenti usati"
   },
   "trash": {
+    "image": "Snapshot",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

@@ -426,6 +426,70 @@ export class ChatTurn {
 export const Conversation = store$0.Conversation;
 export type Conversation = store$0.Conversation;
 
+/**
+ * CrashInput is the frontend error payload for one report.
+ */
+export class CrashInput {
+    "source": string;
+    "message": string;
+    "stack": string;
+
+    /** Creates a new CrashInput instance. */
+    constructor($$source: Partial<CrashInput> = {}) {
+        if (!("source" in $$source)) {
+            this["source"] = "";
+        }
+        if (!("message" in $$source)) {
+            this["message"] = "";
+        }
+        if (!("stack" in $$source)) {
+            this["stack"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CrashInput instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CrashInput {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CrashInput($$parsedSource as Partial<CrashInput>);
+    }
+}
+
+/**
+ * CrashReportInfo is one report file in the crash-reports folder.
+ */
+export class CrashReportInfo {
+    "name": string;
+    "at": string;
+    "size": number;
+
+    /** Creates a new CrashReportInfo instance. */
+    constructor($$source: Partial<CrashReportInfo> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("at" in $$source)) {
+            this["at"] = "";
+        }
+        if (!("size" in $$source)) {
+            this["size"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CrashReportInfo instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CrashReportInfo {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CrashReportInfo($$parsedSource as Partial<CrashReportInfo>);
+    }
+}
+
 export class CustomProvider {
     "id": string;
     "name": string;
@@ -794,6 +858,7 @@ export class RecordingStatus {
     "micOn": boolean;
     "systemStarted": boolean;
     "systemOn": boolean;
+    "paused": boolean;
 
     /** Creates a new RecordingStatus instance. */
     constructor($$source: Partial<RecordingStatus> = {}) {
@@ -823,6 +888,9 @@ export class RecordingStatus {
         }
         if (!("systemOn" in $$source)) {
             this["systemOn"] = false;
+        }
+        if (!("paused" in $$source)) {
+            this["paused"] = false;
         }
 
         Object.assign(this, $$source);

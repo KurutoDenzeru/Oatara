@@ -135,7 +135,11 @@
     "pagination": "Strony spotkań",
     "previousPage": "Poprzednia",
     "nextPage": "Następna",
-    "pageOf": "Strona {{page}} z {{total}} · {{count}} spotkań"
+    "pageOf": "Strona {{page}} z {{total}} · {{count}} spotkań",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "Niepowodzenie",
@@ -206,6 +210,7 @@
     "insights": "Wnioski",
     "play": "Odtwórz nagranie",
     "pause": "Wstrzymaj nagranie",
+    "resumeRecording": "Wznów nagranie",
     "seek": "Pozycja nagrania",
     "audioBlocked": "Ten Mac nie może odtworzyć nagrania tutaj.",
     "variantDefault": "Domyślna",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "Przygotuj ponownie",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "Wybrano: {{count}}",
+    "imagesDeleteBody": "Przenieść {{count}} zrzutów do kosza? Możesz je stamtąd przywrócić.",
+    "imagesClear": "Wyczyść wybór",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "Średnia długość",
     "analyticsAllTime": "Łącznie",
     "analyticsStreak": "Seria tygodniowa",
+    "crashReports": "Raporty awarii",
+    "crashReportsHint": "Błędy frontendu, odzyskane paniki i raporty diagnostyczne macOS. Przechowywane tylko na tym Macu.",
+    "crashReportsEmpty": "Brak zapisanych raportów.",
     "analyticsShareTitle": "Twoje Oatara Crunched",
     "analyticsShareCopy": "Kopiuj obraz",
     "analyticsShareDownload": "Pobierz obraz",
@@ -981,6 +992,7 @@
     "usedTools_other": "Użyto narzędzi: {{count}}"
   },
   "trash": {
+    "image": "Zrzut",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

@@ -135,7 +135,11 @@
     "pagination": "会议分页",
     "previousPage": "上一页",
     "nextPage": "下一页",
-    "pageOf": "第 {{page}} / {{total}} 页 · {{count}} 场会议"
+    "pageOf": "第 {{page}} / {{total}} 页 · {{count}} 场会议",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "失败",
@@ -206,6 +210,7 @@
     "insights": "洞察",
     "play": "播放录音",
     "pause": "暂停录音",
+    "resumeRecording": "恢复录制",
     "seek": "录音位置",
     "audioBlocked": "这台 Mac 无法在此处播放录音。",
     "variantDefault": "默认版",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "重新撰写",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "已选 {{count}} 项",
+    "imagesDeleteBody": "将 {{count}} 张快照移到废纸篓？您可以从废纸篓恢复。",
+    "imagesClear": "清除选择",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "平均时长",
     "analyticsAllTime": "全部",
     "analyticsStreak": "连续周数",
+    "crashReports": "崩溃报告",
+    "crashReportsHint": "前端错误、已恢复的panic 和 macOS 诊断报告。仅保存在这台 Mac 上。",
+    "crashReportsEmpty": "没有已保存的报告。",
     "analyticsShareTitle": "我的 Oatara Crunched",
     "analyticsShareCopy": "复制图片",
     "analyticsShareDownload": "下载图片",
@@ -981,6 +992,7 @@
     "usedTools_other": "已使用 {{count}} 个工具"
   },
   "trash": {
+    "image": "快照",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

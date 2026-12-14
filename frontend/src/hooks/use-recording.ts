@@ -13,6 +13,7 @@ const IDLE: RecordingStatus = {
   micOn: false,
   systemStarted: false,
   systemOn: false,
+  paused: false,
 }
 
 const POLL_TIMEOUT_MS = 3000
@@ -42,6 +43,7 @@ export interface RecordingController {
   error: string | null
   start: (options: StartOptions) => Promise<boolean>
   stop: () => Promise<StopResult | null>
+  setPaused: (paused: boolean) => Promise<void>
   clearError: () => void
 }
 
@@ -151,7 +153,25 @@ export function useRecording(): RecordingController {
     }
   }, [])
 
+  const setPaused = useCallback(
+    async (paused: boolean) => {
+      try {
+        await api.setRecordingPaused(paused)
+      } catch (failure) {
+        setError(String(failure))
+        return
+      }
+      try {
+        const seq = ++pollSeqRef.current
+        settleFrom(await pollStatus(), seq)
+      } catch {
+        // The next poll tick lands the fresh state.
+      }
+    },
+    [settleFrom]
+  )
+
   const clearError = useCallback(() => setError(null), [])
 
-  return { status, busy, error, start, stop, clearError }
+  return { status, busy, error, start, stop, setPaused, clearError }
 }

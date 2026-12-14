@@ -135,7 +135,11 @@
     "pagination": "Страницы встреч",
     "previousPage": "Назад",
     "nextPage": "Вперёд",
-    "pageOf": "Страница {{page}} из {{total}} · {{count}} встреч"
+    "pageOf": "Страница {{page}} из {{total}} · {{count}} встреч",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "Ошибка",
@@ -206,6 +210,7 @@
     "insights": "Аналитика",
     "play": "Слушать запись",
     "pause": "Пауза записи",
+    "resumeRecording": "Возобновить запись",
     "seek": "Позиция записи",
     "audioBlocked": "Этот Mac не может воспроизвести запись здесь.",
     "variantDefault": "Обычная",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "Составить снова",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "Выбрано: {{count}}",
+    "imagesDeleteBody": "Переместить {{count}} снимков в корзину? Их можно восстановить из корзины.",
+    "imagesClear": "Сбросить выбор",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "Средняя длительность",
     "analyticsAllTime": "Всего",
     "analyticsStreak": "Серия недель",
+    "crashReports": "Отчёты о сбоях",
+    "crashReportsHint": "Ошибки фронтенда, восстановленные паники и отчёты диагностики macOS. Хранятся только на этом Mac.",
+    "crashReportsEmpty": "Отчёты не сохранены.",
     "analyticsShareTitle": "Мой Oatara Crunched",
     "analyticsShareCopy": "Копировать изображение",
     "analyticsShareDownload": "Скачать изображение",
@@ -981,6 +992,7 @@
     "usedTools_other": "Использовано инструментов: {{count}}"
   },
   "trash": {
+    "image": "Снимок",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

@@ -135,7 +135,11 @@
     "pagination": "会議ページ",
     "previousPage": "前へ",
     "nextPage": "次へ",
-    "pageOf": "ページ {{page}} / {{total}} · 会議 {{count}} 件"
+    "pageOf": "ページ {{page}} / {{total}} · 会議 {{count}} 件",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "失敗",
@@ -206,6 +210,7 @@
     "insights": "インサイト",
     "play": "録音を再生",
     "pause": "録音を一時停止",
+    "resumeRecording": "録音を再開",
     "seek": "録音の位置",
     "audioBlocked": "この Mac ではここで録音を再生できません。",
     "variantDefault": "デフォルト",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "もう一度作成",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "{{count}} 件選択中",
+    "imagesDeleteBody": "{{count}} 件のスナップショットをゴミ箱に移動しますか？ゴミ箱から復元できます。",
+    "imagesClear": "選択をクリア",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "平均時間",
     "analyticsAllTime": "全期間",
     "analyticsStreak": "週連続",
+    "crashReports": "クラッシュレポート",
+    "crashReportsHint": "フロントエンドのエラー、回復したパニック、macOS の診断レポート。この Mac のみに保存されます。",
+    "crashReportsEmpty": "保存されたレポートはありません。",
     "analyticsShareTitle": "Oatara Crunched",
     "analyticsShareCopy": "画像をコピー",
     "analyticsShareDownload": "画像をダウンロード",
@@ -981,6 +992,7 @@
     "usedTools_other": "{{count}} 件のツールを使用"
   },
   "trash": {
+    "image": "スナップショット",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

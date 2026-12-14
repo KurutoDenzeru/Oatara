@@ -135,7 +135,11 @@
     "pagination": "মিটিং পৃষ্ঠা",
     "previousPage": "আগের",
     "nextPage": "পরের",
-    "pageOf": "পৃষ্ঠা {{page}} / {{total}} · {{count}} মিটিং"
+    "pageOf": "পৃষ্ঠা {{page}} / {{total}} · {{count}} মিটিং",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "ব্যর্থ",
@@ -206,6 +210,7 @@
     "insights": "অন্তর্দৃষ্টি",
     "play": "রেকর্ডিং চালান",
     "pause": "রেকর্ডিং থামান",
+    "resumeRecording": "রেকর্ডিং চালিয়ে যান",
     "seek": "রেকর্ডিং অবস্থান",
     "audioBlocked": "এই Mac এখানে রেকর্ডিং চালাতে পারে না।",
     "variantDefault": "ডিফল্ট",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "আবার খসড়া করুন",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "{{count}}টি নির্বাচিত",
+    "imagesDeleteBody": "{{count}}টি স্ন্যাপশট ট্র্যাশে সরাবেন? ট্র্যাশ থেকে পুনরুদ্ধার করতে পারবেন।",
+    "imagesClear": "নির্বাচন পরিষ্কার করুন",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "গড় দৈর্ঘ্য",
     "analyticsAllTime": "সর্বমোট",
     "analyticsStreak": "সাপ্তাহিক ধারা",
+    "crashReports": "ক্র্যাশ রিপোর্ট",
+    "crashReportsHint": "ফ্রন্টএন্ড ত্রুটি, পুনরুদ্ধার করা প্যানিক এবং macOS ডায়াগনস্টিক রিপোর্ট। শুধু এই Mac-এ সংরক্ষিত।",
+    "crashReportsEmpty": "কোনো ক্র্যাশ রিপোর্ট নেই।",
     "analyticsShareTitle": "আপনার Oatara Crunched",
     "analyticsShareCopy": "ছবি কপি করুন",
     "analyticsShareDownload": "ছবি ডাউনলোড করুন",
@@ -981,6 +992,7 @@
     "usedTools_other": "{{count}}টি টুল ব্যবহার হয়েছে"
   },
   "trash": {
+    "image": "স্ন্যাপশট",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

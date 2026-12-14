@@ -36,7 +36,7 @@ func (s *Store) AddMeetingImage(meetingID, file, capturedAt string) (MeetingImag
 func (s *Store) ListMeetingImages(meetingID string) ([]MeetingImage, error) {
 	rows, err := s.db.Query(`
 		SELECT id, meeting_id, file, captured_at FROM meeting_images
-		WHERE meeting_id = ? ORDER BY captured_at, rowid`, meetingID)
+		WHERE meeting_id = ? AND deleted_at IS NULL ORDER BY captured_at, rowid`, meetingID)
 	if err != nil {
 		return nil, err
 	}
@@ -52,8 +52,29 @@ func (s *Store) ListMeetingImages(meetingID string) ([]MeetingImage, error) {
 	return out, rows.Err()
 }
 
-// DeleteMeetingImage removes one snapshot row and returns its file name.
-func (s *Store) DeleteMeetingImage(id string) (string, error) {
+// TrashMeetingImage soft-deletes one snapshot; the file stays for restore.
+func (s *Store) TrashMeetingImage(id string) error {
+	_, err := s.db.Exec(
+		"UPDATE meeting_images SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
+		NowRFC3339(), id,
+	)
+	if err != nil {
+		return fmt.Errorf("trash meeting image: %w", err)
+	}
+	return nil
+}
+
+// RestoreMeetingImage brings one trashed snapshot back.
+func (s *Store) RestoreMeetingImage(id string) error {
+	_, err := s.db.Exec("UPDATE meeting_images SET deleted_at = NULL WHERE id = ?", id)
+	if err != nil {
+		return fmt.Errorf("restore meeting image: %w", err)
+	}
+	return nil
+}
+
+// PurgeMeetingImage deletes one snapshot row and returns its file name.
+func (s *Store) PurgeMeetingImage(id string) (string, error) {
 	var file string
 	err := s.db.QueryRow("SELECT file FROM meeting_images WHERE id = ?", id).Scan(&file)
 	if err == sql.ErrNoRows {

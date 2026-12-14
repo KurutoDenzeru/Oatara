@@ -11,6 +11,7 @@ import (
 	"math/bits"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -24,8 +25,8 @@ type MeetingImage = store.MeetingImage
 
 const (
 	snapshotInterval    = 20 * time.Second
-	snapshotMaxWidth    = 1280
-	snapshotWebPQuality = 72
+	snapshotMaxWidth    = 2560
+	snapshotWebPQuality = 85
 	snapshotHashBits    = 12
 )
 
@@ -51,6 +52,16 @@ func (s *AppState) stopSnapshotCapture() {
 }
 
 func (s *AppState) snapshotLoop(meetingID string, stop chan struct{}) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			_ = WriteCrashReportFile(
+				s.DataDir,
+				"snapshot-loop",
+				fmt.Sprint(recovered),
+				string(debug.Stack()),
+			)
+		}
+	}()
 	var lastHash [2]uint64
 	haveHash := false
 	capture := func() {
@@ -87,6 +98,12 @@ func (s *AppState) snapshotLoop(meetingID string, stop chan struct{}) {
 func (s *AppState) captureSnapshot(meetingID string) ([2]uint64, bool) {
 	settings := s.currentSettings()
 	if !settings.CaptureSharedScreens {
+		return [2]uint64{}, false
+	}
+	s.recorderMu.Lock()
+	recorder := s.recorder
+	s.recorderMu.Unlock()
+	if recorder != nil && recorder.Paused() {
 		return [2]uint64{}, false
 	}
 	windows, err := audio.ListSharedWindows()
@@ -151,7 +168,7 @@ func (s *AppState) captureSnapshot(meetingID string) ([2]uint64, bool) {
 	return hash, true
 }
 
-// averageHash reduces an image to a 16x16 luminance grid packed into
+// averageHash reduces an image to a 16x8 luminance grid packed into
 // two uint64 words, bit set when a cell sits at or above the mean.
 func averageHash(img image.Image) [2]uint64 {
 	bounds := img.Bounds()
@@ -159,11 +176,11 @@ func averageHash(img image.Image) [2]uint64 {
 	if width == 0 || height == 0 {
 		return [2]uint64{}
 	}
-	lum := make([]float64, 256)
-	for y := range 16 {
+	lum := make([]float64, 128)
+	for y := range 8 {
 		for x := range 16 {
 			px := bounds.Min.X + (x*width)/16
-			py := bounds.Min.Y + (y*height)/16
+			py := bounds.Min.Y + (y*height)/8
 			r, g, b, _ := img.At(px, py).RGBA()
 			lum[y*16+x] = 0.2126*float64(r>>8) + 0.7152*float64(g>>8) + 0.0722*float64(b>>8)
 		}
@@ -197,11 +214,34 @@ func (s *AppState) ListMeetingImagesCmd(meetingID string) ([]MeetingImage, error
 	return out, err
 }
 
-// DeleteMeetingImageCmd removes one snapshot row and its file.
+// DeleteMeetingImageCmd moves one snapshot to Trash. The file stays
+// on disk so Trash can restore it.
 func (s *AppState) DeleteMeetingImageCmd(id string) error {
+	err := s.withStore(func(st *Store) error {
+		return st.TrashMeetingImage(id)
+	})
+	if err != nil {
+		return fmt.Errorf("delete snapshot: %w", err)
+	}
+	return nil
+}
+
+// RestoreMeetingImageCmd brings one trashed snapshot back to its meeting.
+func (s *AppState) RestoreMeetingImageCmd(id string) error {
+	err := s.withStore(func(st *Store) error {
+		return st.RestoreMeetingImage(id)
+	})
+	if err != nil {
+		return fmt.Errorf("restore snapshot: %w", err)
+	}
+	return nil
+}
+
+// DeleteMeetingImageForeverCmd permanently removes one snapshot and its file.
+func (s *AppState) DeleteMeetingImageForeverCmd(id string) error {
 	var file string
 	err := s.withStore(func(st *Store) error {
-		deleted, err := st.DeleteMeetingImage(id)
+		deleted, err := st.PurgeMeetingImage(id)
 		file = deleted
 		return err
 	})

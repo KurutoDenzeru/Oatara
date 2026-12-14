@@ -135,7 +135,11 @@
     "pagination": "Toplantı sayfaları",
     "previousPage": "Önceki",
     "nextPage": "Sonraki",
-    "pageOf": "Sayfa {{page}} / {{total}} · {{count}} toplantı"
+    "pageOf": "Sayfa {{page}} / {{total}} · {{count}} toplantı",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "Başarısız",
@@ -206,6 +210,7 @@
     "insights": "İçgörüler",
     "play": "Kaydı oynat",
     "pause": "Kaydı duraklat",
+    "resumeRecording": "Kaydı devam ettir",
     "seek": "Kayıt konumu",
     "audioBlocked": "Bu Mac kaydı burada oynatamıyor.",
     "variantDefault": "Varsayılan",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "Tekrar hazırla",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "{{count}} seçildi",
+    "imagesDeleteBody": "{{count}} anlık görüntüyü çöpe taşımak istiyor musunuz? Çöpten geri yükleyebilirsiniz.",
+    "imagesClear": "Seçimi temizle",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "Ortalama süre",
     "analyticsAllTime": "Toplam",
     "analyticsStreak": "Hafta serisi",
+    "crashReports": "Çökme raporları",
+    "crashReportsHint": "Frontend hataları, kurtarılan panikler ve macOS tanılama raporları. Yalnızca bu Mac'te saklanır.",
+    "crashReportsEmpty": "Kayıtlı rapor yok.",
     "analyticsShareTitle": "Oatara Crunched özetin",
     "analyticsShareCopy": "Görseli kopyala",
     "analyticsShareDownload": "Görseli indir",
@@ -981,6 +992,7 @@
     "usedTools_other": "{{count}} araç kullanıldı"
   },
   "trash": {
+    "image": "Anlık görüntü",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

@@ -2,11 +2,13 @@ package main
 
 import (
 	"embed"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -81,6 +83,7 @@ func validNoteAssetName(name string) bool {
 		return false
 	}
 	base := strings.TrimSuffix(name, filepath.Ext(name))
+	base = strings.TrimPrefix(base, "snap-")
 	if len(base) != 36 {
 		return false
 	}
@@ -99,6 +102,17 @@ func withStaticAssets(meetingsRoot, assetsRoot string) application.Middleware {
 }
 
 func main() {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			_ = app.WriteCrashReportFile(
+				app.DataDir(),
+				"go-panic",
+				fmt.Sprint(recovered),
+				string(debug.Stack()),
+			)
+			panic(recovered)
+		}
+	}()
 	if code := app.MaybeRunMCP(os.Args[1:]); code >= 0 {
 		os.Exit(code)
 	}
@@ -128,6 +142,7 @@ func main() {
 	appState.StartBackgroundIndex()
 	appState.StartScheduledBackup()
 	appState.PurgeTrashNow()
+	appState.ImportSystemCrashReports()
 
 	// Create a new Wails application by providing the necessary options.
 	// Variables 'Name' and 'Description' are for application metadata.
@@ -136,7 +151,7 @@ func main() {
 	// 'Mac' options tailor the application when running an macOS.
 	wailsApp := application.New(application.Options{
 		Name:        "Oatara",
-		Description: "Local meeting notes",
+		Description: "Private, on-device meeting notes",
 		Services: []application.Service{
 			application.NewService(storeSvc),
 			application.NewService(appState),

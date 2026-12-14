@@ -179,12 +179,23 @@ func parseWavHeader(f *os.File) (wavSpec, error) {
 
 // ReadMono reads any WAV as mono f32. Multi-channel input is averaged.
 // A trailing partial frame is dropped, same as the Rust reader.
+// A FLAC stream (detected by magic bytes) decodes through the FLAC reader.
 func ReadMono(path string) (uint32, []float32, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return 0, nil, err
 	}
 	defer f.Close()
+	magic := make([]byte, 4)
+	if _, err := io.ReadFull(f, magic); err == nil && string(magic) == "fLaC" {
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return 0, nil, err
+		}
+		return decodeFlacReader(f)
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return 0, nil, err
+	}
 	spec, err := parseWavHeader(f)
 	if err != nil {
 		return 0, nil, err

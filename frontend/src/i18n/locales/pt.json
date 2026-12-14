@@ -135,7 +135,11 @@
     "pagination": "Páginas de reuniões",
     "previousPage": "Anterior",
     "nextPage": "Seguinte",
-    "pageOf": "Página {{page}} de {{total}} · {{count}} reuniões"
+    "pageOf": "Página {{page}} de {{total}} · {{count}} reuniões",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "Falhou",
@@ -206,6 +210,7 @@
     "insights": "Insights",
     "play": "Reproduzir gravação",
     "pause": "Pausar gravação",
+    "resumeRecording": "Retomar gravação",
     "seek": "Posição da gravação",
     "audioBlocked": "Este Mac não pode reproduzir a gravação aqui.",
     "variantDefault": "Padrão",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "Redigir de novo",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "{{count}} selecionados",
+    "imagesDeleteBody": "Mover {{count}} capturas para o lixo? Você pode restaurá-las de lá.",
+    "imagesClear": "Limpar seleção",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "Duração média",
     "analyticsAllTime": "Total",
     "analyticsStreak": "Sequência semanal",
+    "crashReports": "Relatórios de falhas",
+    "crashReportsHint": "Erros de frontend, panics recuperados e relatórios de diagnóstico do macOS. Apenas neste Mac.",
+    "crashReportsEmpty": "Nenhum relatório guardado.",
     "analyticsShareTitle": "Seu Oatara Crunched",
     "analyticsShareCopy": "Copiar imagem",
     "analyticsShareDownload": "Baixar imagem",
@@ -981,6 +992,7 @@
     "usedTools_other": "Usou {{count}} ferramentas"
   },
   "trash": {
+    "image": "Captura",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

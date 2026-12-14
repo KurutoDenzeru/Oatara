@@ -167,11 +167,13 @@ function controller(
       micOn: false,
       systemStarted: false,
       systemOn: false,
+      paused: false,
     },
     busy: false,
     error: null,
     start: vi.fn(async () => true),
     stop: vi.fn(async () => null),
+    setPaused: vi.fn(async () => {}),
     clearError: vi.fn(),
     ...overrides,
   }
@@ -366,6 +368,7 @@ describe("RecordView", () => {
           micOn: true,
           systemStarted: true,
           systemOn: true,
+          paused: false,
         },
       },
     })

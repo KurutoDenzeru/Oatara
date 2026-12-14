@@ -135,7 +135,11 @@
     "pagination": "회의 페이지",
     "previousPage": "이전",
     "nextPage": "다음",
-    "pageOf": "페이지 {{page}} / {{total}} · 회의 {{count}}개"
+    "pageOf": "페이지 {{page}} / {{total}} · 회의 {{count}}개",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "실패",
@@ -206,6 +210,7 @@
     "insights": "인사이트",
     "play": "녹음 재생",
     "pause": "녹음 일시 정지",
+    "resumeRecording": "녹음 재개",
     "seek": "녹음 위치",
     "audioBlocked": "이 Mac에서는 여기서 녹음을 재생할 수 없습니다.",
     "variantDefault": "기본",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "다시 작성",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "{{count}}개 선택됨",
+    "imagesDeleteBody": "스냅샷 {{count}}개를 휴지통으로 이동할까요? 휴지통에서 복원할 수 있습니다.",
+    "imagesClear": "선택 취소",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "평균 길이",
     "analyticsAllTime": "전체",
     "analyticsStreak": "주 연속",
+    "crashReports": "충돌 보고서",
+    "crashReportsHint": "프론트엔드 오류, 복구된 패닉, macOS 진단 보고서. 이 Mac에만 저장됩니다.",
+    "crashReportsEmpty": "저장된 보고서가 없습니다.",
     "analyticsShareTitle": "내 Oatara Crunched",
     "analyticsShareCopy": "이미지 복사",
     "analyticsShareDownload": "이미지 다운로드",
@@ -981,6 +992,7 @@
     "usedTools_other": "도구 {{count}}개 사용"
   },
   "trash": {
+    "image": "스냅샷",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

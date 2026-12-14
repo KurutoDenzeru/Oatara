@@ -193,11 +193,16 @@ func CreateArchive(data store.BackupData, includeAudio bool, meetingsRoot, dataD
 	if includeAudio {
 		for _, meeting := range data.Meetings {
 			for _, stem := range []string{"mixed", "mic", "system"} {
-				audio := filepath.Join(meetingsRoot, meeting.ID, stem+".wav")
+				audio := filepath.Join(meetingsRoot, meeting.ID, stem+".flac")
+				ext := ".flac"
+				if !fileExists(audio) {
+					audio = filepath.Join(meetingsRoot, meeting.ID, stem+".wav")
+					ext = ".wav"
+				}
 				if !fileExists(audio) {
 					continue
 				}
-				entry := "audio/" + meeting.ID + entrySuffix(stem)
+				entry := "audio/" + meeting.ID + entrySuffix(stem, ext)
 				if secret != "" {
 					wav, err := os.ReadFile(audio)
 					if err != nil {
@@ -390,29 +395,32 @@ func RestoreArchive(st *store.Store, meetingsRoot, dataDir, archivePath string, 
 		}
 		dir := filepath.Join(meetingsRoot, id)
 		for _, stem := range []string{"mixed", "mic", "system"} {
-			entry := "audio/" + id + entrySuffix(stem)
-			member := entry
-			if secret != "" {
-				member = entry + ".enc"
-			}
-			if !zipHasMember(zr, member) {
-				continue
-			}
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				return store.ImportOutcome{}, err
-			}
-			audioBytes, err := zipMemberBytes(zr, member)
-			if err != nil {
-				return store.ImportOutcome{}, err
-			}
-			if secret != "" {
-				audioBytes, err = decryptBytes(secret, salt, audioBytes)
+			for _, ext := range []string{".flac", ".wav"} {
+				entry := "audio/" + id + entrySuffix(stem, ext)
+				member := entry
+				if secret != "" {
+					member = entry + ".enc"
+				}
+				if !zipHasMember(zr, member) {
+					continue
+				}
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					return store.ImportOutcome{}, err
+				}
+				audioBytes, err := zipMemberBytes(zr, member)
 				if err != nil {
 					return store.ImportOutcome{}, err
 				}
-			}
-			if err := os.WriteFile(filepath.Join(dir, stem+".wav"), audioBytes, 0o644); err != nil {
-				return store.ImportOutcome{}, err
+				if secret != "" {
+					audioBytes, err = decryptBytes(secret, salt, audioBytes)
+					if err != nil {
+						return store.ImportOutcome{}, err
+					}
+				}
+				if err := os.WriteFile(filepath.Join(dir, stem+ext), audioBytes, 0o644); err != nil {
+					return store.ImportOutcome{}, err
+				}
+				break
 			}
 		}
 	}
@@ -451,11 +459,11 @@ func RestoreArchive(st *store.Store, meetingsRoot, dataDir, archivePath string, 
 }
 
 // entrySuffix keeps the mixed stem at its pre-stem archive name.
-func entrySuffix(stem string) string {
+func entrySuffix(stem, ext string) string {
 	if stem == "mixed" {
-		return ".wav"
+		return ext
 	}
-	return "." + stem + ".wav"
+	return "." + stem + ext
 }
 
 // RemoveMeetingDir removes a meeting folder only when it resolves inside

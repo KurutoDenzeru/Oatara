@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"com.oatara.app/internal/audio"
 )
 
 func (s *AppState) SetMeetingNotesCmd(id, notes string) error {
@@ -72,9 +74,9 @@ func (s *AppState) EnrollSpeakerCmd(meetingID, name string, consent bool) error 
 	if err != nil {
 		return err
 	}
-	clip := filepath.Join(dir, "mic.wav")
+	clip := audio.SourcePath(dir, "mic")
 	if !fileExists(clip) {
-		clip = filepath.Join(dir, "mixed.wav")
+		clip = audio.SourcePath(dir, "mixed")
 	}
 	return EnrollSpeaker(s.ModelsRoot, clip, name, consent)
 }
@@ -133,8 +135,8 @@ func (s *AppState) DiarizeMeetingCmd(id string) (MeetingDetail, error) {
 		_ = s.withStore(func(st *Store) error { return st.SetDiarizationStatus(id, "unavailable") })
 		return MeetingDetail{}, fmt.Errorf("speaker separation unavailable: %w", err)
 	}
-	run := func(name string) []SpeakerTurn {
-		path := filepath.Join(dir, name)
+	run := func(stem string) []SpeakerTurn {
+		path := audio.SourcePath(dir, stem)
 		if !fileExists(path) {
 			return nil
 		}
@@ -144,8 +146,8 @@ func (s *AppState) DiarizeMeetingCmd(id string) (MeetingDetail, error) {
 		}
 		return turns
 	}
-	micTurns := run("mic.wav")
-	systemTurns := run("system.wav")
+	micTurns := run("mic")
+	systemTurns := run("system")
 	if micTurns == nil && systemTurns == nil {
 		return MeetingDetail{}, fmt.Errorf("No speaker turns found in this recording")
 	}

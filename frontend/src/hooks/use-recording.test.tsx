@@ -33,6 +33,7 @@ const IDLE = {
   micOn: false,
   systemStarted: false,
   systemOn: false,
+  paused: false,
 }
 
 function meeting(): MeetingDetail {

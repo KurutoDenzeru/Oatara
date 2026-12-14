@@ -3,6 +3,7 @@ import {
   ChevronRight,
   FileAudio,
   Loader2,
+  Image as ImageIcon,
   NotebookPen,
   RotateCcw,
   Trash2,
@@ -100,6 +101,8 @@ export function TrashView() {
   const restoreOne = async (item: TrashedItem) => {
     if (item.kind === "meeting") {
       await api.restoreMeeting(item.id)
+    } else if (item.kind === "image") {
+      await api.restoreMeetingImage(item.id)
     } else {
       await api.restoreNote(item.id)
     }
@@ -107,6 +110,8 @@ export function TrashView() {
   const deleteOne = async (item: TrashedItem) => {
     if (item.kind === "meeting") {
       await api.deleteMeetingForever(item.id)
+    } else if (item.kind === "image") {
+      await api.deleteMeetingImageForever(item.id)
     } else {
       await api.deleteNoteForever(item.id)
     }
@@ -141,16 +146,10 @@ export function TrashView() {
   const act = async (item: TrashedItem, action: "restore" | "delete") => {
     setBusyId(item.id)
     try {
-      if (item.kind === "meeting") {
-        if (action === "restore") {
-          await api.restoreMeeting(item.id)
-        } else {
-          await api.deleteMeetingForever(item.id)
-        }
-      } else if (action === "restore") {
-        await api.restoreNote(item.id)
+      if (action === "restore") {
+        await restoreOne(item)
       } else {
-        await api.deleteNoteForever(item.id)
+        await deleteOne(item)
       }
       trash.reload()
       toast.success(
@@ -251,7 +250,12 @@ export function TrashView() {
             <ul className="mt-6 space-y-1.5">
               {pageItems.map((item) => {
                 const busy = busyId === item.id
-                const Icon = item.kind === "meeting" ? FileAudio : NotebookPen
+                const Icon =
+                  item.kind === "meeting"
+                    ? FileAudio
+                    : item.kind === "image"
+                      ? ImageIcon
+                      : NotebookPen
                 return (
                   <li
                     key={`${item.kind}-${item.id}`}
@@ -287,7 +291,9 @@ export function TrashView() {
                       <p className="text-xs text-muted-foreground tabular-nums">
                         {item.kind === "meeting"
                           ? t("trash.meeting")
-                          : t("trash.note")}{" "}
+                          : item.kind === "image"
+                            ? t("trash.image")
+                            : t("trash.note")}{" "}
                         · {formatDate(item.deletedAt, i18n.language)}
                       </p>
                     </div>

@@ -135,7 +135,11 @@
     "pagination": "Besprechungsseiten",
     "previousPage": "Zurück",
     "nextPage": "Weiter",
-    "pageOf": "Seite {{page}} von {{total}} · {{count}} Besprechungen"
+    "pageOf": "Seite {{page}} von {{total}} · {{count}} Besprechungen",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "Fehlgeschlagen",
@@ -206,6 +210,7 @@
     "insights": "Einblicke",
     "play": "Aufnahme abspielen",
     "pause": "Aufnahme pausieren",
+    "resumeRecording": "Aufnahme fortsetzen",
     "seek": "Position in der Aufnahme",
     "audioBlocked": "Dieser Mac kann die Aufnahme hier nicht abspielen.",
     "variantDefault": "Standard",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "Erneut entwerfen",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "{{count}} ausgewählt",
+    "imagesDeleteBody": "{{count}} Snapshots in den Papierkorb verschieben? Sie können daraus wiederhergestellt werden.",
+    "imagesClear": "Auswahl aufheben",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "Durchschnittliche Länge",
     "analyticsAllTime": "Gesamt",
     "analyticsStreak": "Wochenstreak",
+    "crashReports": "Absturzberichte",
+    "crashReportsHint": "Frontend-Fehler, abgefangene Paniken und macOS-Diagnoseberichte. Nur auf diesem Mac gespeichert.",
+    "crashReportsEmpty": "Keine Absturzberichte gespeichert.",
     "analyticsShareTitle": "Oatara Crunched",
     "analyticsShareCopy": "Bild kopieren",
     "analyticsShareDownload": "Bild herunterladen",
@@ -981,6 +992,7 @@
     "usedTools_other": "{{count}} Tools verwendet"
   },
   "trash": {
+    "image": "Snapshot",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

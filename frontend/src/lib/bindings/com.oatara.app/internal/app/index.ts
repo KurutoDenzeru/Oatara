@@ -22,6 +22,8 @@ export {
     ChatSource,
     ChatTurn,
     Conversation,
+    CrashInput,
+    CrashReportInfo,
     CustomProvider,
     DashboardStats,
     DetectedMeeting,

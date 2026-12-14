@@ -38,6 +38,7 @@ func (s *AppState) RecordingStatusCmd() RecordingStatus {
 		SystemStarted: systemStarted,
 		SystemOn:      systemOn,
 	}
+	status.Paused = recorder.Paused()
 	return status
 }
 
@@ -50,6 +51,17 @@ func (s *AppState) SetRecordingSources(mic, system bool) error {
 		return fmt.Errorf("No recording is running")
 	}
 	return recorder.SetSources(mic, system)
+}
+
+// SetRecordingPaused pauses or resumes capture on the running recording.
+func (s *AppState) SetRecordingPausedCmd(paused bool) error {
+	s.recorderMu.Lock()
+	recorder := s.recorder
+	s.recorderMu.Unlock()
+	if recorder == nil {
+		return fmt.Errorf("No recording is active")
+	}
+	return recorder.SetPaused(paused)
 }
 
 func (s *AppState) StartRecordingCmd(options StartOptions) (RecordingStatus, error) {
@@ -271,7 +283,7 @@ func (s *AppState) MeetingAudioCmd(id string) (*string, error) {
 		if err != nil || dir == nil {
 			return err
 		}
-		path := filepath.Join(*dir, "mixed.wav")
+		path := audio.SourcePath(*dir, "mixed")
 		if fileExists(path) {
 			out = &path
 		}

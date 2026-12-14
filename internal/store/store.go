@@ -254,6 +254,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
 		{"folders", "shared", "ALTER TABLE folders ADD COLUMN shared INTEGER NOT NULL DEFAULT 0"},
 		{"folders", "share_mode", "ALTER TABLE folders ADD COLUMN share_mode TEXT NOT NULL DEFAULT ''"},
 		{"meetings", "diarization_status", "ALTER TABLE meetings ADD COLUMN diarization_status TEXT NOT NULL DEFAULT ''"},
+		{"meeting_images", "deleted_at", "ALTER TABLE meeting_images ADD COLUMN deleted_at TEXT"},
 	}
 	for _, a := range adds {
 		has, err := s.hasColumn(a.table, a.col)
@@ -611,7 +612,7 @@ func (s *Store) Detail(id string) (MeetingDetail, error) {
 	d.Error = sqlNullStr(errText)
 	d.App = sqlNullStr(app)
 	d.Speakers = parseSpeakers(speakersRaw)
-	d.AudioPresent = fileExists(filepath.Join(dir, "mixed.wav"))
+	d.AudioPresent = fileExists(filepath.Join(dir, "mixed.wav")) || fileExists(filepath.Join(dir, "mixed.flac"))
 	d.CanRecover = canRecover(dir, d.Status)
 
 	var folderID sql.NullString

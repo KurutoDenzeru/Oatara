@@ -135,7 +135,11 @@
     "pagination": "Meetings pages",
     "previousPage": "Previous",
     "nextPage": "Next",
-    "pageOf": "Page {{page}} of {{total}} · {{count}} meetings"
+    "pageOf": "Page {{page}} of {{total}} · {{count}} meetings",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "Failed",
@@ -163,6 +167,9 @@
     "actionItems": "Action items",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "{{count}} selected",
+    "imagesDeleteBody": "Move {{count}} snapshot(s) to Trash? You can restore them from Trash.",
+    "imagesClear": "Clear selection",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "decisions": "Decisions",
@@ -218,6 +225,7 @@
     "insights": "Insights",
     "play": "Play recording",
     "pause": "Pause recording",
+    "resumeRecording": "Resume recording",
     "seek": "Recording position",
     "audioBlocked": "This Mac cannot play the recording here.",
     "variantDefault": "Default",
@@ -475,6 +483,9 @@
     "analyticsAverage": "Average length",
     "analyticsAllTime": "All time",
     "analyticsStreak": "Week streak",
+    "crashReports": "Crash reports",
+    "crashReportsHint": "Frontend errors, recovered panics, and macOS diagnostic reports. Stored on this Mac only.",
+    "crashReportsEmpty": "No crash reports stored.",
     "analyticsShareTitle": "Oatara Crunched",
     "analyticsShareCopy": "Copy image",
     "analyticsShareDownload": "Download image",
@@ -981,6 +992,7 @@
     "usedTools_other": "Used {{count}} tools"
   },
   "trash": {
+    "image": "Snapshot",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

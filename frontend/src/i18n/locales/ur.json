@@ -135,7 +135,11 @@
     "pagination": "میٹنگ صفحات",
     "previousPage": "پچھلا",
     "nextPage": "اگلا",
-    "pageOf": "صفحہ {{page}} / {{total}} · {{count}} میٹنگز"
+    "pageOf": "صفحہ {{page}} / {{total}} · {{count}} میٹنگز",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "ناکام",
@@ -206,6 +210,7 @@
     "insights": "بصیرتیں",
     "play": "ریکارڈنگ چلائیں",
     "pause": "ریکارڈنگ روکیں",
+    "resumeRecording": "ریکارڈنگ جاری رکھیں",
     "seek": "ریکارڈنگ پوزیشن",
     "audioBlocked": "یہ Mac یہاں ریکارڈنگ نہیں چلا سکتا۔",
     "variantDefault": "ڈیفالٹ",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "پھر مسودہ لکھیں",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "{{count}} منتخب",
+    "imagesDeleteBody": "{{count}} اسنیپ شاٹس کو کوڑے میں منتقل کریں؟ آپ انہیں وہاں سے بحال کر سکتے ہیں۔",
+    "imagesClear": "انتخاب صاف کریں",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "اوسط لمبائی",
     "analyticsAllTime": "کل",
     "analyticsStreak": "ہفتوں کا سلسلہ",
+    "crashReports": "کریش رپورٹس",
+    "crashReportsHint": "فرنٹ اینڈ کی خرابیاں، بحال شدہ پینکس اور macOS تشخیصی رپورٹس۔ صرف اس Mac پر محفوظ ہیں۔",
+    "crashReportsEmpty": "کوئی رپورٹ محفوظ نہیں ہے۔",
     "analyticsShareTitle": "آپ کا Oatara Crunched",
     "analyticsShareCopy": "تصویر کاپی کریں",
     "analyticsShareDownload": "تصویر ڈاؤن لوڈ کریں",
@@ -981,6 +992,7 @@
     "usedTools_other": "{{count}} ٹولز استعمال ہوئے"
   },
   "trash": {
+    "image": "اسنیپ شاٹ",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

@@ -444,6 +444,23 @@ export function MeetingView({
   }, [meetingId, reloadMeeting])
 
   const detail = meeting.data
+  // Stop lands in two steps: capture ends at once, the saved status
+  // follows after the mix. Reload on both edges so the badge clears.
+  const wasRecordingRef = useRef(false)
+  useEffect(() => {
+    const active = recordingStatus?.active === true
+    if (wasRecordingRef.current && !active) {
+      reloadMeeting()
+    }
+    wasRecordingRef.current = active
+  }, [recordingStatus?.active, reloadMeeting])
+  useEffect(() => {
+    if (detail?.status !== "recording" || recordingStatus) {
+      return undefined
+    }
+    const timer = setInterval(reloadMeeting, 3000)
+    return () => clearInterval(timer)
+  }, [detail?.status, recordingStatus, reloadMeeting])
   const transcriptScrollRef = useRef<HTMLDivElement>(null)
   const viewportRef = useRef<HTMLElement | null>(null)
   const followRef = useRef(true)
@@ -1074,7 +1091,7 @@ export function MeetingView({
                 <>
                   <span className="flex items-center gap-1.5">
                     <MeetingAppMark app={detail.app} className="size-3.5" />
-                    {detail.app}
+                    <span className="sr-only">{detail.app}</span>
                   </span>
                   <MetaDot />
                 </>
@@ -1109,129 +1126,137 @@ export function MeetingView({
                   ...tagOptions(folders.data ?? []),
                 ]}
               />
-              {detail.status !== "transcribing" &&
-              detail.status !== "summarizing" ? (
+              {detail.status !== "recording" &&
+              detail.status !== "transcribing" &&
+              detail.status !== "summarizing" &&
+              detail.status !== "ready" ? (
                 <StatusBadge status={detail.status} />
               ) : null}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {detail.segments.length === 0 ? (
-              <ButtonGroup>
-                <Button
-                  size="sm"
-                  disabled={busy || pending === "export" || transcribing}
-                  onClick={() => void run("transcribe")}
-                >
-                  <Wand2 className="size-3.5" strokeWidth={1.75} />
-                  {pending === "transcribe"
-                    ? progress
-                      ? t("meeting.transcribing", {
-                          done: progress.done,
-                          total: progress.total,
-                        })
-                      : t("common.loading")
-                    : t("meeting.transcribe")}
-                </Button>
-                <DropdownMenu>
-                  <Tip label={t("meeting.transcribeModel")}>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        size="sm"
-                        className="px-1.5"
-                        disabled={busy || pending === "export" || transcribing}
-                        aria-label={t("meeting.transcribeModel")}
-                      >
-                        <ChevronDown className="size-3.5" strokeWidth={2} />
-                      </Button>
-                    </DropdownMenuTrigger>
-                  </Tip>
-                  <DropdownMenuContent align="end" className="min-w-56">
-                    <DropdownMenuItem
-                      disabled={busy || transcribing}
-                      onSelect={() => void run("transcribe")}
-                    >
-                      {t("record.asrAuto")}
-                    </DropdownMenuItem>
-                    {installedFamilies.map((model) => (
+          {detail.status !== "recording" ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {detail.segments.length === 0 ? (
+                <ButtonGroup>
+                  <Button
+                    size="sm"
+                    disabled={busy || pending === "export" || transcribing}
+                    onClick={() => void run("transcribe")}
+                  >
+                    <Wand2 className="size-3.5" strokeWidth={1.75} />
+                    {pending === "transcribe"
+                      ? progress
+                        ? t("meeting.transcribing", {
+                            done: progress.done,
+                            total: progress.total,
+                          })
+                        : t("common.loading")
+                      : t("meeting.transcribe")}
+                  </Button>
+                  <DropdownMenu>
+                    <Tip label={t("meeting.transcribeModel")}>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="sm"
+                          className="px-1.5"
+                          disabled={
+                            busy || pending === "export" || transcribing
+                          }
+                          aria-label={t("meeting.transcribeModel")}
+                        >
+                          <ChevronDown className="size-3.5" strokeWidth={2} />
+                        </Button>
+                      </DropdownMenuTrigger>
+                    </Tip>
+                    <DropdownMenuContent align="end" className="min-w-56">
                       <DropdownMenuItem
-                        key={model.family}
                         disabled={busy || transcribing}
-                        onSelect={() =>
-                          void run("transcribe", undefined, model.family)
-                        }
+                        onSelect={() => void run("transcribe")}
                       >
-                        {model.label}
+                        {t("record.asrAuto")}
                       </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </ButtonGroup>
-            ) : (
-              <ButtonGroup>
-                <Button
-                  title={
-                    detail.summary ? t("meeting.writeNotesAgain") : undefined
-                  }
-                  size="sm"
-                  variant={detail.summary ? "outline" : "default"}
-                  disabled={busy || pending === "enhance" || summarizing}
-                  onClick={() => void run("summarize")}
-                >
-                  <Sparkles className="size-3.5" strokeWidth={1.75} />
-                  {pending === "summarize"
-                    ? t("meeting.summarizing")
-                    : t("meeting.writeNotes")}
-                </Button>
-                <DropdownMenu>
-                  <Tip label={t("meeting.chooseTemplate")}>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="px-1.5"
-                        disabled={busy || pending === "enhance" || summarizing}
-                        aria-label={t("meeting.chooseTemplate")}
-                      >
-                        <ChevronDown className="size-3.5" strokeWidth={2} />
-                      </Button>
-                    </DropdownMenuTrigger>
-                  </Tip>
-                  <DropdownMenuContent align="end" className="min-w-56">
-                    {suggestedRecipe ? (
-                      <>
+                      {installedFamilies.map((model) => (
                         <DropdownMenuItem
-                          disabled={busy}
+                          key={model.family}
+                          disabled={busy || transcribing}
                           onSelect={() =>
-                            void run("summarize", suggestedRecipe.id)
+                            void run("transcribe", undefined, model.family)
                           }
                         >
-                          <Sparkles className="size-3.5" strokeWidth={1.75} />
-                          {t("meeting.suggestedTemplate", {
-                            name: suggestedRecipe.name,
-                          })}
+                          {model.label}
                         </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                      </>
-                    ) : null}
-                    {sortedRecipes.map((recipe) => (
-                      <DropdownMenuItem
-                        key={recipe.id}
-                        disabled={busy}
-                        onSelect={() => void run("summarize", recipe.id)}
-                      >
-                        {recipe.name}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </ButtonGroup>
-            )}
-            {titlebarEnd
-              ? createPortal(titlebarCluster, titlebarEnd)
-              : titlebarCluster}
-          </div>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </ButtonGroup>
+              ) : (
+                <ButtonGroup>
+                  <Button
+                    title={
+                      detail.summary ? t("meeting.writeNotesAgain") : undefined
+                    }
+                    size="sm"
+                    variant={detail.summary ? "outline" : "default"}
+                    disabled={busy || pending === "enhance" || summarizing}
+                    onClick={() => void run("summarize")}
+                  >
+                    <Sparkles className="size-3.5" strokeWidth={1.75} />
+                    {pending === "summarize"
+                      ? t("meeting.summarizing")
+                      : t("meeting.writeNotes")}
+                  </Button>
+                  <DropdownMenu>
+                    <Tip label={t("meeting.chooseTemplate")}>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="px-1.5"
+                          disabled={
+                            busy || pending === "enhance" || summarizing
+                          }
+                          aria-label={t("meeting.chooseTemplate")}
+                        >
+                          <ChevronDown className="size-3.5" strokeWidth={2} />
+                        </Button>
+                      </DropdownMenuTrigger>
+                    </Tip>
+                    <DropdownMenuContent align="end" className="min-w-56">
+                      {suggestedRecipe ? (
+                        <>
+                          <DropdownMenuItem
+                            disabled={busy}
+                            onSelect={() =>
+                              void run("summarize", suggestedRecipe.id)
+                            }
+                          >
+                            <Sparkles className="size-3.5" strokeWidth={1.75} />
+                            {t("meeting.suggestedTemplate", {
+                              name: suggestedRecipe.name,
+                            })}
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                        </>
+                      ) : null}
+                      {sortedRecipes.map((recipe) => (
+                        <DropdownMenuItem
+                          key={recipe.id}
+                          disabled={busy}
+                          onSelect={() => void run("summarize", recipe.id)}
+                        >
+                          {recipe.name}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </ButtonGroup>
+              )}
+            </div>
+          ) : null}
+          {titlebarEnd
+            ? createPortal(titlebarCluster, titlebarEnd)
+            : titlebarCluster}
         </div>
       </header>
 
@@ -1305,50 +1330,31 @@ export function MeetingView({
               </div>
             </div>
           ) : null}
-          {detail.segments.length === 0 && variant !== "transcript" ? (
-            <Section title={t("meeting.results")}>
-              <div className="flex max-w-[68ch] flex-col items-start gap-3 rounded-xl border border-dashed border-border/70 bg-muted/20 px-5 py-6">
-                <span className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
-                  <Wand2 className="size-4" strokeWidth={1.75} />
-                </span>
-                <div className="space-y-1">
-                  <p className="text-sm font-medium">
-                    {t("meeting.emptyTitle")}
-                  </p>
-                  <p className="text-xs leading-relaxed text-muted-foreground">
-                    {t("meeting.emptyBody")}
-                  </p>
-                </div>
-                <p className="text-2xs text-muted-foreground">
-                  {t("meeting.emptyNext")}
-                </p>
-              </div>
-            </Section>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="flex items-center gap-1">
-                  {detail.enhancedSummary ? (
-                    <Tip label={t("meeting.regenerate")}>
-                      <Button
-                        size="icon-sm"
-                        variant="outline"
-                        className="size-9 rounded-full border-border/60 bg-muted/60"
-                        aria-label={t("meeting.regenerate")}
-                        disabled={pending === "enhance"}
-                        onClick={() => void run("enhance", lastRecipeId)}
-                      >
-                        <RefreshCw className="size-3.5" strokeWidth={1.75} />
-                      </Button>
-                    </Tip>
-                  ) : null}
-                  <Tabs
-                    value={variant}
-                    onValueChange={(value) =>
-                      setVariant(value as "default" | "enhanced" | "transcript")
-                    }
-                  >
-                    <TabsList>
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-1">
+                {detail.enhancedSummary ? (
+                  <Tip label={t("meeting.regenerate")}>
+                    <Button
+                      size="icon-sm"
+                      variant="outline"
+                      className="size-9 rounded-full border-border/60 bg-muted/60"
+                      aria-label={t("meeting.regenerate")}
+                      disabled={pending === "enhance"}
+                      onClick={() => void run("enhance", lastRecipeId)}
+                    >
+                      <RefreshCw className="size-3.5" strokeWidth={1.75} />
+                    </Button>
+                  </Tip>
+                ) : null}
+                <Tabs
+                  value={variant}
+                  onValueChange={(value) =>
+                    setVariant(value as "default" | "enhanced" | "transcript")
+                  }
+                >
+                  <TabsList>
+                    {detail.status !== "recording" ? (
                       <Tip label={t("meeting.variantDefault")}>
                         <TabsTrigger
                           value="default"
@@ -1365,22 +1371,24 @@ export function MeetingView({
                           ) : null}
                         </TabsTrigger>
                       </Tip>
-                      <Tip label={t("meeting.transcript")}>
-                        <TabsTrigger
-                          value="transcript"
-                          aria-label={t("meeting.transcript")}
-                          className={
-                            variant === "transcript"
-                              ? "bg-primary text-primary-foreground shadow-sm hover:text-primary-foreground"
-                              : undefined
-                          }
-                        >
-                          <Quote className="size-3.5" strokeWidth={1.75} />
-                          {variant === "transcript" ? (
-                            <span>{t("meeting.transcript")}</span>
-                          ) : null}
-                        </TabsTrigger>
-                      </Tip>
+                    ) : null}
+                    <Tip label={t("meeting.transcript")}>
+                      <TabsTrigger
+                        value="transcript"
+                        aria-label={t("meeting.transcript")}
+                        className={
+                          variant === "transcript"
+                            ? "bg-primary text-primary-foreground shadow-sm hover:text-primary-foreground"
+                            : undefined
+                        }
+                      >
+                        <Quote className="size-3.5" strokeWidth={1.75} />
+                        {variant === "transcript" ? (
+                          <span>{t("meeting.transcript")}</span>
+                        ) : null}
+                      </TabsTrigger>
+                    </Tip>
+                    {detail.status !== "recording" ? (
                       <Tip label={t("meeting.variantEnhanced")}>
                         <TabsTrigger
                           value="enhanced"
@@ -1397,253 +1405,337 @@ export function MeetingView({
                           ) : null}
                         </TabsTrigger>
                       </Tip>
-                    </TabsList>
-                  </Tabs>
-                </span>
-                {detail.status === "recording" ? (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-9 gap-1.5 rounded-full border-primary/40 bg-primary/10 px-3.5"
-                        aria-label={t("settings.meetingLanguage")}
-                      >
-                        <Languages className="size-3.5" strokeWidth={1.75} />
-                        {languageLabelOf(detail.language)}
-                        <ChevronDown className="size-3.5" strokeWidth={2} />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start" className="min-w-52">
-                      <DropdownMenuLabel>
-                        {t("settings.meetingLanguage")}
-                      </DropdownMenuLabel>
+                    ) : null}
+                  </TabsList>
+                </Tabs>
+              </span>
+              {detail.status === "recording" ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-9 gap-1.5 rounded-full border-primary/40 bg-primary/10 px-3.5"
+                      aria-label={t("settings.meetingLanguage")}
+                    >
+                      <Languages className="size-3.5" strokeWidth={1.75} />
+                      {languageLabelOf(detail.language)}
+                      <ChevronDown className="size-3.5" strokeWidth={2} />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="min-w-52">
+                    <DropdownMenuLabel>
+                      {t("settings.meetingLanguage")}
+                    </DropdownMenuLabel>
+                    <DropdownMenuCheckboxItem
+                      checked={detail.language === "auto"}
+                      onCheckedChange={() =>
+                        void applyRecordingLanguage("auto")
+                      }
+                    >
+                      {t("meeting.languageAuto")}
+                    </DropdownMenuCheckboxItem>
+                    {languages.map((entry) => (
                       <DropdownMenuCheckboxItem
-                        checked={detail.language === "auto"}
+                        key={entry.code}
+                        checked={detail.language === entry.code}
                         onCheckedChange={() =>
-                          void applyRecordingLanguage("auto")
+                          void applyRecordingLanguage(entry.code)
                         }
                       >
-                        {t("meeting.languageAuto")}
+                        <span>
+                          {entry.label}
+                          {entry.quality === "high" ? (
+                            <span className="text-muted-foreground">
+                              {" "}
+                              ({t("record.bestQuality")})
+                            </span>
+                          ) : null}
+                        </span>
                       </DropdownMenuCheckboxItem>
-                      {languages.map((entry) => (
-                        <DropdownMenuCheckboxItem
-                          key={entry.code}
-                          checked={detail.language === entry.code}
-                          onCheckedChange={() =>
-                            void applyRecordingLanguage(entry.code)
-                          }
-                        >
-                          <span>
-                            {entry.label}
-                            {entry.quality === "high" ? (
-                              <span className="text-muted-foreground">
-                                {" "}
-                                ({t("record.bestQuality")})
-                              </span>
-                            ) : null}
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : null}
+              {variant === "transcript" ? (
+                <span className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className="flex-1" />
+                  {shownSegments.length > 0 ? (
+                    <ExpandableSearch
+                      value={transcriptQuery}
+                      onChange={setTranscriptQuery}
+                      placeholder={t("meeting.searchTranscript")}
+                      ariaLabel={t("meeting.searchTranscript")}
+                      inputRef={transcriptSearch}
+                      onEnter={(shift) => stepMatch(shift ? -1 : 1)}
+                      className="max-w-56"
+                    />
+                  ) : null}
+                  {transcriptQuery.trim() ? (
+                    <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
+                      {t("meeting.matches", {
+                        count: matchIndexes.length,
+                      })}
+                    </span>
+                  ) : null}
+                  <Tip label={t("meeting.speakers")}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-9 gap-1.5 rounded-full border-border/60 bg-muted/60 px-3.5"
+                      onClick={() => setSpeakersOpen(true)}
+                    >
+                      <Users className="size-3.5" strokeWidth={1.75} />
+                      {t("meeting.speakers")}
+                    </Button>
+                  </Tip>
+                </span>
+              ) : null}
+              {detail.status === "recording" && onStopRecording ? (
+                <div className="group/micpill flex items-center gap-2.5 rounded-full border border-border/70 bg-muted/40 py-1 ps-1.5 pe-1">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={t("record.mic")}
+                        className="flex items-center gap-1 rounded-full py-0.5 ps-1.5 pe-1 transition-colors hover:bg-accent/60"
+                      >
+                        <LiveWaveform
+                          aria-label={t("record.mic")}
+                          className="h-5 w-16"
+                          mode="scrolling"
+                          source={combinedVisual}
+                        />
+                        <ChevronDown
+                          className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover/micpill:opacity-100"
+                          strokeWidth={2}
+                        />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent
+                      align="end"
+                      side="bottom"
+                      className="min-w-56"
+                    >
+                      <DropdownMenuLabel>{t("record.mic")}</DropdownMenuLabel>
+                      <DropdownMenuCheckboxItem
+                        checked={effectiveMic === null}
+                        onCheckedChange={() => void switchMic(null)}
+                      >
+                        <span>
+                          <span className="block">
+                            {t("record.systemDefault")}
                           </span>
+                          {microphones.data?.[0] ? (
+                            <span className="block text-xs text-muted-foreground">
+                              {microphones.data[0]}
+                            </span>
+                          ) : null}
+                        </span>
+                      </DropdownMenuCheckboxItem>
+                      {(microphones.data ?? []).map((name) => (
+                        <DropdownMenuCheckboxItem
+                          key={name}
+                          checked={effectiveMic === name}
+                          onCheckedChange={() => void switchMic(name)}
+                        >
+                          {name}
                         </DropdownMenuCheckboxItem>
                       ))}
                     </DropdownMenuContent>
                   </DropdownMenu>
-                ) : null}
-                {variant === "transcript" ? (
-                  <span className="flex min-w-0 flex-1 items-center gap-2">
-                    <span className="flex-1" />
-                    {shownSegments.length > 0 ? (
-                      <ExpandableSearch
-                        value={transcriptQuery}
-                        onChange={setTranscriptQuery}
-                        placeholder={t("meeting.searchTranscript")}
-                        ariaLabel={t("meeting.searchTranscript")}
-                        inputRef={transcriptSearch}
-                        onEnter={(shift) => stepMatch(shift ? -1 : 1)}
-                        className="max-w-56"
-                      />
-                    ) : null}
-                    {transcriptQuery.trim() ? (
-                      <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
-                        {t("meeting.matches", {
-                          count: matchIndexes.length,
-                        })}
-                      </span>
-                    ) : null}
-                    <Tip label={t("meeting.speakers")}>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-9 gap-1.5 rounded-full border-border/60 bg-muted/60 px-3.5"
-                        onClick={() => setSpeakersOpen(true)}
-                      >
-                        <Users className="size-3.5" strokeWidth={1.75} />
-                        {t("meeting.speakers")}
-                      </Button>
-                    </Tip>
+                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                    {formatTimestamp(elapsedMs)}
                   </span>
-                ) : null}
-                {detail.status === "recording" && onStopRecording ? (
-                  <div className="group/micpill flex items-center gap-2.5 rounded-full border border-border/70 bg-muted/40 py-1 ps-1.5 pe-1">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          type="button"
-                          aria-label={t("record.mic")}
-                          className="flex items-center gap-1 rounded-full py-0.5 ps-1.5 pe-1 transition-colors hover:bg-accent/60"
-                        >
-                          <LiveWaveform
-                            aria-label={t("record.mic")}
-                            className="h-5 w-16"
-                            mode="scrolling"
-                            source={combinedVisual}
-                          />
-                          <ChevronDown
-                            className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover/micpill:opacity-100"
-                            strokeWidth={2}
-                          />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent
-                        align="end"
-                        side="bottom"
-                        className="min-w-56"
-                      >
-                        <DropdownMenuItem
-                          onSelect={() => setVariant("transcript")}
-                        >
-                          {t("meeting.transcript")}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuLabel>{t("record.mic")}</DropdownMenuLabel>
-                        <DropdownMenuCheckboxItem
-                          checked={effectiveMic === null}
-                          onCheckedChange={() => void switchMic(null)}
-                        >
-                          <span>
-                            <span className="block">
-                              {t("record.systemDefault")}
-                            </span>
-                            {microphones.data?.[0] ? (
-                              <span className="block text-xs text-muted-foreground">
-                                {microphones.data[0]}
-                              </span>
-                            ) : null}
-                          </span>
-                        </DropdownMenuCheckboxItem>
-                        {(microphones.data ?? []).map((name) => (
-                          <DropdownMenuCheckboxItem
-                            key={name}
-                            checked={effectiveMic === name}
-                            onCheckedChange={() => void switchMic(name)}
-                          >
-                            {name}
-                          </DropdownMenuCheckboxItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                      {formatTimestamp(elapsedMs)}
-                    </span>
-                    <Tip label={t("record.stop")}>
-                      <Button
-                        size="icon-sm"
-                        variant="destructive"
-                        className="rounded-full"
-                        aria-label={t("record.stop")}
-                        onClick={onStopRecording}
-                      >
-                        <Square className="size-3.5" strokeWidth={2} />
-                      </Button>
-                    </Tip>
-                  </div>
-                ) : null}
-              </div>
-              {detail.diarizationStatus === "unavailable" &&
-              detail.segments.length > 0 ? (
-                <div className="mb-6 flex items-center gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3">
-                  <Users
-                    className="size-4 shrink-0 text-muted-foreground"
-                    strokeWidth={1.75}
-                  />
-                  <p className="flex-1 text-sm text-muted-foreground">
-                    {t("meeting.speakerSeparationUnavailable")}
-                  </p>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={diarizeBusy}
-                    onClick={async () => {
-                      setDiarizeBusy(true)
-                      try {
-                        setMeetingData(await api.diarizeMeeting(meetingId))
-                        toast.success(t("meeting.speakerSeparationDone"))
-                      } catch (failure) {
-                        toast.error(t("meeting.speakerSeparationFailed"), {
-                          description: String(failure),
-                        })
-                      } finally {
-                        setDiarizeBusy(false)
-                      }
-                    }}
-                  >
-                    {diarizeBusy ? (
-                      <Loader2 className="size-3.5 animate-spin" />
-                    ) : (
-                      <RefreshCw className="size-3.5" strokeWidth={1.75} />
-                    )}
-                    {t("meeting.speakerSeparationRetry")}
-                  </Button>
+                  <Tip label={t("record.stop")}>
+                    <Button
+                      size="icon-sm"
+                      variant="destructive"
+                      className="rounded-full"
+                      aria-label={t("record.stop")}
+                      onClick={onStopRecording}
+                    >
+                      <Square className="size-3.5" strokeWidth={2} />
+                    </Button>
+                  </Tip>
                 </div>
               ) : null}
-
-              <div key={variant} className="animate-rise">
-                {variant === "transcript" ? (
-                  transcriptPanel
-                ) : (
-                  <>
-                    <Section
-                      title={t("meeting.summary")}
-                      actions={
-                        notesSaved ? (
-                          <span className="animate-rise flex items-center gap-1 text-2xs text-success">
-                            <Check className="size-3" strokeWidth={2.5} />
-                            {t("meeting.notesSaved")}
-                          </span>
-                        ) : undefined
-                      }
+            </div>
+            {detail.segments.length === 0 && variant !== "transcript" ? (
+              <Section title={t("meeting.results")}>
+                <div className="flex max-w-[68ch] flex-col items-start gap-3 rounded-xl border border-dashed border-border/70 bg-muted/20 px-5 py-6">
+                  <span className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                    <Wand2 className="size-4" strokeWidth={1.75} />
+                  </span>
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium">
+                      {t("meeting.emptyTitle")}
+                    </p>
+                    <p className="text-xs leading-relaxed text-muted-foreground">
+                      {t("meeting.emptyBody")}
+                    </p>
+                  </div>
+                  <p className="text-2xs text-muted-foreground">
+                    {t("meeting.emptyNext")}
+                  </p>
+                </div>
+              </Section>
+            ) : (
+              <>
+                {detail.diarizationStatus === "unavailable" &&
+                detail.segments.length > 0 ? (
+                  <div className="mb-6 flex items-center gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3">
+                    <Users
+                      className="size-4 shrink-0 text-muted-foreground"
+                      strokeWidth={1.75}
+                    />
+                    <p className="flex-1 text-sm text-muted-foreground">
+                      {t("meeting.speakerSeparationUnavailable")}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={diarizeBusy}
+                      onClick={async () => {
+                        setDiarizeBusy(true)
+                        try {
+                          setMeetingData(await api.diarizeMeeting(meetingId))
+                          toast.success(t("meeting.speakerSeparationDone"))
+                        } catch (failure) {
+                          toast.error(t("meeting.speakerSeparationFailed"), {
+                            description: String(failure),
+                          })
+                        } finally {
+                          setDiarizeBusy(false)
+                        }
+                      }}
                     >
-                      {variant === "enhanced" ? (
-                        liveEnhanced ? (
-                          <div className="text-sm leading-relaxed">
-                            <NoteBody source={liveEnhanced} />
-                          </div>
-                        ) : detail.enhancedSummary ? (
-                          <div
-                            className="text-sm leading-relaxed"
-                            onMouseUp={capturePassage("enhanced")}
-                          >
-                            <EnhancedSources
-                              source={detail.enhancedSummary}
-                              segments={detail.segments}
-                              onJump={jumpToSegment}
+                      {diarizeBusy ? (
+                        <Loader2 className="size-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="size-3.5" strokeWidth={1.75} />
+                      )}
+                      {t("meeting.speakerSeparationRetry")}
+                    </Button>
+                  </div>
+                ) : null}
+
+                <div key={variant} className="animate-rise">
+                  {variant === "transcript" ? (
+                    transcriptPanel
+                  ) : (
+                    <>
+                      <Section
+                        title={t("meeting.summary")}
+                        actions={
+                          notesSaved ? (
+                            <span className="animate-rise flex items-center gap-1 text-2xs text-success">
+                              <Check className="size-3" strokeWidth={2.5} />
+                              {t("meeting.notesSaved")}
+                            </span>
+                          ) : undefined
+                        }
+                      >
+                        {variant === "enhanced" ? (
+                          liveEnhanced ? (
+                            <div className="text-sm leading-relaxed">
+                              <NoteBody source={liveEnhanced} />
+                            </div>
+                          ) : detail.enhancedSummary ? (
+                            <div
+                              className="text-sm leading-relaxed"
+                              onMouseUp={capturePassage("enhanced")}
+                            >
+                              <EnhancedSources
+                                source={detail.enhancedSummary}
+                                segments={detail.segments}
+                                onJump={jumpToSegment}
+                              />
+                              <form
+                                className="mt-4 flex gap-2"
+                                onSubmit={async (event) => {
+                                  event.preventDefault()
+                                  const instruction = reviseText.trim()
+                                  if (!instruction || revising) {
+                                    return
+                                  }
+                                  await runRevise("enhanced", instruction)
+                                  setReviseText("")
+                                }}
+                              >
+                                <Input
+                                  value={reviseText}
+                                  onChange={(event) =>
+                                    setReviseText(event.target.value)
+                                  }
+                                  placeholder={t("meeting.revisePlaceholder")}
+                                  disabled={revising}
+                                />
+                                <Button
+                                  type="submit"
+                                  size="sm"
+                                  variant="outline"
+                                  disabled={revising || !reviseText.trim()}
+                                >
+                                  <Wand2
+                                    className="size-3.5"
+                                    strokeWidth={1.75}
+                                  />
+                                  {t("meeting.reviseButton")}
+                                </Button>
+                              </form>
+                            </div>
+                          ) : detail.summary ? (
+                            <StreamedText
+                              key={meetingId}
+                              text={detail.summary}
                             />
+                          ) : (
+                            <p className="max-w-[72ch] text-sm leading-relaxed text-muted-foreground">
+                              {t("meeting.enhancedPending")}
+                            </p>
+                          )
+                        ) : detail.summary ? (
+                          <div onMouseUp={capturePassage("summary")}>
+                            {detail.status !== "recording" ? (
+                              <div className="rounded-xl border border-border/70 bg-card/30">
+                                <RichNoteEditor
+                                  value={combinedSummary}
+                                  onChange={saveSummaryEdit}
+                                  onBlur={() => void flushSummaryEdit()}
+                                  placeholder={t("meeting.noSummary")}
+                                  slashTemplates={sortedRecipes}
+                                  onSlashTemplate={(recipeId) => {
+                                    void api
+                                      .setMeetingRecipe(meetingId, recipeId)
+                                      .catch(() => {})
+                                  }}
+                                  className="rich-editor min-h-24 px-4 py-3 text-sm outline-none"
+                                />
+                              </div>
+                            ) : (
+                              <StreamedText
+                                key={meetingId}
+                                text={detail.summary}
+                              />
+                            )}
                             <form
                               className="mt-4 flex gap-2"
                               onSubmit={async (event) => {
                                 event.preventDefault()
-                                const instruction = reviseText.trim()
+                                const instruction = summaryReviseText.trim()
                                 if (!instruction || revising) {
                                   return
                                 }
-                                await runRevise("enhanced", instruction)
-                                setReviseText("")
+                                await runRevise("summary", instruction)
+                                setSummaryReviseText("")
                               }}
                             >
                               <Input
-                                value={reviseText}
+                                value={summaryReviseText}
                                 onChange={(event) =>
-                                  setReviseText(event.target.value)
+                                  setSummaryReviseText(event.target.value)
                                 }
                                 placeholder={t("meeting.revisePlaceholder")}
                                 disabled={revising}
@@ -1652,7 +1744,7 @@ export function MeetingView({
                                 type="submit"
                                 size="sm"
                                 variant="outline"
-                                disabled={revising || !reviseText.trim()}
+                                disabled={revising || !summaryReviseText.trim()}
                               >
                                 <Wand2
                                   className="size-3.5"
@@ -1662,180 +1754,122 @@ export function MeetingView({
                               </Button>
                             </form>
                           </div>
-                        ) : detail.summary ? (
-                          <StreamedText key={meetingId} text={detail.summary} />
                         ) : (
                           <p className="max-w-[72ch] text-sm leading-relaxed text-muted-foreground">
-                            {t("meeting.enhancedPending")}
+                            {t("meeting.noSummary")}
                           </p>
-                        )
-                      ) : detail.summary ? (
-                        <div onMouseUp={capturePassage("summary")}>
-                          {detail.status !== "recording" ? (
-                            <div className="rounded-xl border border-border/70 bg-card/30">
-                              <RichNoteEditor
-                                value={combinedSummary}
-                                onChange={saveSummaryEdit}
-                                onBlur={() => void flushSummaryEdit()}
-                                placeholder={t("meeting.noSummary")}
-                                slashTemplates={sortedRecipes}
-                                onSlashTemplate={(recipeId) => {
-                                  void api
-                                    .setMeetingRecipe(meetingId, recipeId)
-                                    .catch(() => {})
-                                }}
-                                className="rich-editor min-h-24 px-4 py-3 text-sm outline-none"
-                              />
-                            </div>
-                          ) : (
-                            <StreamedText
-                              key={meetingId}
-                              text={detail.summary}
-                            />
-                          )}
-                          <form
-                            className="mt-4 flex gap-2"
-                            onSubmit={async (event) => {
-                              event.preventDefault()
-                              const instruction = summaryReviseText.trim()
-                              if (!instruction || revising) {
-                                return
-                              }
-                              await runRevise("summary", instruction)
-                              setSummaryReviseText("")
-                            }}
-                          >
-                            <Input
-                              value={summaryReviseText}
-                              onChange={(event) =>
-                                setSummaryReviseText(event.target.value)
-                              }
-                              placeholder={t("meeting.revisePlaceholder")}
-                              disabled={revising}
-                            />
-                            <Button
-                              type="submit"
-                              size="sm"
-                              variant="outline"
-                              disabled={revising || !summaryReviseText.trim()}
-                            >
-                              <Wand2 className="size-3.5" strokeWidth={1.75} />
-                              {t("meeting.reviseButton")}
-                            </Button>
-                          </form>
-                        </div>
-                      ) : (
-                        <p className="max-w-[72ch] text-sm leading-relaxed text-muted-foreground">
-                          {t("meeting.noSummary")}
+                        )}
+                      </Section>
+                    </>
+                  )}
+                </div>
+                {variant !== "transcript" ? (
+                  <MeetingImages
+                    meetingId={meetingId}
+                    recording={
+                      recordingStatus?.active === true &&
+                      recordingStatus.meetingId === meetingId
+                    }
+                  />
+                ) : null}
+
+                {detail.segments.length > 0 ? (
+                  <div className="grid gap-8 md:grid-cols-2">
+                    <Section
+                      title={
+                        actions.length > 0
+                          ? `${t("meeting.actionItems")} (${actions.length})`
+                          : t("meeting.actionItems")
+                      }
+                    >
+                      {actions.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          {t("meeting.noItems")}
                         </p>
+                      ) : (
+                        <ul className="space-y-3">
+                          {actions.map((item) => (
+                            <li
+                              key={item.id}
+                              className="flex items-start gap-3"
+                            >
+                              <Checkbox
+                                checked={item.done}
+                                onCheckedChange={(checked) =>
+                                  void toggleItem(item.id, checked === true)
+                                }
+                                aria-label={item.text}
+                                className="mt-0.5"
+                              />
+                              <div className="min-w-0">
+                                <p
+                                  className={cn(
+                                    "text-sm leading-snug",
+                                    item.done &&
+                                      "text-muted-foreground line-through"
+                                  )}
+                                >
+                                  {item.text}
+                                </p>
+                                <div className="mt-1 flex flex-wrap items-center gap-2">
+                                  {item.owner ? (
+                                    <Badge
+                                      variant="secondary"
+                                      className="text-2xs"
+                                    >
+                                      {item.owner}
+                                    </Badge>
+                                  ) : null}
+                                  {item.quote ? (
+                                    <SourceQuote text={item.quote} />
+                                  ) : null}
+                                </div>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
                       )}
                     </Section>
-                  </>
-                )}
-              </div>
-              {variant !== "transcript" ? (
-                <MeetingImages
-                  meetingId={meetingId}
-                  recording={
-                    recordingStatus?.active === true &&
-                    recordingStatus.meetingId === meetingId
-                  }
-                />
-              ) : null}
 
-              {detail.segments.length > 0 ? (
-                <div className="grid gap-8 md:grid-cols-2">
-                  <Section
-                    title={
-                      actions.length > 0
-                        ? `${t("meeting.actionItems")} (${actions.length})`
-                        : t("meeting.actionItems")
-                    }
-                  >
-                    {actions.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">
-                        {t("meeting.noItems")}
-                      </p>
-                    ) : (
-                      <ul className="space-y-3">
-                        {actions.map((item) => (
-                          <li key={item.id} className="flex items-start gap-3">
-                            <Checkbox
-                              checked={item.done}
-                              onCheckedChange={(checked) =>
-                                void toggleItem(item.id, checked === true)
-                              }
-                              aria-label={item.text}
-                              className="mt-0.5"
-                            />
-                            <div className="min-w-0">
-                              <p
-                                className={cn(
-                                  "text-sm leading-snug",
-                                  item.done &&
-                                    "text-muted-foreground line-through"
-                                )}
-                              >
-                                {item.text}
-                              </p>
-                              <div className="mt-1 flex flex-wrap items-center gap-2">
-                                {item.owner ? (
-                                  <Badge
-                                    variant="secondary"
-                                    className="text-2xs"
-                                  >
-                                    {item.owner}
-                                  </Badge>
-                                ) : null}
+                    <Section
+                      title={
+                        decisions.length > 0
+                          ? `${t("meeting.decisions")} (${decisions.length})`
+                          : t("meeting.decisions")
+                      }
+                    >
+                      {decisions.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">
+                          {t("meeting.noItems")}
+                        </p>
+                      ) : (
+                        <ul className="space-y-3">
+                          {decisions.map((item) => (
+                            <li
+                              key={item.id}
+                              className="flex items-start gap-2.5"
+                            >
+                              <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-success" />
+                              <div className="min-w-0">
+                                <p className="text-sm leading-snug">
+                                  {item.text}
+                                </p>
                                 {item.quote ? (
-                                  <SourceQuote text={item.quote} />
+                                  <div className="mt-1">
+                                    <SourceQuote text={item.quote} />
+                                  </div>
                                 ) : null}
                               </div>
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </Section>
-
-                  <Section
-                    title={
-                      decisions.length > 0
-                        ? `${t("meeting.decisions")} (${decisions.length})`
-                        : t("meeting.decisions")
-                    }
-                  >
-                    {decisions.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">
-                        {t("meeting.noItems")}
-                      </p>
-                    ) : (
-                      <ul className="space-y-3">
-                        {decisions.map((item) => (
-                          <li
-                            key={item.id}
-                            className="flex items-start gap-2.5"
-                          >
-                            <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-success" />
-                            <div className="min-w-0">
-                              <p className="text-sm leading-snug">
-                                {item.text}
-                              </p>
-                              {item.quote ? (
-                                <div className="mt-1">
-                                  <SourceQuote text={item.quote} />
-                                </div>
-                              ) : null}
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </Section>
-                </div>
-              ) : null}
-            </>
-          )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </Section>
+                  </div>
+                ) : null}
+              </>
+            )}
+          </>
         </div>
       </div>
 

@@ -135,7 +135,11 @@
     "pagination": "صفحات جلسه‌ها",
     "previousPage": "قبلی",
     "nextPage": "بعدی",
-    "pageOf": "صفحه {{page}} از {{total}} · {{count}} جلسه"
+    "pageOf": "صفحه {{page}} از {{total}} · {{count}} جلسه",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "ناموفق",
@@ -206,6 +210,7 @@
     "insights": "بینش‌ها",
     "play": "پخش ضبط",
     "pause": "مکث ضبط",
+    "resumeRecording": "ازسرگیری ضبط",
     "seek": "موقعیت ضبط",
     "audioBlocked": "این Mac نمی‌تواند ضبط را اینجا پخش کند.",
     "variantDefault": "پیش‌فرض",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "پیش‌نویس دوباره",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "{{count}} مورد انتخاب شده",
+    "imagesDeleteBody": "{{count}} اسنپ‌شات به سطل زباله منتقل شود؟ می‌توانید از سطل زباله بازیابی کنید.",
+    "imagesClear": "پاک کردن انتخاب",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "میانگین مدت",
     "analyticsAllTime": "کل",
     "analyticsStreak": "زنجیره هفته‌ها",
+    "crashReports": "گزارش‌های خرابی",
+    "crashReportsHint": "خطاهای فرانت‌اند، پنیک‌های بازیابی‌شده و گزارش‌های تشخیصی macOS. فقط روی این Mac ذخیره می‌شوند.",
+    "crashReportsEmpty": "گزارشی ذخیره نشده است.",
     "analyticsShareTitle": "خلاصه Oatara شما",
     "analyticsShareCopy": "کپی تصویر",
     "analyticsShareDownload": "دانلود تصویر",
@@ -981,6 +992,7 @@
     "usedTools_other": "{{count}} ابزار استفاده شد"
   },
   "trash": {
+    "image": "اسنپ‌شات",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

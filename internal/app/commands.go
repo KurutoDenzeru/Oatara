@@ -32,6 +32,7 @@ type RecordingStatus struct {
 	MicOn         bool    `json:"micOn"`
 	SystemStarted bool    `json:"systemStarted"`
 	SystemOn      bool    `json:"systemOn"`
+	Paused        bool    `json:"paused"`
 }
 
 // StopResult returns the settled meeting plus warnings.

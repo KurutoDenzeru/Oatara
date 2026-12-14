@@ -135,7 +135,11 @@
     "pagination": "Сторінки зустрічей",
     "previousPage": "Назад",
     "nextPage": "Далі",
-    "pageOf": "Сторінка {{page}} з {{total}} · {{count}} зустрічей"
+    "pageOf": "Сторінка {{page}} з {{total}} · {{count}} зустрічей",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "Помилка",
@@ -206,6 +210,7 @@
     "insights": "Аналітика",
     "play": "Слухати запис",
     "pause": "Пауза запису",
+    "resumeRecording": "Відновити запис",
     "seek": "Позиція запису",
     "audioBlocked": "Цей Mac не може відтворити запис тут.",
     "variantDefault": "Звичайна",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "Скласти знову",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "Вибрано: {{count}}",
+    "imagesDeleteBody": "Перемістити {{count}} знімків у кошик? Їх можна відновити з кошика.",
+    "imagesClear": "Скинути вибір",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "Середня тривалість",
     "analyticsAllTime": "Усього",
     "analyticsStreak": "Серія тижнів",
+    "crashReports": "Звіти про збої",
+    "crashReportsHint": "Помилки фронтенду, відновлені паніки та звіти діагностики macOS. Зберігаються лише на цьому Mac.",
+    "crashReportsEmpty": "Звіти не збережено.",
     "analyticsShareTitle": "Мій Oatara Crunched",
     "analyticsShareCopy": "Копіювати зображення",
     "analyticsShareDownload": "Завантажити зображення",
@@ -981,6 +992,7 @@
     "usedTools_other": "Використано інструментів: {{count}}"
   },
   "trash": {
+    "image": "Знімок",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

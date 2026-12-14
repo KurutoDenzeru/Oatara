@@ -135,7 +135,11 @@
     "pagination": "Mga pahina ng pulong",
     "previousPage": "Nakaraan",
     "nextPage": "Susunod",
-    "pageOf": "Pahina {{page}} ng {{total}} · {{count}} pulong"
+    "pageOf": "Pahina {{page}} ng {{total}} · {{count}} pulong",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "Bigo",
@@ -206,6 +210,7 @@
     "insights": "Mga Insight",
     "play": "I-play ang recording",
     "pause": "I-pause ang recording",
+    "resumeRecording": "I-resume ang recording",
     "seek": "Posisyon ng recording",
     "audioBlocked": "Hindi ma-play ng Mac na ito ang recording dito.",
     "variantDefault": "Default",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "Mag-draft ulit",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "{{count}} napili",
+    "imagesDeleteBody": "Ilipat ang {{count}} snapshot sa Basurahan? Maaari mong i-restore mula roon.",
+    "imagesClear": "I-clear ang pagpili",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "Average na haba",
     "analyticsAllTime": "Kabuuan",
     "analyticsStreak": "Weekly streak",
+    "crashReports": "Mga ulat ng crash",
+    "crashReportsHint": "Mga error sa frontend, mga na-recover na panic, at mga diagnostic report ng macOS. Naka-save lang sa Mac na ito.",
+    "crashReportsEmpty": "Walang naka-save na ulat.",
     "analyticsShareTitle": "Ang iyong Oatara Crunched",
     "analyticsShareCopy": "Kopyahin ang larawan",
     "analyticsShareDownload": "I-download ang larawan",
@@ -981,6 +992,7 @@
     "usedTools_other": "Gumamit ng {{count}} tool"
   },
   "trash": {
+    "image": "Snapshot",
     "title": "Basura",
     "hint": "Maaaring i-restore ang mga nasa basura, o tuluyang mabubura pagkalipas ng 30 araw.",
     "empty": "Walang laman ang basura.",

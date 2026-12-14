@@ -135,7 +135,11 @@
     "pagination": "Halaman rapat",
     "previousPage": "Sebelumnya",
     "nextPage": "Berikutnya",
-    "pageOf": "Halaman {{page}} dari {{total}} · {{count}} rapat"
+    "pageOf": "Halaman {{page}} dari {{total}} · {{count}} rapat",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "Gagal",
@@ -206,6 +210,7 @@
     "insights": "Wawasan",
     "play": "Putar rekaman",
     "pause": "Jeda rekaman",
+    "resumeRecording": "Lanjutkan rekaman",
     "seek": "Posisi rekaman",
     "audioBlocked": "Mac ini tidak dapat memutar rekaman di sini.",
     "variantDefault": "Default",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "Tulis lagi",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "{{count}} dipilih",
+    "imagesDeleteBody": "Pindahkan {{count}} snapshot ke Sampah? Anda dapat memulihkannya dari sana.",
+    "imagesClear": "Bersihkan pilihan",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "Durasi rata-rata",
     "analyticsAllTime": "Total",
     "analyticsStreak": "Rangkaian mingguan",
+    "crashReports": "Laporan crash",
+    "crashReportsHint": "Error frontend, panic yang pulih, dan laporan diagnostik macOS. Hanya tersimpan di Mac ini.",
+    "crashReportsEmpty": "Tidak ada laporan tersimpan.",
     "analyticsShareTitle": "Oatara Crunched Anda",
     "analyticsShareCopy": "Salin gambar",
     "analyticsShareDownload": "Unduh gambar",
@@ -981,6 +992,7 @@
     "usedTools_other": "Memakai {{count}} alat"
   },
   "trash": {
+    "image": "Snapshot",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

@@ -135,7 +135,11 @@
     "pagination": "Trang cuộc họp",
     "previousPage": "Trước",
     "nextPage": "Tiếp",
-    "pageOf": "Trang {{page}} / {{total}} · {{count}} cuộc họp"
+    "pageOf": "Trang {{page}} / {{total}} · {{count}} cuộc họp",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "Thất bại",
@@ -206,6 +210,7 @@
     "insights": "Thông tin chi tiết",
     "play": "Phát bản ghi",
     "pause": "Tạm dừng bản ghi",
+    "resumeRecording": "Tiếp tục ghi âm",
     "seek": "Vị trí bản ghi",
     "audioBlocked": "Mac này không thể phát bản ghi tại đây.",
     "variantDefault": "Mặc định",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "Soạn lại",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "Đã chọn {{count}}",
+    "imagesDeleteBody": "Chuyển {{count}} ảnh chụp vào Thùng rác? Bạn có thể khôi phục từ đó.",
+    "imagesClear": "Xóa lựa chọn",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "Độ dài trung bình",
     "analyticsAllTime": "Tất cả",
     "analyticsStreak": "Chuỗi tuần",
+    "crashReports": "Báo cáo sự cố",
+    "crashReportsHint": "Lỗi frontend, các lần panic đã khôi phục và báo cáo chẩn đoán macOS. Chỉ lưu trên máy Mac này.",
+    "crashReportsEmpty": "Chưa có báo cáo nào được lưu.",
     "analyticsShareTitle": "Oatara Crunched của bạn",
     "analyticsShareCopy": "Sao chép hình ảnh",
     "analyticsShareDownload": "Tải hình ảnh",
@@ -981,6 +992,7 @@
     "usedTools_other": "Đã dùng {{count}} công cụ"
   },
   "trash": {
+    "image": "Ảnh chụp",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

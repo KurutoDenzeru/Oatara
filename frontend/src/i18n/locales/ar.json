@@ -135,7 +135,11 @@
     "pagination": "صفحات الاجتماعات",
     "previousPage": "السابق",
     "nextPage": "التالي",
-    "pageOf": "صفحة {{page}} من {{total}} · {{count}} اجتماع"
+    "pageOf": "صفحة {{page}} من {{total}} · {{count}} اجتماع",
+    "importAudio": "Import audio",
+    "importAudioTitle": "Import an audio file",
+    "importAudioWorking": "Importing audio…",
+    "importAudioDone": "Audio imported"
   },
   "status": {
     "failed": "فشل",
@@ -206,6 +210,7 @@
     "insights": "رؤى",
     "play": "تشغيل التسجيل",
     "pause": "إيقاف التسجيل مؤقتًا",
+    "resumeRecording": "استئناف التسجيل",
     "seek": "موضع التسجيل",
     "audioBlocked": "لا يستطيع هذا Mac تشغيل التسجيل هنا.",
     "variantDefault": "الافتراضية",
@@ -263,6 +268,9 @@
     "draftEmailAgain": "صياغة مرة أخرى",
     "images": "Images",
     "imagesCapturing": "Capturing",
+    "imagesSelected": "تم تحديد {{count}}",
+    "imagesDeleteBody": "نقل {{count}} لقطة إلى المهملات؟ يمكنك استعادتها من هناك.",
+    "imagesClear": "مسح التحديد",
     "imagesRemove": "Remove snapshot",
     "imagesRemoveFailed": "Could not remove that snapshot.",
     "speakerSeparationUnavailable": "Speaker separation did not run for this meeting. Labels use mic and system audio only.",
@@ -470,6 +478,9 @@
     "analyticsAverage": "متوسط المدة",
     "analyticsAllTime": "الإجمالي",
     "analyticsStreak": "سلسلة أسابيع",
+    "crashReports": "تقارير الأعطال",
+    "crashReportsHint": "أخطاء الواجهة وحالات الذعر المستردة وتقارير تشخيص macOS. تُحفظ على هذا Mac فقط.",
+    "crashReportsEmpty": "لا توجد تقارير مخزنة.",
     "analyticsShareTitle": "Oatara Crunched الخاص بك",
     "analyticsShareCopy": "نسخ الصورة",
     "analyticsShareDownload": "تنزيل الصورة",
@@ -981,6 +992,7 @@
     "usedTools_other": "استُخدمت {{count}} أدوات"
   },
   "trash": {
+    "image": "لقطة",
     "title": "Trash",
     "hint": "Trashed items restore, or delete forever after 30 days.",
     "empty": "Trash is empty.",

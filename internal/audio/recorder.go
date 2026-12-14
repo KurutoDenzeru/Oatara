@@ -56,6 +56,9 @@ type Recorder struct {
 	systemOn      atomic.Bool
 	micStarted    atomic.Bool
 	systemStarted atomic.Bool
+	paused        atomic.Bool
+	pausedSince   atomic.Int64
+	pausedTotal   atomic.Int64
 	switchMic     chan *string
 }
 
@@ -82,7 +85,39 @@ func StartRecorder(options RecordingOptions) (*Recorder, error) {
 }
 
 func (r *Recorder) ElapsedMs() uint64 {
-	return uint64(time.Since(r.started).Milliseconds())
+	paused := r.pausedTotal.Load()
+	if since := r.pausedSince.Load(); since != 0 {
+		paused += time.Now().UnixNano() - since
+	}
+	elapsed := time.Since(r.started).Milliseconds() - paused/1e6
+	if elapsed < 0 {
+		return 0
+	}
+	return uint64(elapsed)
+}
+
+// SetPaused silences capture while keeping streams open. Paused spans
+// stay in the WAV timeline as silence and leave the elapsed clock.
+func (r *Recorder) SetPaused(paused bool) error {
+	if r.stopped.Load() {
+		return fmt.Errorf("Recording already stopped")
+	}
+	if !paused {
+		if since := r.pausedSince.Swap(0); since != 0 {
+			r.pausedTotal.Add(time.Now().UnixNano() - since)
+		}
+		r.paused.Store(false)
+		return nil
+	}
+	if r.paused.CompareAndSwap(false, true) {
+		r.pausedSince.Store(time.Now().UnixNano())
+	}
+	return nil
+}
+
+// Paused reports whether capture is currently paused.
+func (r *Recorder) Paused() bool {
+	return r.paused.Load()
 }
 
 // SetSources gates live capture per source. A source that never started
@@ -204,7 +239,8 @@ func runRecorder(options RecordingOptions, r *Recorder) (Recording, error) {
 	}
 
 	silence := func(chunk Chunk) Chunk {
-		if (chunk.Source == micSource && !r.micOn.Load()) ||
+		if r.paused.Load() ||
+			(chunk.Source == micSource && !r.micOn.Load()) ||
 			(chunk.Source == systemSource && !r.systemOn.Load()) {
 			chunk.Samples = make([]float32, len(chunk.Samples))
 			r.levels.Set(chunk.Source, 0)
@@ -293,6 +329,7 @@ drain:
 	if _, err := MixFiles(rec.micPath, rec.systemPath, mixedPath, mixGain); err != nil {
 		return Recording{}, err
 	}
+	warnings = append(warnings, ConvertMeetingAudio(options.Dir)...)
 	return Recording{DurationMs: durationMs, Warnings: warnings}, nil
 }
 
@@ -356,6 +393,7 @@ func RecoverRecording(dir string) (uint64, error) {
 			if bytes == 0 {
 				return 0, fmt.Errorf("The mix has no audio to recover")
 			}
+			ConvertMeetingAudio(dir)
 			return bytes / 2, nil
 		}
 		return 0, fmt.Errorf("This recording was already mixed")
@@ -381,7 +419,11 @@ func RecoverRecording(dir string) (uint64, error) {
 		}
 	}
 	normalizeSources(mic, system)
-	return MixFiles(mic, system, mixed, mixGain)
+	samples, err := MixFiles(mic, system, mixed, mixGain)
+	if err == nil {
+		ConvertMeetingAudio(dir)
+	}
+	return samples, err
 }
 
 // sink writes each Source as it arrives, resampling to the target rate.

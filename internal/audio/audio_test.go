@@ -323,7 +323,7 @@ func TestRecoverRecordingNeverMixed(t *testing.T) {
 	if count != 2 {
 		t.Fatalf("count = %d, want 2", count)
 	}
-	mixed := readSource(t, filepath.Join(dir, "mixed.wav"))
+	mixed := readSource(t, SourcePath(dir, "mixed"))
 	if len(mixed) != 2 {
 		t.Fatalf("mixed samples = %d, want 2", len(mixed))
 	}

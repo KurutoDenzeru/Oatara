@@ -237,6 +237,18 @@ export interface DashboardStats {
   languages: string[]
 }
 
+export interface CrashInput {
+  source: string
+  message: string
+  stack: string
+}
+
+export interface CrashReportInfo {
+  name: string
+  at: string
+  size: number
+}
+
 export type AiProvider =
   | "openai"
   | "openaiResponses"
@@ -458,6 +470,7 @@ export interface RecordingStatus {
   micOn: boolean
   systemStarted: boolean
   systemOn: boolean
+  paused: boolean
 }
 
 export interface StopResult {

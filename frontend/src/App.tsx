@@ -1,9 +1,10 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from "react"
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
 import { listen } from "@/lib/events"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 import { AppShell, type View } from "@/components/app-shell"
+import { MeetingAppMark } from "@/components/brand-icon"
 import { ChatPanel } from "@/components/chat-panel"
 import { CommandPalette } from "@/components/command-palette"
 import { DesktopRequired } from "@/components/desktop-required"
@@ -167,6 +168,23 @@ function DesktopApp() {
   }, [])
   const { start: startRecording } = recording
   const meetingSettings = settings.data
+  const autoStartRef = useRef(false)
+  const promptedRef = useRef<string | null>(null)
+  const autoStartAppRef = useRef<string | null>(null)
+  const stopAndOpen = useCallback(
+    async (onlyFromRecord = false) => {
+      const result = await recording.stop()
+      if (!result) {
+        return
+      }
+      setView((current) =>
+        !onlyFromRecord || current.name === "record"
+          ? { name: "meeting", id: result.meeting.id }
+          : current
+      )
+    },
+    [recording]
+  )
   useEffect(() => {
     if (recording.status.active) {
       return
@@ -175,24 +193,57 @@ function DesktopApp() {
     const check = async () => {
       try {
         const found = await api.detectMeeting()
-        if (!found || stopped || recording.status.active) {
+        if (stopped) {
+          return
+        }
+        if (!found) {
+          promptedRef.current = null
+          autoStartRef.current = false
+          return
+        }
+        if (recording.status.active) {
+          return
+        }
+        if (!meetingSettings) {
           return
         }
         if (meetingSettings?.autoRecord && meetingSettings.consentSeen) {
+          if (autoStartRef.current) {
+            return
+          }
+          autoStartRef.current = true
+          autoStartAppRef.current = found.app
           void startRecording({
             title: found.window || found.app,
             app: found.app,
             language: meetingSettings.meetingLanguage ?? null,
             mic: meetingSettings.recordMic ?? true,
             system: meetingSettings.recordSystem ?? true,
+          }).then((started) => {
+            if (!started) {
+              autoStartRef.current = false
+              return
+            }
+            toast.success(found.app, {
+              description: t("settings.meetingPromptTitle"),
+              icon: <MeetingAppMark app={found.app} className="size-4" />,
+            })
           })
           return
         }
+        const promptKey = `${found.app}|${found.window}`
+        if (promptedRef.current === promptKey || autoStartRef.current) {
+          return
+        }
+        promptedRef.current = promptKey
         toast(t("settings.meetingPromptTitle"), {
           description: t("settings.meetingPromptBody", { app: found.app }),
+          icon: <MeetingAppMark app={found.app} className="size-4" />,
           action: {
             label: t("settings.meetingPromptAction"),
             onClick: () => {
+              autoStartRef.current = true
+              autoStartAppRef.current = found.app
               void startRecording({
                 title: found.window || found.app,
                 app: found.app,
@@ -219,6 +270,80 @@ function DesktopApp() {
     }
   }, [recording.status.active, startRecording, meetingSettings, t])
 
+  // Auto-stop: an auto-started recording ends when its meeting window
+  // stays gone for two polls. Manual starts never auto-stop.
+  useEffect(() => {
+    if (
+      !recording.status.active ||
+      !meetingSettings?.autoRecord ||
+      !autoStartRef.current
+    ) {
+      return undefined
+    }
+    let misses = 0
+    let dead = false
+    const app = autoStartAppRef.current
+    const tick = async () => {
+      if (dead) {
+        return
+      }
+      try {
+        const found = await api.detectMeeting()
+        if (found && (!app || found.app === app)) {
+          misses = 0
+          return
+        }
+        misses++
+        if (misses >= 2) {
+          dead = true
+          void stopAndOpen(true)
+        }
+      } catch {
+        // Next poll retries.
+      }
+    }
+    const timer = window.setInterval(() => void tick(), 5_000)
+    return () => {
+      dead = true
+      window.clearInterval(timer)
+    }
+  }, [recording.status.active, meetingSettings?.autoRecord, stopAndOpen])
+
+  // Silence backup: some web meetings keep their title after you leave.
+  // 45 seconds of near-silence on both sources ends the recording.
+  const lastAudibleRef = useRef(0)
+  useEffect(() => {
+    if (!recording.status.active) {
+      lastAudibleRef.current = Date.now()
+      return
+    }
+    if (
+      recording.status.micLevel > 0.02 ||
+      recording.status.systemLevel > 0.02
+    ) {
+      lastAudibleRef.current = Date.now()
+    }
+  }, [recording.status])
+  useEffect(() => {
+    if (
+      !recording.status.active ||
+      !meetingSettings?.autoRecord ||
+      !autoStartRef.current
+    ) {
+      return undefined
+    }
+    const timer = window.setInterval(() => {
+      if (lastAudibleRef.current === 0) {
+        lastAudibleRef.current = Date.now()
+        return
+      }
+      if (Date.now() - lastAudibleRef.current > 45_000) {
+        void stopAndOpen(true)
+      }
+    }, 5_000)
+    return () => window.clearInterval(timer)
+  }, [recording.status.active, meetingSettings?.autoRecord, stopAndOpen])
+
   const toggleSidebar = useCallback(
     () => setCollapsed((current) => !current),
     []
@@ -228,14 +353,6 @@ function DesktopApp() {
     navigate({ name: "record" })
     setFocusTitle((value) => value + 1)
   }, [navigate])
-
-  const stopAndOpen = useCallback(async () => {
-    const result = await recording.stop()
-    if (!result) {
-      return
-    }
-    setView({ name: "meeting", id: result.meeting.id })
-  }, [recording])
 
   const runSetup = useCallback(async () => {
     if (!settings.data) {
@@ -420,6 +537,7 @@ function DesktopApp() {
         onPalette={() => setPaletteOpen(true)}
         material={false}
         recordingActive={recording.status.active}
+        recordingMeetingId={recording.status.meetingId}
         selectedIds={selectedIds}
       >
         <div key={dataVersion} className="contents">

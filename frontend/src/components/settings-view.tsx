@@ -187,9 +187,10 @@ export function SettingsView({
   onSave,
   onRestartSetup,
 }: SettingsViewProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { theme, setTheme } = useTheme()
   const models = useQuery(api.models, [])
+  const crashReports = useQuery(api.listCrashReports, [])
   const enrolled = useQuery(api.enrolledSpeakers, [])
   const calendar = useQuery(api.calendarStatus, [])
   const calendarList = useQuery(api.calendarCalendars, [])
@@ -2165,6 +2166,32 @@ export function SettingsView({
                         {t("settings.importAll")}
                       </Button>
                     </div>
+                  </Group>
+                  <Group
+                    title={t("settings.crashReports")}
+                    description={t("settings.crashReportsHint")}
+                  >
+                    {crashReports.data && crashReports.data.length > 0 ? (
+                      <ul className="space-y-1.5">
+                        {crashReports.data.slice(0, 5).map((report) => (
+                          <li
+                            key={report.name}
+                            className="flex items-center gap-3 rounded-lg bg-muted/30 px-3 py-2 text-xs"
+                          >
+                            <span className="min-w-0 flex-1 truncate font-mono">
+                              {report.name}
+                            </span>
+                            <span className="shrink-0 text-muted-foreground tabular-nums">
+                              {formatDate(report.at, i18n.language)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">
+                        {t("settings.crashReportsEmpty")}
+                      </p>
+                    )}
                   </Group>
                 </div>
               ) : null}

@@ -910,7 +910,7 @@ export function RecordView({
                     <p className="mb-1 text-2xs text-muted-foreground">
                       {t(`record.${group.key}`)}
                     </p>
-                    <ul className="divide-y divide-border/70 border-y border-border/70">
+                    <ul className="border-y border-border/70">
                       {group.items.map((entry, index) => (
                         <li
                           key={entry.id}
@@ -922,13 +922,33 @@ export function RecordView({
                           <button
                             type="button"
                             onClick={() => onOpenMeeting(entry.id)}
-                            className="group flex w-full items-center gap-4 rounded-lg px-2 py-3 text-start transition-colors hover:bg-accent/40"
+                            className="group flex w-full items-center gap-3 rounded-lg px-2 py-2.5 text-start transition-colors hover:bg-accent/40"
                           >
-                            <span className="min-w-0 flex-1 truncate font-serif text-xl leading-tight decoration-border underline-offset-4 group-hover:underline">
-                              {entry.title}
+                            <MeetingAppMark
+                              app={entry.app}
+                              className="size-4 shrink-0 text-muted-foreground"
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium">
+                                {entry.title}
+                              </span>
+                              {entry.preview ? (
+                                <span className="block truncate text-xs text-muted-foreground">
+                                  {entry.preview}
+                                </span>
+                              ) : null}
                             </span>
+                            {entry.status === "recording" ? (
+                              <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-destructive" />
+                            ) : entry.status === "transcribing" ? (
+                              <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-warning" />
+                            ) : null}
                             <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
-                              {formatLongDuration(entry.durationMs)}
+                              {new Intl.DateTimeFormat(i18n.language, {
+                                hour: "numeric",
+                                minute: "2-digit",
+                              }).format(new Date(entry.startedAt))}{" "}
+                              · {formatLongDuration(entry.durationMs)}
                             </span>
                           </button>
                         </li>

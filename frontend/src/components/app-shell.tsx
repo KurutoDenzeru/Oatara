@@ -98,6 +98,7 @@ export interface AppShellProps {
   /** True when the OS material is applied behind a translucent veil. */
   material: boolean
   recordingActive: boolean
+  recordingMeetingId?: string | null
   selectedIds?: string[]
   children: ReactNode
 }
@@ -190,6 +191,7 @@ export function AppShell({
   onPalette,
   material,
   recordingActive,
+  recordingMeetingId,
   selectedIds,
   children,
 }: AppShellProps) {
@@ -249,7 +251,12 @@ export function AppShell({
         icon: item.icon,
         key: item.key,
         shortcut: item.shortcut,
-        active: active === item.view,
+        active:
+          item.view === "record"
+            ? recordingActive || active === "record"
+            : recordingActive
+              ? false
+              : active === item.view,
       }))
   const folders = useQuery(api.folders, [])
   const reloadFolders = folders.reload
@@ -462,6 +469,7 @@ export function AppShell({
               size="sm"
               className="pointer-events-auto h-8 gap-1 rounded-full px-2.5"
               aria-label={t("nav.home")}
+              disabled={recordingActive}
               onClick={() => onNavigate({ name: "record" })}
             >
               <ChevronLeft className="size-4" strokeWidth={1.75} />
@@ -534,7 +542,7 @@ export function AppShell({
                   <Button
                     aria-label={t("nav.newRecording")}
                     onClick={() => onNavigate({ name: "record" })}
-                    disabled={inSettings}
+                    disabled={inSettings || recordingActive}
                     className="h-9 w-full rounded-lg px-0"
                   >
                     <Plus className="size-4" strokeWidth={2} />
@@ -544,7 +552,7 @@ export function AppShell({
                 <Button
                   className="h-9 w-full justify-between rounded-lg"
                   onClick={() => onNavigate({ name: "record" })}
-                  disabled={inSettings}
+                  disabled={inSettings || recordingActive}
                 >
                   <span className="flex items-center gap-2">
                     <Plus className="size-4" strokeWidth={2} />
@@ -595,7 +603,7 @@ export function AppShell({
               {sidebarItems.map((item, index) => {
                 const Icon = item.icon
                 const shortcut = item.kind === "app" ? item.shortcut : ""
-                const isRecord =
+                const isLiveHome =
                   item.kind === "app" && item.id === "record" && recordingActive
                 const prevItem = sidebarItems[index - 1]
                 const showGroup =
@@ -627,9 +635,16 @@ export function AppShell({
                     onClick={() =>
                       item.kind === "settings"
                         ? selectSettingsTab(item.id)
-                        : onNavigate({ name: item.id } as View)
+                        : isLiveHome && recordingMeetingId
+                          ? onNavigate({
+                              name: "meeting",
+                              id: recordingMeetingId,
+                            })
+                          : onNavigate({ name: item.id } as View)
                     }
-                    aria-label={t(item.key)}
+                    aria-label={
+                      isLiveHome ? t("status.recording") : t(item.key)
+                    }
                     className={cn(
                       "group relative flex h-9 w-full items-center rounded-lg text-sm font-medium transition-colors",
                       collapsed ? "justify-center" : "gap-2.5 px-2.5",
@@ -638,31 +653,30 @@ export function AppShell({
                         : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
                     )}
                   >
-                    {isRecord ? (
+                    {isLiveHome ? (
                       <span
                         aria-hidden
+                        className={cn(
+                          "relative flex shrink-0",
+                          collapsed ? "size-3" : "size-2.5"
+                        )}
+                      >
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-destructive opacity-40 [animation-duration:2.4s]" />
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-destructive opacity-40 [animation-delay:1.2s] [animation-duration:2.4s]" />
+                        <span className="relative inline-flex h-full w-full rounded-full bg-destructive" />
+                      </span>
+                    ) : (
+                      <Icon
                         className={
-                          collapsed
-                            ? "absolute top-1.5 right-1.5 size-2 animate-pulse rounded-full bg-destructive"
-                            : "hidden"
+                          collapsed ? "size-5 shrink-0" : "size-4 shrink-0"
                         }
+                        strokeWidth={1.75}
                       />
-                    ) : null}
-                    <Icon
-                      className={
-                        collapsed ? "size-5 shrink-0" : "size-4 shrink-0"
-                      }
-                      strokeWidth={1.75}
-                    />
+                    )}
                     {collapsed ? null : (
                       <>
                         <span className="truncate">{t(item.key)}</span>
-                        {isRecord ? (
-                          <span
-                            aria-hidden
-                            className="ml-auto size-2 shrink-0 animate-pulse rounded-full bg-destructive"
-                          />
-                        ) : shortcut ? (
+                        {shortcut ? (
                           <span className="ml-auto text-2xs text-muted-foreground/70 opacity-0 transition-opacity group-hover:opacity-100">
                             {shortcut}
                           </span>
@@ -674,7 +688,11 @@ export function AppShell({
                 const wrapped = collapsed ? (
                   <RailTooltip
                     label={
-                      shortcut ? `${t(item.key)} · ${shortcut}` : t(item.key)
+                      isLiveHome
+                        ? t("status.recording")
+                        : shortcut
+                          ? `${t(item.key)} · ${shortcut}`
+                          : t(item.key)
                     }
                   >
                     {elem}

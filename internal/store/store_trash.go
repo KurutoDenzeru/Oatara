@@ -50,6 +50,10 @@ func (s *Store) ListTrash(query string) ([]TrashedItem, error) {
 		UNION ALL
 		SELECT id, 'note', title, deleted_at FROM notes
 		WHERE deleted_at IS NOT NULL
+		UNION ALL
+		SELECT i.id, 'image', COALESCE(m.title, ''), i.deleted_at
+		FROM meeting_images i LEFT JOIN meetings m ON m.id = i.meeting_id
+		WHERE i.deleted_at IS NOT NULL
 		ORDER BY deleted_at DESC`)
 	if err != nil {
 		return nil, err
@@ -97,6 +101,19 @@ func (s *Store) trashSnippet(item TrashedItem, terms []string) (string, bool) {
 		snippet := snippetWindow(body.String, terms)
 		if snippet == "" {
 			snippet = snippetWindow(item.Title, terms)
+		}
+		return snippet, true
+	}
+	if item.Kind == "image" {
+		var file sql.NullString
+		_ = s.db.QueryRow("SELECT file FROM meeting_images WHERE id = ?", item.ID).Scan(&file)
+		text := item.Title + " " + file.String
+		if !containsAllTermsFold(text, terms) {
+			return "", false
+		}
+		snippet := snippetWindow(file.String, terms)
+		if snippet == "" {
+			snippet = file.String
 		}
 		return snippet, true
 	}
@@ -159,6 +176,11 @@ func (s *Store) PurgeTrashOlder(retention time.Duration) ([]string, error) {
 	}
 	if _, err := s.db.Exec(`
 		DELETE FROM notes WHERE deleted_at IS NOT NULL AND deleted_at < ?`,
+		cutoff.Format(time.RFC3339)); err != nil {
+		return nil, err
+	}
+	if _, err := s.db.Exec(`
+		DELETE FROM meeting_images WHERE deleted_at IS NOT NULL AND deleted_at < ?`,
 		cutoff.Format(time.RFC3339)); err != nil {
 		return nil, err
 	}

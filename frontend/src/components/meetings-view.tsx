@@ -13,6 +13,7 @@ import {
   MoreHorizontal,
   Share2,
   Trash2,
+  Upload,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
@@ -66,6 +67,7 @@ import { useHotkeys } from "@/hooks/use-hotkeys"
 import { useQuery } from "@/hooks/use-query"
 import { toast } from "sonner"
 
+import { Dialogs } from "@wailsio/runtime"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { formatDate, formatLongDuration } from "@/lib/format"
@@ -144,6 +146,37 @@ export function MeetingsView(props: MeetingsViewProps) {
 
   const total = meetings.data?.length ?? 0
 
+  const importAudio = async () => {
+    const selected = await Dialogs.OpenFile({
+      Title: t("meetings.importAudioTitle"),
+      Filters: [
+        {
+          DisplayName: "Audio",
+          Pattern:
+            "*.wav;*.flac;*.mp3;*.m4a;*.aac;*.ogg;*.opus;*.webm;*.aif;*.aiff",
+        },
+      ],
+    })
+    const [first] = selected
+    if (typeof first !== "string") {
+      return
+    }
+    const toastId = toast.loading(t("meetings.importAudioWorking"))
+    try {
+      const detail = await api.importAudio(first)
+      toast.success(t("meetings.importAudioDone"), {
+        id: toastId,
+        description: detail.title,
+      })
+      onOpen(detail.id)
+    } catch (failure) {
+      toast.error(t("meetings.importAudio"), {
+        id: toastId,
+        description: String(failure),
+      })
+    }
+  }
+
   return (
     <div className="animate-rise mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-8">
       <div className="flex items-center justify-between gap-2">
@@ -155,9 +188,19 @@ export function MeetingsView(props: MeetingsViewProps) {
             </span>
           ) : null}
         </div>
-        <Button className="rounded-full" onClick={onRecord}>
-          {t("nav.newRecording")}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            className="rounded-full"
+            onClick={() => void importAudio()}
+          >
+            <Upload className="size-4" strokeWidth={1.75} />
+            {t("meetings.importAudio")}
+          </Button>
+          <Button className="rounded-full" onClick={onRecord}>
+            {t("nav.newRecording")}
+          </Button>
+        </div>
       </div>
 
       {checked.size > 0 ? (
