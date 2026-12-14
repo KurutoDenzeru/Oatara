@@ -135,9 +135,6 @@ func LibraryChatContext(summaries []SummaryRow, hits []SegmentHit) ChatContext {
 		}
 	}
 	sources := []ChatSource{}
-	for _, row := range summaries {
-		sources = pushChatSource(sources, ChatSource{MeetingID: row.ID, Title: row.Title})
-	}
 	for _, hit := range hits {
 		start := hit.StartMs
 		sources = pushChatSource(sources, ChatSource{MeetingID: hit.MeetingID, Title: hit.Title, StartMs: &start})

@@ -463,7 +463,7 @@ func DownloadMarketRepo(root, id string, onProgress func(done, total uint64)) er
 	}
 	client := &http.Client{Timeout: 600 * time.Second}
 	req, _ := http.NewRequest(http.MethodGet, hubAPI+"/"+id, nil)
-	req.Header.Set("User-Agent", "muesli/0.1")
+	req.Header.Set("User-Agent", "oatara/0.1")
 	resp, err := client.Do(req)
 	if err != nil {
 		return err

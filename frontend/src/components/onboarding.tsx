@@ -6,7 +6,7 @@ import {
   Mic,
   Loader2,
   Languages,
-  RefreshCcw,
+  FlaskConical,
   ListChecks,
   MonitorSpeaker,
   ShieldCheck,
@@ -36,7 +36,7 @@ import { api, events } from "@/lib/api"
 import { UI_LANGUAGES } from "@/i18n"
 import { cn } from "@/lib/utils"
 import type { Family, Language, Settings } from "@/lib/types"
-import { MuesliMark } from "@/components/muesli-mark"
+import { OataraMark } from "@/components/oatara-mark"
 
 interface OnboardingProps {
   settings: Settings
@@ -96,6 +96,10 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
   } | null>(null)
   const [testingAi, setTestingAi] = useState(false)
   const [aiTest, setAiTest] = useState<{ ok: boolean; text: string } | null>(
+    null
+  )
+  const [testingAsr, setTestingAsr] = useState(false)
+  const [asrTest, setAsrTest] = useState<{ ok: boolean; text: string } | null>(
     null
   )
   const [busy, setBusy] = useState(false)
@@ -198,6 +202,7 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
   const install = useCallback(
     async (target: Family) => {
       setError(null)
+      setAsrTest(null)
       setInstalling({ family: target, done: 0, total: 0 })
       try {
         models.setData(await api.installModel(target))
@@ -231,6 +236,27 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
     }
   }, [draft, t])
 
+  const runAsrTest = useCallback(async () => {
+    setTestingAsr(true)
+    setAsrTest(null)
+    try {
+      const wav = await recordTestClipBase64()
+      const text = await api.testAsr(draft, wav)
+      if (!text.trim()) {
+        setAsrTest({ ok: false, text: "" })
+        toast.error(t("charts.empty"))
+        return
+      }
+      setAsrTest({ ok: true, text })
+      toast.success(t("settings.aiTestOk"), { description: text })
+    } catch (failure) {
+      setAsrTest({ ok: false, text: "" })
+      toast.error(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      setTestingAsr(false)
+    }
+  }, [draft, t])
+
   const finish = useCallback(
     async (extra: Partial<Settings>) => {
       setBusy(true)
@@ -248,6 +274,9 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
     [draft, onDone, t]
   )
 
+  const testingStep = step === 2 ? testingAsr : testingAi
+  const passedStep = step === 2 ? asrTest?.ok === true : aiTest?.ok === true
+
   return (
     <div className="flex max-h-[92svh] min-h-0 flex-col bg-background">
       <span className="sr-only">{t("onboarding.progress")}</span>
@@ -255,7 +284,7 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
 
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border/70 px-5 py-3.5">
         <div className="flex items-center gap-2.5">
-          <MuesliMark className="size-7" />
+          <OataraMark className="size-7" />
           <span className="font-serif text-lg">{t("app.name")}</span>
         </div>
         <div
@@ -523,8 +552,9 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
                 <ModelPanel
                   label={t("settings.aiActiveModel")}
                   settings={draft}
-                  triggerClassName="h-7 rounded-md border border-border/70 bg-background px-2.5 text-xs text-foreground hover:bg-accent"
+                  triggerClassName="h-8 gap-1.5 rounded-full border border-input bg-transparent px-3.5 text-xs hover:bg-accent/60"
                   onSelect={async ({ provider, command, modelId }) => {
+                    setAiTest(null)
                     setDraft(
                       provider === "acp"
                         ? {
@@ -545,36 +575,6 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
                 />
               }
             />
-
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={testingAi}
-                onClick={() => void runAiTest()}
-              >
-                {testingAi ? (
-                  <Loader2
-                    className="size-3.5 animate-spin"
-                    strokeWidth={1.75}
-                  />
-                ) : (
-                  <RefreshCcw className="size-3.5" strokeWidth={1.75} />
-                )}
-                {t("settings.aiTest")}
-              </Button>
-              {aiTest ? (
-                <span
-                  className={
-                    aiTest.ok
-                      ? "text-xs text-success"
-                      : "text-xs text-destructive"
-                  }
-                >
-                  {aiTest.text}
-                </span>
-              ) : null}
-            </div>
 
             <FieldDescription>
               {t("onboarding.notes.optional")}
@@ -689,7 +689,38 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
           {t("onboarding.back")}
         </Button>
         <div className="flex items-center gap-3">
-          {step === 5 ? (
+          {step === 2 || step === 3 ? (
+            <div className="flex items-center overflow-hidden rounded-full bg-primary text-primary-foreground">
+              <Button
+                variant="ghost"
+                className="h-9 rounded-none border-r border-primary-foreground/25 px-4 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+                disabled={testingStep}
+                onClick={() => void (step === 2 ? runAsrTest() : runAiTest())}
+              >
+                {testingStep ? (
+                  <Loader2
+                    className="size-3.5 animate-spin"
+                    strokeWidth={1.75}
+                  />
+                ) : (
+                  <FlaskConical className="size-3.5" strokeWidth={1.75} />
+                )}
+                {t("settings.aiTest")}
+              </Button>
+              <Button
+                variant="ghost"
+                className="h-9 rounded-none px-4 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
+                disabled={!passedStep}
+                onClick={() =>
+                  setStep((current) =>
+                    Math.min(STEP_KEYS.length - 1, current + 1)
+                  )
+                }
+              >
+                {t("onboarding.continue")}
+              </Button>
+            </div>
+          ) : step === 5 ? (
             <Button
               disabled={!consent || busy}
               onClick={() => void finish({ consentSeen: true })}
@@ -711,6 +742,76 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
       </footer>
     </div>
   )
+}
+
+/** Records three seconds from the mic and returns a mono WAV as base64. */
+async function recordTestClipBase64(): Promise<string> {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+  try {
+    const recorder = new MediaRecorder(stream)
+    const chunks: Blob[] = []
+    recorder.addEventListener("dataavailable", (event) => {
+      if (event.data.size > 0) {
+        chunks.push(event.data)
+      }
+    })
+    const stopped = new Promise<Blob>((resolve) => {
+      recorder.addEventListener("stop", () => {
+        resolve(new Blob(chunks, { type: recorder.mimeType }))
+      })
+    })
+    recorder.start()
+    await new Promise((resolve) => setTimeout(resolve, 3000))
+    recorder.stop()
+    const blob = await stopped
+    const context = new AudioContext()
+    try {
+      return wavBase64(await context.decodeAudioData(await blob.arrayBuffer()))
+    } finally {
+      void context.close()
+    }
+  } finally {
+    for (const track of stream.getTracks()) {
+      track.stop()
+    }
+  }
+}
+
+function wavBase64(audio: AudioBuffer): string {
+  const source = audio.getChannelData(0)
+  const sampleRate = audio.sampleRate
+  const bytes = new Uint8Array(44 + source.length * 2)
+  const view = new DataView(bytes.buffer)
+  const writeText = (offset: number, text: string) => {
+    for (let index = 0; index < text.length; index++) {
+      bytes[offset + index] = text.charCodeAt(index)
+    }
+  }
+  writeText(0, "RIFF")
+  view.setUint32(4, 36 + source.length * 2, true)
+  writeText(8, "WAVEfmt ")
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, sampleRate, true)
+  view.setUint32(28, sampleRate * 2, true)
+  view.setUint16(32, 2, true)
+  view.setUint16(34, 16, true)
+  writeText(36, "data")
+  view.setUint32(40, source.length * 2, true)
+  for (let index = 0; index < source.length; index++) {
+    const sample = Math.max(-1, Math.min(1, source[index]))
+    view.setInt16(
+      44 + index * 2,
+      sample < 0 ? sample * 0x8000 : sample * 0x7fff,
+      true
+    )
+  }
+  let binary = ""
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
+  }
+  return btoa(binary)
 }
 
 /** Permission state for the calendar step: one line, one button. */

@@ -54,6 +54,7 @@ function meeting(): MeetingDetail {
     speakers: {},
     audioPresent: true,
     canRecover: false,
+    diarizationStatus: "",
     segments: [],
     items: [],
   }

@@ -13,8 +13,8 @@ package audio
 
 // Implemented in sysaudio_darwin.m. The handler class lives there because
 // an @implementation in this preamble links twice under cgo.
-const char *muesliStartCapture(void);
-void muesliStopCapture(void);
+const char *oataraStartCapture(void);
+void oataraStopCapture(void);
 */
 import "C"
 
@@ -32,6 +32,7 @@ var (
 	sysAudioMu     sync.RWMutex
 	sysAudioTx     chan<- Chunk
 	sysAudioLevels *Levels
+	sysAudioLost   func(string)
 )
 
 // goAudioCallback receives downmixed mono float32 from the SCStream output
@@ -58,18 +59,38 @@ func goAudioCallback(mono *C.float, count C.int) {
 	TrySendChunk(tx, Chunk{Source: systemSource, SampleRate: systemCaptureSampleRate, Samples: samples})
 }
 
-func startSystemCapture(tx chan<- Chunk, levels *Levels) (func(), error) {
+// goSystemStreamStopped runs when ScreenCaptureKit stops the stream under
+// us. The level drops to zero and the recorder hears about the loss.
+
+//export goSystemStreamStopped
+func goSystemStreamStopped(msg *C.char) {
+	text := C.GoString(msg)
+	C.free(unsafe.Pointer(msg))
+	sysAudioMu.RLock()
+	levels, lost := sysAudioLevels, sysAudioLost
+	sysAudioMu.RUnlock()
+	if levels != nil {
+		levels.Set(systemSource, 0)
+	}
+	if lost != nil {
+		lost(text)
+	}
+}
+
+func startSystemCapture(tx chan<- Chunk, levels *Levels, lost func(string)) (func(), error) {
 	sysAudioMu.Lock()
 	sysAudioTx = tx
 	sysAudioLevels = levels
+	sysAudioLost = lost
 	sysAudioMu.Unlock()
 
-	if errMsg := C.muesliStartCapture(); errMsg != nil {
+	if errMsg := C.oataraStartCapture(); errMsg != nil {
 		errStr := C.GoString(errMsg)
 		C.free(unsafe.Pointer(errMsg))
 		sysAudioMu.Lock()
 		sysAudioTx = nil
 		sysAudioLevels = nil
+		sysAudioLost = nil
 		sysAudioMu.Unlock()
 		return nil, fmt.Errorf("%s", errStr)
 	}
@@ -80,10 +101,11 @@ func startSystemCapture(tx chan<- Chunk, levels *Levels) (func(), error) {
 			return
 		}
 		stopped = true
-		C.muesliStopCapture()
+		C.oataraStopCapture()
 		sysAudioMu.Lock()
 		sysAudioTx = nil
 		sysAudioLevels = nil
+		sysAudioLost = nil
 		sysAudioMu.Unlock()
 	}, nil
 }

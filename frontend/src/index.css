@@ -57,7 +57,7 @@
 }
 
 /*
- * Muesli design system
+ * Oatara design system
  * Direction: paper and ink. Warm cream surfaces, near-black ink, an editorial
  * serif for titles, hairline structure. Semantic color only for state
  * (recording, success, warning), never decoration.
@@ -692,20 +692,44 @@ textarea,
   background: transparent;
 }
 
-/* The mark redraws while an answer is being prepared. */
-.thinking-mark .muesli-stroke {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: thinking-draw 1.4s ease-in-out infinite alternate;
+/* The mark breathes while an answer is being prepared. Grains stagger. */
+.thinking-mark {
+  animation:
+    thinking-breathe 1.4s ease-in-out infinite alternate,
+    thinking-pulse 1.4s ease-in-out infinite alternate;
 }
 
-.thinking-mark .muesli-bowl {
-  animation: thinking-breathe 1.4s ease-in-out infinite alternate;
+.thinking-mark g > path {
+  animation: thinking-grain 1.4s ease-in-out infinite alternate;
 }
 
-@keyframes thinking-draw {
+.thinking-mark g > path:nth-of-type(2) {
+  animation-delay: 0.12s;
+}
+
+.thinking-mark g > path:nth-of-type(3) {
+  animation-delay: 0.24s;
+}
+
+.thinking-mark g > path:nth-of-type(4) {
+  animation-delay: 0.36s;
+}
+
+@keyframes thinking-pulse {
+  from {
+    transform: scale(0.92);
+  }
   to {
-    stroke-dashoffset: 0;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes thinking-grain {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
   }
 }
 
@@ -715,6 +739,29 @@ textarea,
   }
   to {
     opacity: 1;
+  }
+}
+
+.shimmer {
+  background: linear-gradient(
+    100deg,
+    var(--muted-foreground) 40%,
+    var(--foreground) 50%,
+    var(--muted-foreground) 60%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer-sweep 1.6s linear infinite;
+}
+
+@keyframes shimmer-sweep {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -120% 0;
   }
 }
 
@@ -773,7 +820,7 @@ textarea,
   color: var(--primary);
 }
 
-.splash-mark .muesli-stroke {
+.splash-mark .oatara-stroke {
   stroke-dasharray: 1;
   stroke-dashoffset: 1;
   animation: splash-draw 420ms 80ms cubic-bezier(0.6, 0.05, 0.2, 1) forwards;
@@ -785,7 +832,7 @@ textarea,
   }
 }
 
-.splash-mark .muesli-bowl {
+.splash-mark .oatara-bowl {
   clip-path: inset(0 0 100% 0);
   animation: splash-fill 340ms 340ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
@@ -857,8 +904,8 @@ textarea,
   .splash-letter,
   .splash-rule,
   .splash-caption,
-  .splash-mark .muesli-stroke,
-  .splash-mark .muesli-bowl {
+  .splash-mark .oatara-stroke,
+  .splash-mark .oatara-bowl {
     animation: none;
   }
 
@@ -872,11 +919,11 @@ textarea,
     transform: scaleX(1);
   }
 
-  .splash-mark .muesli-stroke {
+  .splash-mark .oatara-stroke {
     stroke-dashoffset: 0;
   }
 
-  .splash-mark .muesli-bowl {
+  .splash-mark .oatara-bowl {
     clip-path: none;
   }
 }

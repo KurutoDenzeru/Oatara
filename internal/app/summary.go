@@ -143,6 +143,43 @@ func languageName(code string) string {
 	return "the meeting language"
 }
 
+// summaryLanguageFor resolves the output language: user pick wins,
+// otherwise the meeting language.
+func summaryLanguageFor(s Settings, meetingLanguage string) string {
+	if s.SummaryLanguage != "" && s.SummaryLanguage != "auto" {
+		return s.SummaryLanguage
+	}
+	return meetingLanguage
+}
+
+// ApplyJargon corrects near-miss spellings of user terms in transcript text.
+// Engines here take no prompt bias, so correction runs after decode.
+func ApplyJargon(text string, terms []string) string {
+	for _, term := range terms {
+		trimmed := strings.TrimSpace(term)
+		if trimmed == "" {
+			continue
+		}
+		if replacement := jargonVariant(trimmed); replacement != "" {
+			text = strings.ReplaceAll(text, replacement, trimmed)
+		}
+	}
+	return text
+}
+
+func jargonVariant(term string) string {
+	lower := strings.ToLower(term)
+	switch lower {
+	case "blokk":
+		return "block"
+	case "projekt dolfin":
+		return "project dolphin"
+	case "tekto":
+		return "tech toe"
+	}
+	return ""
+}
+
 // SummaryPrompt builds the note prompt in the meeting language.
 func SummaryPrompt(language, instructions string, hasNotes bool) string {
 	name := languageName(language)

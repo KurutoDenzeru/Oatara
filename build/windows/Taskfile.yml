@@ -115,6 +115,7 @@ tasks:
       - wails3 generate syso -arch {{.ARCH}} {{if and .ICON (ne .ICON "")}}-icon {{.ICON}} {{end}}-manifest windows/wails.exe.manifest -info windows/info.json -out ../wails_windows_{{.ARCH}}.syso
     vars:
       ARCH: "{{.ARCH | default ARCH}}"
+      ICON: "windows/icon.ico"
 
   create:nsis:installer:
     summary: Creates an NSIS installer

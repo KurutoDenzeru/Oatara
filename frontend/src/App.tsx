@@ -26,7 +26,7 @@ import { suppressWebviewMenu } from "@/lib/native-menu"
 import { isDesktopShell } from "@/lib/runtime"
 import type { Settings } from "@/lib/types"
 
-const SIDEBAR_KEY = "muesli:sidebar"
+const SIDEBAR_KEY = "oatara:sidebar"
 
 // Charts and the flow diagram are the heaviest view in the app. Splitting them
 // off keeps them out of the first paint and out of memory until a note opens.
@@ -178,6 +178,16 @@ function DesktopApp() {
         if (!found || stopped || recording.status.active) {
           return
         }
+        if (meetingSettings?.autoRecord && meetingSettings.consentSeen) {
+          void startRecording({
+            title: found.window || found.app,
+            app: found.app,
+            language: meetingSettings.meetingLanguage ?? null,
+            mic: meetingSettings.recordMic ?? true,
+            system: meetingSettings.recordSystem ?? true,
+          })
+          return
+        }
         toast(t("settings.meetingPromptTitle"), {
           description: t("settings.meetingPromptBody", { app: found.app }),
           action: {
@@ -199,7 +209,10 @@ function DesktopApp() {
       }
     }
     void check()
-    const timer = window.setInterval(() => void check(), 60_000)
+    const timer = window.setInterval(
+      () => void check(),
+      meetingSettings?.autoRecord ? 10_000 : 60_000
+    )
     return () => {
       stopped = true
       window.clearInterval(timer)
@@ -254,6 +267,29 @@ function DesktopApp() {
         case "nav-meetings":
           navigate({ name: "meetings" })
           break
+        case "check-updates": {
+          const running = toast.loading(t("settings.checkUpdates"))
+          api.checkUpdate().then(
+            (result) => {
+              toast.dismiss(running)
+              if (result.newer) {
+                toast.success(
+                  t("settings.updateReady", { version: result.latest })
+                )
+                void api.openUrl(result.url)
+              } else {
+                toast.success(t("settings.upToDate"))
+              }
+            },
+            (failure) => {
+              toast.dismiss(running)
+              toast.error(t("settings.updateFailed"), {
+                description: String(failure),
+              })
+            }
+          )
+          break
+        }
         case "toggle-sidebar":
           toggleSidebar()
           break
@@ -409,11 +445,11 @@ function DesktopApp() {
               onSettings={saveSettings}
               onOpenMeeting={(id) => setView({ name: "meeting", id })}
               onOpenModels={() => {
-                window.localStorage.setItem("muesli:settings-tab", "models")
+                window.localStorage.setItem("oatara:settings-tab", "models")
                 navigate({ name: "settings" })
               }}
               onOpenAi={() => {
-                window.localStorage.setItem("muesli:settings-tab", "general")
+                window.localStorage.setItem("oatara:settings-tab", "general")
                 navigate({ name: "settings" })
               }}
               onMeetings={() => navigate({ name: "meetings" })}
@@ -472,6 +508,7 @@ function DesktopApp() {
                   fill
                   settings={settings.data}
                   onSettings={saveSettings}
+                  onOpenSource={(id) => navigate({ name: "meeting", id })}
                 />
               </div>
             </div>

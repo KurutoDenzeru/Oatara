@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	_ "modernc.org/sqlite"
 )
@@ -42,6 +43,7 @@ type MeetingListItem struct {
 	SegmentCount int64   `json:"segmentCount"`
 	Preview      string  `json:"preview"`
 	App          *string `json:"app"`
+	Snippet      string  `json:"snippet"`
 }
 
 type TranscriptSegment struct {
@@ -62,26 +64,27 @@ type MeetingItem struct {
 }
 
 type MeetingDetail struct {
-	ID              string              `json:"id"`
-	FolderID        *string             `json:"folderId"`
-	Title           string              `json:"title"`
-	StartedAt       string              `json:"startedAt"`
-	EndedAt         *string             `json:"endedAt"`
-	DurationMs      int64               `json:"durationMs"`
-	Language        string              `json:"language"`
-	Model           *string             `json:"model"`
-	Status          string              `json:"status"`
-	Summary         *string             `json:"summary"`
-	EnhancedSummary *string             `json:"enhancedSummary"`
-	RecipeID        *string             `json:"recipeId"`
-	Error           *string             `json:"error"`
-	App             *string             `json:"app"`
-	UserNotes       string              `json:"userNotes"`
-	Speakers        map[string]string   `json:"speakers"`
-	AudioPresent    bool                `json:"audioPresent"`
-	CanRecover      bool                `json:"canRecover"`
-	Segments        []TranscriptSegment `json:"segments"`
-	Items           []MeetingItem       `json:"items"`
+	ID                string              `json:"id"`
+	FolderID          *string             `json:"folderId"`
+	Title             string              `json:"title"`
+	StartedAt         string              `json:"startedAt"`
+	EndedAt           *string             `json:"endedAt"`
+	DurationMs        int64               `json:"durationMs"`
+	Language          string              `json:"language"`
+	Model             *string             `json:"model"`
+	Status            string              `json:"status"`
+	Summary           *string             `json:"summary"`
+	EnhancedSummary   *string             `json:"enhancedSummary"`
+	RecipeID          *string             `json:"recipeId"`
+	Error             *string             `json:"error"`
+	App               *string             `json:"app"`
+	UserNotes         string              `json:"userNotes"`
+	Speakers          map[string]string   `json:"speakers"`
+	AudioPresent      bool                `json:"audioPresent"`
+	CanRecover        bool                `json:"canRecover"`
+	DiarizationStatus string              `json:"diarizationStatus"`
+	Segments          []TranscriptSegment `json:"segments"`
+	Items             []MeetingItem       `json:"items"`
 }
 
 type NewMeeting struct {
@@ -215,6 +218,13 @@ CREATE TABLE IF NOT EXISTS chunks (
 	embedded   INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS chunks_meeting ON chunks(meeting_id);
+CREATE TABLE IF NOT EXISTS meeting_images (
+	id          TEXT PRIMARY KEY,
+	meeting_id  TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+	file        TEXT NOT NULL,
+	captured_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS meeting_images_meeting ON meeting_images(meeting_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
 	text,
 	meeting_id UNINDEXED,
@@ -243,6 +253,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
 		{"meetings", "speakers", "ALTER TABLE meetings ADD COLUMN speakers TEXT NOT NULL DEFAULT '{}'"},
 		{"folders", "shared", "ALTER TABLE folders ADD COLUMN shared INTEGER NOT NULL DEFAULT 0"},
 		{"folders", "share_mode", "ALTER TABLE folders ADD COLUMN share_mode TEXT NOT NULL DEFAULT ''"},
+		{"meetings", "diarization_status", "ALTER TABLE meetings ADD COLUMN diarization_status TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, a := range adds {
 		has, err := s.hasColumn(a.table, a.col)
@@ -309,8 +320,9 @@ func sqlNullStr(s sql.NullString) *string {
 }
 
 func (s *Store) ListMeetings(query string, folder *string) ([]MeetingListItem, error) {
-	needle := "%" + strings.TrimSpace(query) + "%"
-	rows, err := s.db.Query(`
+	terms := searchTerms(query)
+	args := []any{folder}
+	querySQL := `
 		SELECT m.id, m.title, m.started_at, m.duration_ms, m.language, m.status,
 		       m.summary IS NOT NULL,
 		       (SELECT COUNT(*) FROM segments s WHERE s.meeting_id = m.id),
@@ -318,12 +330,21 @@ func (s *Store) ListMeetings(query string, folder *string) ([]MeetingListItem, e
 		       m.app
 		FROM meetings m
 		WHERE m.deleted_at IS NULL
-		  AND (?2 IS NULL OR m.folder_id = ?2)
-		  AND (?1 = '%%' OR m.title LIKE ?1 OR COALESCE(m.summary, '') LIKE ?1
-		           OR COALESCE(m.enhanced_summary, '') LIKE ?1
-		           OR COALESCE(m.user_notes, '') LIKE ?1
-		           OR EXISTS (SELECT 1 FROM segments s WHERE s.meeting_id = m.id AND s.text LIKE ?1))
-		ORDER BY m.started_at DESC`, needle, folder)
+		  AND (?1 IS NULL OR m.folder_id = ?1)`
+	for index, term := range terms {
+		param := index + 2
+		args = append(args, "%"+escapeLike(term)+"%")
+		clause := fmt.Sprintf(
+			"(m.title LIKE ?%[1]d ESCAPE '\\' OR COALESCE(m.summary, '') LIKE ?%[1]d ESCAPE '\\'"+
+				" OR COALESCE(m.enhanced_summary, '') LIKE ?%[1]d ESCAPE '\\'"+
+				" OR COALESCE(m.user_notes, '') LIKE ?%[1]d ESCAPE '\\'"+
+				" OR EXISTS (SELECT 1 FROM segments s WHERE s.meeting_id = m.id AND s.text LIKE ?%[1]d ESCAPE '\\'))",
+			param,
+		)
+		querySQL += "\n\t\t  AND " + clause
+	}
+	querySQL += "\n\t\tORDER BY m.started_at DESC"
+	rows, err := s.db.Query(querySQL, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -341,7 +362,114 @@ func (s *Store) ListMeetings(query string, folder *string) ([]MeetingListItem, e
 		it.App = sqlNullStr(app)
 		out = append(out, it)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(terms) > 0 {
+		for index := range out {
+			out[index].Snippet = s.meetingSnippet(out[index].ID, terms)
+		}
+	}
+	return out, nil
+}
+
+// searchTerms splits a query into words. Every term must match somewhere.
+func searchTerms(query string) []string {
+	return strings.Fields(strings.TrimSpace(query))
+}
+
+func escapeLike(term string) string {
+	return strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(term)
+}
+
+// snippetWindow returns a short window around the first term hit.
+func snippetWindow(text string, terms []string) string {
+	runes := []rune(text)
+	best, bestLen := -1, 0
+	for _, term := range terms {
+		needle := []rune(strings.ToLower(term))
+		if len(needle) == 0 || len(needle) > len(runes) {
+			continue
+		}
+		for start := 0; start+len(needle) <= len(runes); start++ {
+			match := true
+			for offset, want := range needle {
+				if unicode.ToLower(runes[start+offset]) != want {
+					match = false
+					break
+				}
+			}
+			if match {
+				if best < 0 || start < best {
+					best, bestLen = start, len(needle)
+				}
+				break
+			}
+		}
+	}
+	if best < 0 {
+		return ""
+	}
+	from := best - 48
+	if from < 0 {
+		from = 0
+	}
+	to := best + bestLen + 72
+	if to > len(runes) {
+		to = len(runes)
+	}
+	out := strings.Join(strings.Fields(string(runes[from:to])), " ")
+	if from > 0 {
+		out = "…" + out
+	}
+	if to < len(runes) {
+		out += "…"
+	}
+	return out
+}
+
+// meetingSnippet finds the first deep-content hit for a meeting.
+func (s *Store) meetingSnippet(id string, terms []string) string {
+	var text string
+	clauses := make([]string, 0, len(terms))
+	args := make([]any, 0, len(terms)+1)
+	args = append(args, id)
+	for _, term := range terms {
+		clauses = append(clauses, "text LIKE ? ESCAPE '\\'")
+		args = append(args, "%"+escapeLike(term)+"%")
+	}
+	err := s.db.QueryRow(
+		"SELECT text FROM segments WHERE meeting_id = ? AND ("+strings.Join(clauses, " OR ")+") ORDER BY idx LIMIT 1",
+		args...,
+	).Scan(&text)
+	if err == nil {
+		if window := snippetWindow(text, terms); window != "" {
+			return window
+		}
+	}
+	var summary, enhanced, notes sql.NullString
+	err = s.db.QueryRow(
+		"SELECT summary, enhanced_summary, user_notes FROM meetings WHERE id = ?", id,
+	).Scan(&summary, &enhanced, &notes)
+	if err != nil {
+		return ""
+	}
+	for _, value := range []sql.NullString{summary, enhanced, notes} {
+		if window := snippetWindow(value.String, terms); window != "" {
+			return window
+		}
+	}
+	return ""
+}
+
+func containsAllTermsFold(text string, terms []string) bool {
+	lowered := strings.ToLower(text)
+	for _, term := range terms {
+		if !strings.Contains(lowered, strings.ToLower(term)) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Store) ListFolders() ([]Folder, error) {
@@ -466,10 +594,10 @@ func (s *Store) Detail(id string) (MeetingDetail, error) {
 	var dir, speakersRaw string
 	err := s.db.QueryRow(`
 		SELECT id, title, started_at, ended_at, duration_ms, language, model, status,
-		       summary, enhanced_summary, error, dir, app, user_notes, speakers
+		       summary, enhanced_summary, error, dir, app, user_notes, speakers, diarization_status
 		FROM meetings WHERE id = ?`, id).Scan(
 		&d.ID, &d.Title, &d.StartedAt, &endedAt, &d.DurationMs, &d.Language, &model,
-		&d.Status, &summary, &enhanced, &errText, &dir, &app, &d.UserNotes, &speakersRaw)
+		&d.Status, &summary, &enhanced, &errText, &dir, &app, &d.UserNotes, &speakersRaw, &d.DiarizationStatus)
 	if err == sql.ErrNoRows {
 		return d, fmt.Errorf("meeting %s does not exist", id)
 	}
@@ -529,6 +657,13 @@ func (s *Store) Detail(id string) (MeetingDetail, error) {
 		d.Items = append(d.Items, it)
 	}
 	return d, rows2.Err()
+}
+
+// SetDiarizationStatus records the speaker separation outcome for one meeting.
+// Values: "ok" when turns ran, "unavailable" when models could not load.
+func (s *Store) SetDiarizationStatus(id, status string) error {
+	_, err := s.db.Exec("UPDATE meetings SET diarization_status = ? WHERE id = ?", status, id)
+	return err
 }
 
 func fileExists(path string) bool {

@@ -15,7 +15,7 @@ it("holds the intro, then reports done once", () => {
   const onDone = vi.fn()
   const { container } = render(<Splash onDone={onDone} />)
 
-  expect(container.querySelector(".splash-word")?.textContent).toBe("Muesli")
+  expect(container.querySelector(".splash-word")?.textContent).toBe("Oatara")
   expect(container.querySelectorAll(".splash-letter")).toHaveLength(6)
   expect(container.querySelector(".splash-caption")).toBeTruthy()
   expect(container.querySelector(".splash-grain")).toBeTruthy()

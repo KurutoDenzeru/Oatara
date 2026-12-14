@@ -8,19 +8,21 @@ import (
 	"testing"
 
 	"github.com/zalando/go-keyring"
+
+	"com.oatara.app/internal/mcpserver"
 )
 
 func realLibraryDir(t *testing.T) string {
 	t.Helper()
-	dir := os.Getenv("MUESLI_REAL_LIBRARY_DIR")
+	dir := os.Getenv("OATARA_REAL_LIBRARY_DIR")
 	if dir == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			t.Skip("no home dir")
 		}
-		dir = filepath.Join(home, "Library", "Application Support", "com.muesli.app")
+		dir = filepath.Join(home, "Library", "Application Support", "com.oatara.app")
 	}
-	if !fileExists(filepath.Join(dir, "muesli.db")) {
+	if !fileExists(filepath.Join(dir, "oatara.db")) {
 		t.Skip("real library not present")
 	}
 	return dir
@@ -45,12 +47,12 @@ func copyFileBytes(t *testing.T, src, dst string) {
 func TestRealLibraryOpens(t *testing.T) {
 	src := realLibraryDir(t)
 	dir := t.TempDir()
-	for _, name := range []string{"muesli.db", "muesli.db-wal", "muesli.db-shm", "settings.json"} {
+	for _, name := range []string{"oatara.db", "oatara.db-wal", "oatara.db-shm", "settings.json"} {
 		if fileExists(filepath.Join(src, name)) {
 			copyFileBytes(t, filepath.Join(src, name), filepath.Join(dir, name))
 		}
 	}
-	store, err := openStore(filepath.Join(dir, "muesli.db"))
+	store, err := openStore(filepath.Join(dir, "oatara.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +65,8 @@ func TestRealLibraryOpens(t *testing.T) {
 	if len(meetings) == 0 {
 		t.Fatal("copied library has no meetings to verify against")
 	}
-	dbCount := store.QueryIntForTest("SELECT COUNT(*) FROM meetings")
+	dbCount := store.QueryIntForTest("SELECT COUNT(*) FROM meetings WHERE deleted_at IS NULL")
+	totalCount := store.QueryIntForTest("SELECT COUNT(*) FROM meetings")
 	if dbCount != len(meetings) {
 		t.Fatalf("list %d vs db %d", len(meetings), dbCount)
 	}
@@ -109,8 +112,8 @@ func TestRealLibraryOpens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(data.Meetings) != dbCount {
-		t.Fatalf("export meetings = %d, want %d", len(data.Meetings), dbCount)
+	if len(data.Meetings) != totalCount {
+		t.Fatalf("export meetings = %d, want %d", len(data.Meetings), totalCount)
 	}
 	fresh, err := openStoreMemory()
 	if err != nil {
@@ -121,12 +124,12 @@ func TestRealLibraryOpens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if outcome.Imported != dbCount {
-		t.Fatalf("imported = %d, want %d (skipped %d)", outcome.Imported, dbCount, outcome.Skipped)
+	if outcome.Imported != totalCount {
+		t.Fatalf("imported = %d, want %d (skipped %d)", outcome.Imported, totalCount, outcome.Skipped)
 	}
 
 	// MCP reads work on migrated data.
-	result, rpcErr := mcpHandle(store, "tools/call", map[string]any{
+	result, rpcErr := mcpserver.Handle(store, "tools/call", map[string]any{
 		"name": "list_meetings", "arguments": map[string]any{"limit": float64(3)},
 	})
 	if rpcErr != nil {
@@ -185,7 +188,7 @@ func TestSemanticVectorsFixtureLoads(t *testing.T) {
 func TestLegacyDirMigrationMovesFiles(t *testing.T) {
 	root := t.TempDir()
 	oldDir := filepath.Join(root, oldSupportDir)
-	current := filepath.Join(root, "com.muesli.app")
+	current := filepath.Join(root, "com.oatara.app")
 	if err := os.MkdirAll(filepath.Join(oldDir, "meetings", "m1"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +206,7 @@ func TestLegacyDirMigrationMovesFiles(t *testing.T) {
 		}
 	}
 	MigrateDataDir(current)
-	for _, name := range []string{"muesli.db", "muesli.db-wal", "settings.json", "meetings/m1/mixed.wav"} {
+	for _, name := range []string{"oatara.db", "oatara.db-wal", "settings.json", "meetings/m1/mixed.wav"} {
 		if !fileExists(filepath.Join(current, name)) {
 			t.Fatalf("moved file missing: %s", name)
 		}
@@ -213,7 +216,7 @@ func TestLegacyDirMigrationMovesFiles(t *testing.T) {
 	}
 	// Second run is a no-op.
 	MigrateDataDir(current)
-	if !fileExists(filepath.Join(current, "muesli.db")) {
+	if !fileExists(filepath.Join(current, "oatara.db")) {
 		t.Fatal("second migration damaged the library")
 	}
 }
@@ -221,12 +224,12 @@ func TestLegacyDirMigrationMovesFiles(t *testing.T) {
 func TestRecoverUnfinishedOnCopiedLibrary(t *testing.T) {
 	src := realLibraryDir(t)
 	dir := t.TempDir()
-	for _, name := range []string{"muesli.db", "muesli.db-wal", "muesli.db-shm"} {
+	for _, name := range []string{"oatara.db", "oatara.db-wal", "oatara.db-shm"} {
 		if fileExists(filepath.Join(src, name)) {
 			copyFileBytes(t, filepath.Join(src, name), filepath.Join(dir, name))
 		}
 	}
-	store, err := openStore(filepath.Join(dir, "muesli.db"))
+	store, err := openStore(filepath.Join(dir, "oatara.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

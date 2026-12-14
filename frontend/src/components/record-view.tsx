@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   CalendarDays,
   Mic,
@@ -13,7 +13,6 @@ import { toast } from "sonner"
 import { useTranslation } from "react-i18next"
 
 import { MeetingAppMark } from "@/components/brand-icon"
-import { MetaDot } from "@/components/page-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -88,14 +87,6 @@ interface RecordViewProps {
   /** Bumped by the menu or a shortcut to focus the title field. */
   focusSignal?: number
 }
-
-// The month grid is 77 kB of date picker. It loads only when a calendar event
-// puts the Upcoming card on screen.
-const MonthCalendar = lazy(() =>
-  import("@/components/ui/calendar").then((module) => ({
-    default: module.Calendar,
-  }))
-)
 
 export function RecordView({
   settings,
@@ -213,7 +204,7 @@ export function RecordView({
     let alive = true
     const load = async () => {
       try {
-        const next = await api.upcomingEvents(4)
+        const next = await api.upcomingEvents(12)
         if (alive) {
           setUpcoming(next)
         }
@@ -316,27 +307,29 @@ export function RecordView({
   return (
     <div
       ref={rootRef}
-      className="animate-rise mx-auto flex w-full max-w-5xl flex-col gap-2 px-6 pt-1 pb-28"
+      className="animate-rise mx-auto flex w-full max-w-3xl flex-col gap-2 px-6 pt-1 pb-28"
     >
       {!active ? (
-        <header className="pt-1 pb-1">
-          <p className="text-2xs text-muted-foreground">{today}</p>
-          <h1 className="max-w-4xl font-serif text-[clamp(2.6rem,4.2vw,3.9rem)] leading-[0.98] tracking-[-0.02em]">
+        <header className="pt-10 pb-2 sm:pt-14">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p className="shrink-0 text-2xs font-medium tracking-[0.18em] text-muted-foreground uppercase">
+              {today}
+            </p>
+            <span aria-hidden className="h-px min-w-8 flex-1 bg-border/70" />
+            {stats.data ? (
+              <p className="shrink-0 font-mono text-xs text-muted-foreground tabular-nums">
+                {t("record.statsLine", {
+                  count: stats.data.meetings,
+                  duration: formatLongDuration(stats.data.totalMs),
+                })}
+              </p>
+            ) : null}
+          </div>
+          <h1 className="mt-7 max-w-3xl font-serif text-[clamp(2.75rem,4.6vw,4.125rem)] leading-[1.02] tracking-[-0.015em] text-balance">
             {greeting}
           </h1>
-          <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-            <span>{t("record.subtitle")}</span>
-            {stats.data ? (
-              <>
-                <MetaDot />
-                <span className="font-mono text-xs tabular-nums">
-                  {t("record.statsLine", {
-                    count: stats.data.meetings,
-                    duration: formatLongDuration(stats.data.totalMs),
-                  })}
-                </span>
-              </>
-            ) : null}
+          <p className="mt-4 max-w-[36rem] text-lg leading-[1.55] text-muted-foreground">
+            {t("record.subtitle")}
           </p>
         </header>
       ) : null}
@@ -417,9 +410,213 @@ export function RecordView({
         </Alert>
       ) : null}
 
+      {!active ? (
+        <aside className="mt-6 flex flex-col gap-4">
+          {settings.calendarEnabled &&
+          calendar.data?.state === "granted" &&
+          upcoming.length > 0 ? (
+            <section>
+              <h2 className="font-serif text-3xl">{t("record.upcoming")}</h2>
+              <div className="mt-4 space-y-8 rounded-3xl border border-border/70 bg-card/60 p-6 shadow-sm sm:p-8">
+                {(() => {
+                  const groups = new Map<
+                    string,
+                    { date: Date; events: CalendarEvent[] }
+                  >()
+                  for (const event of upcoming) {
+                    const date = new Date(event.startsAtMs)
+                    const key = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
+                    const group = groups.get(key)
+                    if (group) {
+                      group.events.push(event)
+                    } else {
+                      groups.set(key, { date, events: [event] })
+                    }
+                  }
+                  const nowMs = now.getTime()
+                  return [...groups.values()].map((group) => {
+                    const isToday =
+                      group.date.toDateString() === new Date().toDateString()
+                    return (
+                      <div
+                        key={group.date.toDateString()}
+                        className="flex gap-4"
+                      >
+                        <div className="flex w-28 shrink-0 gap-2.5 pt-1">
+                          <span className="font-serif text-5xl leading-none">
+                            {group.date.getDate()}
+                          </span>
+                          <span className="pt-0.5 text-xs leading-tight text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              {group.date.toLocaleString(i18n.language, {
+                                month: "long",
+                              })}
+                              {isToday ? (
+                                <span className="size-1.5 rounded-full bg-destructive" />
+                              ) : null}
+                            </span>
+                            <span className="block">
+                              {group.date.toLocaleString(i18n.language, {
+                                weekday: "short",
+                              })}
+                            </span>
+                          </span>
+                        </div>
+                        <ul className="min-w-0 flex-1 space-y-4">
+                          {group.events.map((event) => {
+                            const live =
+                              event.startsAtMs <= nowMs &&
+                              event.endsAtMs >= nowMs
+                            return (
+                              <li
+                                key={event.id}
+                                className="animate-rise flex items-start gap-3"
+                              >
+                                <span className="mt-1 h-9 w-1 shrink-0 rounded-full bg-primary/60" />
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-sm font-medium">
+                                    {event.title}
+                                  </p>
+                                  <p
+                                    className={cn(
+                                      "text-xs tabular-nums",
+                                      live
+                                        ? "font-medium text-primary italic"
+                                        : "text-muted-foreground"
+                                    )}
+                                  >
+                                    {live ? `${t("record.now")} · ` : ""}
+                                    {formatClock(
+                                      event.startsAtMs,
+                                      i18n.language
+                                    )}{" "}
+                                    –{" "}
+                                    {formatClock(event.endsAtMs, i18n.language)}
+                                    {event.calendar
+                                      ? ` · ${event.calendar}`
+                                      : ""}
+                                  </p>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  {live ? (
+                                    <Button
+                                      size="sm"
+                                      className="rounded-full"
+                                      onClick={() => void startEvent(event)}
+                                    >
+                                      {t("record.startNow")}
+                                    </Button>
+                                  ) : (
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="rounded-full"
+                                      onClick={() => void startEvent(event)}
+                                    >
+                                      {t("record.recordEvent")}
+                                    </Button>
+                                  )}
+                                  {event.id.startsWith("readonly:") ? null : (
+                                    <DropdownMenu>
+                                      <DropdownMenuTrigger asChild>
+                                        <Button
+                                          size="icon-sm"
+                                          variant="ghost"
+                                          aria-label={t("record.eventOptions", {
+                                            title: event.title,
+                                          })}
+                                        >
+                                          <MoreHorizontal
+                                            className="size-4"
+                                            strokeWidth={1.75}
+                                          />
+                                        </Button>
+                                      </DropdownMenuTrigger>
+                                      <DropdownMenuContent align="end">
+                                        <DropdownMenuItem
+                                          onSelect={() => {
+                                            setEditing(event)
+                                            setEventDialogOpen(true)
+                                          }}
+                                        >
+                                          <Pencil
+                                            className="size-3.5"
+                                            strokeWidth={1.75}
+                                          />
+                                          {t("record.eventEdit")}
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                          variant="destructive"
+                                          onSelect={() =>
+                                            void deleteEvent(event)
+                                          }
+                                        >
+                                          <Trash2
+                                            className="size-3.5"
+                                            strokeWidth={1.75}
+                                          />
+                                          {t("record.eventDelete")}
+                                        </DropdownMenuItem>
+                                      </DropdownMenuContent>
+                                    </DropdownMenu>
+                                  )}
+                                </div>
+                              </li>
+                            )
+                          })}
+                        </ul>
+                      </div>
+                    )
+                  })
+                })()}
+              </div>
+            </section>
+          ) : (
+            // Without this the column collapses to empty space, which reads
+            // as a broken layout instead of an unused feature.
+            <section className="rounded-2xl border border-dashed border-border/70 p-5">
+              <div className="flex items-center gap-2">
+                <CalendarDays
+                  className="size-3.5 text-muted-foreground"
+                  strokeWidth={1.75}
+                />
+                <h2 className="text-sm font-medium">{t("record.upcoming")}</h2>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                {!settings.calendarEnabled || calendar.data?.state === "denied"
+                  ? t("record.calendarOff")
+                  : calendar.data?.state === "granted"
+                    ? t("record.calendarEmpty")
+                    : t("record.calendarHint")}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-1">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="-ms-2 h-7 text-xs"
+                  onClick={onMeetings}
+                >
+                  {t("record.upcomingAction")}
+                </Button>
+                {calendar.data?.state === "granted" ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 text-xs"
+                    onClick={() => setEventDialogOpen(true)}
+                  >
+                    <Plus className="size-3.5" strokeWidth={1.75} />
+                    {t("record.newEvent")}
+                  </Button>
+                ) : null}
+              </div>
+            </section>
+          )}
+        </aside>
+      ) : null}
       {
         <div className="mt-6 grid grid-flow-dense gap-4 lg:grid-cols-3">
-          <section className="rounded-2xl border border-border/70 bg-card/30 p-5 lg:col-span-2 lg:p-7">
+          <section className="rounded-2xl border border-border/70 bg-card/30 p-5 lg:col-span-3 lg:p-7">
             <div className="flex items-baseline justify-between gap-4">
               <h2 className="text-sm font-medium">{t("record.capture")}</h2>
               <span className="font-mono text-2xs text-muted-foreground">
@@ -442,220 +639,236 @@ export function RecordView({
                 />
               </Field>
 
-              <div className="space-y-2">
-                <p className="text-xs font-medium tracking-wide text-muted-foreground">
-                  {t("record.sources")}
-                </p>
-                <div className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border/70">
-                  <div>
-                    <SourceRow
-                      icon={<Mic className="size-4" strokeWidth={1.75} />}
-                      label={t("record.mic")}
-                      hint={t("record.micHint")}
-                      checked={mic}
-                      onChange={(value) => {
-                        setMic(value)
-                        void onSettings({ ...settings, recordMic: value })
-                      }}
-                    />
-                    {mic ? (
-                      <div className="flex flex-wrap items-center gap-3 px-4 pt-1 pb-3.5">
-                        <Select
-                          value={
-                            settings.micDevice &&
-                            (microphones.data ?? []).includes(
-                              settings.micDevice
-                            )
-                              ? settings.micDevice
-                              : "default"
+              <div className="rounded-2xl border border-border/70 bg-card/50 p-2">
+                <Accordion
+                  type="multiple"
+                  defaultValue={["sources"]}
+                  className="space-y-2"
+                >
+                  <AccordionItem value="sources" className="overflow-hidden">
+                    <AccordionTrigger className="px-4 py-3 transition-colors hover:bg-accent/50 hover:no-underline">
+                      <span className="text-xs font-medium tracking-wide text-muted-foreground">
+                        {t("record.sources")}
+                      </span>
+                    </AccordionTrigger>
+                    <AccordionContent className="p-0">
+                      <div className="divide-y divide-border/70">
+                        <div>
+                          <SourceRow
+                            icon={<Mic className="size-4" strokeWidth={1.75} />}
+                            label={t("record.mic")}
+                            hint={t("record.micHint")}
+                            checked={mic}
+                            onChange={(value) => {
+                              setMic(value)
+                              void onSettings({ ...settings, recordMic: value })
+                            }}
+                          />
+                          {mic ? (
+                            <div className="flex flex-wrap items-center gap-3 px-4 pt-1 pb-3.5">
+                              <Select
+                                value={
+                                  settings.micDevice &&
+                                  (microphones.data ?? []).includes(
+                                    settings.micDevice
+                                  )
+                                    ? settings.micDevice
+                                    : "default"
+                                }
+                                onValueChange={(value) =>
+                                  void onSettings({
+                                    ...settings,
+                                    micDevice:
+                                      value === "default" ? null : value,
+                                  })
+                                }
+                              >
+                                <SelectTrigger
+                                  className="h-8 w-full max-w-xs"
+                                  aria-label={t("record.input")}
+                                >
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="default">
+                                    {t("record.systemDefault")}
+                                  </SelectItem>
+                                  {(microphones.data ?? []).map((name) => (
+                                    <SelectItem key={name} value={name}>
+                                      {name}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          ) : null}
+                        </div>
+                        <SourceRow
+                          icon={<Radio className="size-4" strokeWidth={1.75} />}
+                          label={t("record.system")}
+                          hint={
+                            systemAudioAvailable
+                              ? t("record.systemHint")
+                              : t("record.systemUnsupported")
                           }
-                          onValueChange={(value) =>
+                          checked={systemActive}
+                          onChange={(value) => {
+                            setSystem(value)
                             void onSettings({
                               ...settings,
-                              micDevice: value === "default" ? null : value,
+                              recordSystem: value,
                             })
-                          }
-                        >
-                          <SelectTrigger
-                            className="h-8 w-full max-w-xs"
-                            aria-label={t("record.input")}
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="default">
-                              {t("record.systemDefault")}
-                            </SelectItem>
-                            {(microphones.data ?? []).map((name) => (
-                              <SelectItem key={name} value={name}>
-                                {name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          }}
+                          disabled={!systemAudioAvailable}
+                        />
                       </div>
-                    ) : null}
-                  </div>
-                  <SourceRow
-                    icon={<Radio className="size-4" strokeWidth={1.75} />}
-                    label={t("record.system")}
-                    hint={
-                      systemAudioAvailable
-                        ? t("record.systemHint")
-                        : t("record.systemUnsupported")
-                    }
-                    checked={systemActive}
-                    onChange={(value) => {
-                      setSystem(value)
-                      void onSettings({ ...settings, recordSystem: value })
-                    }}
-                    disabled={!systemAudioAvailable}
-                  />
-                </div>
-              </div>
-              <Accordion type="single" collapsible className="space-y-2">
-                <AccordionItem value="models" className="overflow-hidden">
-                  <AccordionTrigger className="px-4 py-3 hover:no-underline">
-                    <span className="text-xs font-medium tracking-wide text-muted-foreground">
-                      {t("record.modelsGroup")}
-                    </span>
-                  </AccordionTrigger>
-                  <AccordionContent className="p-0">
-                    <div className="divide-y divide-border/70">
-                      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium">
-                            {t("record.asrModel")}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {t("record.asrModelHint")}
-                          </p>
-                        </div>
-                        {models.data ? (
-                          installedFamilies.length > 0 ? (
-                            <Select
-                              value={settings.forceFamily ?? "auto"}
-                              onValueChange={(value) =>
-                                void onSettings({
-                                  ...settings,
-                                  forceFamily:
-                                    value === "auto" ? null : (value as Family),
-                                })
-                              }
-                            >
-                              <SelectTrigger
-                                aria-label={t("record.asrModel")}
-                                className="h-8 w-52 rounded-full text-xs"
+                    </AccordionContent>
+                  </AccordionItem>
+                  <AccordionItem value="models" className="overflow-hidden">
+                    <AccordionTrigger className="px-4 py-3 transition-colors hover:bg-accent/50 hover:no-underline">
+                      <span className="text-xs font-medium tracking-wide text-muted-foreground">
+                        {t("record.modelsGroup")}
+                      </span>
+                    </AccordionTrigger>
+                    <AccordionContent className="p-0">
+                      <div className="divide-y divide-border/70">
+                        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium">
+                              {t("record.asrModel")}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {t("record.asrModelHint")}
+                            </p>
+                          </div>
+                          {models.data ? (
+                            installedFamilies.length > 0 ? (
+                              <Select
+                                value={settings.forceFamily ?? "auto"}
+                                onValueChange={(value) =>
+                                  void onSettings({
+                                    ...settings,
+                                    forceFamily:
+                                      value === "auto"
+                                        ? null
+                                        : (value as Family),
+                                  })
+                                }
                               >
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="auto">
-                                  {t("record.asrAuto")}
-                                </SelectItem>
-                                {installedFamilies.map((model) => (
-                                  <SelectItem
-                                    key={model.family}
-                                    value={model.family}
-                                  >
-                                    {model.label}
+                                <SelectTrigger
+                                  aria-label={t("record.asrModel")}
+                                  className="h-8 w-52 rounded-full text-xs"
+                                >
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="auto">
+                                    {t("record.asrAuto")}
                                   </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
+                                  {installedFamilies.map((model) => (
+                                    <SelectItem
+                                      key={model.family}
+                                      value={model.family}
+                                    >
+                                      {model.label}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            ) : (
+                              <span className="flex flex-wrap items-center gap-2">
+                                <span className="text-xs text-muted-foreground">
+                                  {t("record.noAsrModelPrompt")}
+                                </span>
+                                {onOpenModels ? (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 rounded-full px-3 text-xs"
+                                    onClick={onOpenModels}
+                                  >
+                                    {t("record.downloadAsrModel")}
+                                  </Button>
+                                ) : null}
+                              </span>
+                            )
+                          ) : (
+                            <span className="text-xs text-muted-foreground">
+                              {t("record.noAsrModel")}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium">
+                              {t("record.aiModel")}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {t("record.aiModelHint")}
+                            </p>
+                          </div>
+                          {aiEnabled ? (
+                            <ModelPanel
+                              settings={settings}
+                              label={t("record.aiModel")}
+                              triggerClassName="h-8 w-52 gap-1.5 rounded-full border border-input bg-transparent px-3.5 text-xs hover:bg-accent/60"
+                              onSelect={async ({
+                                provider,
+                                command,
+                                modelId,
+                              }) => {
+                                await onSettings(
+                                  provider === "acp"
+                                    ? {
+                                        ...settings,
+                                        aiProvider: "acp" as const,
+                                        aiAcpCommand:
+                                          command ?? settings.aiAcpCommand,
+                                        aiModel: modelId,
+                                      }
+                                    : applyProviderSelection(
+                                        settings,
+                                        provider,
+                                        modelId
+                                      )
+                                )
+                              }}
+                              onEffort={async (effort) => {
+                                await onSettings({
+                                  ...settings,
+                                  thinkingEffort: effort,
+                                })
+                              }}
+                              onFavorites={async (favorites) => {
+                                await onSettings({
+                                  ...settings,
+                                  favoriteModels: favorites,
+                                })
+                              }}
+                            />
                           ) : (
                             <span className="flex flex-wrap items-center gap-2">
                               <span className="text-xs text-muted-foreground">
-                                {t("record.noAsrModelPrompt")}
+                                {t("record.noAiModelPrompt")}
                               </span>
-                              {onOpenModels ? (
+                              {onOpenAi ? (
                                 <Button
                                   size="sm"
                                   variant="outline"
                                   className="h-7 rounded-full px-3 text-xs"
-                                  onClick={onOpenModels}
+                                  onClick={onOpenAi}
                                 >
-                                  {t("record.downloadAsrModel")}
+                                  {t("record.setupAiModel")}
                                 </Button>
                               ) : null}
                             </span>
-                          )
-                        ) : (
-                          <span className="text-xs text-muted-foreground">
-                            {t("record.noAsrModel")}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                        <div className="min-w-0">
-                          <p className="text-sm font-medium">
-                            {t("record.aiModel")}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            {t("record.aiModelHint")}
-                          </p>
+                          )}
                         </div>
-                        {aiEnabled ? (
-                          <ModelPanel
-                            settings={settings}
-                            label={t("record.aiModel")}
-                            triggerClassName="h-8 w-52 justify-between rounded-full border border-border px-3 text-xs hover:bg-accent/60"
-                            onSelect={async ({
-                              provider,
-                              command,
-                              modelId,
-                            }) => {
-                              await onSettings(
-                                provider === "acp"
-                                  ? {
-                                      ...settings,
-                                      aiProvider: "acp" as const,
-                                      aiAcpCommand:
-                                        command ?? settings.aiAcpCommand,
-                                      aiModel: modelId,
-                                    }
-                                  : applyProviderSelection(
-                                      settings,
-                                      provider,
-                                      modelId
-                                    )
-                              )
-                            }}
-                            onEffort={async (effort) => {
-                              await onSettings({
-                                ...settings,
-                                thinkingEffort: effort,
-                              })
-                            }}
-                            onFavorites={async (favorites) => {
-                              await onSettings({
-                                ...settings,
-                                favoriteModels: favorites,
-                              })
-                            }}
-                          />
-                        ) : (
-                          <span className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs text-muted-foreground">
-                              {t("record.noAiModelPrompt")}
-                            </span>
-                            {onOpenAi ? (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 rounded-full px-3 text-xs"
-                                onClick={onOpenAi}
-                              >
-                                {t("record.setupAiModel")}
-                              </Button>
-                            ) : null}
-                          </span>
-                        )}
                       </div>
-                    </div>
-                  </AccordionContent>
-                </AccordionItem>
-              </Accordion>
+                    </AccordionContent>
+                  </AccordionItem>
+                </Accordion>
+              </div>
 
               <div className="flex flex-wrap items-center gap-3">
                 <Button
@@ -675,169 +888,6 @@ export function RecordView({
               </div>
             </div>
           </section>
-
-          <aside className="flex flex-col gap-4">
-            {settings.calendarEnabled &&
-            calendar.data?.state === "granted" &&
-            upcoming.length > 0 ? (
-              <section className="rounded-2xl border border-border/70 bg-card/30 p-5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="text-sm font-medium">
-                    {t("record.upcoming")}
-                  </h2>
-                  <span className="text-2xs text-muted-foreground">
-                    {t("record.upcomingHint")}
-                  </span>
-                </div>
-                <Suspense fallback={null}>
-                  <MonthCalendar
-                    month={now}
-                    showOutsideDays={false}
-                    formatters={{
-                      formatCaption: (date) =>
-                        date.toLocaleString(i18n.language, {
-                          month: "long",
-                          year: "numeric",
-                        }),
-                    }}
-                    modifiers={{
-                      event: upcoming.map(
-                        (event) => new Date(event.startsAtMs)
-                      ),
-                    }}
-                    modifiersClassNames={{
-                      event:
-                        "underline decoration-primary decoration-2 underline-offset-4",
-                    }}
-                    className="mt-3 w-full border-b border-border/60 pb-2"
-                  />
-                </Suspense>
-                <ul className="mt-3 divide-y divide-border/60">
-                  {upcoming.map((event, index) => (
-                    <li
-                      key={event.id}
-                      style={{ animationDelay: `${Math.min(index, 6) * 35}ms` }}
-                      className="animate-rise flex items-center justify-between gap-3 py-2.5"
-                    >
-                      <div className="flex min-w-0 items-baseline gap-3">
-                        <span className="w-14 shrink-0 font-mono text-2xs text-muted-foreground tabular-nums">
-                          {formatClock(event.startsAtMs, i18n.language)}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm">{event.title}</p>
-                          {event.calendar || event.attendees.length > 0 ? (
-                            <p className="truncate text-2xs text-muted-foreground">
-                              {[
-                                event.calendar,
-                                event.attendees.length > 0
-                                  ? t("record.attendees", {
-                                      count: event.attendees.length,
-                                    })
-                                  : null,
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </p>
-                          ) : null}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => void startEvent(event)}
-                        >
-                          {t("record.recordEvent")}
-                        </Button>
-                        {event.id.startsWith("readonly:") ? null : (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                size="icon-sm"
-                                variant="ghost"
-                                aria-label={t("record.eventOptions", {
-                                  title: event.title,
-                                })}
-                              >
-                                <MoreHorizontal
-                                  className="size-4"
-                                  strokeWidth={1.75}
-                                />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onSelect={() => setEditing(event)}
-                              >
-                                <Pencil
-                                  className="size-3.5"
-                                  strokeWidth={1.75}
-                                />
-                                {t("record.eventEdit")}
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onSelect={() => void deleteEvent(event)}
-                              >
-                                <Trash2
-                                  className="size-3.5"
-                                  strokeWidth={1.75}
-                                />
-                                {t("record.eventDelete")}
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : (
-              // Without this the column collapses to empty space, which reads
-              // as a broken layout instead of an unused feature.
-              <section className="rounded-2xl border border-dashed border-border/70 p-5">
-                <div className="flex items-center gap-2">
-                  <CalendarDays
-                    className="size-3.5 text-muted-foreground"
-                    strokeWidth={1.75}
-                  />
-                  <h2 className="text-sm font-medium">
-                    {t("record.upcoming")}
-                  </h2>
-                </div>
-                <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                  {!settings.calendarEnabled ||
-                  calendar.data?.state === "denied"
-                    ? t("record.calendarOff")
-                    : calendar.data?.state === "granted"
-                      ? t("record.calendarEmpty")
-                      : t("record.calendarHint")}
-                </p>
-                <div className="mt-2 flex flex-wrap items-center gap-1">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="-ms-2 h-7 text-xs"
-                    onClick={onMeetings}
-                  >
-                    {t("record.upcomingAction")}
-                  </Button>
-                  {calendar.data?.state === "granted" ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 text-xs"
-                      onClick={() => setEventDialogOpen(true)}
-                    >
-                      <Plus className="size-3.5" strokeWidth={1.75} />
-                      {t("record.newEvent")}
-                    </Button>
-                  ) : null}
-                </div>
-              </section>
-            )}
-          </aside>
 
           <section className="border-t border-border/70 pt-6 lg:col-span-3">
             <div className="flex items-end justify-between gap-3">
@@ -958,8 +1008,10 @@ function SourceRow({
   return (
     <label
       className={cn(
-        "flex items-center justify-between gap-3 px-4 py-3",
-        disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer"
+        "flex items-center justify-between gap-3 px-4 py-3 transition-colors",
+        disabled
+          ? "cursor-not-allowed opacity-60"
+          : "cursor-pointer hover:bg-accent/40"
       )}
     >
       <div className="flex min-w-0 items-start gap-3">

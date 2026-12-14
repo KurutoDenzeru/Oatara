@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => {
   return { calls, on: vi.fn(), record }
 })
 
-vi.mock("@/lib/bindings/com.muesli.app/internal/app/appstate", () => {
+vi.mock("@/lib/bindings/com.oatara.app/internal/app/appstate", () => {
   const { record } = mocks
   const names = [
     "AiCatalogCmd",
@@ -105,6 +105,7 @@ vi.mock("@/lib/bindings/com.muesli.app/internal/app/appstate", () => {
     "StopRecordingCmd",
     "SummarizeCmd",
     "TestAiCmd",
+    "TestAsrCmd",
     "TranscribeCmd",
     "UninstallModelCmd",
     "UpcomingEvents",
@@ -233,6 +234,7 @@ describe("api", () => {
         ["http://localhost:11434"],
       ],
       [api.testAi({} as never), "TestAiCmd", [{}]],
+      [api.testAsr({} as never, "eA=="), "TestAsrCmd", [{}, "eA=="]],
       [api.listNotes(), "ListNotesCmd"],
       [api.saveNote({} as never), "SaveNoteCmd", [{}]],
       [api.deleteNote("n1"), "DeleteNoteCmd", ["n1"]],

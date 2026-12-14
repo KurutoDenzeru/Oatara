@@ -6,13 +6,13 @@ version: "3"
 # This information is used to generate the build assets.
 info:
   companyName: "KurutoDenzeru"
-  productName: "Muesli"
-  productIdentifier: "com.muesli.app"
+  productName: "Oatara"
+  productIdentifier: "com.oatara.app"
   description: "Record meetings from device audio, transcribe locally, and write AI notes"
   copyright: "(c) 2026, KurutoDenzeru"
   comments: "Local meeting notes"
   version: "0.1.0"
-  # cfBundleIconName: "appicon" # The macOS icon name in Assets.car icon bundles (optional)
+  cfBundleIconName: "AppIcon"
   #                               # Should match the name of your .icon file without the extension
   #                               # If not set and Assets.car exists, defaults to "appicon"
 

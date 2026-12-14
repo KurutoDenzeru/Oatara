@@ -22,7 +22,7 @@ if [[ $(uname -m) == *x86_64* ]]; then
     # Run linuxdeploy to bundle the application
     ./linuxdeploy-x86_64.AppImage --appdir "${APP_DIR}" --output appimage
 else
-    echo "Muesli Linux builds target x86_64 only. Detected: $(uname -m)" >&2
+    echo "Oatara Linux builds target x86_64 only. Detected: $(uname -m)" >&2
     exit 1
 fi
 

@@ -52,6 +52,7 @@ const MEETINGS: MeetingListItem[] = [
     hasSummary: true,
     segmentCount: 12,
     preview: "We should ship the beta.",
+    snippet: "",
     app: "Zoom",
   },
   {
@@ -64,6 +65,7 @@ const MEETINGS: MeetingListItem[] = [
     hasSummary: false,
     segmentCount: 0,
     preview: "",
+    snippet: "",
     app: null,
   },
 ]
@@ -127,6 +129,9 @@ describe("MeetingsView", () => {
   it("searches titles and transcripts", async () => {
     setup()
     await screen.findByText("Design review")
+    await userEvent.click(
+      screen.getByRole("button", { name: "Search titles and transcripts" })
+    )
     await userEvent.type(screen.getByRole("textbox"), "budget")
     await waitFor(
       () =>
@@ -147,7 +152,7 @@ describe("MeetingsView", () => {
     const row = screen.getByText("Design review").closest("[role='listitem']")
     expect(row).not.toBeNull()
     await userEvent.click(
-      within(row as HTMLElement).getByRole("button", { name: "Open" })
+      within(row as HTMLElement).getByRole("button", { name: "More actions" })
     )
     await userEvent.click(
       await screen.findByRole("menuitem", { name: "Delete" })

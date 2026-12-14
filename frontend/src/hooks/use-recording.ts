@@ -60,7 +60,7 @@ export function useRecording(): RecordingController {
 
   // The poll reports backend truth. If a start or stop call wedges, the
   // poll still lands the state and frees the buttons.
-  const settleFrom = (next: RecordingStatus, pollSeq: number) => {
+  const settleFrom = useCallback((next: RecordingStatus, pollSeq: number) => {
     const pending = pendingRef.current
     if (!pending) {
       return
@@ -78,7 +78,7 @@ export function useRecording(): RecordingController {
       pendingRef.current = null
       setBusy(false)
     }
-  }
+  }, [])
   useEffect(() => {
     let alive = true
     let timer: ReturnType<typeof setTimeout>
@@ -102,7 +102,7 @@ export function useRecording(): RecordingController {
       alive = false
       clearTimeout(timer)
     }
-  }, [])
+  }, [settleFrom])
 
   const start = useCallback(async (options: StartOptions) => {
     const pending = {

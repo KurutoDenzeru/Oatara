@@ -12,7 +12,7 @@ import (
 	"github.com/gen2brain/malgo"
 )
 
-func startSystemCapture(tx chan<- Chunk, levels *Levels) (func(), error) {
+func startSystemCapture(tx chan<- Chunk, levels *Levels, lost func(string)) (func(), error) {
 	ctx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
 	if err != nil {
 		return nil, err

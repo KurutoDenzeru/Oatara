@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
+  X,
   AlignJustify,
   AlignLeft,
   CalendarDays,
@@ -18,10 +19,8 @@ import {
   Monitor,
   Moon,
   Plus,
-  Pencil,
   RefreshCcw,
   RotateCcw,
-  Star,
   Sun,
   Trash2,
   Upload,
@@ -29,19 +28,27 @@ import {
 import { toast } from "sonner"
 import { siGithub, siGooglecalendar, siIcloud, siInstagram } from "simple-icons"
 import { useTranslation } from "react-i18next"
-import { favoriteFirst } from "@/lib/suggest-recipe"
 
-import { MuesliMark } from "@/components/muesli-mark"
+import { OataraMark } from "@/components/oatara-mark"
 import { useTheme } from "@/components/theme-provider"
 import { Dialogs } from "@wailsio/runtime"
 
 import {
   BrandIcon,
   CalendarSourceMark,
+  MeetingAppMark,
   StorageMark,
 } from "@/components/brand-icon"
+import { AnalyticsTab } from "@/components/settings-analytics"
 import { AsrModelsList } from "@/components/asr-market"
+import { Group } from "@/components/settings-group"
+import { SettingsRecipesTab } from "@/components/settings-recipes"
 import { Button } from "@/components/ui/button"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -54,14 +61,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Combobox } from "@/components/ui/combobox"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
@@ -73,7 +72,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { Textarea } from "@/components/ui/textarea"
 import { useHotkeys } from "@/hooks/use-hotkeys"
 import { useQuery } from "@/hooks/use-query"
 import { UI_LANGUAGES } from "@/i18n"
@@ -89,7 +87,6 @@ import type {
   Family,
   FamilyStatus,
   Language,
-  Recipe,
   RestoreOutcome,
   SemanticProgress,
   Settings,
@@ -173,41 +170,16 @@ const SETTINGS_TABS = [
   "models",
   "calendar",
   "templates",
+  "speakers",
   "backup",
+  "analytics",
   "appearance",
   "about",
 ] as const
 
 type SettingsTab = (typeof SETTINGS_TABS)[number]
 
-const TAB_STORAGE_KEY = "muesli:settings-tab"
-
-const RECIPE_EMOJIS = [
-  "📝",
-  "💼",
-  "👥",
-  "🎯",
-  "💡",
-  "📊",
-  "🔍",
-  "🏃",
-  "💰",
-  "🚀",
-  "🎓",
-  "⚖️",
-  "✅",
-  "✉️",
-  "☕",
-  "🎨",
-  "🏦",
-  "🧪",
-  "🔄",
-  "🏛️",
-  "🎙️",
-  "📅",
-  "🔁",
-  "🧑‍💼",
-] as const
+const TAB_STORAGE_KEY = "oatara:settings-tab"
 
 export function SettingsView({
   settings,
@@ -218,6 +190,7 @@ export function SettingsView({
   const { t } = useTranslation()
   const { theme, setTheme } = useTheme()
   const models = useQuery(api.models, [])
+  const enrolled = useQuery(api.enrolledSpeakers, [])
   const calendar = useQuery(api.calendarStatus, [])
   const calendarList = useQuery(api.calendarCalendars, [])
   const modelsPath = useQuery(api.modelsRootPath, [])
@@ -225,7 +198,14 @@ export function SettingsView({
   const version = useQuery(api.appVersion, [])
   const backupFolders = useQuery(api.backupFolders, [])
   const recipeList = useQuery(api.recipes, [])
+  const icsStatusQuery = useQuery(api.icsFeedStatuses, [])
+  const icsErrors = new Map(
+    (icsStatusQuery.data ?? [])
+      .filter((status) => !status.ok && status.error)
+      .map((status) => [status.id, status.error])
+  )
   const [draft, setDraft] = useState<Settings>(settings)
+  const [jargonDraft, setJargonDraft] = useState("")
   // The payload of the last successful write. Comparing it to the draft is how
   // the autosave knows whether anything still needs to go out.
   const lastSaved = useRef(JSON.stringify(settings))
@@ -239,14 +219,30 @@ export function SettingsView({
   const [aiTest, setAiTest] = useState<{ ok: boolean; text: string } | null>(
     null
   )
-  const [recipeOpen, setRecipeOpen] = useState(false)
-  const [recipeDraft, setRecipeDraft] = useState<Recipe>({
-    id: "",
-    name: "",
-    instructions: "",
-    builtin: false,
-  })
-  const [recipeBusy, setRecipeBusy] = useState(false)
+  const [icsName, setIcsName] = useState("")
+  const [icsURL, setIcsURL] = useState("")
+  const [icsBusy, setIcsBusy] = useState(false)
+  const addICS = async () => {
+    setIcsBusy(true)
+    try {
+      const next = await api.addICSCalendar(icsName.trim(), icsURL.trim())
+      setDraft((prev) => ({ ...prev, icsCalendars: next }))
+      setIcsName("")
+      setIcsURL("")
+    } catch (failure) {
+      toast.error(String(failure).replace(/^RuntimeError:\s*/, ""))
+    } finally {
+      setIcsBusy(false)
+    }
+  }
+  const removeICS = async (id: string) => {
+    try {
+      const next = await api.removeICSCalendar(id)
+      setDraft((prev) => ({ ...prev, icsCalendars: next }))
+    } catch (failure) {
+      toast.error(String(failure).replace(/^RuntimeError:\s*/, ""))
+    }
+  }
   const [uninstall, setUninstall] = useState<FamilyStatus | null>(null)
   const [uninstalling, setUninstalling] = useState(false)
   const [calendarBusy, setCalendarBusy] = useState(false)
@@ -394,56 +390,6 @@ export function SettingsView({
     [models, t]
   )
 
-  const saveRecipe = useCallback(async () => {
-    setError(null)
-    setRecipeBusy(true)
-    try {
-      const all = await api.saveRecipe(recipeDraft)
-      const custom = all.filter((entry) => !entry.builtin)
-      const next = { ...draft, recipes: custom }
-      setDraft(next)
-      await persist(next)
-      setRecipeOpen(false)
-    } catch (failure) {
-      setError(String(failure))
-      toast.error(t("settings.saveFailed"), {
-        description: String(failure),
-      })
-    } finally {
-      setRecipeBusy(false)
-    }
-  }, [draft, persist, recipeDraft, t])
-
-  const removeRecipe = useCallback(
-    async (id: string) => {
-      setError(null)
-      try {
-        const all = await api.deleteRecipe(id)
-        const custom = all.filter((entry) => !entry.builtin)
-        const next = { ...draft, recipes: custom }
-        setDraft(next)
-        await onSave(next)
-        toast.success(t("settings.saved"))
-      } catch (failure) {
-        setError(String(failure))
-        toast.error(t("settings.saveFailed"), {
-          description: String(failure),
-        })
-      }
-    },
-    [draft, onSave, t]
-  )
-
-  const openNewRecipe = useCallback(() => {
-    setRecipeDraft({
-      id: "",
-      name: "",
-      instructions: "",
-      builtin: false,
-    })
-    setRecipeOpen(true)
-  }, [])
-
   const removeModel = useCallback(async () => {
     if (!uninstall) {
       return
@@ -519,10 +465,6 @@ export function SettingsView({
 
   const allCalendarIds = (calendarList.data ?? []).map((entry) => entry.id)
   const selectedCalendarIds = draft.calendarIds ?? allCalendarIds
-
-  const builtinRecipes = (recipeList.data ?? []).filter(
-    (entry) => entry.builtin
-  )
 
   const themeOptions = [
     {
@@ -600,7 +542,7 @@ export function SettingsView({
   const chooseRestore = useCallback(async () => {
     const selected = await Dialogs.OpenFile({
       Title: t("settings.backupChooseFile"),
-      Filters: [{ DisplayName: "Muesli backup", Pattern: "*.zip" }],
+      Filters: [{ DisplayName: "Oatara backup", Pattern: "*.zip" }],
     })
     const [first] = selected
     if (typeof first === "string") {
@@ -678,7 +620,7 @@ export function SettingsView({
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="animate-rise mx-auto w-full max-w-7xl px-6 py-6">
+        <div className="animate-rise mx-auto w-full max-w-3xl px-6 pt-2 pb-6">
           <div className="flex flex-col gap-8">
             <div
               key={tab}
@@ -734,6 +676,95 @@ export function SettingsView({
                           {t("settings.meetingLanguageHint")}
                         </FieldDescription>
                       </Field>
+
+                      <Field>
+                        <FieldLabel htmlFor="summary-language">
+                          {t("settings.summaryLanguage")}
+                        </FieldLabel>
+                        <Combobox
+                          id="summary-language"
+                          value={draft.summaryLanguage || "auto"}
+                          onChange={(value) =>
+                            setDraft({ ...draft, summaryLanguage: value })
+                          }
+                          options={[
+                            {
+                              value: "auto",
+                              label: t("settings.summaryAuto"),
+                            },
+                            ...languages.map((entry) => ({
+                              value: entry.code,
+                              label: entry.label,
+                            })),
+                          ]}
+                          aria-label={t("settings.summaryLanguage")}
+                        />
+                        <FieldDescription>
+                          {t("settings.summaryLanguageHint")}
+                        </FieldDescription>
+                      </Field>
+
+                      <Field>
+                        <FieldLabel htmlFor="jargon">
+                          {t("settings.jargon")}
+                        </FieldLabel>
+                        <FieldDescription>
+                          {t("settings.jargonHint")}
+                        </FieldDescription>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(draft.jargon ?? []).map((term) => (
+                            <span
+                              key={term}
+                              className="flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 py-1 ps-3 pe-1.5 text-xs"
+                            >
+                              {term}
+                              <button
+                                type="button"
+                                aria-label={t("common.clear")}
+                                onClick={() =>
+                                  setDraft({
+                                    ...draft,
+                                    jargon: (draft.jargon ?? []).filter(
+                                      (entry) => entry !== term
+                                    ),
+                                  })
+                                }
+                                className="flex size-4 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                              >
+                                <X className="size-3" strokeWidth={2} />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                        <Input
+                          id="jargon"
+                          value={jargonDraft}
+                          onChange={(event) =>
+                            setJargonDraft(event.target.value)
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key !== "Enter") {
+                              return
+                            }
+                            event.preventDefault()
+                            const term = jargonDraft.trim()
+                            const current = draft.jargon ?? []
+                            if (
+                              !term ||
+                              current.length >= 30 ||
+                              current.some(
+                                (entry) =>
+                                  entry.toLowerCase() === term.toLowerCase()
+                              )
+                            ) {
+                              return
+                            }
+                            setDraft({ ...draft, jargon: [...current, term] })
+                            setJargonDraft("")
+                          }}
+                          placeholder={t("settings.jargonPlaceholder")}
+                        />
+                      </Field>
                     </div>
                   </Group>
 
@@ -785,6 +816,23 @@ export function SettingsView({
                           checked={draft.liveTranscript}
                           onCheckedChange={(value) =>
                             setDraft({ ...draft, liveTranscript: value })
+                          }
+                        />
+                      </label>
+
+                      <label className="flex items-center justify-between gap-4 border-t border-border/60 pt-4">
+                        <span>
+                          <span className="block text-sm font-medium">
+                            {t("settings.transcriptQA")}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {t("settings.transcriptQAHint")}
+                          </span>
+                        </span>
+                        <Switch
+                          checked={draft.transcriptQA ?? true}
+                          onCheckedChange={(value) =>
+                            setDraft({ ...draft, transcriptQA: value })
                           }
                         />
                       </label>
@@ -879,8 +927,8 @@ export function SettingsView({
                     </div>
                   </Group>
                   <Group
-                    title={t("settings.notifications")}
-                    description={t("settings.notificationsHint")}
+                    title={t("settings.captureGroup")}
+                    description={t("settings.captureGroupHint")}
                   >
                     <div className="space-y-2">
                       {(
@@ -889,6 +937,7 @@ export function SettingsView({
                             "captureSharedScreens",
                             "settings.captureSharedScreens",
                           ],
+                          ["autoRecord", "settings.autoRecord"],
                         ] as const
                       ).map(([field, labelKey]) => (
                         <div
@@ -904,6 +953,29 @@ export function SettingsView({
                           />
                         </div>
                       ))}
+                      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-muted/30 px-4 py-3">
+                        <span className="text-sm">
+                          {t("settings.supportedPlatforms")}
+                        </span>
+                        <span className="flex items-center">
+                          {["Zoom", "Google Meet", "Microsoft Teams"].map(
+                            (app) => (
+                              <Tooltip key={app}>
+                                <TooltipTrigger asChild>
+                                  <span className="-ml-3 flex size-10 items-center justify-center rounded-full bg-background ring-2 ring-black/10 first:ml-0 dark:ring-white/10">
+                                    <MeetingAppMark
+                                      app={app}
+                                      className="size-5 text-foreground/80"
+                                    />
+                                    <span className="sr-only">{app}</span>
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent>{app}</TooltipContent>
+                              </Tooltip>
+                            )
+                          )}
+                        </span>
+                      </div>
                       <p className="text-2xs leading-relaxed text-muted-foreground">
                         {t("settings.captureHint")}
                       </p>
@@ -1061,7 +1133,7 @@ export function SettingsView({
                           <ModelPanel
                             label={t("settings.aiActiveModel")}
                             settings={draft}
-                            triggerClassName="h-7 rounded-md border border-border/70 bg-background px-2.5 text-xs text-foreground hover:bg-accent"
+                            triggerClassName="h-8 gap-1.5 rounded-full border border-input bg-transparent px-3.5 text-xs hover:bg-accent/60"
                             onSelect={async ({
                               provider,
                               command,
@@ -1095,14 +1167,6 @@ export function SettingsView({
                           />
                         }
                       />
-                      <p className="text-xs text-muted-foreground">
-                        {t(
-                          draft.aiProvider === "acp" ||
-                            /localhost|127\.0\.0\.1/.test(draft.aiBaseUrl ?? "")
-                            ? "settings.aiPrivacyLocal"
-                            : "settings.aiPrivacyCloud"
-                        )}
-                      </p>
 
                       <div className="flex flex-wrap items-center gap-3">
                         <Button
@@ -1142,463 +1206,422 @@ export function SettingsView({
               ) : null}
 
               {tab === "calendar" ? (
-                <Group description={t("settings.calendarHint")}>
-                  <label className="flex items-center justify-between gap-4">
-                    <span>
-                      <span className="block text-sm font-medium">
-                        {t("settings.calendarShow")}
+                <div className="flex w-full flex-col gap-4">
+                  <Group description={t("settings.calendarHint")}>
+                    <label className="flex items-center justify-between gap-4">
+                      <span>
+                        <span className="block text-sm font-medium">
+                          {t("settings.calendarShow")}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {t("settings.calendarShowHint")}
+                        </span>
                       </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {t("settings.calendarShowHint")}
-                      </span>
-                    </span>
-                    <Switch
-                      checked={draft.calendarEnabled}
-                      onCheckedChange={(value) =>
-                        void saveImmediate({ calendarEnabled: value })
-                      }
-                    />
-                  </label>
+                      <Switch
+                        checked={draft.calendarEnabled}
+                        onCheckedChange={(value) =>
+                          void saveImmediate({ calendarEnabled: value })
+                        }
+                      />
+                    </label>
 
-                  {draft.calendarEnabled ? (
-                    <div className="mt-5 space-y-5 border-t border-border/60 pt-5">
-                      <Field>
-                        <FieldLabel htmlFor="calendar-reminder">
-                          {t("settings.calendarReminder")}
-                        </FieldLabel>
-                        <Select
-                          value={String(draft.calendarReminderMinutes ?? 5)}
-                          onValueChange={(value) =>
-                            void saveImmediate({
-                              calendarReminderMinutes: Number(value),
-                            })
-                          }
-                        >
-                          <SelectTrigger
-                            id="calendar-reminder"
-                            className="w-full"
-                          >
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="0">
-                              {t("settings.calendarReminderOff")}
-                            </SelectItem>
-                            <SelectItem value="1">
-                              {t("settings.calendarReminder1")}
-                            </SelectItem>
-                            <SelectItem value="5">
-                              {t("settings.calendarReminder5")}
-                            </SelectItem>
-                            <SelectItem value="15">
-                              {t("settings.calendarReminder15")}
-                            </SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FieldDescription>
-                          {t("settings.calendarReminderHint")}
-                        </FieldDescription>
-                      </Field>
-                      <div className="flex flex-wrap items-center gap-3">
-                        {calendar.data?.state === "granted" ? (
-                          <span className="flex items-center gap-2 text-sm text-success">
-                            <CheckCircle2 className="size-4" strokeWidth={2} />
-                            {t("settings.calendarConnected")}
-                          </span>
-                        ) : calendar.data?.state === "unsupported" ? (
-                          <span className="text-xs text-muted-foreground">
-                            {t("settings.calendarUnsupported")}
-                          </span>
-                        ) : (
-                          <>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={calendarBusy || !calendar.data}
-                              onClick={() => void connectCalendar()}
-                            >
-                              <CalendarDays
-                                className="size-3.5"
-                                strokeWidth={1.75}
-                              />
-                              {calendarBusy
-                                ? t("settings.calendarRequesting")
-                                : t("settings.calendarConnect")}
-                            </Button>
-                            {calendar.data?.state === "denied" ||
-                            calendar.data?.state === "restricted" ? (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => void api.openCalendarSettings()}
-                              >
-                                {t("settings.calendarOpen")}
-                              </Button>
-                            ) : null}
-                          </>
-                        )}
-                      </div>
-
-                      <div className="space-y-2">
-                        <p className="text-sm font-medium">
-                          {t("settings.calendarAccountsTitle")}
-                        </p>
-                        <p className="max-w-[64ch] text-xs leading-relaxed text-muted-foreground">
-                          {t("settings.calendarAccountsHint")}
-                        </p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={calendarBusy}
-                          onClick={() => void api.openInternetAccounts()}
-                        >
-                          <ExternalLink
-                            className="size-3.5"
-                            strokeWidth={1.75}
-                          />
-                          {t("settings.calendarAccounts")}
-                        </Button>
-                        <Button size="sm" variant="ghost" asChild>
-                          <a
-                            href="https://calendar.google.com/calendar/u/0/r/settings"
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={(event) => {
-                              event.preventDefault()
-                              void api.openUrl(
-                                "https://calendar.google.com/calendar/u/0/r/settings"
-                              )
-                            }}
-                          >
-                            <BrandIcon
-                              icon={siGooglecalendar}
-                              className="size-3.5"
-                            />
-                            Google
-                          </a>
-                        </Button>
-                        <Button size="sm" variant="ghost" asChild>
-                          <a
-                            href="https://www.icloud.com/calendar"
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={(event) => {
-                              event.preventDefault()
-                              void api.openUrl(
-                                "https://www.icloud.com/calendar"
-                              )
-                            }}
-                          >
-                            <BrandIcon icon={siIcloud} className="size-3.5" />
-                            iCloud
-                          </a>
-                        </Button>
+                    {calendar.data?.state === "granted" ? (
+                      <div className="mt-3">
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => calendarList.reload()}
+                          className="-ml-2 text-destructive hover:text-destructive"
+                          onClick={() =>
+                            void saveImmediate({
+                              calendarEnabled: false,
+                              calendarIds: [],
+                            })
+                          }
                         >
-                          <RefreshCcw className="size-3.5" strokeWidth={1.75} />
-                          {t("settings.aiModelRefresh")}
+                          {t("settings.calendarRemove")}
                         </Button>
                       </div>
-
-                      {(
-                        [
-                          {
-                            id: "local",
-                            title: t("settings.calendarLocal"),
-                            hint: t("settings.calendarLocalHint"),
-                            icon: (
-                              <Computer
-                                className="size-3.5"
-                                strokeWidth={1.75}
-                              />
-                            ),
-                            matches: (entry: CalendarInfo) =>
-                              entry.sourceType === "local" ||
-                              entry.sourceType === "mobileme" ||
-                              entry.sourceType === "birthdays" ||
-                              entry.sourceType === "subscribed",
-                          },
-                          {
-                            id: "accounts",
-                            title: t("settings.calendarSources"),
-                            hint: t("settings.calendarSourcesHint"),
-                            icon: (
-                              <Cloud className="size-3.5" strokeWidth={1.75} />
-                            ),
-                            matches: (entry: CalendarInfo) =>
-                              entry.sourceType === "caldav" ||
-                              entry.sourceType === "exchange",
-                          },
-                        ] as const
-                      ).map((group) => {
-                        const entries = (calendarList.data ?? []).filter(
-                          group.matches
-                        )
-                        return (
-                          <div
-                            key={group.id}
-                            className="space-y-2 border-t border-border/60 pt-5"
+                    ) : null}
+                    {draft.calendarEnabled ? (
+                      <div className="mt-5 space-y-5 border-t border-border/60 pt-5">
+                        <Field>
+                          <FieldLabel htmlFor="calendar-reminder">
+                            {t("settings.calendarReminder")}
+                          </FieldLabel>
+                          <Select
+                            value={String(draft.calendarReminderMinutes ?? 5)}
+                            onValueChange={(value) =>
+                              void saveImmediate({
+                                calendarReminderMinutes: Number(value),
+                              })
+                            }
                           >
-                            <p className="flex items-center gap-2 text-sm font-medium">
-                              {group.icon}
-                              {group.title}
-                            </p>
-                            <p className="max-w-[64ch] text-xs leading-relaxed text-muted-foreground">
-                              {group.hint}
-                            </p>
-                            {entries.length === 0 ? (
-                              <p className="text-xs text-muted-foreground">
-                                {t("settings.calendarNoSources")}
-                              </p>
-                            ) : (
-                              <ul className="divide-y divide-border/60">
-                                {entries.map((entry) => (
-                                  <li key={entry.id}>
-                                    <label className="flex items-center gap-3 py-2.5">
-                                      <Checkbox
-                                        checked={selectedCalendarIds.includes(
-                                          entry.id
-                                        )}
-                                        aria-label={`${entry.title} ${entry.source}`}
-                                        onCheckedChange={(value) =>
-                                          void saveImmediate({
-                                            calendarIds: value
-                                              ? [
-                                                  ...selectedCalendarIds,
-                                                  entry.id,
-                                                ]
-                                              : selectedCalendarIds.filter(
-                                                  (id) => id !== entry.id
-                                                ),
-                                          })
-                                        }
-                                      />
-                                      <CalendarSourceMark
-                                        source={entry.source}
-                                        sourceType={entry.sourceType}
-                                        className="size-3.5 shrink-0 text-muted-foreground"
-                                      />
-                                      <span className="min-w-0 flex-1 truncate text-sm">
-                                        {entry.title}
-                                      </span>
-                                      <span className="shrink-0 text-2xs text-muted-foreground">
-                                        {entry.source}
-                                      </span>
-                                    </label>
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                          </div>
-                        )
-                      })}
-                    </div>
-                  ) : (
-                    <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-                      {t("settings.calendarOffHint")}
-                    </p>
-                  )}
-                </Group>
-              ) : null}
-
-              {tab === "templates" ? (
-                <Group
-                  title={t("settings.recipes")}
-                  description={t("settings.recipesHint")}
-                  action={
-                    <Button size="sm" variant="outline" onClick={openNewRecipe}>
-                      <Plus className="size-3.5" strokeWidth={1.75} />
-                      {t("settings.recipeAdd")}
-                    </Button>
-                  }
-                >
-                  <div className="mb-5">
-                    <Field>
-                      <FieldLabel htmlFor="default-template">
-                        {t("settings.defaultTemplate")}
-                      </FieldLabel>
-                      <Select
-                        value={draft.defaultRecipe || "standard"}
-                        onValueChange={(value) =>
-                          setDraft({ ...draft, defaultRecipe: value })
-                        }
-                      >
-                        <SelectTrigger
-                          id="default-template"
-                          className="w-full max-w-xs"
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {favoriteFirst(recipeList.data ?? []).map(
-                            (recipe) => (
-                              <SelectItem key={recipe.id} value={recipe.id}>
-                                {recipe.name}
+                            <SelectTrigger
+                              id="calendar-reminder"
+                              className="w-full"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="0">
+                                {t("settings.calendarReminderOff")}
                               </SelectItem>
-                            )
-                          )}
-                        </SelectContent>
-                      </Select>
-                      <FieldDescription>
-                        {t("settings.defaultTemplateHint")}
-                      </FieldDescription>
-                    </Field>
-                  </div>
-                  {draft.recipes.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">
-                      {t("settings.recipeEmpty")}
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-border/60">
-                      {draft.recipes.map((recipe) => (
-                        <li
-                          key={recipe.id}
-                          className="flex flex-wrap items-start justify-between gap-3 py-3.5 first:pt-0 last:pb-0"
-                        >
-                          <div className="min-w-0 space-y-0.5">
-                            <p className="text-sm font-medium">{recipe.name}</p>
-                            <p className="max-w-[64ch] text-xs leading-relaxed text-muted-foreground">
-                              {recipe.instructions}
-                            </p>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              aria-label={t("settings.recipeFavorite")}
-                              onClick={async () => {
-                                const favs = draft.favoriteRecipes ?? []
-                                const next = !favs.includes(recipe.id)
-                                const all = await api.setRecipeFavorite(
-                                  recipe.id,
-                                  next
-                                )
-                                recipeList.setData(all)
-                                setDraft({
-                                  ...draft,
-                                  favoriteRecipes: next
-                                    ? [...favs, recipe.id]
-                                    : favs.filter((id) => id !== recipe.id),
-                                })
-                              }}
-                            >
-                              <Star
-                                className={
-                                  (draft.favoriteRecipes ?? []).includes(
-                                    recipe.id
-                                  )
-                                    ? "size-3.5 fill-current"
-                                    : "size-3.5"
-                                }
-                                strokeWidth={1.75}
+                              <SelectItem value="1">
+                                {t("settings.calendarReminder1")}
+                              </SelectItem>
+                              <SelectItem value="5">
+                                {t("settings.calendarReminder5")}
+                              </SelectItem>
+                              <SelectItem value="15">
+                                {t("settings.calendarReminder15")}
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <FieldDescription>
+                            {t("settings.calendarReminderHint")}
+                          </FieldDescription>
+                        </Field>
+                        <div className="flex flex-wrap items-center gap-3">
+                          {calendar.data?.state === "granted" ? (
+                            <span className="flex items-center gap-2 text-sm text-success">
+                              <CheckCircle2
+                                className="size-4"
+                                strokeWidth={2}
                               />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              aria-label={t("settings.recipeEdit")}
-                              onClick={() => {
-                                setRecipeDraft(recipe)
-                                setRecipeOpen(true)
+                              {t("settings.calendarConnected")}
+                            </span>
+                          ) : calendar.data?.state === "unsupported" ? (
+                            <span className="text-xs text-muted-foreground">
+                              {t("settings.calendarUnsupported")}
+                            </span>
+                          ) : (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={calendarBusy || !calendar.data}
+                                onClick={() => void connectCalendar()}
+                              >
+                                <CalendarDays
+                                  className="size-3.5"
+                                  strokeWidth={1.75}
+                                />
+                                {calendarBusy
+                                  ? t("settings.calendarRequesting")
+                                  : t("settings.calendarConnect")}
+                              </Button>
+                              {calendar.data?.state === "denied" ||
+                              calendar.data?.state === "restricted" ? (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() =>
+                                    void api.openCalendarSettings()
+                                  }
+                                >
+                                  {t("settings.calendarOpen")}
+                                </Button>
+                              ) : null}
+                            </>
+                          )}
+                        </div>
+
+                        <div className="space-y-2">
+                          <p className="text-sm font-medium">
+                            {t("settings.calendarAccountsTitle")}
+                          </p>
+                          <p className="max-w-[64ch] text-xs leading-relaxed text-muted-foreground">
+                            {t("settings.calendarAccountsHint")}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={calendarBusy}
+                            onClick={() => void api.openInternetAccounts()}
+                          >
+                            <ExternalLink
+                              className="size-3.5"
+                              strokeWidth={1.75}
+                            />
+                            {t("settings.calendarAccounts")}
+                          </Button>
+                          <Button size="sm" variant="ghost" asChild>
+                            <a
+                              href="https://calendar.google.com/calendar/u/0/r/settings"
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(event) => {
+                                event.preventDefault()
+                                void api.openUrl(
+                                  "https://calendar.google.com/calendar/u/0/r/settings"
+                                )
                               }}
                             >
-                              <Pencil className="size-3.5" strokeWidth={1.75} />
-                            </Button>
+                              <BrandIcon
+                                icon={siGooglecalendar}
+                                className="size-3.5"
+                              />
+                              Google
+                            </a>
+                          </Button>
+                          <Button size="sm" variant="ghost" asChild>
+                            <a
+                              href="https://www.icloud.com/calendar"
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(event) => {
+                                event.preventDefault()
+                                void api.openUrl(
+                                  "https://www.icloud.com/calendar"
+                                )
+                              }}
+                            >
+                              <BrandIcon icon={siIcloud} className="size-3.5" />
+                              iCloud
+                            </a>
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => calendarList.reload()}
+                          >
+                            <RefreshCcw
+                              className="size-3.5"
+                              strokeWidth={1.75}
+                            />
+                            {t("settings.aiModelRefresh")}
+                          </Button>
+                        </div>
+
+                        {(
+                          [
+                            {
+                              id: "local",
+                              title: t("settings.calendarLocal"),
+                              hint: t("settings.calendarLocalHint"),
+                              icon: (
+                                <Computer
+                                  className="size-3.5"
+                                  strokeWidth={1.75}
+                                />
+                              ),
+                              matches: (entry: CalendarInfo) =>
+                                entry.sourceType === "local" ||
+                                entry.sourceType === "mobileme" ||
+                                entry.sourceType === "birthdays" ||
+                                entry.sourceType === "subscribed",
+                            },
+                            {
+                              id: "accounts",
+                              title: t("settings.calendarSources"),
+                              hint: t("settings.calendarSourcesHint"),
+                              icon: (
+                                <Cloud
+                                  className="size-3.5"
+                                  strokeWidth={1.75}
+                                />
+                              ),
+                              matches: (entry: CalendarInfo) =>
+                                entry.sourceType === "caldav" ||
+                                entry.sourceType === "exchange",
+                            },
+                          ] as const
+                        ).map((group) => {
+                          const entries = (calendarList.data ?? []).filter(
+                            group.matches
+                          )
+                          return (
+                            <div
+                              key={group.id}
+                              className="space-y-2 border-t border-border/60 pt-5"
+                            >
+                              <p className="flex items-center gap-2 text-sm font-medium">
+                                {group.icon}
+                                {group.title}
+                              </p>
+                              <p className="max-w-[64ch] text-xs leading-relaxed text-muted-foreground">
+                                {group.hint}
+                              </p>
+                              {entries.length === 0 ? (
+                                <p className="text-xs text-muted-foreground">
+                                  {t("settings.calendarNoSources")}
+                                </p>
+                              ) : (
+                                <ul className="divide-y divide-border/60">
+                                  {entries.map((entry) => (
+                                    <li key={entry.id}>
+                                      <label className="flex items-center gap-3 py-2.5">
+                                        <Checkbox
+                                          checked={selectedCalendarIds.includes(
+                                            entry.id
+                                          )}
+                                          aria-label={`${entry.title} ${entry.source}`}
+                                          onCheckedChange={(value) =>
+                                            void saveImmediate({
+                                              calendarIds: value
+                                                ? [
+                                                    ...selectedCalendarIds,
+                                                    entry.id,
+                                                  ]
+                                                : selectedCalendarIds.filter(
+                                                    (id) => id !== entry.id
+                                                  ),
+                                            })
+                                          }
+                                        />
+                                        <CalendarSourceMark
+                                          source={entry.source}
+                                          sourceType={entry.sourceType}
+                                          className="size-3.5 shrink-0 text-muted-foreground"
+                                        />
+                                        <span className="min-w-0 flex-1 truncate text-sm">
+                                          {entry.title}
+                                        </span>
+                                        <span className="shrink-0 text-2xs text-muted-foreground">
+                                          {entry.source}
+                                        </span>
+                                      </label>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    ) : (
+                      <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+                        {t("settings.calendarOffHint")}
+                      </p>
+                    )}
+                  </Group>
+                  <Group
+                    title={t("settings.icsTitle")}
+                    description={t("settings.icsHint")}
+                  >
+                    {(draft.icsCalendars ?? []).length === 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        {t("settings.icsEmpty")}
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-border/60">
+                        {(draft.icsCalendars ?? []).map((cal) => (
+                          <li
+                            key={cal.id}
+                            className="flex items-center gap-3 py-3"
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium">
+                                {cal.name}
+                              </span>
+                              {icsErrors.get(cal.id) ? (
+                                <span className="block text-xs text-destructive">
+                                  {icsErrors.get(cal.id)}
+                                </span>
+                              ) : null}
+                            </span>
                             <Button
-                              size="sm"
+                              size="icon-sm"
                               variant="ghost"
-                              aria-label={t("settings.recipeDelete")}
-                              onClick={() => void removeRecipe(recipe.id)}
+                              aria-label={t("settings.icsRemove")}
+                              onClick={() => void removeICS(cal.id)}
                             >
                               <Trash2 className="size-3.5" strokeWidth={1.75} />
                             </Button>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-
-                  {builtinRecipes.length > 0 ? (
-                    <div className="mt-5 border-t border-border/60 pt-4">
-                      <p className="text-xs font-medium">
-                        {t("settings.recipesExamples")}
-                      </p>
-                      <ul className="mt-2 divide-y divide-border/60">
-                        {builtinRecipes.map((recipe) => (
-                          <li
-                            key={recipe.id}
-                            className="flex flex-wrap items-start justify-between gap-3 py-3"
-                          >
-                            <div className="min-w-0 space-y-0.5">
-                              <p className="text-sm font-medium">
-                                {recipe.name}
-                              </p>
-                              <p className="max-w-[64ch] text-xs leading-relaxed text-muted-foreground">
-                                {recipe.instructions}
-                              </p>
-                            </div>
-                            <div className="flex shrink-0 items-center gap-1">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                aria-label={t("settings.recipeFavorite")}
-                                onClick={async () => {
-                                  const favs = draft.favoriteRecipes ?? []
-                                  const next = !favs.includes(recipe.id)
-                                  const all = await api.setRecipeFavorite(
-                                    recipe.id,
-                                    next
-                                  )
-                                  recipeList.setData(all)
-                                  setDraft({
-                                    ...draft,
-                                    favoriteRecipes: next
-                                      ? [...favs, recipe.id]
-                                      : favs.filter((id) => id !== recipe.id),
-                                  })
-                                }}
-                              >
-                                <Star
-                                  className={
-                                    (draft.favoriteRecipes ?? []).includes(
-                                      recipe.id
-                                    )
-                                      ? "size-3.5 fill-current"
-                                      : "size-3.5"
-                                  }
-                                  strokeWidth={1.75}
-                                />
-                              </Button>
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="shrink-0"
-                                onClick={() => {
-                                  setRecipeDraft({
-                                    id: recipe.id,
-                                    name: recipe.name,
-                                    instructions: recipe.instructions,
-                                    builtin: false,
-                                  })
-                                  setRecipeOpen(true)
-                                }}
-                              >
-                                {t("settings.recipeEdit")}
-                              </Button>
-                            </div>
                           </li>
                         ))}
                       </ul>
+                    )}
+                    <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
+                      <Input
+                        value={icsName}
+                        onChange={(event) => setIcsName(event.target.value)}
+                        placeholder={t("settings.icsName")}
+                        aria-label={t("settings.icsName")}
+                      />
+                      <Input
+                        type="password"
+                        value={icsURL}
+                        onChange={(event) => setIcsURL(event.target.value)}
+                        placeholder={t("settings.icsLink")}
+                        aria-label={t("settings.icsLink")}
+                        autoComplete="off"
+                        className="font-mono text-xs"
+                      />
+                      <Button
+                        size="sm"
+                        disabled={icsBusy || !icsName.trim() || !icsURL.trim()}
+                        onClick={() => void addICS()}
+                      >
+                        <Plus className="size-3.5" strokeWidth={1.75} />
+                        {t("settings.icsAdd")}
+                      </Button>
                     </div>
-                  ) : null}
-                </Group>
+                  </Group>
+                </div>
               ) : null}
+
+              {tab === "templates" ? (
+                <SettingsRecipesTab
+                  draft={draft}
+                  onDraft={setDraft}
+                  onPersist={persist}
+                  onSave={onSave}
+                  onError={setError}
+                  recipes={recipeList.data ?? []}
+                  onRecipes={(all) => recipeList.setData(all)}
+                />
+              ) : null}
+              {tab === "speakers" ? (
+                <div className="flex w-full flex-col gap-4">
+                  <Group
+                    title={t("settings.tabSpeakers")}
+                    description={t("settings.speakersHint")}
+                  >
+                    {(enrolled.data ?? []).length === 0 ? (
+                      <p className="text-sm text-muted-foreground">
+                        {t("settings.speakersEmpty")}
+                      </p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {(enrolled.data ?? []).map((name) => (
+                          <li
+                            key={name}
+                            className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/40 px-4 py-3"
+                          >
+                            <span className="text-sm font-medium">{name}</span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={t("settings.speakerForget", { name })}
+                              title={t("settings.speakerForget", { name })}
+                              onClick={async () => {
+                                try {
+                                  await api.deleteEnrolledSpeaker(name)
+                                  enrolled.reload()
+                                  toast.success(
+                                    t("settings.speakerForgot", { name })
+                                  )
+                                } catch (failure) {
+                                  toast.error(String(failure))
+                                }
+                              }}
+                            >
+                              <Trash2 className="size-4" strokeWidth={1.75} />
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </Group>
+                </div>
+              ) : null}
+
+              {tab === "analytics" ? <AnalyticsTab /> : null}
 
               {tab === "backup" ? (
                 <div className="flex w-full flex-col gap-4">
@@ -2092,6 +2115,13 @@ export function SettingsView({
                         <FileDown className="size-3.5" strokeWidth={1.75} />
                         {t("settings.exportAll")}
                       </Button>
+                    </div>
+                  </Group>
+                  <Group
+                    title={t("settings.importAllTitle")}
+                    description={t("settings.importAllNote")}
+                  >
+                    <div className="flex flex-wrap items-center gap-3">
                       <Button
                         size="sm"
                         variant="outline"
@@ -2100,7 +2130,7 @@ export function SettingsView({
                             Title: t("settings.importAllTitle"),
                             Filters: [
                               {
-                                DisplayName: "Muesli export",
+                                DisplayName: "Oatara export",
                                 Pattern: "*.zip",
                               },
                             ],
@@ -2135,9 +2165,6 @@ export function SettingsView({
                         {t("settings.importAll")}
                       </Button>
                     </div>
-                    <p className="mt-3 text-2xs leading-relaxed text-muted-foreground">
-                      {t("settings.importAllNote")}
-                    </p>
                   </Group>
                 </div>
               ) : null}
@@ -2148,7 +2175,7 @@ export function SettingsView({
                     title={t("settings.theme")}
                     description={t("settings.themeHint")}
                   >
-                    <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted/40 p-1">
+                    <div className="grid grid-cols-3 gap-1 rounded-full bg-muted/40 p-1">
                       {themeOptions.map((option) => {
                         const Icon = option.icon
                         const active = theme === option.value
@@ -2159,7 +2186,7 @@ export function SettingsView({
                             aria-pressed={active}
                             onClick={() => setTheme(option.value)}
                             className={cn(
-                              "flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors",
+                              "flex h-9 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors",
                               active
                                 ? "bg-primary text-primary-foreground shadow-sm"
                                 : "text-muted-foreground hover:text-foreground"
@@ -2191,7 +2218,7 @@ export function SettingsView({
                                 void saveImmediate({ accent: option.id })
                               }
                               className={cn(
-                                "flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-colors",
+                                "flex items-center gap-2 rounded-full border px-2.5 py-1.5 text-xs transition-colors",
                                 active
                                   ? "border-primary/50 bg-primary/10"
                                   : "border-border/70 hover:bg-muted/25"
@@ -2216,7 +2243,7 @@ export function SettingsView({
                   >
                     <Field>
                       <FieldLabel>{t("settings.textSize")}</FieldLabel>
-                      <div className="grid grid-cols-4 gap-1 rounded-lg bg-muted/40 p-1">
+                      <div className="grid grid-cols-4 gap-1 rounded-full bg-muted/40 p-1">
                         {fontSizes.map((option) => {
                           const active = draft.fontSize === option.id
                           return (
@@ -2228,7 +2255,7 @@ export function SettingsView({
                                 void saveImmediate({ fontSize: option.id })
                               }
                               className={cn(
-                                "h-8 rounded-md text-xs font-medium transition-colors",
+                                "h-8 rounded-full text-xs font-medium transition-colors",
                                 active
                                   ? "bg-primary text-primary-foreground shadow-sm"
                                   : "text-muted-foreground hover:text-foreground"
@@ -2263,7 +2290,7 @@ export function SettingsView({
                     title={t("settings.chatLayout")}
                     description={t("settings.chatLayoutHint")}
                   >
-                    <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted/40 p-1">
+                    <div className="grid grid-cols-2 gap-1 rounded-full bg-muted/40 p-1">
                       {[
                         {
                           id: "narrow" as const,
@@ -2288,7 +2315,7 @@ export function SettingsView({
                               void saveImmediate({ chatWidth: option.id })
                             }
                             className={cn(
-                              "flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors",
+                              "flex h-9 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors",
                               active
                                 ? "bg-primary text-primary-foreground shadow-sm"
                                 : "text-muted-foreground hover:text-foreground"
@@ -2365,7 +2392,7 @@ export function SettingsView({
                   >
                     <div className="flex flex-col gap-4">
                       <div className="flex flex-col items-start gap-2 text-left">
-                        <MuesliMark className="size-14" />
+                        <OataraMark className="size-14" />
                         <p className="font-serif text-2xl leading-none">
                           {t("app.name")}
                         </p>
@@ -2542,139 +2569,8 @@ export function SettingsView({
               </AlertDialogFooter>
             </AlertDialogContent>
           </AlertDialog>
-
-          <Dialog open={recipeOpen} onOpenChange={setRecipeOpen}>
-            <DialogContent className="sm:max-w-md">
-              <DialogHeader>
-                <DialogTitle>
-                  {recipeDraft.id
-                    ? t("settings.recipeEdit")
-                    : t("settings.recipeAdd")}
-                </DialogTitle>
-                <DialogDescription>
-                  {t("settings.recipeDialogHint")}
-                </DialogDescription>
-              </DialogHeader>
-              <div className="space-y-4">
-                <Field>
-                  <FieldLabel htmlFor="recipe-name">
-                    {t("settings.recipeName")}
-                  </FieldLabel>
-                  <Input
-                    id="recipe-name"
-                    value={recipeDraft.name}
-                    placeholder={t("settings.recipeNamePlaceholder")}
-                    onChange={(event) =>
-                      setRecipeDraft({
-                        ...recipeDraft,
-                        name: event.target.value,
-                      })
-                    }
-                  />
-                </Field>
-                <div className="flex flex-wrap gap-1">
-                  {RECIPE_EMOJIS.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      aria-label={emoji}
-                      className="rounded-md px-1.5 py-1 text-base hover:bg-accent"
-                      onClick={() =>
-                        setRecipeDraft({
-                          ...recipeDraft,
-                          name: recipeDraft.name.trim()
-                            ? `${emoji} ${recipeDraft.name.trim()}`
-                            : emoji,
-                        })
-                      }
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-                <Field>
-                  <FieldLabel htmlFor="recipe-instructions">
-                    {t("settings.recipeInstructions")}
-                  </FieldLabel>
-                  <Textarea
-                    id="recipe-instructions"
-                    value={recipeDraft.instructions}
-                    rows={4}
-                    placeholder={t("settings.recipeInstructionsPlaceholder")}
-                    onChange={(event) =>
-                      setRecipeDraft({
-                        ...recipeDraft,
-                        instructions: event.target.value,
-                      })
-                    }
-                  />
-                </Field>
-              </div>
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setRecipeOpen(false)}>
-                  {t("common.cancel")}
-                </Button>
-                <Button
-                  disabled={
-                    recipeBusy ||
-                    recipeDraft.name.trim().length === 0 ||
-                    recipeDraft.instructions.trim().length === 0
-                  }
-                  onClick={() => void saveRecipe()}
-                >
-                  {t("settings.recipeSave")}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
         </div>
       </div>
     </div>
-  )
-}
-
-function Group({
-  title,
-  description,
-  action,
-  children,
-  className,
-  icon,
-}: {
-  title?: string
-  description?: string
-  action?: ReactNode
-  children: ReactNode
-  className?: string
-  icon?: ReactNode
-}) {
-  const hasHeader = Boolean(title || description || action)
-  return (
-    <section
-      className={cn(
-        "w-full rounded-xl border border-border/70 bg-card/30",
-        className
-      )}
-    >
-      {hasHeader ? (
-        <div className="flex items-start justify-between gap-3 px-5 pt-5">
-          <div className="space-y-1">
-            {title ? (
-              <h2 className="flex items-center gap-2 text-sm font-medium tracking-tight">
-                {icon}
-                {title}
-              </h2>
-            ) : null}
-            {description ? (
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {description}
-              </p>
-            ) : null}
-          </div>
-          {action}
-        </div>
-      ) : null}
-      <div className={hasHeader ? "px-5 pt-4 pb-5" : "p-5"}>{children}</div>
-    </section>
   )
 }

@@ -11,6 +11,7 @@ type TrashedItem struct {
 	Kind      string `json:"kind"`
 	Title     string `json:"title"`
 	DeletedAt string `json:"deletedAt"`
+	Snippet   string `json:"snippet"`
 }
 
 const trashRetention = 30 * 24 * time.Hour
@@ -40,7 +41,8 @@ func (s *Store) RestoreNote(id string) error {
 }
 
 // ListTrash returns trashed meetings and notes, newest first.
-func (s *Store) ListTrash() ([]TrashedItem, error) {
+// A query filters on deep contents and fills the snippet field.
+func (s *Store) ListTrash(query string) ([]TrashedItem, error) {
 	out := []TrashedItem{}
 	rows, err := s.db.Query(`
 		SELECT id, 'meeting', title, deleted_at FROM meetings
@@ -66,7 +68,65 @@ func (s *Store) ListTrash() ([]TrashedItem, error) {
 		}
 		out = append(out, item)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	terms := searchTerms(query)
+	if len(terms) == 0 {
+		return out, nil
+	}
+	filtered := make([]TrashedItem, 0, len(out))
+	for _, item := range out {
+		snippet, matched := s.trashSnippet(item, terms)
+		if matched {
+			item.Snippet = snippet
+			filtered = append(filtered, item)
+		}
+	}
+	return filtered, nil
+}
+
+func (s *Store) trashSnippet(item TrashedItem, terms []string) (string, bool) {
+	if item.Kind == "note" {
+		var body sql.NullString
+		_ = s.db.QueryRow("SELECT body FROM notes WHERE id = ?", item.ID).Scan(&body)
+		text := item.Title + " " + body.String
+		if !containsAllTermsFold(text, terms) {
+			return "", false
+		}
+		snippet := snippetWindow(body.String, terms)
+		if snippet == "" {
+			snippet = snippetWindow(item.Title, terms)
+		}
+		return snippet, true
+	}
+	haystack := item.Title + " " + s.meetingSearchText(item.ID)
+	if !containsAllTermsFold(haystack, terms) {
+		return "", false
+	}
+	return s.meetingSnippet(item.ID, terms), true
+}
+
+func (s *Store) meetingSearchText(id string) string {
+	var title, summary, enhanced, notes sql.NullString
+	_ = s.db.QueryRow(
+		"SELECT title, summary, enhanced_summary, user_notes FROM meetings WHERE id = ?", id,
+	).Scan(&title, &summary, &enhanced, &notes)
+	text := title.String + " " + summary.String + " " + enhanced.String + " " + notes.String
+	rows, err := s.db.Query(
+		"SELECT COALESCE(GROUP_CONCAT(text, ' '), '') FROM segments WHERE meeting_id = ?", id,
+	)
+	if err != nil {
+		return text
+	}
+	defer rows.Close()
+	if rows.Next() {
+		var joined string
+		if err := rows.Scan(&joined); err == nil {
+			text += " " + joined
+		}
+	}
+	return text
 }
 
 // PurgeTrashOlder removes trash older than the retention window and

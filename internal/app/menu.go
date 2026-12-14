@@ -18,7 +18,7 @@ func SetupTray(wailsApp *application.App, icon []byte, templateIcon []byte, reco
 	} else if len(icon) > 0 {
 		tray.SetIcon(icon)
 	}
-	tray.SetTooltip("Muesli")
+	tray.SetTooltip("Oatara")
 	tray.SetMenu(TrayMenu(recording != nil && recording(), onCommand))
 	return tray
 }

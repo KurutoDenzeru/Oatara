@@ -49,7 +49,7 @@ func InstallFamily(family Family, modelsRoot string, onProgress func(downloaded,
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", "muesli/0.1")
+	req.Header.Set("User-Agent", "oatara/0.1")
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err

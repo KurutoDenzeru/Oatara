@@ -14,7 +14,7 @@
 
 ## Project overview
 
-Muesli is a local-first meeting notes app for macOS, Windows, and Linux.
+Oatara is a local-first meeting notes app for macOS, Windows, and Linux.
 A Go shell (Wails v3) hosts a React frontend in the system webview.
 Audio stays on-device: mic plus system capture, local ASR, local AI notes.
 Repo root is the single Wails project per https://wails.io/guides/dev/project-structure/:
@@ -28,8 +28,8 @@ Status and gaps live in `docs/granola-scorecard.md`.
 - Install deps: `bun install`
 - Build whisper.cpp libraries (once, then per shell): `source ./scripts/build-whisper.sh`
 - Dev app with hot reload: `wails3 dev`
-- Build binary: `wails3 build` (writes `bin/muesli`)
-- Package app: `wails3 package` (writes `bin/muesli.app`, installer, Linux packages)
+- Build binary: `wails3 build` (writes `bin/oatara`)
+- Package app: `wails3 package` (writes `bin/oatara.app`, installer, Linux packages)
 
 ---
 
@@ -65,7 +65,7 @@ source ./scripts/build-whisper.sh && go test .   # Go suite, 127 tests
 source ./scripts/build-whisper.sh && go vet .    # Go vet
 ```
 
-Hardware tests skip unless env-gated: mic capture, ScreenCaptureKit system audio (`MUESLI_TEST_SYSAUDIO=1`), real sherpa/GGML models (`MUESLI_TEST_SHERPA_MODEL_DIR`, `MUESLI_TEST_GGML_MODEL`), full record-stop pipeline (`MUESLI_TEST_PIPELINE=1`).
+Hardware tests skip unless env-gated: mic capture, ScreenCaptureKit system audio (`OATARA_TEST_SYSAUDIO=1`), real sherpa/GGML models (`OATARA_TEST_SHERPA_MODEL_DIR`, `OATARA_TEST_GGML_MODEL`), full record-stop pipeline (`OATARA_TEST_PIPELINE=1`).
 
 Add or update tests for the code you change. A test that only echoes the implementation proves nothing.
 

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -13,6 +13,10 @@ const mocks = vi.hoisted(() => ({
   modelProgress: vi.fn(),
   modelDone: vi.fn(),
   asrMarket: vi.fn(async () => []),
+  testAsr: vi.fn(),
+  testAi: vi.fn(),
+  toastSuccess: vi.fn(),
+  toastError: vi.fn(),
   refreshAsrMarket: vi.fn(async () => []),
   downloadedMarketModels: vi.fn(async () => []),
   downloadMarketModel: vi.fn(async () => []),
@@ -35,14 +39,20 @@ vi.mock("@/lib/api", () => ({
     calendarStatus: vi.fn(async () => ({ state: "granted" })),
     requestCalendarAccess: vi.fn(async () => ({ state: "granted" })),
     openCalendarSettings: vi.fn(async () => {}),
-    testNotification: vi.fn(async () => {}),
-    requestNotificationPermission: vi.fn(async () => {}),
-    openNotificationSettings: vi.fn(async () => {}),
-    notificationStatus: vi.fn(async () => 0),
+    testAi: mocks.testAi,
+    testAsr: mocks.testAsr,
   },
   events: {
     modelProgress: mocks.modelProgress,
     modelDone: mocks.modelDone,
+  },
+}))
+
+vi.mock("sonner", () => ({
+  toast: {
+    success: mocks.toastSuccess,
+    error: mocks.toastError,
+    loading: vi.fn(() => 1),
   },
 }))
 
@@ -72,6 +82,7 @@ const SETTINGS: Settings = {
   recordMic: true,
   recordSystem: true,
   micDevice: null,
+  autoRecord: false,
   consentSeen: false,
   onboarded: false,
   liveTranscript: true,
@@ -89,19 +100,19 @@ const SETTINGS: Settings = {
     webdavUrl: "",
     webdavUsername: "",
     webdavPassword: "",
-    webdavPath: "muesli",
+    webdavPath: "oatara",
     s3Endpoint: "https://s3.amazonaws.com",
     s3Region: "us-east-1",
     s3Bucket: "",
     s3AccessKey: "",
     s3Secret: "",
-    s3Prefix: "muesli",
+    s3Prefix: "oatara",
     s3PathStyle: false,
     githubOwner: "",
     githubRepo: "",
     githubBranch: "main",
     githubToken: "",
-    githubPath: "muesli/backups",
+    githubPath: "oatara/backups",
     lastBackupAt: null,
     lastBackupDetail: null,
     schedule: "manual",
@@ -109,6 +120,28 @@ const SETTINGS: Settings = {
   recipes: [],
   calendarEnabled: true,
   calendarIds: null,
+}
+
+class FakeRecorder {
+  mimeType = "audio/webm"
+  private listeners = new Map<string, () => void>()
+  addEventListener(type: string, listener: () => void) {
+    this.listeners.set(type, listener)
+  }
+  start() {}
+  stop() {
+    this.listeners.get("stop")?.()
+  }
+}
+
+class FakeAudioContext {
+  async decodeAudioData() {
+    return {
+      sampleRate: 16000,
+      getChannelData: () => new Float32Array(1600),
+    }
+  }
+  async close() {}
 }
 
 function setup() {
@@ -121,7 +154,18 @@ function setup() {
 
 async function advance(step: number) {
   for (let index = 0; index < step; index += 1) {
-    await userEvent.click(screen.getByRole("button", { name: "Continue" }))
+    const cont = screen.getByRole("button", { name: "Continue" })
+    if ((cont as HTMLButtonElement).disabled) {
+      await userEvent.click(screen.getByRole("button", { name: "Test" }))
+      await waitFor(
+        () =>
+          expect(
+            screen.getByRole("button", { name: "Continue" })
+          ).toBeEnabled(),
+        { timeout: 8000 }
+      )
+    }
+    await userEvent.click(cont)
   }
 }
 
@@ -148,6 +192,18 @@ describe("Onboarding", () => {
     mocks.microphones.mockResolvedValue(["MacBook Pro Mic"])
     mocks.modelProgress.mockResolvedValue(() => {})
     mocks.modelDone.mockResolvedValue(() => {})
+    vi.stubGlobal("MediaRecorder", FakeRecorder)
+    vi.stubGlobal("AudioContext", FakeAudioContext)
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: async () => ({
+          getTracks: () => [{ stop: () => {} }],
+        }),
+      },
+    })
+    mocks.testAsr.mockResolvedValue("hello launch")
+    mocks.testAi.mockResolvedValue("OK")
   })
 
   it("starts on the welcome step and advances", async () => {
@@ -163,7 +219,7 @@ describe("Onboarding", () => {
     await advance(5)
 
     const finish = screen.getByRole("button", {
-      name: "Start using Muesli",
+      name: "Start using Oatara",
     })
     expect(finish).toBeDisabled()
 
@@ -178,13 +234,44 @@ describe("Onboarding", () => {
     expect(onDone).toHaveBeenCalledWith(
       expect.objectContaining({ onboarded: true, consentSeen: true })
     )
-  })
+  }, 15000)
 
   it("finishes setup from the skip control", async () => {
     const { onDone } = setup()
-    await userEvent.click(screen.getByRole("button", { name: "Skip setup" }))
+    await userEvent.click(screen.getByRole("button", { name: "Skip" }))
     expect(onDone).toHaveBeenCalledWith(
       expect.objectContaining({ onboarded: true })
     )
   })
+  it("tests the speech model and the AI provider from the footer", async () => {
+    setup()
+    await advance(2)
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled()
+    await userEvent.click(screen.getByRole("button", { name: "Test" }))
+    await waitFor(
+      () =>
+        expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled(),
+      { timeout: 8000 }
+    )
+    expect(mocks.testAsr).toHaveBeenCalledWith(
+      expect.objectContaining({ meetingLanguage: "en" }),
+      expect.any(String)
+    )
+    const wav = mocks.testAsr.mock.calls[0][1] as string
+    expect(wav.length).toBeGreaterThan(100)
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Answered", {
+      description: "hello launch",
+    })
+
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }))
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled()
+    await userEvent.click(screen.getByRole("button", { name: "Test" }))
+    expect(mocks.testAi).toHaveBeenCalled()
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Answered", {
+      description: "OK",
+    })
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled()
+    )
+  }, 15000)
 })

@@ -14,11 +14,11 @@ import (
 // Run locally with:
 //
 //	source scripts/build-whisper.sh
-//	MUESLI_TEST_GGML_MODEL=/path/to/ggml-tiny.en.bin go test -run TestTranscribeGgmlRealModel .
+//	OATARA_TEST_GGML_MODEL=/path/to/ggml-tiny.en.bin go test -run TestTranscribeGgmlRealModel .
 func TestTranscribeGgmlRealModel(t *testing.T) {
-	model := os.Getenv("MUESLI_TEST_GGML_MODEL")
+	model := os.Getenv("OATARA_TEST_GGML_MODEL")
 	if model == "" {
-		t.Skip("set MUESLI_TEST_GGML_MODEL to a ggml .bin file")
+		t.Skip("set OATARA_TEST_GGML_MODEL to a ggml .bin file")
 	}
 	if _, err := os.Stat(model); err != nil {
 		t.Skipf("model missing: %v", err)

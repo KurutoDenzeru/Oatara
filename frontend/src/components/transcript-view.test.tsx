@@ -69,4 +69,29 @@ describe("TranscriptView", () => {
     )
     expect(screen.getByText("spec").tagName).toBe("MARK")
   })
+
+  it("highlights the spoken word during playback", () => {
+    render(
+      <TranscriptView
+        segments={SEGMENTS}
+        selected={0}
+        activeIndex={0}
+        playMs={3_000}
+        onSelect={vi.fn()}
+      />
+    )
+    expect(screen.getByText("diseno.")).toHaveClass("text-primary")
+  })
+
+  it("streams the last live segment word by word", () => {
+    render(
+      <TranscriptView
+        segments={SEGMENTS}
+        selected={0}
+        live
+        onSelect={vi.fn()}
+      />
+    )
+    expect(screen.getByText("spec.")).toHaveClass("animate-stream")
+  })
 })

@@ -16,11 +16,13 @@ import (
 )
 
 const (
-	chunkSeconds    = 30
-	overlapSeconds  = 2
-	segmentGapMs    = 700
-	segmentMaxMs    = 15000
-	tokenDurationMs = 40
+	chunkSeconds         = 30
+	overlapSeconds       = 2
+	segmentGapMs         = 700
+	segmentMaxMs         = 15000
+	tokenDurationMs      = 40
+	segmentSplitMaxMs    = 10000
+	segmentSplitMaxRunes = 240
 )
 
 type RawSegment struct {
@@ -396,6 +398,105 @@ func GroupTokens(tokens []Token, totalMs uint64) []RawSegment {
 	}
 	flush(end)
 	return segments
+}
+
+// SplitLongSegments breaks window-sized segments into sentence pieces with
+// times interpolated by character share. Engines without token timestamps
+// return one segment per decode window; without this pass a 30-second
+// chunk renders as one wall of text under one timestamp, and speaker
+// labeling can only pick one voice for the whole chunk.
+func SplitLongSegments(segments []RawSegment) []RawSegment {
+	out := make([]RawSegment, 0, len(segments))
+	for _, segment := range segments {
+		out = append(out, splitLongSegment(segment)...)
+	}
+	return out
+}
+
+func splitLongSegment(segment RawSegment) []RawSegment {
+	runes := []rune(segment.Text)
+	if len(runes) == 0 {
+		return nil
+	}
+	span := segment.EndMs - segment.StartMs
+	if len(runes) <= segmentSplitMaxRunes && span <= segmentSplitMaxMs {
+		return []RawSegment{segment}
+	}
+	var ranges [][2]int
+	for _, piece := range sentenceRanges(runes) {
+		ranges = append(ranges, hardSplitRange(runes, piece)...)
+	}
+	if len(ranges) <= 1 {
+		return []RawSegment{segment}
+	}
+	out := make([]RawSegment, 0, len(ranges))
+	for _, r := range ranges {
+		text := strings.TrimSpace(string(runes[r[0]:r[1]]))
+		if text == "" {
+			continue
+		}
+		start := segment.StartMs + span*uint64(r[0])/uint64(len(runes))
+		end := segment.StartMs + span*uint64(r[1])/uint64(len(runes))
+		if end <= start {
+			end = start + 1
+		}
+		out = append(out, RawSegment{StartMs: start, EndMs: end, Text: text})
+	}
+	if len(out) > 0 {
+		out[len(out)-1].EndMs = segment.EndMs
+	}
+	return out
+}
+
+func sentenceRanges(runes []rune) [][2]int {
+	var ranges [][2]int
+	start := 0
+	for i, r := range runes {
+		switch r {
+		case '.', '!', '?', ';', '。', '！', '？', '；':
+			next := i + 1
+			if next >= len(runes) || runes[next] == ' ' || runes[next] == '\n' || runes[next] == '\t' {
+				ranges = append(ranges, [2]int{start, next})
+				start = next
+			}
+		case '\n':
+			if i > start {
+				ranges = append(ranges, [2]int{start, i})
+				start = i + 1
+			}
+		}
+	}
+	if start < len(runes) {
+		ranges = append(ranges, [2]int{start, len(runes)})
+	}
+	return ranges
+}
+
+func hardSplitRange(runes []rune, piece [2]int) [][2]int {
+	if piece[1]-piece[0] <= segmentSplitMaxRunes {
+		return [][2]int{piece}
+	}
+	var ranges [][2]int
+	start := piece[0]
+	lastSpace := -1
+	for i := start; i < piece[1]; i++ {
+		if runes[i] == ' ' || runes[i] == '\t' {
+			lastSpace = i
+		}
+		if i-start+1 > segmentSplitMaxRunes {
+			cut := lastSpace
+			if cut <= start {
+				cut = start + segmentSplitMaxRunes
+			}
+			ranges = append(ranges, [2]int{start, cut})
+			start = cut
+			lastSpace = -1
+		}
+	}
+	if start < piece[1] {
+		ranges = append(ranges, [2]int{start, piece[1]})
+	}
+	return ranges
 }
 
 func normalizeWord(word string) string {

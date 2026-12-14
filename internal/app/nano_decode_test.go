@@ -7,9 +7,9 @@ import (
 )
 
 func TestNanoDecodeProbe(t *testing.T) {
-	dir := os.Getenv("MUESLI_TEST_NANO_DIR")
+	dir := os.Getenv("OATARA_TEST_NANO_DIR")
 	if dir == "" {
-		t.Skip("set MUESLI_TEST_NANO_DIR")
+		t.Skip("set OATARA_TEST_NANO_DIR")
 	}
 	files, err := ResolveModelFiles(dir, FamilyCohereNano)
 	if err != nil {

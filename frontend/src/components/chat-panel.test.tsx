@@ -28,6 +28,11 @@ vi.mock("@/lib/api", () => ({
     renameChatConversation: vi.fn(async () => undefined),
     cancelChat: vi.fn(async () => undefined),
     dictate: vi.fn(async () => ""),
+    mcpConnections: vi.fn(async () => []),
+    mcpConnect: vi.fn(async () => ({})),
+    mcpDisconnect: vi.fn(async () => ({})),
+    mcpSetEnabled: vi.fn(async () => {}),
+    mcpTools: vi.fn(async () => []),
   },
 }))
 

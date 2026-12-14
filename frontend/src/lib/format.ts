@@ -1,3 +1,11 @@
+function pad(value: number): string {
+  return String(value).padStart(2, "0")
+}
+
+function midnight(value: Date): number {
+  return Date.UTC(value.getFullYear(), value.getMonth(), value.getDate())
+}
+
 /** Position inside a meeting as `m:ss`, or `h:mm:ss` past one hour. */
 export function formatTimestamp(ms: number): string {
   const safe = Number.isFinite(ms) ? Math.max(0, Math.round(ms)) : 0
@@ -5,7 +13,6 @@ export function formatTimestamp(ms: number): string {
   const hours = Math.floor(totalSeconds / 3600)
   const minutes = Math.floor((totalSeconds % 3600) / 60)
   const seconds = totalSeconds % 60
-  const pad = (value: number) => String(value).padStart(2, "0")
   return hours > 0
     ? `${hours}:${pad(minutes)}:${pad(seconds)}`
     : `${minutes}:${pad(seconds)}`
@@ -83,8 +90,6 @@ export function formatRelativeDay(
   if (Number.isNaN(date.getTime())) {
     return iso
   }
-  const midnight = (value: Date) =>
-    Date.UTC(value.getFullYear(), value.getMonth(), value.getDate())
   const days = Math.round((midnight(now) - midnight(date)) / 86_400_000)
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: "auto" })
   if (Math.abs(days) < 7) {
@@ -105,8 +110,6 @@ export function dayBucket(iso: string, now: Date = new Date()): DayBucket {
   if (Number.isNaN(date.getTime())) {
     return "earlier"
   }
-  const midnight = (value: Date) =>
-    Date.UTC(value.getFullYear(), value.getMonth(), value.getDate())
   const days = Math.round((midnight(now) - midnight(date)) / 86_400_000)
   if (days === 0) {
     return "today"

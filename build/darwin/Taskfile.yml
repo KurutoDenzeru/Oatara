@@ -61,10 +61,10 @@ tasks:
         # Sign the bare binary with the stable identity when present so TCC
         # grants survive rebuilds; pin the identifier so bare runs share the
         # bundle DR instead of a fresh adhoc cdhash every build.
-        if security find-identity -p codesigning 2>/dev/null | grep -q '"Muesli Local"'; then
-          codesign --force --sign "Muesli Local" --identifier com.muesli.app "{{.OUTPUT}}";
+        if security find-identity -p codesigning 2>/dev/null | grep -q '"Oatara Local"'; then
+          codesign --force --sign "Oatara Local" --identifier com.oatara.app "{{.OUTPUT}}";
         else
-          codesign --force --sign - --identifier com.muesli.app "{{.OUTPUT}}";
+          codesign --force --sign - --identifier com.oatara.app "{{.OUTPUT}}";
         fi
     vars:
       BUILD_FLAGS: '{{if eq .DEV "true"}}{{if or .EXTRA_TAGS (eq .OBFUSCATED
@@ -191,11 +191,16 @@ tasks:
     platforms: [darwin]
     cmds:
       - >-
-        wails3 tool package --format dmg --name "{{.APP_NAME}}" --out
+        wails3 tool package --format dmg --name "Oatara" --out
         "{{.BIN_DIR}}"
-        {{if and .DMG_BACKGROUND (ne .DMG_BACKGROUND "")}}--background "{{.DMG_BACKGROUND}}" {{end}}{{if and .DMG_VOLUME_ICON (ne .DMG_VOLUME_ICON "")}}--volume-icon "{{.DMG_VOLUME_ICON}}" {{end}}{{if and .DMG_FILE_ICON (ne .DMG_FILE_ICON "")}}--file-icon "{{.DMG_FILE_ICON}}" {{end}}--window-width "{{.DMG_WINDOW_WIDTH | default "540"}}"
-        --window-height "{{.DMG_WINDOW_HEIGHT | default "380"}}"
+        {{if and .DMG_BACKGROUND (ne .DMG_BACKGROUND "")}}--background "{{.DMG_BACKGROUND}}" {{end}}{{if and .DMG_VOLUME_ICON (ne .DMG_VOLUME_ICON "")}}--volume-icon "{{.DMG_VOLUME_ICON}}" {{end}}{{if and .DMG_FILE_ICON (ne .DMG_FILE_ICON "")}}--file-icon "{{.DMG_FILE_ICON}}" {{end}}--window-width "{{.DMG_WINDOW_WIDTH | default "660"}}"
+        --window-height "{{.DMG_WINDOW_HEIGHT | default "400"}}"
         {{if .DMG_FILES}}--files "{{.DMG_FILES}}"{{end}}
+    vars:
+      DMG_BACKGROUND: '{{.DMG_BACKGROUND | default "build/darwin/dmg-background.png"}}'
+      DMG_VOLUME_ICON: '{{.DMG_VOLUME_ICON | default "build/darwin/icons.icns"}}'
+      DMG_FILE_ICON: '{{.DMG_FILE_ICON | default "build/darwin/dmg-file-icon.icns"}}'
+      DMG_FILES: '{{.DMG_FILES | default ""}}'
 
   create:app:bundle:
     summary: Creates an `.app` bundle
@@ -222,21 +227,23 @@ tasks:
         cp "{{.BIN_DIR}}/{{.APP_NAME}}"
         "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
       - cp build/darwin/Info.plist "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents"
+      - cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources/icons.icns"
+      - cp build/darwin/Assets.car "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources/Assets.car"
       - task: '{{if eq OS "darwin"}}codesign:adhoc{{else}}codesign:skip{{end}}'
 
   codesign:adhoc:
-    summary: Signs with the stable Muesli Local identity when present, else ad-hoc (macOS only)
+    summary: Signs with the stable Oatara Local identity when present, else ad-hoc (macOS only)
     internal: true
     cmds:
       - xattr -cr "{{.BIN_DIR}}/{{.APP_NAME}}.app"
       - >-
-        if security find-identity -p codesigning 2>/dev/null | grep -q '"Muesli Local"';
-        then codesign --force --deep --sign "Muesli Local" "{{.BIN_DIR}}/{{.APP_NAME}}.app";
+        if security find-identity -p codesigning 2>/dev/null | grep -q '"Oatara Local"';
+        then codesign --force --deep --sign "Oatara Local" "{{.BIN_DIR}}/{{.APP_NAME}}.app";
         else codesign --force --deep --sign - "{{.BIN_DIR}}/{{.APP_NAME}}.app"; fi
       - codesign --verify --deep --strict "{{.BIN_DIR}}/{{.APP_NAME}}.app"
       - >-
-        if security find-identity -p codesigning 2>/dev/null | grep -q '"Muesli Local"';
-        then codesign --force --sign "Muesli Local" "{{.BIN_DIR}}/{{.APP_NAME}}";
+        if security find-identity -p codesigning 2>/dev/null | grep -q '"Oatara Local"';
+        then codesign --force --sign "Oatara Local" "{{.BIN_DIR}}/{{.APP_NAME}}";
         else codesign --force --sign - "{{.BIN_DIR}}/{{.APP_NAME}}"; fi
 
   codesign:skip:
@@ -260,10 +267,12 @@ tasks:
       - >-
         cp "build/darwin/Info.dev.plist"
         "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/Info.plist"
+      - cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/Resources/icons.icns"
+      - cp build/darwin/Assets.car "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/Resources/Assets.car"
       - xattr -cr "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"
       - >-
-        if security find-identity -p codesigning 2>/dev/null | grep -q '"Muesli Local"';
-        then codesign --force --deep --sign "Muesli Local" "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app";
+        if security find-identity -p codesigning 2>/dev/null | grep -q '"Oatara Local"';
+        then codesign --force --deep --sign "Oatara Local" "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app";
         else codesign --force --deep --sign - "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"; fi
       - codesign --verify --deep --strict "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app"
       - '"{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS/{{.APP_NAME}}"'

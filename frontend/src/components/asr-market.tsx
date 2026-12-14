@@ -255,7 +255,7 @@ interface AsrModelsListProps {
 }
 
 /**
- * One list for speech models: the installable families Muesli manages, then
+ * One list for speech models: the installable families Oatara manages, then
  * open-weight market models from Hugging Face. Local rows always render, so
  * an installed model stays manageable when a market listing fails or a Hub
  * repo is delisted. Market rows open the Hub page.
@@ -602,22 +602,6 @@ export function AsrModelsList({
     }).format(new Date(model.createdAt))
   }
 
-  const specLink = (label: string, value: string, url: string) => (
-    <>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0">
-        <button
-          type="button"
-          onClick={() => open(url)}
-          className="inline-flex items-center gap-1 underline-offset-4 hover:underline"
-        >
-          {value}
-          <ExternalLink className="size-3" strokeWidth={1.75} />
-        </button>
-      </dd>
-    </>
-  )
-
   const entryKey = (entry: Entry) =>
     entry.kind === "local"
       ? `local:${entry.family.family}`
@@ -629,10 +613,10 @@ export function AsrModelsList({
     null
 
   const compactRow = (entry: Entry) => {
-    const market = entry.kind === "local" ? entry.market : entry.model
+    const marketModel = entry.kind === "local" ? entry.market : entry.model
     const title =
       entry.kind === "local" ? entry.family.label : marketTitle(entry.model)
-    const updated = market ? formatUpdated(market) : null
+    const updated = marketModel ? formatUpdated(marketModel) : null
     const installed = isInstalledEntry(entry, downloaded)
     return (
       <button
@@ -642,9 +626,9 @@ export function AsrModelsList({
         aria-pressed={
           selectedEntry !== null && entryKey(selectedEntry) === entryKey(entry)
         }
-        className={`flex w-full items-start gap-2 rounded-lg px-2 py-2 text-left transition-colors hover:bg-accent ${
+        className={`flex w-full items-start gap-2 rounded-full px-2 py-2 text-left transition-colors hover:bg-accent ${
           selectedEntry !== null && entryKey(selectedEntry) === entryKey(entry)
-            ? "bg-accent"
+            ? "bg-primary/10 ring-1 ring-primary/30"
             : ""
         }`}
       >
@@ -689,7 +673,6 @@ export function AsrModelsList({
             ) : null}
           </span>
           <span className="block truncate text-2xs text-muted-foreground">
-            {market ? `${market.author} · ` : ""}
             {updated ?? ""}
           </span>
         </span>
@@ -697,15 +680,8 @@ export function AsrModelsList({
     )
   }
 
-  const specRow = (label: string, value: string) => (
-    <>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0">{value}</dd>
-    </>
-  )
-
   const detailPane = (entry: Entry) => {
-    const market = entry.kind === "local" ? entry.market : entry.model
+    const marketModel = entry.kind === "local" ? entry.market : entry.model
     const title =
       entry.kind === "local" ? entry.family.label : marketTitle(entry.model)
     const languages =
@@ -718,10 +694,9 @@ export function AsrModelsList({
           ? entry.family.diskBytes
           : entry.family.sizeBytes
         : entry.model.sizeBytes
-    const updated = market ? formatUpdated(market) : null
-    const created = market ? formatCreated(market) : null
-    const updatedAt = market ? formatUpdated(market) : null
-    const installed = isInstalledEntry(entry, downloaded)
+    const updated = marketModel ? formatUpdated(marketModel) : null
+    const created = marketModel ? formatCreated(marketModel) : null
+    const updatedAt = marketModel ? formatUpdated(marketModel) : null
     return (
       <div className="space-y-5">
         <div className="flex items-start justify-between gap-3">
@@ -734,35 +709,37 @@ export function AsrModelsList({
                 {t("onboarding.model.recommended")}
               </Badge>
             ) : null}
-            {market ? (
+            {marketModel ? (
               <p className="truncate text-xs text-muted-foreground">
-                {market.id}
+                {marketModel.id}
               </p>
             ) : null}
           </div>
-          {market ? (
+          {marketModel ? (
             <Button
               size="sm"
               variant="outline"
-              onClick={() => open(market.url)}
+              onClick={() => open(marketModel.url)}
             >
               <ExternalLink className="size-3.5" strokeWidth={1.75} />
               {t("settings.asrView")}
             </Button>
           ) : null}
         </div>
-        {market ? (
+        {marketModel ? (
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
             <span>
-              {t("settings.asrDownloads", { count: compact(market.downloads) })}
+              {t("settings.asrDownloads", {
+                count: compact(marketModel.downloads),
+              })}
             </span>
             <span>
-              {t("settings.asrLikes", { count: compact(market.likes) })}
+              {t("settings.asrLikes", { count: compact(marketModel.likes) })}
             </span>
-            {market.trendingScore && market.trendingScore > 0 ? (
-              <span className="inline-flex items-center gap-0.5 font-medium text-amber-500">
+            {marketModel.trendingScore && marketModel.trendingScore > 0 ? (
+              <span className="inline-flex items-center gap-0.5 font-medium text-muted-foreground">
                 <Flame className="size-3" strokeWidth={2} />
-                {compact(market.trendingScore)}
+                {compact(marketModel.trendingScore)}
               </span>
             ) : null}
             {updated ? (
@@ -770,39 +747,42 @@ export function AsrModelsList({
             ) : null}
           </div>
         ) : null}
-        <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-1.5 text-xs">
-          {specRow(
-            t("settings.asrLanguages"),
-            languages.length > 0 ? languages.join(", ") : "—"
-          )}
-          {specRow(
-            t("settings.license"),
-            entry.kind === "local"
+        <div className="flex flex-wrap gap-1.5">
+          <span className="rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-xs">
+            {t("settings.asrLanguages")} ·{" "}
+            {languages.length > 0 ? languages.join(", ") : "—"}
+          </span>
+          <span className="rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-xs">
+            {t("settings.license")} ·{" "}
+            {entry.kind === "local"
               ? entry.family.license
-              : licenseLabel(entry.model.license)
-          )}
-          {specRow(t("settings.asrEngine"), engineOf(entry))}
-          {market
-            ? specLink(t("settings.asrPublisher"), market.author, market.url)
-            : null}
-          {created ? specRow(t("settings.asrCreated"), created) : null}
-          {updatedAt ? specRow(t("settings.asrUpdatedLabel"), updatedAt) : null}
-          {market
-            ? specRow(
-                t("settings.asrRunnable"),
-                market.runnable
-                  ? t("settings.modelInstalled")
-                  : t("settings.asrDownloadOnly")
-              )
-            : null}
-          {specRow(
-            t("settings.asrInstalledTitle"),
-            installed
-              ? t("settings.modelInstalled")
-              : t("settings.modelMissing")
-          )}
-        </dl>
-        <div className="space-y-2 rounded-xl border border-border/70 p-3">
+              : licenseLabel(entry.model.license)}
+          </span>
+          <span className="rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-xs">
+            {t("settings.asrEngine")} · {engineOf(entry)}
+          </span>
+          {marketModel ? (
+            <button
+              type="button"
+              onClick={() => open(marketModel.url)}
+              className="flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-xs transition-colors hover:border-primary/40"
+            >
+              {t("settings.asrPublisher")} · {marketModel.author}
+              <ExternalLink className="size-3" strokeWidth={1.75} />
+            </button>
+          ) : null}
+          {created ? (
+            <span className="rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-xs">
+              {t("settings.asrCreated")} · {created}
+            </span>
+          ) : null}
+          {updatedAt ? (
+            <span className="rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-xs">
+              {t("settings.asrUpdatedLabel")} · {updatedAt}
+            </span>
+          ) : null}
+        </div>
+        <div className="space-y-2 border-t border-border/60 pt-4">
           <p className="text-xs font-medium">
             {t("settings.asrDownloadOptions")}
           </p>
@@ -898,7 +878,7 @@ export function AsrModelsList({
               </Button>
             ) : marketProgress?.id === entry.model.id ? (
               <div className="flex items-center gap-2">
-                <div className="w-36">
+                <div className="min-w-36 flex-1">
                   <div className="space-y-1">
                     <p className="text-2xs text-muted-foreground tabular-nums">
                       {pausedIds.has(entry.model.id)

@@ -10,19 +10,19 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 import * as $models from "./models.js";
 
 export function GetMeeting(id: string): $CancellablePromise<$models.MeetingDetail> {
-    return $Call.ByName("com.muesli.app/internal/store.StoreService.GetMeeting", id).then(($result: any) => {
+    return $Call.ByName("com.oatara.app/internal/store.StoreService.GetMeeting", id).then(($result: any) => {
         return $$createType0($result);
     });
 }
 
 export function ListFolders(): $CancellablePromise<$models.Folder[]> {
-    return $Call.ByName("com.muesli.app/internal/store.StoreService.ListFolders").then(($result: any) => {
+    return $Call.ByName("com.oatara.app/internal/store.StoreService.ListFolders").then(($result: any) => {
         return $$createType2($result);
     });
 }
 
 export function ListMeetings(query: string, folder: string | null): $CancellablePromise<$models.MeetingListItem[]> {
-    return $Call.ByName("com.muesli.app/internal/store.StoreService.ListMeetings", query, folder).then(($result: any) => {
+    return $Call.ByName("com.oatara.app/internal/store.StoreService.ListMeetings", query, folder).then(($result: any) => {
         return $$createType4($result);
     });
 }

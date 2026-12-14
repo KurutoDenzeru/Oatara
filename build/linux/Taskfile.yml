@@ -67,7 +67,7 @@ tasks:
       - '{{if eq .OBFUSCATED "true"}}garble {{.GARBLE_ARGS}} build{{else}}go
         build{{end}} {{.BUILD_FLAGS}} -o {{.OUTPUT}}'
       - >-
-        patchelf --add-rpath '$ORIGIN' --add-rpath '$ORIGIN/../lib/muesli'
+        patchelf --add-rpath '$ORIGIN' --add-rpath '$ORIGIN/../lib/oatara'
         "{{.OUTPUT}}"
       # sherpa-onnx and onnxruntime ship as shared libraries in the Go
       # module cache. Copy them beside the binary; the binary carries
@@ -94,7 +94,7 @@ tasks:
       # $ORIGIN rpaths are added after linking with patchelf (see cmds):
       # CGO_LDFLAGS repeats per cgo package and ld warns on duplicates.
       # Packaged layouts resolve sherpa libraries beside the binary
-      # (AppImage, bare bin/) or under ../lib/muesli (deb/rpm/aur).
+      # (AppImage, bare bin/) or under ../lib/oatara (deb/rpm/aur).
 
   build:docker:
     summary: Builds for Linux using Docker (for non-Linux hosts or when no C
@@ -167,6 +167,7 @@ tasks:
       APP_BINARY: "../../../bin/{{.APP_NAME}}"
       DESKTOP_FILE: "../{{.APP_NAME}}.desktop"
       OUTPUT_DIR: "../../../bin"
+      ICON: "{{.ROOT_DIR}}/build/linux/oatara-512.png"
 
   create:deb:
     summary: Creates a deb package

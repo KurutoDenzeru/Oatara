@@ -3,7 +3,7 @@ package app
 // Startup data migration and crash recovery.
 
 import (
-	"com.muesli.app/internal/audio"
+	"com.oatara.app/internal/audio"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,34 +18,32 @@ const oldSupportDir = "com.meetscribe.app"
 func MigrateDataDir(current string) {
 	parent := filepath.Dir(current)
 	old := filepath.Join(parent, oldSupportDir)
-	info, err := os.Stat(old)
-	if err != nil || !info.IsDir() {
-		return
-	}
-	for _, name := range []string{"meetscribe.db", "meetscribe.db-wal", "meetscribe.db-shm"} {
-		from := filepath.Join(old, name)
-		if fileExists(from) {
-			target := filepath.Join(current, strings.Replace(name, "meetscribe", "muesli", 1))
-			_ = os.Rename(from, target)
-		}
-	}
-	settings := filepath.Join(old, "settings.json")
-	if fileExists(settings) {
-		_ = os.Rename(settings, filepath.Join(current, "settings.json"))
-	}
-	meetings := filepath.Join(old, "meetings")
-	if info, err := os.Stat(meetings); err == nil && info.IsDir() {
-		target := filepath.Join(current, "meetings")
-		_ = os.MkdirAll(target, 0o755)
-		entries, err := os.ReadDir(meetings)
-		if err == nil {
-			for _, entry := range entries {
-				_ = os.Rename(filepath.Join(meetings, entry.Name()), filepath.Join(target, entry.Name()))
+	if info, err := os.Stat(old); err == nil && info.IsDir() {
+		for _, name := range []string{"meetscribe.db", "meetscribe.db-wal", "meetscribe.db-shm"} {
+			from := filepath.Join(old, name)
+			if fileExists(from) {
+				target := filepath.Join(current, strings.Replace(name, "meetscribe", "oatara", 1))
+				_ = os.Rename(from, target)
 			}
 		}
-		_ = os.Remove(meetings)
+		settings := filepath.Join(old, "settings.json")
+		if fileExists(settings) {
+			_ = os.Rename(settings, filepath.Join(current, "settings.json"))
+		}
+		meetings := filepath.Join(old, "meetings")
+		if info, err := os.Stat(meetings); err == nil && info.IsDir() {
+			target := filepath.Join(current, "meetings")
+			_ = os.MkdirAll(target, 0o755)
+			entries, err := os.ReadDir(meetings)
+			if err == nil {
+				for _, entry := range entries {
+					_ = os.Rename(filepath.Join(meetings, entry.Name()), filepath.Join(target, entry.Name()))
+				}
+			}
+			_ = os.Remove(meetings)
+		}
+		_ = os.Remove(old)
 	}
-	_ = os.Remove(old)
 }
 
 // recoverUnfinished mixes recordings a crash left behind, off the setup

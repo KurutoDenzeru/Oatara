@@ -30,6 +30,8 @@ type RecordingOptions struct {
 	// and the setting is on.
 	LiveDecode func([]float32) *string
 	OnLive     func(LiveSegment)
+	// OnSystemLost fires when the system capture stream dies mid-session.
+	OnSystemLost func(string)
 }
 
 // Recording is the outcome of a finished session.
@@ -54,6 +56,7 @@ type Recorder struct {
 	systemOn      atomic.Bool
 	micStarted    atomic.Bool
 	systemStarted atomic.Bool
+	switchMic     chan *string
 }
 
 func StartRecorder(options RecordingOptions) (*Recorder, error) {
@@ -64,9 +67,10 @@ func StartRecorder(options RecordingOptions) (*Recorder, error) {
 		return nil, err
 	}
 	r := &Recorder{
-		levels:  &Levels{},
-		done:    make(chan recorderResult, 1),
-		started: time.Now(),
+		levels:    &Levels{},
+		done:      make(chan recorderResult, 1),
+		started:   time.Now(),
+		switchMic: make(chan *string, 1),
 	}
 	r.micOn.Store(options.Mic)
 	r.systemOn.Store(options.System)
@@ -95,6 +99,19 @@ func (r *Recorder) SetSources(mic, system bool) error {
 // Sources reports per-source start and gate state for the status poll.
 func (r *Recorder) Sources() (micStarted, micOn, systemStarted, systemOn bool) {
 	return r.micStarted.Load(), r.micOn.Load(), r.systemStarted.Load(), r.systemOn.Load()
+}
+
+// SwitchMicDevice swaps the live microphone source mid-session.
+func (r *Recorder) SwitchMicDevice(device *string) error {
+	if r.stopped.Load() {
+		return fmt.Errorf("Recording already stopped")
+	}
+	select {
+	case r.switchMic <- device:
+		return nil
+	default:
+		return fmt.Errorf("Microphone switch already in progress")
+	}
 }
 
 func (r *Recorder) Levels() (float32, float32) {
@@ -142,7 +159,7 @@ func runRecorder(options RecordingOptions, r *Recorder) (Recording, error) {
 	var stopSystem func()
 	systemStarted := false
 	if options.System {
-		stopFn, err := startSystemCapture(tx, r.levels)
+		stopFn, err := startSystemCapture(tx, r.levels, options.OnSystemLost)
 		if err != nil {
 			if !options.Mic || !micStarted {
 				return Recording{}, err
@@ -194,12 +211,32 @@ func runRecorder(options RecordingOptions, r *Recorder) (Recording, error) {
 		}
 		return chunk
 	}
+	currentMicDevice := options.MicDevice
 
 	for {
 		if r.stopFlag.Load() {
 			break
 		}
 		select {
+		case device := <-r.switchMic:
+			if stopMic != nil {
+				stopMic()
+				stopMic = nil
+			}
+			stopFn, err := startMicCapture(tx, r.levels, device)
+			if err != nil {
+				warnings = append(warnings, err.Error())
+				if currentMicDevice != nil {
+					if fallback, fallbackErr := startMicCapture(tx, r.levels, currentMicDevice); fallbackErr == nil {
+						stopMic = fallback
+					}
+				}
+			} else {
+				stopMic = stopFn
+				currentMicDevice = device
+				micStarted = true
+				r.micStarted.Store(true)
+			}
 		case chunk := <-tx:
 			if err := sink.push(silence(chunk)); err != nil {
 				liveStop.Store(true)

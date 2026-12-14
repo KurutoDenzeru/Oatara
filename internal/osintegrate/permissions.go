@@ -3,7 +3,7 @@ package osintegrate
 // macOS permission checks for audio capture.
 
 import (
-	"com.muesli.app/internal/audio"
+	"com.oatara.app/internal/audio"
 	"os/exec"
 	"runtime"
 )

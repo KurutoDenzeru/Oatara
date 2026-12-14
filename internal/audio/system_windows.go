@@ -10,7 +10,7 @@ import (
 	"github.com/gen2brain/malgo"
 )
 
-func startSystemCapture(tx chan<- Chunk, levels *Levels) (func(), error) {
+func startSystemCapture(tx chan<- Chunk, levels *Levels, lost func(string)) (func(), error) {
 	config := malgo.DefaultDeviceConfig(malgo.Loopback)
 	config.Capture.Format = malgo.FormatF32
 	config.Capture.Channels = 1

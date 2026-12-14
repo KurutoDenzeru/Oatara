@@ -245,6 +245,7 @@ export class MeetingDetail {
     "speakers": { [_ in string]?: string };
     "audioPresent": boolean;
     "canRecover": boolean;
+    "diarizationStatus": string;
     "segments": TranscriptSegment[];
     "items": MeetingItem[];
 
@@ -304,6 +305,9 @@ export class MeetingDetail {
         if (!("canRecover" in $$source)) {
             this["canRecover"] = false;
         }
+        if (!("diarizationStatus" in $$source)) {
+            this["diarizationStatus"] = "";
+        }
         if (!("segments" in $$source)) {
             this["segments"] = [];
         }
@@ -319,19 +323,55 @@ export class MeetingDetail {
      */
     static createFrom($$source: any = {}): MeetingDetail {
         const $$createField15_0 = $$createType1;
-        const $$createField18_0 = $$createType3;
-        const $$createField19_0 = $$createType5;
+        const $$createField19_0 = $$createType3;
+        const $$createField20_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("speakers" in $$parsedSource) {
             $$parsedSource["speakers"] = $$createField15_0($$parsedSource["speakers"]);
         }
         if ("segments" in $$parsedSource) {
-            $$parsedSource["segments"] = $$createField18_0($$parsedSource["segments"]);
+            $$parsedSource["segments"] = $$createField19_0($$parsedSource["segments"]);
         }
         if ("items" in $$parsedSource) {
-            $$parsedSource["items"] = $$createField19_0($$parsedSource["items"]);
+            $$parsedSource["items"] = $$createField20_0($$parsedSource["items"]);
         }
         return new MeetingDetail($$parsedSource as Partial<MeetingDetail>);
+    }
+}
+
+/**
+ * MeetingImage is one stored snapshot for a meeting.
+ */
+export class MeetingImage {
+    "id": string;
+    "meetingId": string;
+    "file": string;
+    "capturedAt": string;
+
+    /** Creates a new MeetingImage instance. */
+    constructor($$source: Partial<MeetingImage> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("meetingId" in $$source)) {
+            this["meetingId"] = "";
+        }
+        if (!("file" in $$source)) {
+            this["file"] = "";
+        }
+        if (!("capturedAt" in $$source)) {
+            this["capturedAt"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new MeetingImage instance from a string or object.
+     */
+    static createFrom($$source: any = {}): MeetingImage {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new MeetingImage($$parsedSource as Partial<MeetingImage>);
     }
 }
 
@@ -387,6 +427,7 @@ export class MeetingListItem {
     "segmentCount": number;
     "preview": string;
     "app": string | null;
+    "snippet": string;
 
     /** Creates a new MeetingListItem instance. */
     constructor($$source: Partial<MeetingListItem> = {}) {
@@ -419,6 +460,9 @@ export class MeetingListItem {
         }
         if (!("app" in $$source)) {
             this["app"] = null;
+        }
+        if (!("snippet" in $$source)) {
+            this["snippet"] = "";
         }
 
         Object.assign(this, $$source);
@@ -570,6 +614,7 @@ export class TrashedItem {
     "kind": string;
     "title": string;
     "deletedAt": string;
+    "snippet": string;
 
     /** Creates a new TrashedItem instance. */
     constructor($$source: Partial<TrashedItem> = {}) {
@@ -584,6 +629,9 @@ export class TrashedItem {
         }
         if (!("deletedAt" in $$source)) {
             this["deletedAt"] = "";
+        }
+        if (!("snippet" in $$source)) {
+            this["snippet"] = "";
         }
 
         Object.assign(this, $$source);

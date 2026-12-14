@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"com.muesli.app/internal/app"
-	"com.muesli.app/internal/osintegrate"
-	storepkg "com.muesli.app/internal/store"
+	"com.oatara.app/internal/app"
+	"com.oatara.app/internal/osintegrate"
+	storepkg "com.oatara.app/internal/store"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
@@ -107,12 +107,12 @@ func main() {
 		log.Fatal(err)
 	}
 	if !osintegrate.AcquireInstanceLock(dataDir) {
-		log.Println("another Muesli instance is running; exiting")
+		log.Println("another Oatara instance is running; exiting")
 		return
 	}
 	app.MigrateDataDir(dataDir)
 	settingsPath := filepath.Join(dataDir, "settings.json")
-	dbStore, err := storepkg.Open(filepath.Join(dataDir, "muesli.db"))
+	dbStore, err := storepkg.Open(filepath.Join(dataDir, "oatara.db"))
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func main() {
 	// 'Bind' is a list of Go struct instances. The frontend has access to the methods of these instances.
 	// 'Mac' options tailor the application when running an macOS.
 	wailsApp := application.New(application.Options{
-		Name:        "Muesli",
+		Name:        "Oatara",
 		Description: "Local meeting notes",
 		Services: []application.Service{
 			application.NewService(storeSvc),
@@ -159,7 +159,7 @@ func main() {
 	// 'URL' is the URL that will be loaded into the webview.
 	needsOnboarding := !initialSettings.Onboarded
 	mainWindow := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "Muesli",
+		Title:  "Oatara",
 		Name:   "main",
 		Width:  1280,
 		Height: 840,

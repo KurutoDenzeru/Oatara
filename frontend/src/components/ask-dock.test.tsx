@@ -66,6 +66,11 @@ vi.mock("@/lib/api", () => ({
       conversation: "c1",
     })),
     getSettings: mocks.settings,
+    mcpConnections: vi.fn(async () => []),
+    mcpConnect: vi.fn(async () => ({})),
+    mcpDisconnect: vi.fn(async () => ({})),
+    mcpSetEnabled: vi.fn(async () => {}),
+    mcpTools: vi.fn(async () => []),
     ollamaStatus: vi.fn(async () => ({ models: ["llama3.2"] })),
     aiModels: vi.fn(async () => [
       { id: "llama3.2", name: "Llama 3.2" },

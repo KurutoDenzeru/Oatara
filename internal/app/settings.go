@@ -12,9 +12,9 @@ import (
 	"github.com/zalando/go-keyring"
 )
 
-const keyringService = "com.muesli.app"
+const keyringService = "com.oatara.app"
 
-const secretPreserve = "__muesli_keychain__"
+const secretPreserve = "__oatara_keychain__"
 
 type Recipe struct {
 	ID           string `json:"id"`
@@ -69,19 +69,29 @@ func defaultBackup() BackupSettings {
 	return BackupSettings{
 		Destination:  "folder",
 		Schedule:     "manual",
-		WebDAVPath:   "muesli",
+		WebDAVPath:   "oatara",
 		S3Endpoint:   "https://s3.amazonaws.com",
 		S3Region:     "us-east-1",
-		S3Prefix:     "muesli",
+		S3Prefix:     "oatara",
 		GithubBranch: "main",
-		GithubPath:   "muesli/backups",
+		GithubPath:   "oatara/backups",
 	}
+}
+
+// ICSCalendar is one subscribed ICS feed. The secret URL stays in the
+// OS keychain under "ics:<id>"; settings carry only id and name.
+type ICSCalendar struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 type Settings struct {
 	UILanguage              string           `json:"uiLanguage"`
 	MeetingLanguage         string           `json:"meetingLanguage"`
+	SummaryLanguage         string           `json:"summaryLanguage"`
+	Jargon                  []string         `json:"jargon"`
 	ForceFamily             *string          `json:"forceFamily"`
+	ICSCalendars            []ICSCalendar    `json:"icsCalendars"`
 	OllamaURL               string           `json:"ollamaUrl"`
 	OllamaModel             string           `json:"ollamaModel"`
 	AIProvider              string           `json:"aiProvider"`
@@ -98,10 +108,12 @@ type Settings struct {
 	ThinkingEffort          string           `json:"thinkingEffort"`
 	RecordMic               bool             `json:"recordMic"`
 	RecordSystem            bool             `json:"recordSystem"`
+	AutoRecord              bool             `json:"autoRecord"`
 	MicDevice               *string          `json:"micDevice"`
 	ConsentSeen             bool             `json:"consentSeen"`
 	Onboarded               bool             `json:"onboarded"`
 	LiveTranscript          bool             `json:"liveTranscript"`
+	TranscriptQA            bool             `json:"transcriptQA"`
 	CaptureSharedScreens    bool             `json:"captureSharedScreens"`
 	CapturePausedApps       []string         `json:"capturePausedApps"`
 	Recipes                 []Recipe         `json:"recipes"`
@@ -125,6 +137,8 @@ func defaultSettings() Settings {
 	return Settings{
 		UILanguage:      "en",
 		MeetingLanguage: "en",
+		SummaryLanguage: "auto",
+		Jargon:          []string{},
 		OllamaURL:       "http://127.0.0.1:11434",
 		OllamaModel:     "llama3.2",
 		AIProvider:      "openai",
@@ -146,7 +160,8 @@ func defaultSettings() Settings {
 		RecordMic:               true,
 		RecordSystem:            true,
 		LiveTranscript:          true,
-		CaptureSharedScreens:    true,
+		TranscriptQA:            true,
+		CaptureSharedScreens:    false,
 		CapturePausedApps:       []string{},
 		Recipes:                 []Recipe{},
 		WindowStyle:             "glass",
@@ -286,6 +301,15 @@ func LoadSettings(path string) Settings {
 	}
 	if !s.AgentsConfigured && len(s.EnabledAgents) == 0 {
 		s.EnabledAgents = []string{"pi", "codex", "claude", "omp", "deepseek"}
+	}
+	if s.SummaryLanguage == "" {
+		s.SummaryLanguage = "auto"
+	}
+	if s.Backup.Schedule != "daily" && s.Backup.Schedule != "weekly" {
+		s.Backup.Schedule = "manual"
+	}
+	if _, ok := raw["transcriptQA"]; !ok {
+		s.TranscriptQA = true
 	}
 	if _, ok := raw["onboarded"]; !ok && s.ConsentSeen {
 		s.Onboarded = true

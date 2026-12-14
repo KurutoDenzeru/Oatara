@@ -4,19 +4,18 @@ import {
   ArrowUpRight,
   ChevronDown,
   Copy,
-  MessageCircle,
   RotateCcw,
-  Minus,
+  X,
   SquarePen,
   Square,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
-import { MuesliMark } from "@/components/muesli-mark"
 import { ModelPanel } from "@/components/model-panel"
 import {
   AttachButton,
+  SourcesPopover,
   VoiceButton,
   AttachmentChips,
   ChatRecipeMenu,
@@ -26,6 +25,7 @@ import {
   useChatRecipes,
   type ChatAttachment,
 } from "@/components/chat-extras"
+import { RecipeDialog } from "@/components/recipe-dialog"
 import { ThinkingBlock, type ThinkingStep } from "@/components/thinking-block"
 import { NoteBody } from "@/components/note-body"
 import { Button } from "@/components/ui/button"
@@ -42,7 +42,7 @@ import {
 } from "@/components/ui/tooltip"
 import { listen } from "@/lib/events"
 import { api, events } from "@/lib/api"
-import type { ChatSource, Settings } from "@/lib/types"
+import type { ChatSource, Conversation, Settings } from "@/lib/types"
 import { applyProviderSelection } from "@/lib/ai"
 
 interface Answer {
@@ -60,11 +60,13 @@ export function AskDock({
   folderId,
   selectedIds,
   onOpenChat,
+  onOpenSource,
 }: {
   meetingId?: string | null
   folderId?: string | null
   selectedIds?: string[]
   onOpenChat?: () => void
+  onOpenSource?: (meetingId: string, startMs: number | null) => void
 }) {
   const { t } = useTranslation()
   const [input, setInput] = useState("")
@@ -77,15 +79,16 @@ export function AskDock({
   const streamToken = useRef("")
   const [open, setOpen] = useState(false)
   const [answer, setAnswer] = useState<Answer | null>(null)
+  const [recipeOpen, setRecipeOpen] = useState(false)
   const [trace, setTrace] = useState<ThinkingStep[]>([])
   const [traceStartedAt, setTraceStartedAt] = useState<number | null>(null)
-  const [minimized, setMinimized] = useState(false)
   const lastThreadKey = useRef("")
   const [error, setError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   // One conversation per (surface, scope), reused by every dock question.
   // Chat lists the same rows, so the dock leaves no trail of one-message chats.
   const dockConversations = useRef<Record<string, string>>({})
+  const [conversations, setConversations] = useState<Conversation[]>([])
   const [settings, setSettings] = useState<Settings | null>(null)
   // The chosen scope belongs to the surface it was chosen on. Moving to
   // another page derives that page's default without an effect.
@@ -241,6 +244,40 @@ export function AskDock({
     },
     [activeScope, attachments, busy, folderId, input, meetingId, selectedIds]
   )
+  const loadConversation = async (id: string) => {
+    try {
+      const history = await api.chatHistory(id)
+      const lastUser = [...history]
+        .reverse()
+        .find((turn) => turn.role === "user")
+      const lastAnswer = [...history]
+        .reverse()
+        .find((turn) => turn.role === "assistant")
+      if (!lastUser || !lastAnswer) {
+        return
+      }
+      let sources: ChatSource[] = []
+      if (lastAnswer.sources) {
+        try {
+          sources = JSON.parse(lastAnswer.sources) as ChatSource[]
+        } catch {
+          sources = []
+        }
+      }
+      const scopeKey = `${activeScope}:${activeScope === "meeting" ? (meetingId ?? "") : activeScope === "folder" ? (folderId ?? "") : "library"}`
+      dockConversations.current[scopeKey] = id
+      lastThreadKey.current = scopeKey
+      setAnswer({
+        question: lastUser.content,
+        answer: lastAnswer.content,
+        sources,
+      })
+      setOpen(true)
+    } catch (failure) {
+      setError(String(failure))
+    }
+  }
+
   const newChat = () => {
     if (lastThreadKey.current) {
       delete dockConversations.current[lastThreadKey.current]
@@ -249,7 +286,6 @@ export function AskDock({
     setInput("")
     setAttachments([])
     setTrace([])
-    setMinimized(false)
     setOpen(false)
   }
 
@@ -263,29 +299,58 @@ export function AskDock({
       .catch((failure) => setError(String(failure)))
   }
 
+  const panelOpen = open && (answer || busy || error)
+
   return (
     <div className="pointer-events-none sticky bottom-0 z-20 -mx-6 px-6 pb-3">
-      <div className="pointer-events-auto mx-auto w-full max-w-3xl">
-        {open && (answer || busy || error) ? (
-          <div className="mb-2 px-1">
-            <div className="mb-1 flex items-center justify-between gap-2 px-1">
-              <button
-                type="button"
-                className="flex min-w-0 items-center gap-1 text-sm font-medium"
-                aria-label={t("chat.minimize")}
-                onClick={() => setMinimized((value) => !value)}
-              >
-                <span className="truncate">
-                  {answer?.question ?? t("chat.new")}
-                </span>
-                <ChevronDown
-                  className={
-                    minimized
-                      ? "size-3.5 shrink-0 -rotate-90 transition-transform"
-                      : "size-3.5 shrink-0 transition-transform"
+      <div
+        className={`pointer-events-auto mx-auto w-full max-w-3xl ${panelOpen ? "rounded-3xl border border-border/80 bg-popover p-3 shadow-2xl" : ""}`}
+      >
+        {panelOpen ? (
+          <div className="max-h-[min(550px,72vh)] overflow-y-auto px-1 pt-1 pb-1">
+            <div className="mb-3 flex items-center justify-between gap-2 border-b border-border/60 pb-3">
+              <DropdownMenu
+                onOpenChange={(next) => {
+                  if (next) {
+                    void api
+                      .chatConversations(meetingId ?? null, folderId ?? null)
+                      .then(setConversations)
+                      .catch(() => {})
                   }
-                />
-              </button>
+                }}
+              >
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    className="flex min-w-0 items-center gap-1 text-sm font-medium"
+                    aria-label={t("chat.history")}
+                  >
+                    <span className="truncate">
+                      {answer?.question ?? t("chat.new")}
+                    </span>
+                    <ChevronDown className="size-3.5 shrink-0" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="start"
+                  className="max-h-80 min-w-64 overflow-y-auto"
+                >
+                  {conversations.length === 0 ? (
+                    <DropdownMenuItem disabled>
+                      {t("chat.historyEmpty")}
+                    </DropdownMenuItem>
+                  ) : (
+                    conversations.map((conversation) => (
+                      <DropdownMenuItem
+                        key={conversation.id}
+                        onSelect={() => void loadConversation(conversation.id)}
+                      >
+                        <span className="truncate">{conversation.title}</span>
+                      </DropdownMenuItem>
+                    ))
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
               <div className="flex shrink-0 items-center gap-1">
                 <Button
                   size="sm"
@@ -297,112 +362,102 @@ export function AskDock({
                   {t("chat.new")}
                 </Button>
                 {onOpenChat ? (
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t("chat.openChat")}
-                    title={t("chat.openChat")}
-                    onClick={onOpenChat}
-                  >
-                    <ArrowUpRight className="size-3.5" strokeWidth={1.75} />
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={t("chat.openChat")}
+                        onClick={onOpenChat}
+                      >
+                        <ArrowUpRight className="size-3.5" strokeWidth={1.75} />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t("chat.openChat")}</TooltipContent>
+                  </Tooltip>
                 ) : null}
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t("chat.minimize")}
-                  title={t("chat.minimize")}
-                  onClick={() => setMinimized(true)}
-                >
-                  <Minus className="size-3.5" strokeWidth={1.75} />
-                </Button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t("chat.close")}
+                      onClick={() => setOpen(false)}
+                    >
+                      <X className="size-3.5" strokeWidth={1.75} />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{t("chat.close")}</TooltipContent>
+                </Tooltip>
               </div>
             </div>
-            {!minimized ? (
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 space-y-2">
-                  {answer ? (
-                    <>
-                      <p className="text-xs text-muted-foreground">
-                        {answer.question}
-                      </p>
-                      <ThinkingBlock
-                        steps={trace}
-                        pending={busy}
-                        startedAt={traceStartedAt}
-                      />
-                      <div data-selectable>
-                        <NoteBody
-                          source={answer.answer}
-                          className="text-sm"
-                          streaming={busy}
-                        />
-                      </div>
-                      {answer.sources.length > 0 ? (
-                        <p className="font-mono text-2xs text-muted-foreground tabular-nums">
-                          {answer.sources
-                            .map((source) => source.title)
-                            .join(" · ")}
-                        </p>
-                      ) : null}
-                      {answer.answer && !busy ? (
-                        <div className="flex items-center gap-0.5">
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                className="size-7 text-muted-foreground"
-                                aria-label={t("chat.copy")}
-                                onClick={copyAnswer}
-                              >
-                                <Copy className="size-3.5" strokeWidth={1.75} />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>{t("chat.copy")}</TooltipContent>
-                          </Tooltip>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                className="size-7 text-muted-foreground"
-                                aria-label={t("chat.retry")}
-                                onClick={() => void ask(answer.question)}
-                              >
-                                <RotateCcw
-                                  className="size-3.5"
-                                  strokeWidth={1.75}
-                                />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>{t("chat.retry")}</TooltipContent>
-                          </Tooltip>
-                        </div>
-                      ) : null}
-                    </>
-                  ) : null}
-                  {busy && answer?.answer === "" ? (
-                    <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                      <MuesliMark className="thinking-mark size-4 text-primary" />
-                      <span className="shimmer">
-                        {t("meeting.askThinking")}
-                      </span>
+            <div className="min-w-0 space-y-3">
+              {answer ? (
+                <>
+                  <div className="flex justify-end">
+                    <p className="max-w-[85%] rounded-2xl rounded-br-md bg-accent px-3.5 py-2 text-sm">
+                      {answer.question}
                     </p>
+                  </div>
+                  <ThinkingBlock
+                    steps={trace}
+                    pending={busy}
+                    startedAt={traceStartedAt}
+                  />
+                  <div data-selectable>
+                    <NoteBody
+                      source={answer.answer}
+                      className="text-sm"
+                      streaming={busy}
+                    />
+                  </div>
+                  {answer.sources.length > 0 ? (
+                    <SourcesPopover
+                      sources={answer.sources}
+                      onJump={onOpenSource}
+                    />
                   ) : null}
-                  {error ? (
-                    <p className="text-xs text-destructive">{error}</p>
+                  {answer.answer && !busy ? (
+                    <div className="flex items-center gap-0.5">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="size-7 text-muted-foreground"
+                            aria-label={t("chat.copy")}
+                            onClick={copyAnswer}
+                          >
+                            <Copy className="size-3.5" strokeWidth={1.75} />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t("chat.copy")}</TooltipContent>
+                      </Tooltip>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="size-7 text-muted-foreground"
+                            aria-label={t("chat.retry")}
+                            onClick={() => void ask(answer.question)}
+                          >
+                            <RotateCcw
+                              className="size-3.5"
+                              strokeWidth={1.75}
+                            />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{t("chat.retry")}</TooltipContent>
+                      </Tooltip>
+                    </div>
                   ) : null}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setOpen(false)}
-                  className="shrink-0 text-2xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-                >
-                  {t("home.askClose")}
-                </button>
-              </div>
-            ) : null}
+                </>
+              ) : null}
+              {error ? (
+                <p className="text-xs text-destructive">{error}</p>
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -428,35 +483,15 @@ export function AskDock({
             }
             void ask()
           }}
-          className="relative flex items-center gap-2 rounded-full border border-border/70 bg-popover p-1.5 pl-4 shadow-sm"
+          className={`relative flex items-center gap-2 rounded-full border border-border p-1.5 pl-4 ${panelOpen ? "bg-card/70" : "bg-card shadow-xl"}`}
         >
           {slash !== null ? (
             <ChatRecipeMenu
               recipes={chatRecipes}
               query={slash}
               onPick={(recipe) => setInput(recipe.prompt)}
-              onCreate={async () => {
-                const name = window.prompt(t("chat.recipeNamePrompt"))
-                if (!name?.trim()) {
-                  return
-                }
-                const promptText = window.prompt(
-                  t("chat.recipePromptPrompt"),
-                  input.slice(1)
-                )
-                if (!promptText?.trim()) {
-                  return
-                }
-                await api.saveChatRecipe({
-                  id: "",
-                  name: name.trim(),
-                  prompt: promptText.trim(),
-                  scopeMode: meetingId ? "single" : "multiple",
-                  createdAt: "",
-                })
-                reloadChatRecipes()
-                setInput("")
-              }}
+              onCreate={() => setRecipeOpen(true)}
+              onBrowse={() => setRecipeOpen(true)}
               onDelete={(id) => {
                 if (window.confirm(t("chat.deleteRecipeConfirm"))) {
                   void api.deleteChatRecipe(id).then(() => reloadChatRecipes())
@@ -471,10 +506,6 @@ export function AskDock({
                 setAttachments((prev) => [...prev, ...read])
               }
             }}
-          />
-          <MessageCircle
-            className="size-3.5 shrink-0 text-muted-foreground"
-            strokeWidth={1.75}
           />
           <input
             ref={inputRef}
@@ -583,29 +614,54 @@ export function AskDock({
             }
           />
           {busy ? (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="destructive"
-              aria-label={t("chat.stopGenerating")}
-              className="rounded-full"
-              onClick={() => void api.cancelChat(streamToken.current)}
-            >
-              <Square className="size-3.5" strokeWidth={2} />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  size="icon-sm"
+                  variant="destructive"
+                  aria-label={t("chat.stopGenerating")}
+                  className="rounded-full"
+                  onClick={() => void api.cancelChat(streamToken.current)}
+                >
+                  <Square className="size-3.5" strokeWidth={2} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t("chat.stopGenerating")}</TooltipContent>
+            </Tooltip>
           ) : (
-            <Button
-              type="submit"
-              size="icon-sm"
-              disabled={input.trim() === ""}
-              aria-label={t("home.askSend")}
-              className="rounded-full"
-            >
-              <ArrowUp className="size-3.5" strokeWidth={2} />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="submit"
+                  size="icon-sm"
+                  disabled={input.trim() === ""}
+                  aria-label={t("home.askSend")}
+                  className="rounded-full"
+                >
+                  <ArrowUp className="size-3.5" strokeWidth={2} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t("home.askSend")}</TooltipContent>
+            </Tooltip>
           )}
         </form>
       </div>
+      <RecipeDialog
+        open={recipeOpen}
+        onOpenChange={setRecipeOpen}
+        onSave={async (recipe) => {
+          await api.saveChatRecipe({
+            ...recipe,
+            id: "",
+            scopeMode: meetingId ? "single" : "multiple",
+            createdAt: "",
+          })
+          reloadChatRecipes()
+          setInput("")
+          toast.success(t("chat.newRecipe"))
+        }}
+      />
     </div>
   )
 }

@@ -11,13 +11,14 @@ import {
   ChevronLeft,
   ChevronRight,
   MoreHorizontal,
-  Search,
   Share2,
   Trash2,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { MeetingAppMark } from "@/components/brand-icon"
+import { ExpandableSearch } from "@/components/expandable-search"
+import { Highlight } from "@/components/highlight"
 import { MetaDot } from "@/components/page-header"
 import { StatusBadge } from "@/components/status-badge"
 import {
@@ -47,16 +48,17 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import {
   Empty,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/components/ui/input-group"
 import { Kbd } from "@/components/ui/kbd"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -117,6 +119,7 @@ export function MeetingsView(props: MeetingsViewProps) {
   const {
     checked,
     toggleChecked,
+    toggleCheckedRange,
     clearChecked,
     deleting,
     setDeleting,
@@ -142,9 +145,19 @@ export function MeetingsView(props: MeetingsViewProps) {
   const total = meetings.data?.length ?? 0
 
   return (
-    <div className="animate-rise mx-auto flex w-full max-w-5xl flex-col gap-6 px-6 py-8">
-      <div className="flex justify-end">
-        <Button onClick={onRecord}>{t("nav.newRecording")}</Button>
+    <div className="animate-rise mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-8">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5">
+          <h1 className="font-serif text-2xl">{t("meetings.title")}</h1>
+          {total > 0 ? (
+            <span className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
+              {total}
+            </span>
+          ) : null}
+        </div>
+        <Button className="rounded-full" onClick={onRecord}>
+          {t("nav.newRecording")}
+        </Button>
       </div>
 
       {checked.size > 0 ? (
@@ -187,11 +200,16 @@ export function MeetingsView(props: MeetingsViewProps) {
         debounced={debounced}
         filter={filter}
         previewOf={(meeting) =>
-          meeting.preview || languageLabel(languages, meeting.language)
+          debounced && meeting.snippet
+            ? meeting.snippet
+            : meeting.preview || languageLabel(languages, meeting.language)
         }
         onOpen={onOpen}
         onHighlight={(index) => setHighlight(pageStart + index)}
         toggleChecked={toggleChecked}
+        toggleCheckedRange={(id, shift) =>
+          toggleCheckedRange(id, shift, allRows)
+        }
         copyMarkdown={(id) =>
           copyMarkdown(id, t("share.copied"), t("share.copyFailed"))
         }
@@ -237,6 +255,7 @@ export function MeetingsView(props: MeetingsViewProps) {
 
 function MeetingRow(props: {
   meeting: MeetingListItem
+  query: string
   index: number
   highlighted: boolean
   checked: boolean
@@ -244,11 +263,13 @@ function MeetingRow(props: {
   onOpen: (id: string) => void
   onHighlight: (index: number) => void
   onToggleChecked: (id: string) => void
+  onToggleCheckedRange: (id: string, shift: boolean) => void
   onCopyMarkdown: (id: string) => void
   onDelete: (meeting: MeetingListItem) => void
 }) {
   const {
     meeting,
+    query,
     index,
     highlighted,
     checked,
@@ -256,6 +277,7 @@ function MeetingRow(props: {
     onOpen,
     onHighlight,
     onToggleChecked,
+    onToggleCheckedRange,
     onCopyMarkdown,
     onDelete,
   } = props
@@ -266,17 +288,31 @@ function MeetingRow(props: {
         <div
           style={{ animationDelay: `${Math.min(index, 8) * 30}ms` }}
           className={cn(
-            "group animate-rise flex items-center gap-3 border-b border-border/70 py-3.5 transition-colors",
-            highlighted ? "bg-accent/50" : "hover:bg-muted/40"
+            "group animate-rise flex items-center gap-3 rounded-2xl px-3 py-3 transition-colors",
+            checked
+              ? "bg-accent/60"
+              : highlighted
+                ? "bg-accent/40"
+                : "hover:bg-accent/40"
           )}
           aria-selected={highlighted}
           role="listitem"
         >
-          <Checkbox
-            checked={checked}
-            onCheckedChange={() => onToggleChecked(meeting.id)}
-            aria-label={meeting.title}
-          />
+          <span
+            onClickCapture={(event) => {
+              if (event.shiftKey) {
+                event.preventDefault()
+                event.stopPropagation()
+                onToggleCheckedRange(meeting.id, true)
+              }
+            }}
+          >
+            <Checkbox
+              checked={checked}
+              onCheckedChange={() => onToggleChecked(meeting.id)}
+              aria-label={meeting.title}
+            />
+          </span>
           <button
             type="button"
             onClick={() => {
@@ -294,12 +330,14 @@ function MeetingRow(props: {
                   />
                 ) : null}
                 <span className="truncate text-sm font-medium">
-                  {meeting.title}
+                  <Highlight text={meeting.title} query={query} />
                 </span>
                 <StatusBadge status={meeting.status} />
               </span>
               <span className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-                <span className="truncate">{preview}</span>
+                <span className="truncate">
+                  <Highlight text={preview} query={query} />
+                </span>
               </span>
             </span>
             <span className="hidden w-32 shrink-0 items-center gap-1.5 text-xs text-muted-foreground sm:flex">
@@ -314,16 +352,23 @@ function MeetingRow(props: {
           </button>
 
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("meetings.open")}
-                className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
-              >
-                <MoreHorizontal className="size-4" strokeWidth={1.75} />
-              </Button>
-            </DropdownMenuTrigger>
+            <TooltipProvider delayDuration={300}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={t("meeting.more")}
+                      className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+                    >
+                      <MoreHorizontal className="size-4" strokeWidth={1.75} />
+                    </Button>
+                  </DropdownMenuTrigger>
+                </TooltipTrigger>
+                <TooltipContent>{t("meeting.more")}</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
             <DropdownMenuContent align="end" className="min-w-48">
               <DropdownMenuItem onSelect={() => onOpen(meeting.id)}>
                 {t("meetings.open")}
@@ -430,46 +475,36 @@ function MeetingsToolbar(props: {
   const { t } = useTranslation()
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <InputGroup className="w-full max-w-sm min-w-0">
-        <InputGroupAddon>
-          <Search className="size-3.5 shrink-0" strokeWidth={1.75} />
-        </InputGroupAddon>
-        <InputGroupInput
-          ref={searchRef}
-          value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
-          placeholder={t("meetings.search")}
-          aria-label={t("meetings.search")}
-        />
-        <InputGroupAddon
-          align="inline-end"
-          className="shrink-0 has-[>kbd]:mr-0"
-        >
-          <Kbd>⌘F</Kbd>
-        </InputGroupAddon>
-      </InputGroup>
+      <ExpandableSearch
+        value={query}
+        onChange={onQueryChange}
+        placeholder={t("meetings.search")}
+        ariaLabel={t("meetings.search")}
+        inputRef={searchRef}
+        className="max-w-sm"
+      />
       <ToggleGroup
         type="single"
         value={filter}
         onValueChange={(value) => value && onFilterChange(value as Filter)}
         size="sm"
-        className="ml-auto rounded-xl bg-muted/40 p-1"
+        className="ml-auto rounded-full bg-muted/40 p-1"
       >
         <ToggleGroupItem
           value="all"
-          className="h-9 px-4 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
+          className="h-9 rounded-full px-4 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
         >
           {t("meetings.filterAll")}
         </ToggleGroupItem>
         <ToggleGroupItem
           value="needs"
-          className="h-9 px-4 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
+          className="h-9 rounded-full px-4 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
         >
           {t("meetings.filterNeeds")}
         </ToggleGroupItem>
         <ToggleGroupItem
           value="ready"
-          className="h-9 px-4 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
+          className="h-9 rounded-full px-4 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
         >
           {t("meetings.filterReady")}
         </ToggleGroupItem>
@@ -498,6 +533,7 @@ function MeetingsList(props: {
   onOpen: (id: string) => void
   onHighlight: (index: number) => void
   toggleChecked: (id: string) => void
+  toggleCheckedRange: (id: string, shift: boolean) => void
   copyMarkdown: (id: string) => void
   onDelete: (meeting: MeetingListItem) => void
   onRecord: () => void
@@ -514,6 +550,7 @@ function MeetingsList(props: {
     onOpen,
     onHighlight,
     toggleChecked,
+    toggleCheckedRange,
     copyMarkdown,
     onDelete,
     onRecord,
@@ -522,9 +559,12 @@ function MeetingsList(props: {
   const { t } = useTranslation()
   if (loading) {
     return (
-      <div className="divide-y divide-border/70 border-t border-border/70">
+      <div className="space-y-1.5">
         {Array.from({ length: 4 }, (_, index) => (
-          <div key={index} className="flex items-center gap-4 py-3.5">
+          <div
+            key={index}
+            className="flex items-center gap-4 rounded-2xl px-3 py-3"
+          >
             <div className="flex-1 space-y-2">
               <Skeleton className="h-3.5 w-48" />
               <Skeleton className="h-3 w-72" />
@@ -561,11 +601,12 @@ function MeetingsList(props: {
   }
   return (
     <>
-      <div className="border-t border-border/70">
+      <div className="space-y-1.5">
         {rows.map((meeting, index) => (
           <MeetingRow
             key={meeting.id}
             meeting={meeting}
+            query={debounced}
             index={index}
             highlighted={highlighted === index}
             checked={checked.has(meeting.id)}
@@ -573,6 +614,7 @@ function MeetingsList(props: {
             onOpen={onOpen}
             onHighlight={onHighlight}
             onToggleChecked={toggleChecked}
+            onToggleCheckedRange={toggleCheckedRange}
             onCopyMarkdown={copyMarkdown}
             onDelete={onDelete}
           />
@@ -757,7 +799,9 @@ function useMeetingsSelection(props: {
   const [bulkOpen, setBulkOpen] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
+  const lastCheckedRef = useRef<string | null>(null)
   const toggleChecked = (id: string) => {
+    lastCheckedRef.current = id
     setChecked((current) => {
       const next = new Set(current)
       if (next.has(id)) {
@@ -767,6 +811,37 @@ function useMeetingsSelection(props: {
       }
       return next
     })
+  }
+  const toggleCheckedRange = (
+    id: string,
+    shift: boolean,
+    rows: MeetingListItem[]
+  ) => {
+    const anchor = lastCheckedRef.current
+    if (!shift || !anchor || anchor === id) {
+      toggleChecked(id)
+      return
+    }
+    const from = rows.findIndex((row) => row.id === anchor)
+    const to = rows.findIndex((row) => row.id === id)
+    if (from < 0 || to < 0) {
+      toggleChecked(id)
+      return
+    }
+    const [lo, hi] = from <= to ? [from, to] : [to, from]
+    const adding = !checked.has(id)
+    setChecked((current) => {
+      const next = new Set(current)
+      for (let index = lo; index <= hi; index += 1) {
+        if (adding) {
+          next.add(rows[index].id)
+        } else {
+          next.delete(rows[index].id)
+        }
+      }
+      return next
+    })
+    lastCheckedRef.current = id
   }
 
   const clearChecked = () => setChecked(new Set())
@@ -798,6 +873,7 @@ function useMeetingsSelection(props: {
   return {
     checked,
     toggleChecked,
+    toggleCheckedRange,
     clearChecked,
     deleting,
     setDeleting,

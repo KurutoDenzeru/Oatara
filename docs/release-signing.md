@@ -19,7 +19,7 @@ Certificates → + → Developer ID Application. Export it as .p12 from
 Keychain Access, then encode: `base64 -i cert.p12 | pbcopy`.
 
 The workflow imports the certificate into a temporary keychain, signs
-`bin/muesli.app` with the hardened runtime, submits the zip to
+`bin/oatara.app` with the hardened runtime, submits the zip to
 `notarytool`, and staples the ticket.
 
 ## Windows secrets
@@ -30,7 +30,7 @@ The workflow imports the certificate into a temporary keychain, signs
 | `WINDOWS_PFX_PASSWORD` | Password for that .pfx file                     |
 
 The workflow decodes the .pfx and runs `signtool` (SHA-256, DigiCert
-timestamp) over `muesli.exe` and the NSIS installer.
+timestamp) over `oatara.exe` and the NSIS installer.
 
 Azure Trusted Signing works too, but needs a different step shape
 (`azure/trusted-signing-action`). Add it when the account exists.

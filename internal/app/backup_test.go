@@ -1,7 +1,7 @@
 package app
 
 import (
-	"com.muesli.app/internal/backup"
+	"com.oatara.app/internal/backup"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -265,14 +265,14 @@ func TestFolderUploadCopiesArchive(t *testing.T) {
 	settings := defaultBackup()
 	settings.Destination = "folder"
 	settings.Folder = filepath.Join(dir, "dest")
-	result, err := uploadBackup(settings, archivePath, "muesli-backup-x.zip", "2026-12-10T00:00:00Z")
+	result, err := uploadBackup(settings, archivePath, "oatara-backup-x.zip", "2026-12-10T00:00:00Z")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if result.Destination != "folder" || result.Bytes != 9 {
 		t.Fatalf("result = %+v", result)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "dest", "muesli-backup-x.zip"))
+	data, err := os.ReadFile(filepath.Join(dir, "dest", "oatara-backup-x.zip"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +313,7 @@ func TestWebDAVUploadCreatesFoldersAndPuts(t *testing.T) {
 	settings := defaultBackup()
 	settings.Destination = "webdav"
 	settings.WebDAVURL = srv.URL
-	settings.WebDAVPath = "muesli/backups"
+	settings.WebDAVPath = "oatara/backups"
 	settings.WebDAVUsername = "ana"
 	settings.WebDAVPassword = "secret"
 	location, err := backup.PutWebDAV(backup.BackupSettings(settings), archivePath, "a.zip")
@@ -326,7 +326,7 @@ func TestWebDAVUploadCreatesFoldersAndPuts(t *testing.T) {
 	if !strings.HasPrefix(gotAuth, "Basic ") {
 		t.Fatalf("auth = %q", gotAuth)
 	}
-	if !strings.Contains(location, "/muesli/backups/a.zip") {
+	if !strings.Contains(location, "/oatara/backups/a.zip") {
 		t.Fatalf("location = %s", location)
 	}
 }
@@ -367,7 +367,7 @@ func TestStorageFoldersDetectsDropbox(t *testing.T) {
 	found := false
 	for _, folder := range folders {
 		if folder.ID == "dropbox" {
-			found = folder.Available && strings.HasSuffix(folder.Path, filepath.Join("Dropbox", "Muesli"))
+			found = folder.Available && strings.HasSuffix(folder.Path, filepath.Join("Dropbox", "Oatara"))
 		}
 	}
 	if !found {

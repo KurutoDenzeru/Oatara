@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"com.oatara.app/internal/mcpserver"
 )
 
 func seededMCPStore(t *testing.T) *Store {
@@ -42,7 +44,7 @@ func seededMCPStore(t *testing.T) *Store {
 func mcpCall(t *testing.T, store *Store, name string, args map[string]any) map[string]any {
 	t.Helper()
 	params := map[string]any{"name": name, "arguments": args}
-	result, rpcErr := mcpHandle(store, "tools/call", params)
+	result, rpcErr := mcpserver.Handle(store, "tools/call", params)
 	if rpcErr != nil {
 		t.Fatalf("rpc error: %+v", rpcErr)
 	}
@@ -61,12 +63,12 @@ func mcpContentText(t *testing.T, result map[string]any) string {
 }
 
 func TestMCPInitializeReportsCapabilities(t *testing.T) {
-	result, rpcErr := mcpHandle(seededMCPStore(t), "initialize", map[string]any{})
+	result, rpcErr := mcpserver.Handle(seededMCPStore(t), "initialize", map[string]any{})
 	if rpcErr != nil {
 		t.Fatal(rpcErr)
 	}
 	obj := result.(map[string]any)
-	if obj["protocolVersion"] != mcpProtocolVersion {
+	if obj["protocolVersion"] != mcpserver.ProtocolVersion {
 		t.Fatalf("protocolVersion = %v", obj["protocolVersion"])
 	}
 	caps := obj["capabilities"].(map[string]any)
@@ -74,13 +76,13 @@ func TestMCPInitializeReportsCapabilities(t *testing.T) {
 		t.Fatalf("capabilities = %v", caps)
 	}
 	info := obj["serverInfo"].(map[string]any)
-	if info["name"] != "muesli" {
+	if info["name"] != "oatara" {
 		t.Fatalf("serverInfo = %v", info)
 	}
 }
 
 func TestMCPListsFourTools(t *testing.T) {
-	result, _ := mcpHandle(seededMCPStore(t), "tools/list", map[string]any{})
+	result, _ := mcpserver.Handle(seededMCPStore(t), "tools/list", map[string]any{})
 	tools := result.(map[string]any)["tools"].([]map[string]any)
 	names := []string{}
 	for _, tool := range tools {
@@ -140,11 +142,11 @@ func TestMCPUnknownToolAndMethod(t *testing.T) {
 	if result["isError"] != true {
 		t.Fatalf("unknown tool isError = %v", result["isError"])
 	}
-	_, rpcErr := mcpHandle(store, "nope", map[string]any{})
+	_, rpcErr := mcpserver.Handle(store, "nope", map[string]any{})
 	if rpcErr == nil || rpcErr.Code != -32601 {
 		t.Fatalf("rpcErr = %+v, want -32601", rpcErr)
 	}
-	_, rpcErr = mcpHandle(store, "tools/call", map[string]any{})
+	_, rpcErr = mcpserver.Handle(store, "tools/call", map[string]any{})
 	if rpcErr == nil || rpcErr.Code != -32602 {
 		t.Fatalf("nameless call rpcErr = %+v, want -32602", rpcErr)
 	}

@@ -48,7 +48,36 @@ func (s *AppState) CancelChatCmd(token string) {
 	}
 }
 
+// semanticFloor drops neighbors too weak to cite. The floor blends an
+// absolute minimum with half the best score, so one strong match keeps
+// near matches while pure noise returns empty.
+func semanticFloor(hits []VectorHit) []VectorHit {
+	if len(hits) == 0 {
+		return hits
+	}
+	best := hits[0].Similarity
+	for _, hit := range hits[1:] {
+		if hit.Similarity > best {
+			best = hit.Similarity
+		}
+	}
+	floor := best * 0.5
+	if floor < 0.25 {
+		floor = 0.25
+	}
+	out := hits[:0]
+	for _, hit := range hits {
+		if hit.Similarity >= floor {
+			out = append(out, hit)
+		}
+	}
+	return out
+}
+
 func (s *AppState) semanticHits(question string, folder *string, limit int) []SegmentHit {
+	if len(ChatKeywords(question)) == 0 {
+		return []SegmentHit{}
+	}
 	if s.Semantic.Size() == 0 {
 		return []SegmentHit{}
 	}
@@ -60,6 +89,10 @@ func (s *AppState) semanticHits(question string, folder *string, limit int) []Se
 	if err != nil {
 		return []SegmentHit{}
 	}
+	if len(neighbors) == 0 {
+		return []SegmentHit{}
+	}
+	neighbors = semanticFloor(neighbors)
 	if len(neighbors) == 0 {
 		return []SegmentHit{}
 	}
@@ -182,13 +215,15 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 					ID: detail.ID, Title: detail.Title, Summary: *detail.Summary,
 				})
 			}
-			loadedHits, err := st.SegmentMatches(ChatKeywords(question), 48, nil)
-			if err != nil {
-				return err
-			}
-			for _, hit := range loadedHits {
-				if selectedSet[hit.MeetingID] {
-					lexical = append(lexical, hit)
+			if len(ChatKeywords(question)) > 0 {
+				loadedHits, err := st.SegmentMatches(ChatKeywords(question), 48, nil)
+				if err != nil {
+					return err
+				}
+				for _, hit := range loadedHits {
+					if selectedSet[hit.MeetingID] {
+						lexical = append(lexical, hit)
+					}
 				}
 			}
 			return nil
@@ -224,9 +259,14 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 				return err
 			}
 			summaries = loadedSummaries
-			loadedHits, err := st.SegmentMatches(ChatKeywords(question), 24, folderID)
-			lexical = loadedHits
-			return err
+			if len(ChatKeywords(question)) > 0 {
+				loadedHits, err := st.SegmentMatches(ChatKeywords(question), 24, folderID)
+				lexical = loadedHits
+				if err != nil {
+					return err
+				}
+			}
+			return nil
 		})
 		if err != nil {
 			return ChatAnswer{}, err

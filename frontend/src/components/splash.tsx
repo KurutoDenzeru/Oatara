@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { MuesliMark } from "@/components/muesli-mark"
+import { OataraMark } from "@/components/oatara-mark"
 
 // StrictMode mounts twice in development, so the intro plays once per launch.
 let played = false
 
-const WORD = "Muesli"
+const WORD = "Oatara"
 
 /** The first frame: paper, the mark, the name. No gradient, no spinner. */
 export function Splash({ onDone }: { onDone: () => void }) {
@@ -47,7 +47,7 @@ export function Splash({ onDone }: { onDone: () => void }) {
     <div className={leaving ? "splash splash-leave" : "splash"} aria-hidden>
       <div className="splash-grain" />
       <div className="splash-stage">
-        <MuesliMark className="splash-mark" />
+        <OataraMark className="splash-mark" />
         <div className="splash-word">
           {WORD.split("").map((letter, index) => (
             <span

@@ -1,6 +1,6 @@
 # Locale review checklist
 
-Muesli ships 22 UI languages. Each file holds the same keys as English.
+Oatara ships 22 UI languages. Each file holds the same keys as English.
 Machine translation produced the first pass. Native review closes the gap.
 
 ## Per locale

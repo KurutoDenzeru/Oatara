@@ -138,7 +138,7 @@ func placeholders(count int) string {
 	return strings.TrimSuffix(strings.Repeat("?,", count), ",")
 }
 
-const vectorIndexMagic = "MUESLI-VEC-1\n"
+const vectorIndexMagic = "OATARA-VEC-1\n"
 
 // quantizeVector scales one vector to int8 with a per-vector scale.
 func quantizeVector(vector []float32) (float32, []int8) {

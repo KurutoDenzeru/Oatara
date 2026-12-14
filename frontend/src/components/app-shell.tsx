@@ -1,6 +1,7 @@
-import { useRef, useState, type ReactNode } from "react"
+import { Fragment, useRef, useState, type ReactNode } from "react"
 import {
   ChevronDown,
+  ChevronLeft,
   ChevronUp,
   CalendarDays,
   CloudUpload,
@@ -9,6 +10,7 @@ import {
   Info,
   Palette,
   SlidersHorizontal,
+  ChartColumn,
   Cog,
   GripVertical,
   Tag as TagIcon,
@@ -24,6 +26,7 @@ import {
   Trash2,
   Plus,
   Loader2,
+  Users,
 } from "lucide-react"
 import { listen } from "@/lib/events"
 import { useEffect } from "react"
@@ -76,7 +79,7 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import type { Folder } from "@/lib/types"
 import { AskDock } from "@/components/ask-dock"
-import { MuesliMark } from "@/components/muesli-mark"
+import { OataraMark } from "@/components/oatara-mark"
 
 export type View =
   | { name: "record" }
@@ -115,21 +118,69 @@ const NAV = [
   },
 ]
 
-const SETTINGS_NAV: {
+export const SETTINGS_NAV: {
   id: string
   icon: typeof SlidersHorizontal
   key: string
+  groupKey: string
 }[] = [
-  { id: "general", icon: SlidersHorizontal, key: "settings.tabGeneral" },
-  { id: "models", icon: Cpu, key: "settings.tabModels" },
-  { id: "calendar", icon: CalendarDays, key: "settings.tabCalendar" },
-  { id: "templates", icon: FileText, key: "settings.tabTemplates" },
-  { id: "backup", icon: CloudUpload, key: "settings.tabBackup" },
-  { id: "appearance", icon: Palette, key: "settings.tabAppearance" },
-  { id: "about", icon: Info, key: "settings.tabAbout" },
+  {
+    id: "general",
+    icon: SlidersHorizontal,
+    key: "settings.tabGeneral",
+    groupKey: "settings.groupWorkspace",
+  },
+  {
+    id: "models",
+    icon: Cpu,
+    key: "settings.tabModels",
+    groupKey: "settings.groupWorkspace",
+  },
+  {
+    id: "calendar",
+    icon: CalendarDays,
+    key: "settings.tabCalendar",
+    groupKey: "settings.groupWorkspace",
+  },
+  {
+    id: "templates",
+    icon: FileText,
+    key: "settings.tabRecipes",
+    groupKey: "settings.groupIntelligence",
+  },
+  {
+    id: "speakers",
+    icon: Users,
+    key: "settings.tabSpeakers",
+    groupKey: "settings.groupIntelligence",
+  },
+  {
+    id: "backup",
+    icon: CloudUpload,
+    key: "settings.tabBackup",
+    groupKey: "settings.groupData",
+  },
+  {
+    id: "analytics",
+    icon: ChartColumn,
+    key: "settings.tabAnalytics",
+    groupKey: "settings.groupData",
+  },
+  {
+    id: "appearance",
+    icon: Palette,
+    key: "settings.tabAppearance",
+    groupKey: "settings.groupApp",
+  },
+  {
+    id: "about",
+    icon: Info,
+    key: "settings.tabAbout",
+    groupKey: "settings.groupApp",
+  },
 ]
 
-const SETTINGS_TAB_KEY = "muesli:settings-tab"
+const SETTINGS_TAB_KEY = "oatara:settings-tab"
 
 export function AppShell({
   view,
@@ -180,6 +231,7 @@ export function AppShell({
         id: string
         icon: typeof SlidersHorizontal
         key: string
+        groupKey: string
         active: boolean
       }
   const sidebarItems: SidebarItem[] = inSettings
@@ -188,6 +240,7 @@ export function AppShell({
         id: item.id,
         icon: item.icon,
         key: item.key,
+        groupKey: item.groupKey,
         active: settingsTab === item.id,
       }))
     : NAV.map((item) => ({
@@ -399,11 +452,36 @@ export function AppShell({
           data-wails-drag-region
           className="flex h-11 shrink-0 items-center gap-2 pr-3 pl-[84px]"
         />
+        {inSettings || view.name === "meeting" ? (
+          <div
+            className="pointer-events-none -mt-11 flex h-11 shrink-0 items-center"
+            style={{ paddingLeft: collapsed ? 100 : 268 }}
+          >
+            <Button
+              variant="outline"
+              size="sm"
+              className="pointer-events-auto h-8 gap-1 rounded-full px-2.5"
+              aria-label={t("nav.home")}
+              onClick={() => onNavigate({ name: "record" })}
+            >
+              <ChevronLeft className="size-4" strokeWidth={1.75} />
+              <House className="size-4" strokeWidth={1.75} />
+            </Button>
+          </div>
+        ) : null}
+        {view.name === "meeting" || view.name === "settings" ? (
+          <div className="pointer-events-none -mt-11 flex h-11 shrink-0 items-center justify-end pr-3">
+            <div
+              id="titlebar-end"
+              className="pointer-events-auto flex items-center gap-1.5"
+            />
+          </div>
+        ) : null}
 
         <div className="flex min-h-0 flex-1">
           <aside
             className={cn(
-              "flex shrink-0 flex-col border-e border-sidebar-border/70 transition-[width] duration-200",
+              "-mt-11 flex shrink-0 flex-col border-e border-sidebar-border/70 pt-11 transition-[width] duration-200",
               collapsed ? "w-22" : "w-64"
             )}
           >
@@ -411,7 +489,7 @@ export function AppShell({
               <div className="flex flex-col items-center px-3 pt-3 pb-4">
                 <div className="flex w-full flex-col overflow-hidden rounded-lg border border-sidebar-border/70 bg-sidebar-accent/40">
                   <div className="flex h-14 items-center justify-center">
-                    <MuesliMark className="size-10" />
+                    <OataraMark className="size-10" />
                   </div>
                   <div className="border-t border-sidebar-border/60" />
                   <IconButton
@@ -428,7 +506,7 @@ export function AppShell({
               </div>
             ) : (
               <div className="flex items-center gap-2.5 px-4 pt-1 pb-6">
-                <MuesliMark className="size-8" />
+                <OataraMark className="size-8" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-serif text-xl leading-none tracking-[-0.01em] capitalize">
                     {t("app.name")}
@@ -450,12 +528,13 @@ export function AppShell({
               </div>
             )}
 
-            <div className="px-2 pb-1">
+            <div className={cn("px-2 pb-1", inSettings && "hidden")}>
               {collapsed ? (
                 <RailTooltip label={t("nav.newRecording")}>
                   <Button
                     aria-label={t("nav.newRecording")}
                     onClick={() => onNavigate({ name: "record" })}
+                    disabled={inSettings}
                     className="h-9 w-full rounded-lg px-0"
                   >
                     <Plus className="size-4" strokeWidth={2} />
@@ -465,6 +544,7 @@ export function AppShell({
                 <Button
                   className="h-9 w-full justify-between rounded-lg"
                   onClick={() => onNavigate({ name: "record" })}
+                  disabled={inSettings}
                 >
                   <span className="flex items-center gap-2">
                     <Plus className="size-4" strokeWidth={2} />
@@ -512,11 +592,34 @@ export function AppShell({
               aria-label={t("nav.label")}
               className="flex flex-col gap-0.5 px-2"
             >
-              {sidebarItems.map((item) => {
+              {sidebarItems.map((item, index) => {
                 const Icon = item.icon
                 const shortcut = item.kind === "app" ? item.shortcut : ""
                 const isRecord =
                   item.kind === "app" && item.id === "record" && recordingActive
+                const prevItem = sidebarItems[index - 1]
+                const showGroup =
+                  item.kind === "settings" &&
+                  (index === 0 ||
+                    prevItem?.kind !== "settings" ||
+                    prevItem.groupKey !== item.groupKey)
+                const heading = showGroup ? (
+                  collapsed ? (
+                    <span
+                      aria-hidden
+                      className="mx-3 my-2 h-px bg-sidebar-border/70"
+                    />
+                  ) : (
+                    <span
+                      className={cn(
+                        "px-2.5 pt-3 pb-1 text-2xs font-medium tracking-[0.14em] text-muted-foreground uppercase",
+                        index === 0 && "pt-1"
+                      )}
+                    >
+                      {t(item.groupKey)}
+                    </span>
+                  )
+                ) : null
                 const elem = (
                   <button
                     key={item.id}
@@ -568,9 +671,8 @@ export function AppShell({
                     )}
                   </button>
                 )
-                return collapsed ? (
+                const wrapped = collapsed ? (
                   <RailTooltip
-                    key={item.id}
                     label={
                       shortcut ? `${t(item.key)} · ${shortcut}` : t(item.key)
                     }
@@ -579,6 +681,12 @@ export function AppShell({
                   </RailTooltip>
                 ) : (
                   elem
+                )
+                return (
+                  <Fragment key={item.id}>
+                    {heading}
+                    {wrapped}
+                  </Fragment>
                 )
               })}
             </nav>
@@ -594,7 +702,8 @@ export function AppShell({
                   )}
                 >
                   {collapsed ? null : (
-                    <span className="text-2xs font-medium tracking-wide text-muted-foreground uppercase">
+                    <span className="flex items-center gap-1.5 text-2xs font-medium tracking-wide text-muted-foreground uppercase">
+                      <span className="size-1.5 rounded-full bg-primary/70" />
                       {t("folders.title")}
                     </span>
                   )}
@@ -939,7 +1048,7 @@ export function AppShell({
                 />
               ) : null}
               {collapsed ? (
-                <div className="relative">
+                <div className={cn("relative", inSettings && "hidden")}>
                   <RailTooltip
                     label={
                       inSettings ? t("nav.home") : `${t("nav.settings")} · ⌘3`
@@ -947,6 +1056,7 @@ export function AppShell({
                   >
                     <button
                       type="button"
+                      disabled={inSettings}
                       onClick={() =>
                         onNavigate(
                           inSettings ? { name: "record" } : { name: "settings" }
@@ -956,7 +1066,7 @@ export function AppShell({
                         inSettings ? t("nav.home") : t("nav.settings")
                       }
                       className={cn(
-                        "flex h-9 w-full items-center justify-center rounded-lg transition-colors",
+                        "flex h-9 w-full items-center justify-center rounded-lg transition-colors disabled:pointer-events-none disabled:opacity-45",
                         active === "settings" && !inSettings
                           ? "bg-sidebar-accent text-sidebar-accent-foreground"
                           : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
@@ -983,6 +1093,7 @@ export function AppShell({
               ) : (
                 <button
                   type="button"
+                  disabled={inSettings}
                   onClick={() =>
                     onNavigate(
                       inSettings ? { name: "record" } : { name: "settings" }
@@ -990,10 +1101,11 @@ export function AppShell({
                   }
                   aria-label={inSettings ? t("nav.home") : t("nav.settings")}
                   className={cn(
-                    "relative flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors",
+                    "relative flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-45",
                     active === "settings" && !inSettings
                       ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                      : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+                      : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground",
+                    inSettings && "hidden"
                   )}
                 >
                   {downloading ? (
@@ -1038,6 +1150,7 @@ export function AppShell({
                   selectedIds={selectedIds}
                   onOpenChat={() => onNavigate({ name: "chat" })}
                   meetingId={view.name === "meeting" ? view.id : null}
+                  onOpenSource={(id) => onNavigate({ name: "meeting", id })}
                   folderId={
                     view.name === "meetings" ? (view.folderId ?? null) : null
                   }

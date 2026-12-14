@@ -76,6 +76,7 @@ export interface MeetingListItem {
   hasSummary: boolean
   segmentCount: number
   preview: string
+  snippet: string
   app: string | null
 }
 
@@ -125,6 +126,7 @@ export interface TrashedItem {
   kind: string
   title: string
   deletedAt: string
+  snippet: string
 }
 
 export interface ChatRecipe {
@@ -214,8 +216,16 @@ export interface MeetingDetail {
   speakers: Record<string, string>
   audioPresent: boolean
   canRecover: boolean
+  diarizationStatus: string
   segments: TranscriptSegment[]
   items: MeetingItem[]
+}
+
+export interface MeetingImage {
+  id: string
+  meetingId: string
+  file: string
+  capturedAt: string
 }
 
 export interface DashboardStats {
@@ -301,10 +311,24 @@ export interface FavoriteModel {
 
 export type WindowStyle = "glass" | "classic"
 
+export interface ICSCalendar {
+  id: string
+  name: string
+}
+
+export interface ICSFeedStatus {
+  id: string
+  ok: boolean
+  error: string
+}
+
 export interface Settings {
   uiLanguage: string
   meetingLanguage: string
+  summaryLanguage?: string
+  jargon?: string[]
   forceFamily: Family | null
+  icsCalendars?: ICSCalendar[]
   ollamaUrl: string
   ollamaModel: string
   aiProvider: AiProvider
@@ -326,10 +350,12 @@ export interface Settings {
   thinkingEffort: string
   recordMic: boolean
   recordSystem: boolean
+  autoRecord: boolean
   micDevice: string | null
   consentSeen: boolean
   onboarded: boolean
   liveTranscript: boolean
+  transcriptQA?: boolean
   captureSharedScreens?: boolean
   capturePausedApps?: string[]
   windowStyle: WindowStyle

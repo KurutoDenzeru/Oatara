@@ -17,18 +17,31 @@ const mocks = vi.hoisted(() => ({
   recoverMeeting: vi.fn(),
   transcriptionProgress: vi.fn(),
   transcriptionDone: vi.fn(),
+  liveSegment: vi.fn(),
   recipes: vi.fn(),
   setSpeakers: vi.fn(),
   chat: vi.fn(),
   meetingAudio: vi.fn(),
   meetingMarkdown: vi.fn(),
   models: vi.fn(),
+  microphones: vi.fn(),
+  getSettings: vi.fn(),
+  saveSettings: vi.fn(),
+  switchMic: vi.fn(),
+  listMeetingImages: vi.fn(),
+  deleteMeetingImage: vi.fn(),
+  diarizeMeeting: vi.fn(),
+  enrollSpeaker: vi.fn(),
 }))
 
 vi.mock("@/lib/api", () => ({
   api: {
     folders: vi.fn(async () => []),
     models: mocks.models,
+    microphones: mocks.microphones,
+    getSettings: mocks.getSettings,
+    saveSettings: mocks.saveSettings,
+    switchMic: mocks.switchMic,
     getMeeting: mocks.getMeeting,
     transcribe: mocks.transcribe,
     summarize: mocks.summarize,
@@ -41,6 +54,10 @@ vi.mock("@/lib/api", () => ({
     chat: mocks.chat,
     meetingAudio: mocks.meetingAudio,
     meetingMarkdown: mocks.meetingMarkdown,
+    listMeetingImages: mocks.listMeetingImages,
+    deleteMeetingImage: mocks.deleteMeetingImage,
+    diarizeMeeting: mocks.diarizeMeeting,
+    enrollSpeaker: mocks.enrollSpeaker,
   },
   events: {
     transcriptionProgress: mocks.transcriptionProgress,
@@ -48,6 +65,7 @@ vi.mock("@/lib/api", () => ({
     summaryDone: vi.fn(async () => () => {}),
     summaryDelta: vi.fn(async () => () => {}),
     modelProgress: vi.fn(async () => () => {}),
+    liveSegment: mocks.liveSegment,
   },
 }))
 
@@ -77,6 +95,7 @@ function detail(overrides: Partial<MeetingDetail> = {}): MeetingDetail {
     error: null,
     app: "Zoom",
     userNotes: "",
+    diarizationStatus: "",
     speakers: {},
     audioPresent: true,
     canRecover: false,
@@ -120,6 +139,10 @@ function detail(overrides: Partial<MeetingDetail> = {}): MeetingDetail {
 
 function setup(meeting = detail(), models: FamilyStatus[] = []) {
   mocks.models.mockResolvedValue(models)
+  mocks.microphones.mockResolvedValue([])
+  mocks.getSettings.mockResolvedValue({})
+  mocks.saveSettings.mockResolvedValue(undefined)
+  mocks.switchMic.mockResolvedValue(undefined)
   mocks.getMeeting.mockResolvedValue(meeting)
   mocks.transcribe.mockResolvedValue(meeting)
   mocks.summarize.mockResolvedValue(meeting)
@@ -156,18 +179,22 @@ describe("MeetingView", () => {
     mocks.meetingMarkdown.mockResolvedValue("# Q3 planning sync")
     mocks.transcriptionProgress.mockResolvedValue(() => {})
     mocks.transcriptionDone.mockResolvedValue(() => {})
+    mocks.liveSegment.mockResolvedValue(() => {})
+    mocks.listMeetingImages.mockResolvedValue([])
+    mocks.deleteMeetingImage.mockResolvedValue(undefined)
+    mocks.getSettings.mockResolvedValue({ captureSharedScreens: false })
   })
 
   it("shows the transcript line behind an action item", async () => {
     setup()
-    await screen.findByText("Your notes")
+    await screen.findByText("Zoom")
     await userEvent.click(screen.getAllByRole("button", { name: "Source" })[0])
     expect(await screen.findByText("I will write it")).toBeInTheDocument()
   })
 
   it("shows the summary and items", async () => {
     setup()
-    expect(await screen.findByText("Your notes")).toBeInTheDocument()
+    await screen.findByText("Zoom")
     // The language picker names the language.
     expect(screen.getAllByText("English").length).toBeGreaterThan(0)
     expect(document.body.textContent).toContain(
@@ -181,7 +208,7 @@ describe("MeetingView", () => {
 
   it("transcribes on demand", async () => {
     setup()
-    await screen.findByText("Your notes")
+    await screen.findByText("Zoom")
     await userEvent.click(screen.getByRole("button", { name: "More actions" }))
     await userEvent.click(
       await screen.findByRole("menuitem", { name: "Transcribe again" })
@@ -193,7 +220,7 @@ describe("MeetingView", () => {
 
   it("offers transcribe, not notes, until a transcript exists", async () => {
     setup(detail({ segments: [], status: "recorded", summary: null }))
-    await screen.findByText("Your notes")
+    await screen.findByText("Transcribe")
     expect(screen.queryByRole("button", { name: "Write notes" })).toBeNull()
     expect(screen.getAllByRole("button", { name: "Transcribe" })).toHaveLength(
       1
@@ -214,7 +241,7 @@ describe("MeetingView", () => {
         engine: "GGML",
       },
     ])
-    await screen.findByText("Your notes")
+    await screen.findByText("Transcribe")
 
     await userEvent.click(
       screen.getByRole("button", { name: "Transcribe with model" })
@@ -229,7 +256,7 @@ describe("MeetingView", () => {
 
   it("writes notes when a transcript exists", async () => {
     setup()
-    await screen.findByText("Your notes")
+    await screen.findByText("Zoom")
     // One label per action, even when a note already exists.
     await userEvent.click(screen.getByRole("button", { name: "Write notes" }))
     await waitFor(() =>
@@ -239,7 +266,7 @@ describe("MeetingView", () => {
 
   it("reports the exported file path", async () => {
     setup()
-    await screen.findByText("Your notes")
+    await screen.findByText("Zoom")
     await userEvent.click(screen.getByRole("button", { name: "More actions" }))
     await userEvent.click(
       await screen.findByRole("menuitem", { name: "Export Markdown" })
@@ -252,19 +279,19 @@ describe("MeetingView", () => {
   it("shows an error when a command fails", async () => {
     setup()
     mocks.summarize.mockRejectedValueOnce("Cannot reach Ollama")
-    await screen.findByText("Your notes")
+    await screen.findByText("Zoom")
     await userEvent.click(screen.getByRole("button", { name: "Write notes" }))
     expect(await screen.findByText("Cannot reach Ollama")).toBeInTheDocument()
   })
 
   it("renders no per-meeting insight charts", async () => {
     setup()
-    await screen.findByText("Your notes")
+    await screen.findByText("Zoom")
 
     expect(screen.queryByText("Talk time")).toBeNull()
     expect(screen.queryByText("Speaking pace")).toBeNull()
     expect(screen.queryByText("Timeline")).toBeNull()
-    expect(screen.getByText("Insights")).toBeInTheDocument()
+    expect(screen.queryByText("Insights")).toBeNull()
   })
 
   it("offers recovery when a recording never mixed", async () => {
@@ -288,7 +315,7 @@ describe("MeetingView", () => {
 
   it("renames speakers from the transcript", async () => {
     setup()
-    await screen.findByText("Your notes")
+    await screen.findByText("Zoom")
     await userEvent.click(screen.getByRole("tab", { name: /transcript/i }))
     await userEvent.click(screen.getByRole("button", { name: "Speakers" }))
 
@@ -306,7 +333,7 @@ describe("MeetingView", () => {
 
   it("checks an action item off", async () => {
     setup()
-    await screen.findByText("Your notes")
+    await screen.findByText("Zoom")
 
     await userEvent.click(
       screen.getByRole("checkbox", { name: "Write the migration note" })
@@ -323,9 +350,15 @@ describe("MeetingView", () => {
 
   it("searches the transcript", async () => {
     setup()
-    await screen.findByText("Your notes")
+    await screen.findByText("Zoom")
     await userEvent.click(screen.getByRole("tab", { name: /transcript/i }))
-    await userEvent.type(screen.getByLabelText("Search transcript"), "legal")
+    await userEvent.click(
+      screen.getByRole("button", { name: "Search transcript" })
+    )
+    await userEvent.type(
+      screen.getByRole("textbox", { name: "Search transcript" }),
+      "legal"
+    )
     expect(await screen.findByText("Matches: 1")).toBeInTheDocument()
   })
 
@@ -336,7 +369,7 @@ describe("MeetingView", () => {
       return () => {}
     })
     setup()
-    await screen.findByText("Your notes")
+    await screen.findByText("Zoom")
     const calls = mocks.getMeeting.mock.calls.length
 
     act(() => handler?.({ meetingId: "m1" }))
@@ -344,5 +377,33 @@ describe("MeetingView", () => {
     await waitFor(() =>
       expect(mocks.getMeeting.mock.calls.length).toBeGreaterThan(calls)
     )
+  })
+
+  it("shows live segments while recording", async () => {
+    let handler:
+      | ((payload: {
+          meetingId: string
+          startMs: number
+          endMs: number
+          text: string
+        }) => void)
+      | null = null
+    mocks.liveSegment.mockImplementation(async (fn) => {
+      handler = fn
+      return () => {}
+    })
+    setup(detail({ status: "recording", segments: [] }))
+    await screen.findByText(/Listening for speech/)
+
+    act(() =>
+      handler?.({
+        meetingId: "m1",
+        startMs: 0,
+        endMs: 4_000,
+        text: "live words from the room",
+      })
+    )
+
+    expect(await screen.findByText("room")).toBeInTheDocument()
   })
 })

@@ -389,6 +389,16 @@ func TestChatContextBuilders(t *testing.T) {
 	if len(both) != 1 {
 		t.Fatalf("both-found merge = %+v", both)
 	}
+	lib := LibraryChatContext(
+		[]SummaryRow{{ID: "s1", Title: "S1", Summary: "alpha"}, {ID: "s2", Title: "S2", Summary: "beta"}},
+		[]SegmentHit{{MeetingID: "m2", Title: "B", StartMs: 5, Text: "budget reviewed"}},
+	)
+	if len(lib.Sources) != 1 || lib.Sources[0].MeetingID != "m2" {
+		t.Fatalf("library sources = %+v, want hits only", lib.Sources)
+	}
+	if got := ChatKeywords("Yo"); len(got) != 0 {
+		t.Fatalf("keywords for Yo = %v, want none", got)
+	}
 	title := ChatTitle("Please tell me about the budget numbers")
 	if title == "" || strings.Contains(strings.ToLower(title), "please") {
 		t.Fatalf("title = %q", title)
@@ -455,6 +465,9 @@ func TestFlowsGuardRails(t *testing.T) {
 	} else if !strings.Contains(err.Error(), "not installed") {
 		t.Fatalf("resolve err = %v", err)
 	}
+	if _, err := state.TestAsrCmd(Settings{MeetingLanguage: "en"}, ""); err == nil || !strings.Contains(err.Error(), "not installed") {
+		t.Fatalf("test asr err = %v", err)
+	}
 	// Settings mask round trip through the state service.
 	next := state.currentSettings()
 	next.AIAPIKey = "sk-secret"
@@ -502,6 +515,24 @@ func TestFlowsGuardRails(t *testing.T) {
 	}
 	if resolved.family != FamilyWhisper || resolved.files != nil || !strings.HasSuffix(resolved.ggml, "ggml-tiny.en.bin") {
 		t.Fatalf("ggml resolved = %+v", resolved)
+	}
+	// The fake ggml bytes pass resolution, then fail to load on decode.
+	if _, err := state.TestAsrCmd(Settings{MeetingLanguage: "en"}, "eA=="); err == nil || strings.Contains(err.Error(), "not installed") {
+		t.Fatalf("test asr err = %v", err)
+	}
+}
+
+func TestSemanticFloor(t *testing.T) {
+	strong := []VectorHit{{ID: 1, Similarity: 0.8}, {ID: 2, Similarity: 0.5}, {ID: 3, Similarity: 0.3}}
+	if got := semanticFloor(strong); len(got) != 2 {
+		t.Fatalf("strong floor kept %d, want 2 (0.8, 0.5)", len(got))
+	}
+	noise := []VectorHit{{ID: 1, Similarity: 0.2}, {ID: 2, Similarity: 0.1}}
+	if got := semanticFloor(noise); len(got) != 0 {
+		t.Fatalf("noise floor kept %d, want 0", len(got))
+	}
+	if got := semanticFloor(nil); len(got) != 0 {
+		t.Fatalf("empty floor kept %d, want 0", len(got))
 	}
 }
 

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SettingsView } from "@/components/settings-view"
 import { ThemeProvider } from "@/components/theme-provider"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import type {
   AsrMarketModel,
   FamilyStatus,
@@ -43,6 +44,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/api", () => ({
   api: {
     folders: vi.fn(async () => []),
+    mcpConnections: vi.fn(async () => []),
+    mcpConnect: vi.fn(async () => ({})),
+    mcpDisconnect: vi.fn(async () => ({})),
+    mcpSetEnabled: vi.fn(async () => {}),
+    mcpTools: vi.fn(async () => []),
     aiModelsFor: mocks.aiModelsFor,
     models: mocks.models,
     modelsRootPath: mocks.modelsRootPath,
@@ -70,6 +76,12 @@ vi.mock("@/lib/api", () => ({
     })),
     saveRecipe: vi.fn(async () => []),
     deleteRecipe: vi.fn(async () => []),
+    listChatRecipes: vi.fn(async () => []),
+    saveChatRecipe: vi.fn(async () => []),
+    deleteChatRecipe: vi.fn(async () => []),
+    addICSCalendar: vi.fn(async () => []),
+    removeICSCalendar: vi.fn(async () => []),
+    icsFeedStatuses: vi.fn(async () => []),
     ollamaStatus: mocks.ollamaStatus,
     testAi: mocks.testAi,
     checkUpdate: vi.fn(async () => ({
@@ -126,6 +138,7 @@ const SETTINGS: Settings = {
   recordMic: true,
   recordSystem: true,
   micDevice: null,
+  autoRecord: false,
   consentSeen: true,
   onboarded: true,
   liveTranscript: true,
@@ -143,19 +156,19 @@ const SETTINGS: Settings = {
     webdavUrl: "",
     webdavUsername: "",
     webdavPassword: "",
-    webdavPath: "muesli",
+    webdavPath: "oatara",
     s3Endpoint: "https://s3.amazonaws.com",
     s3Region: "us-east-1",
     s3Bucket: "",
     s3AccessKey: "",
     s3Secret: "",
-    s3Prefix: "muesli",
+    s3Prefix: "oatara",
     s3PathStyle: false,
     githubOwner: "",
     githubRepo: "",
     githubBranch: "main",
     githubToken: "",
-    githubPath: "muesli/backups",
+    githubPath: "oatara/backups",
     lastBackupAt: null,
     lastBackupDetail: null,
     schedule: "manual",
@@ -195,7 +208,7 @@ function models(installed = false): FamilyStatus[] {
 async function openTab(name: string | RegExp) {
   const label = typeof name === "string" ? name : ""
   window.dispatchEvent(
-    new CustomEvent("muesli:settings-tab", { detail: label.toLowerCase() })
+    new CustomEvent("oatara:settings-tab", { detail: label.toLowerCase() })
   )
   if (label) {
     await screen.findByRole("tabpanel")
@@ -206,13 +219,15 @@ function setup() {
   const onSave = vi.fn(async (next: Settings) => next)
   render(
     <ThemeProvider>
-      <SettingsView
-        settings={SETTINGS}
-        languages={LANGUAGES}
-        platform="macos"
-        onSave={onSave}
-        onRestartSetup={vi.fn()}
-      />
+      <TooltipProvider>
+        <SettingsView
+          settings={SETTINGS}
+          languages={LANGUAGES}
+          platform="macos"
+          onSave={onSave}
+          onRestartSetup={vi.fn()}
+        />
+      </TooltipProvider>
     </ThemeProvider>
   )
   return { onSave }
@@ -224,7 +239,7 @@ describe("SettingsView", () => {
     window.localStorage.clear()
     mocks.models.mockResolvedValue(models())
     mocks.modelsRootPath.mockResolvedValue(
-      "/Users/me/Library/Application Support/muesli/models"
+      "/Users/me/Library/Application Support/oatara/models"
     )
     mocks.installModel.mockResolvedValue(models(true))
     mocks.microphones.mockResolvedValue([
@@ -247,19 +262,19 @@ describe("SettingsView", () => {
       {
         id: "icloud",
         label: "iCloud Drive",
-        path: "/Users/me/iCloud/Muesli",
+        path: "/Users/me/iCloud/Oatara",
         available: true,
       },
       {
         id: "google-drive",
         label: "Google Drive",
-        path: "/Users/me/Google Drive/Muesli",
+        path: "/Users/me/Google Drive/Oatara",
         available: false,
       },
     ])
     mocks.backupNow.mockResolvedValue({
       destination: "folder",
-      location: "/Users/me/iCloud/Muesli/backup.zip",
+      location: "/Users/me/iCloud/Oatara/backup.zip",
       bytes: 2048,
       createdAt: "2026-12-04T12:00:00Z",
     })
@@ -351,7 +366,7 @@ describe("SettingsView", () => {
     await openTab("Calendar")
 
     const toggle = await screen.findByRole("switch", {
-      name: /show upcoming meetings/i,
+      name: /calendar integration/i,
     })
     await userEvent.click(toggle)
     expect(screen.getByText(/Home hides the calendar/)).toBeInTheDocument()

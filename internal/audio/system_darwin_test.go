@@ -13,14 +13,14 @@ import (
 // that audio buffers arrive. Gated because it needs Screen Recording
 // permission and a running audio session on the host.
 //
-// Run locally with: MUESLI_TEST_SYSAUDIO=1 go test -run TestSystemCaptureReceivesAudio ./...
+// Run locally with: OATARA_TEST_SYSAUDIO=1 go test -run TestSystemCaptureReceivesAudio ./...
 func TestSystemCaptureReceivesAudio(t *testing.T) {
-	if os.Getenv("MUESLI_TEST_SYSAUDIO") == "" {
-		t.Skip("set MUESLI_TEST_SYSAUDIO=1 to run the real capture test")
+	if os.Getenv("OATARA_TEST_SYSAUDIO") == "" {
+		t.Skip("set OATARA_TEST_SYSAUDIO=1 to run the real capture test")
 	}
 	tx := make(chan Chunk, 64)
 	levels := &Levels{}
-	stop, err := startSystemCapture(tx, levels)
+	stop, err := startSystemCapture(tx, levels, nil)
 	if err != nil {
 		t.Skipf("system capture unavailable on this host: %v", err)
 	}
@@ -52,8 +52,8 @@ func TestSystemCaptureReceivesAudio(t *testing.T) {
 // TestRecorderSystemOnlyE2E records system audio alone through the sink
 // and mix, then checks system.wav and mixed.wav land on disk with samples.
 func TestRecorderSystemOnlyE2E(t *testing.T) {
-	if os.Getenv("MUESLI_TEST_SYSAUDIO") == "" {
-		t.Skip("set MUESLI_TEST_SYSAUDIO=1 to run the real capture test")
+	if os.Getenv("OATARA_TEST_SYSAUDIO") == "" {
+		t.Skip("set OATARA_TEST_SYSAUDIO=1 to run the real capture test")
 	}
 	dir := t.TempDir()
 	recorder := &Recorder{levels: &Levels{}}

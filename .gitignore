@@ -39,4 +39,4 @@ frontend/dist/*
 !frontend/dist/.gitkeep
 
 # Stray root binary from a manual build
-/com.muesli.app
+/com.oatara.app

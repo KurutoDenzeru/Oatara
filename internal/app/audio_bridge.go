@@ -3,7 +3,7 @@ package app
 // Audio recorder and live-decoder types used by the app command layer.
 // The implementation lives in internal/audio.
 
-import "com.muesli.app/internal/audio"
+import "com.oatara.app/internal/audio"
 
 type Recorder = audio.Recorder
 type Recording = audio.Recording

@@ -4,8 +4,8 @@ package app
 // The operating-system calls live in internal/osintegrate.
 
 import (
-	"com.muesli.app/internal/osintegrate"
-	"com.muesli.app/internal/store"
+	"com.oatara.app/internal/osintegrate"
+	"com.oatara.app/internal/store"
 )
 
 type Permissions = osintegrate.Permissions

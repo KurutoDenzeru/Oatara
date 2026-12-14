@@ -26,7 +26,7 @@ import (
 	"strings"
 	"time"
 
-	"com.muesli.app/internal/store"
+	"com.oatara.app/internal/store"
 
 	"golang.org/x/crypto/argon2"
 	"golang.org/x/crypto/chacha20poly1305"
@@ -102,7 +102,7 @@ func decryptBytes(passphrase, salt string, data []byte) ([]byte, error) {
 }
 
 func backupArchiveName() string {
-	return "muesli-backup-" + time.Now().UTC().Format("20060102-150405") + ".zip"
+	return "oatara-backup-" + time.Now().UTC().Format("20060102-150405") + ".zip"
 }
 
 func zipWriteErr(err error) error {
@@ -154,7 +154,7 @@ func CreateArchive(data store.BackupData, includeAudio bool, meetingsRoot, dataD
 	defer file.Close()
 	zw := zip.NewWriter(file)
 	raw, err := json.MarshalIndent(backupArchiveFile{
-		Format: backupFormat, App: "Muesli", CreatedAt: createdAt,
+		Format: backupFormat, App: "Oatara", CreatedAt: createdAt,
 		Folders: data.Folders, Meetings: data.Meetings,
 		Notes: data.Notes, Conversations: data.Conversations,
 	}, "", "  ")
@@ -322,7 +322,7 @@ func zipMemberBytes(zr *zip.ReadCloser, name string) ([]byte, error) {
 		defer rc.Close()
 		return io.ReadAll(rc)
 	}
-	return nil, fmt.Errorf("That file is not a Muesli backup")
+	return nil, fmt.Errorf("That file is not a Oatara backup")
 }
 
 func zipHasMember(zr *zip.ReadCloser, name string) bool {
@@ -350,7 +350,7 @@ func RestoreArchive(st *store.Store, meetingsRoot, dataDir, archivePath string, 
 		plain, err = zipMemberBytes(zr, backupArchiveJSON)
 	}
 	if err != nil {
-		return store.ImportOutcome{}, fmt.Errorf("That file is not a Muesli backup")
+		return store.ImportOutcome{}, fmt.Errorf("That file is not a Oatara backup")
 	}
 	var secret string
 	salt := ""
@@ -377,7 +377,7 @@ func RestoreArchive(st *store.Store, meetingsRoot, dataDir, archivePath string, 
 		return store.ImportOutcome{}, err
 	}
 	if archive.Format > backupFormat {
-		return store.ImportOutcome{}, fmt.Errorf("This backup was made by a newer Muesli version")
+		return store.ImportOutcome{}, fmt.Errorf("This backup was made by a newer Oatara version")
 	}
 	data := store.BackupData{Folders: archive.Folders, Meetings: archive.Meetings, Notes: archive.Notes, Conversations: archive.Conversations}
 	outcome, err := st.ImportBackup(data, meetingsRoot)
@@ -960,7 +960,7 @@ func putGitHubOnce(settings BackupSettings, archivePath, name string) (string, e
 	client := backupHTTPClient()
 	newReq := func(method, target string, body io.Reader) *http.Request {
 		req, _ := http.NewRequest(method, target, body)
-		req.Header.Set("User-Agent", "Muesli")
+		req.Header.Set("User-Agent", "Oatara")
 		req.Header.Set("Accept", "application/vnd.github+json")
 		req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -1010,7 +1010,7 @@ func putGitHubOnce(settings BackupSettings, archivePath, name string) (string, e
 				ok = false
 			}
 		}
-		message, _ := json.Marshal("Muesli backup " + name)
+		message, _ := json.Marshal("Oatara backup " + name)
 		write([]byte(`{"message":`))
 		write(message)
 		write([]byte(`,"content":"`))
@@ -1082,7 +1082,7 @@ func PruneLocalBackups(dataDir string, keep int) error {
 	if keep < 0 {
 		return nil
 	}
-	entries, err := filepath.Glob(filepath.Join(dataDir, "backups", "muesli-backup-*.zip"))
+	entries, err := filepath.Glob(filepath.Join(dataDir, "backups", "oatara-backup-*.zip"))
 	if err != nil {
 		return err
 	}
@@ -1138,7 +1138,7 @@ func StorageFolders(home string) []StorageFolder {
 	folder := func(id, label, root string) StorageFolder {
 		p := ""
 		if root != "" {
-			p = filepath.Join(root, "Muesli")
+			p = filepath.Join(root, "Oatara")
 		}
 		return StorageFolder{ID: id, Label: label, Path: p, Available: root != "" && isDir(root)}
 	}

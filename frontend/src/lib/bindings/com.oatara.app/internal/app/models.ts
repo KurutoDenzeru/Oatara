@@ -582,6 +582,67 @@ export class FavoriteModel {
 export const Folder = store$0.Folder;
 export type Folder = store$0.Folder;
 
+/**
+ * ICSCalendar is one subscribed ICS feed. The secret URL stays in the
+ * OS keychain under "ics:<id>"; settings carry only id and name.
+ */
+export class ICSCalendar {
+    "id": string;
+    "name": string;
+
+    /** Creates a new ICSCalendar instance. */
+    constructor($$source: Partial<ICSCalendar> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ICSCalendar instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ICSCalendar {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ICSCalendar($$parsedSource as Partial<ICSCalendar>);
+    }
+}
+
+/**
+ * ICSFeedStatus is one feed health row for Settings.
+ */
+export class ICSFeedStatus {
+    "id": string;
+    "ok": boolean;
+    "error": string;
+
+    /** Creates a new ICSFeedStatus instance. */
+    constructor($$source: Partial<ICSFeedStatus> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("ok" in $$source)) {
+            this["ok"] = false;
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ICSFeedStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ICSFeedStatus {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ICSFeedStatus($$parsedSource as Partial<ICSFeedStatus>);
+    }
+}
+
 export const ImportOutcome = store$0.ImportOutcome;
 export type ImportOutcome = store$0.ImportOutcome;
 
@@ -624,6 +685,9 @@ export class Language {
 
 export const MeetingDetail = store$0.MeetingDetail;
 export type MeetingDetail = store$0.MeetingDetail;
+
+export const MeetingImage = store$0.MeetingImage;
+export type MeetingImage = store$0.MeetingImage;
 
 export const MeetingListItem = store$0.MeetingListItem;
 export type MeetingListItem = store$0.MeetingListItem;
@@ -820,7 +884,10 @@ export class SemanticProgress {
 export class Settings {
     "uiLanguage": string;
     "meetingLanguage": string;
+    "summaryLanguage": string;
+    "jargon": string[];
     "forceFamily": string | null;
+    "icsCalendars": ICSCalendar[];
     "ollamaUrl": string;
     "ollamaModel": string;
     "aiProvider": string;
@@ -837,10 +904,12 @@ export class Settings {
     "thinkingEffort": string;
     "recordMic": boolean;
     "recordSystem": boolean;
+    "autoRecord": boolean;
     "micDevice": string | null;
     "consentSeen": boolean;
     "onboarded": boolean;
     "liveTranscript": boolean;
+    "transcriptQA": boolean;
     "captureSharedScreens": boolean;
     "capturePausedApps": string[];
     "recipes": Recipe[];
@@ -866,8 +935,17 @@ export class Settings {
         if (!("meetingLanguage" in $$source)) {
             this["meetingLanguage"] = "";
         }
+        if (!("summaryLanguage" in $$source)) {
+            this["summaryLanguage"] = "";
+        }
+        if (!("jargon" in $$source)) {
+            this["jargon"] = [];
+        }
         if (!("forceFamily" in $$source)) {
             this["forceFamily"] = null;
+        }
+        if (!("icsCalendars" in $$source)) {
+            this["icsCalendars"] = [];
         }
         if (!("ollamaUrl" in $$source)) {
             this["ollamaUrl"] = "";
@@ -917,6 +995,9 @@ export class Settings {
         if (!("recordSystem" in $$source)) {
             this["recordSystem"] = false;
         }
+        if (!("autoRecord" in $$source)) {
+            this["autoRecord"] = false;
+        }
         if (!("micDevice" in $$source)) {
             this["micDevice"] = null;
         }
@@ -928,6 +1009,9 @@ export class Settings {
         }
         if (!("liveTranscript" in $$source)) {
             this["liveTranscript"] = false;
+        }
+        if (!("transcriptQA" in $$source)) {
+            this["transcriptQA"] = false;
         }
         if (!("captureSharedScreens" in $$source)) {
             this["captureSharedScreens"] = false;
@@ -985,38 +1069,46 @@ export class Settings {
      * Creates a new Settings instance from a string or object.
      */
     static createFrom($$source: any = {}): Settings {
-        const $$createField11_0 = $$createType6;
-        const $$createField13_0 = $$createType2;
-        const $$createField15_0 = $$createType8;
-        const $$createField24_0 = $$createType2;
-        const $$createField25_0 = $$createType10;
-        const $$createField27_0 = $$createType2;
-        const $$createField35_0 = $$createType11;
-        const $$createField37_0 = $$createType2;
+        const $$createField3_0 = $$createType2;
+        const $$createField5_0 = $$createType6;
+        const $$createField14_0 = $$createType8;
+        const $$createField16_0 = $$createType2;
+        const $$createField18_0 = $$createType10;
+        const $$createField29_0 = $$createType2;
+        const $$createField30_0 = $$createType12;
+        const $$createField32_0 = $$createType2;
+        const $$createField40_0 = $$createType13;
+        const $$createField42_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("jargon" in $$parsedSource) {
+            $$parsedSource["jargon"] = $$createField3_0($$parsedSource["jargon"]);
+        }
+        if ("icsCalendars" in $$parsedSource) {
+            $$parsedSource["icsCalendars"] = $$createField5_0($$parsedSource["icsCalendars"]);
+        }
         if ("customProviders" in $$parsedSource) {
-            $$parsedSource["customProviders"] = $$createField11_0($$parsedSource["customProviders"]);
+            $$parsedSource["customProviders"] = $$createField14_0($$parsedSource["customProviders"]);
         }
         if ("enabledAgents" in $$parsedSource) {
-            $$parsedSource["enabledAgents"] = $$createField13_0($$parsedSource["enabledAgents"]);
+            $$parsedSource["enabledAgents"] = $$createField16_0($$parsedSource["enabledAgents"]);
         }
         if ("favoriteModels" in $$parsedSource) {
-            $$parsedSource["favoriteModels"] = $$createField15_0($$parsedSource["favoriteModels"]);
+            $$parsedSource["favoriteModels"] = $$createField18_0($$parsedSource["favoriteModels"]);
         }
         if ("capturePausedApps" in $$parsedSource) {
-            $$parsedSource["capturePausedApps"] = $$createField24_0($$parsedSource["capturePausedApps"]);
+            $$parsedSource["capturePausedApps"] = $$createField29_0($$parsedSource["capturePausedApps"]);
         }
         if ("recipes" in $$parsedSource) {
-            $$parsedSource["recipes"] = $$createField25_0($$parsedSource["recipes"]);
+            $$parsedSource["recipes"] = $$createField30_0($$parsedSource["recipes"]);
         }
         if ("favoriteRecipes" in $$parsedSource) {
-            $$parsedSource["favoriteRecipes"] = $$createField27_0($$parsedSource["favoriteRecipes"]);
+            $$parsedSource["favoriteRecipes"] = $$createField32_0($$parsedSource["favoriteRecipes"]);
         }
         if ("backup" in $$parsedSource) {
-            $$parsedSource["backup"] = $$createField35_0($$parsedSource["backup"]);
+            $$parsedSource["backup"] = $$createField40_0($$parsedSource["backup"]);
         }
         if ("calendarIds" in $$parsedSource) {
-            $$parsedSource["calendarIds"] = $$createField37_0($$parsedSource["calendarIds"]);
+            $$parsedSource["calendarIds"] = $$createField42_0($$parsedSource["calendarIds"]);
         }
         return new Settings($$parsedSource as Partial<Settings>);
     }
@@ -1085,7 +1177,7 @@ export class StopResult {
      * Creates a new StopResult instance from a string or object.
      */
     static createFrom($$source: any = {}): StopResult {
-        const $$createField0_0 = $$createType12;
+        const $$createField0_0 = $$createType14;
         const $$createField1_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("meeting" in $$parsedSource) {
@@ -1149,11 +1241,13 @@ const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = $Create.Array($Create.Any);
 const $$createType3 = ChatSource.createFrom;
 const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = CustomProvider.createFrom;
+const $$createType5 = ICSCalendar.createFrom;
 const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = FavoriteModel.createFrom;
+const $$createType7 = CustomProvider.createFrom;
 const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = Recipe.createFrom;
+const $$createType9 = FavoriteModel.createFrom;
 const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = BackupSettings.createFrom;
-const $$createType12 = store$0.MeetingDetail.createFrom;
+const $$createType11 = Recipe.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = BackupSettings.createFrom;
+const $$createType14 = store$0.MeetingDetail.createFrom;

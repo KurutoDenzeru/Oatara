@@ -81,7 +81,7 @@ func (s *AppState) ExportMeetingsCsvCmd() (*string, error) {
 	if err != nil {
 		return nil, err
 	}
-	target, err := s.saveDialog("muesli-meetings.csv", "CSV", "*.csv")
+	target, err := s.saveDialog("oatara-meetings.csv", "CSV", "*.csv")
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +105,7 @@ func (s *AppState) ExportNotesCsvCmd() (*string, error) {
 	if err != nil {
 		return nil, err
 	}
-	target, err := s.saveDialog("muesli-notes.csv", "CSV", "*.csv")
+	target, err := s.saveDialog("oatara-notes.csv", "CSV", "*.csv")
 	if err != nil {
 		return nil, err
 	}

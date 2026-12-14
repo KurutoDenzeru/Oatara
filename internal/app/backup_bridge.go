@@ -1,6 +1,6 @@
 package app
 
-import "com.muesli.app/internal/backup"
+import "com.oatara.app/internal/backup"
 
 type BackupResult = backup.BackupResult
 type StorageFolder = backup.StorageFolder

@@ -10,7 +10,7 @@ package osintegrate
 #include <stdlib.h>
 #include <string.h>
 
-static const char *muesliWindowListJSON(void) {
+static const char *oataraWindowListJSON(void) {
 	@autoreleasepool {
 		CFArrayRef windows = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly, kCGNullWindowID);
 		if (windows == NULL) return strdup("[]");
@@ -46,7 +46,7 @@ import (
 
 // ListWindows returns on-screen windows through Core Graphics.
 func ListWindows() []WindowInfo {
-	raw := C.muesliWindowListJSON()
+	raw := C.oataraWindowListJSON()
 	defer C.free(unsafe.Pointer(raw))
 	var entries []struct {
 		Owner string `json:"owner"`

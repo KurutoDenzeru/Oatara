@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"com.muesli.app/internal/store"
+	"com.oatara.app/internal/store"
 )
 
 func stubPause(t *testing.T) {
@@ -55,7 +55,7 @@ func TestWebDAVRetryThenVerify(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	settings := BackupSettings{WebDAVURL: srv.URL, WebDAVPath: "muesli", WebDAVUsername: "ana", WebDAVPassword: "secret"}
+	settings := BackupSettings{WebDAVURL: srv.URL, WebDAVPath: "oatara", WebDAVUsername: "ana", WebDAVPassword: "secret"}
 	location, err := PutWebDAV(settings, writeZipFile(t, "zip-bytes"), "a.zip")
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ func TestWebDAVRetryThenVerify(t *testing.T) {
 	if puts != 3 {
 		t.Fatalf("puts = %d, want 3 attempts", puts)
 	}
-	if !strings.Contains(location, "/muesli/a.zip") {
+	if !strings.Contains(location, "/oatara/a.zip") {
 		t.Fatalf("location = %s", location)
 	}
 }
@@ -170,7 +170,7 @@ func TestPruneLocalBackupsKeepsNewest(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 7 {
-		name := filepath.Join(dir, "muesli-backup-2026010"+string(rune('1'+i))+"-000000.zip")
+		name := filepath.Join(dir, "oatara-backup-2026010"+string(rune('1'+i))+"-000000.zip")
 		if err := os.WriteFile(name, []byte("x"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -188,7 +188,7 @@ func TestPruneLocalBackupsKeepsNewest(t *testing.T) {
 	if len(entries) != 6 {
 		t.Fatalf("entries = %d, want 5 zips plus keep.txt", len(entries))
 	}
-	if _, err := os.Stat(filepath.Join(dir, "muesli-backup-20260101-000000.zip")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "oatara-backup-20260101-000000.zip")); !os.IsNotExist(err) {
 		t.Fatalf("oldest zip still present, stat err = %v", err)
 	}
 }

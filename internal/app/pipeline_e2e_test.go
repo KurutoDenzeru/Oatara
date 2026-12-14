@@ -14,17 +14,17 @@ import (
 // Run locally with:
 //
 //	source scripts/build-whisper.sh
-//	MUESLI_TEST_PIPELINE=1 MUESLI_TEST_MODELS_ROOT=/path/to/models go test -run TestPipelineRecordStopE2E -v .
+//	OATARA_TEST_PIPELINE=1 OATARA_TEST_MODELS_ROOT=/path/to/models go test -run TestPipelineRecordStopE2E -v .
 func TestPipelineRecordStopE2E(t *testing.T) {
-	if os.Getenv("MUESLI_TEST_PIPELINE") == "" {
-		t.Skip("set MUESLI_TEST_PIPELINE=1 to run the real pipeline test")
+	if os.Getenv("OATARA_TEST_PIPELINE") == "" {
+		t.Skip("set OATARA_TEST_PIPELINE=1 to run the real pipeline test")
 	}
-	modelsRoot := os.Getenv("MUESLI_TEST_MODELS_ROOT")
+	modelsRoot := os.Getenv("OATARA_TEST_MODELS_ROOT")
 	if modelsRoot == "" {
-		t.Skip("set MUESLI_TEST_MODELS_ROOT to a models root")
+		t.Skip("set OATARA_TEST_MODELS_ROOT to a models root")
 	}
 	dir := t.TempDir()
-	store, err := openStore(filepath.Join(dir, "muesli.db"))
+	store, err := openStore(filepath.Join(dir, "oatara.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

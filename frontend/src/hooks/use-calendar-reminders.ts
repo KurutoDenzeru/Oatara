@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { api } from "@/lib/api"
 import type { Settings } from "@/lib/types"
 
-const NOTIFIED_KEY = "muesli-calendar-reminders"
+const NOTIFIED_KEY = "oatara-calendar-reminders"
 
 /** Event keys already announced, so a poll tick never repeats a reminder. */
 function notifiedKeys(): Set<string> {

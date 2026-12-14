@@ -150,17 +150,17 @@ func TestStoreChunkLifecycle(t *testing.T) {
 
 func testRuntimeLib(t *testing.T) string {
 	t.Helper()
-	if fromEnv := os.Getenv("MUESLI_ONNX_RUNTIME_LIB"); fromEnv != "" {
+	if fromEnv := os.Getenv("OATARA_ONNX_RUNTIME_LIB"); fromEnv != "" {
 		if _, err := os.Stat(fromEnv); err == nil {
 			return fromEnv
 		}
-		t.Skipf("MUESLI_ONNX_RUNTIME_LIB missing: %s", fromEnv)
+		t.Skipf("OATARA_ONNX_RUNTIME_LIB missing: %s", fromEnv)
 	}
 	cacheRoot, err := os.UserCacheDir()
 	if err != nil {
 		t.Skipf("no cache dir: %v", err)
 	}
-	dest := filepath.Join(cacheRoot, "muesli-onnxruntime-test")
+	dest := filepath.Join(cacheRoot, "oatara-onnxruntime-test")
 	_, libName, _, _ := onnxRuntimeAsset()
 	cached := filepath.Join(dest, "onnxruntime", onnxRuntimeVersion, libName)
 	if _, err := os.Stat(cached); err != nil && os.Getenv("CI") != "" {

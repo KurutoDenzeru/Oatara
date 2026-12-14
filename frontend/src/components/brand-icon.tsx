@@ -1,3 +1,5 @@
+import type { ReactNode } from "react"
+
 import {
   siAlibabacloud,
   siAnthropic,
@@ -43,6 +45,7 @@ import {
 
 import { agentIconUrl, BRAND_ICON_URLS } from "@/lib/agent-icons"
 import { cn } from "@/lib/utils"
+import teamsUrl from "@/assets/microsoft-teams.svg?url"
 
 /** A monochrome brand glyph from Simple Icons. Decorative next to a label. */
 export function BrandIcon({
@@ -78,6 +81,9 @@ export function MeetingAppMark({
   className?: string
 }) {
   const key = keyOf(app)
+  if (key.includes("teams")) {
+    return <MaskedBrand url={teamsUrl} className={className} />
+  }
   const brand = key.includes("zoom")
     ? siZoom
     : key.includes("meet")
@@ -150,7 +156,13 @@ export function ModelMark({
 }
 
 /** Draws an SVG asset as a solid mark in the current text color. */
-function MaskedBrand({ url, className }: { url: string; className?: string }) {
+export function MaskedBrand({
+  url,
+  className,
+}: {
+  url: string
+  className?: string
+}) {
   return (
     <span
       aria-hidden
@@ -186,6 +198,104 @@ function CohereMark({ className }: { className?: string }) {
 }
 
 /** A model's vendor when the id hints at one, otherwise a neutral spark. */
+const has =
+  (...needles: string[]) =>
+  (key: string) =>
+    needles.some((needle) => key.includes(needle))
+
+const AI_MODEL_MARKS: {
+  test: (key: string) => boolean
+  mark: (className?: string) => ReactNode
+}[] = [
+  {
+    test: (key) =>
+      has("openai", "whisper", "codex")(key) ||
+      /(^|\/)(gpt|chatgpt|davinci)/.test(key) ||
+      /(^|\/|[-_])o[1-9](-|\/|$)/.test(key),
+    mark: (className) => (
+      <MaskedBrand url={BRAND_ICON_URLS.openai} className={className} />
+    ),
+  },
+  {
+    test: has("cohere"),
+    mark: (className) => <CohereMark className={className} />,
+  },
+  {
+    test: has("claude", "anthropic"),
+    mark: (className) => <BrandIcon icon={siAnthropic} className={className} />,
+  },
+  {
+    test: has("gemini", "google"),
+    mark: (className) => (
+      <BrandIcon icon={siGooglegemini} className={className} />
+    ),
+  },
+  {
+    test: has("deepseek"),
+    mark: (className) => <BrandIcon icon={siDeepseek} className={className} />,
+  },
+  {
+    test: has("glm", "z-ai", "zhipu", "zai"),
+    mark: (className) => (
+      <MaskedBrand url={BRAND_ICON_URLS.zai} className={className} />
+    ),
+  },
+  {
+    test: has("qwen"),
+    mark: (className) => <BrandIcon icon={siQwen} className={className} />,
+  },
+  {
+    test: has("alibaba"),
+    mark: (className) => (
+      <BrandIcon icon={siAlibabacloud} className={className} />
+    ),
+  },
+  {
+    test: has("kimi", "moonshot"),
+    mark: (className) => <BrandIcon icon={siKimi} className={className} />,
+  },
+  {
+    test: has("minimax"),
+    mark: (className) => <BrandIcon icon={siMinimax} className={className} />,
+  },
+  {
+    test: has("mistral"),
+    mark: (className) => <BrandIcon icon={siMistralai} className={className} />,
+  },
+  {
+    test: has("llama", "meta"),
+    mark: (className) => <BrandIcon icon={siMeta} className={className} />,
+  },
+  {
+    test: has("grok", "x-ai", "xai"),
+    mark: (className) => <BrandIcon icon={siX} className={className} />,
+  },
+  {
+    test: has("nvidia", "nemotron"),
+    mark: (className) => <BrandIcon icon={siNvidia} className={className} />,
+  },
+  {
+    test: has("perplexity"),
+    mark: (className) => (
+      <BrandIcon icon={siPerplexity} className={className} />
+    ),
+  },
+  {
+    test: has("hugging"),
+    mark: (className) => (
+      <BrandIcon icon={siHuggingface} className={className} />
+    ),
+  },
+  {
+    test: has("lmstudio", "lm-studio"),
+    mark: (className) => <BrandIcon icon={siLmstudio} className={className} />,
+  },
+  {
+    test: has("ollama"),
+    mark: (className) => <BrandIcon icon={siOllama} className={className} />,
+  },
+]
+
 export function AiModelMark({
   id,
   className,
@@ -194,70 +304,9 @@ export function AiModelMark({
   className?: string
 }) {
   const key = id.toLowerCase()
-  if (
-    key.includes("openai") ||
-    key.includes("whisper") ||
-    key.includes("codex") ||
-    /(^|\/)(gpt|chatgpt|davinci)/.test(key) ||
-    /(^|\/|[-_])o[1-9](-|\/|$)/.test(key)
-  ) {
-    return <MaskedBrand url={BRAND_ICON_URLS.openai} className={className} />
-  }
-  if (key.includes("cohere")) {
-    return <CohereMark className={className} />
-  }
-  if (key.includes("claude") || key.includes("anthropic")) {
-    return <BrandIcon icon={siAnthropic} className={className} />
-  }
-  if (key.includes("gemini") || key.includes("google")) {
-    return <BrandIcon icon={siGooglegemini} className={className} />
-  }
-  if (key.includes("deepseek")) {
-    return <BrandIcon icon={siDeepseek} className={className} />
-  }
-  if (
-    key.includes("glm") ||
-    key.includes("z-ai") ||
-    key.includes("zhipu") ||
-    key.includes("zai")
-  ) {
-    return <MaskedBrand url={BRAND_ICON_URLS.zai} className={className} />
-  }
-  if (key.includes("qwen")) {
-    return <BrandIcon icon={siQwen} className={className} />
-  }
-  if (key.includes("alibaba")) {
-    return <BrandIcon icon={siAlibabacloud} className={className} />
-  }
-  if (key.includes("kimi") || key.includes("moonshot")) {
-    return <BrandIcon icon={siKimi} className={className} />
-  }
-  if (key.includes("minimax")) {
-    return <BrandIcon icon={siMinimax} className={className} />
-  }
-  if (key.includes("mistral")) {
-    return <BrandIcon icon={siMistralai} className={className} />
-  }
-  if (key.includes("llama") || key.includes("meta")) {
-    return <BrandIcon icon={siMeta} className={className} />
-  }
-  if (key.includes("grok") || key.includes("x-ai") || key.includes("xai")) {
-    return <BrandIcon icon={siX} className={className} />
-  }
-  if (key.includes("nvidia") || key.includes("nemotron")) {
-    return <BrandIcon icon={siNvidia} className={className} />
-  }
-  if (key.includes("perplexity")) {
-    return <BrandIcon icon={siPerplexity} className={className} />
-  }
-  if (key.includes("hugging")) {
-    return <BrandIcon icon={siHuggingface} className={className} />
-  }
-  if (key.includes("lmstudio") || key.includes("lm-studio")) {
-    return <BrandIcon icon={siLmstudio} className={className} />
-  }
-  if (key.includes("ollama")) {
-    return <BrandIcon icon={siOllama} className={className} />
+  const hit = AI_MODEL_MARKS.find((entry) => entry.test(key))
+  if (hit) {
+    return hit.mark(className)
   }
   return (
     <Sparkles

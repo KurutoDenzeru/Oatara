@@ -43,24 +43,25 @@ type BackupFolder struct {
 
 // BackupMeeting is one meeting inside a backup.
 type BackupMeeting struct {
-	ID              string              `json:"id"`
-	FolderID        *string             `json:"folderId"`
-	Title           string              `json:"title"`
-	StartedAt       string              `json:"startedAt"`
-	EndedAt         *string             `json:"endedAt"`
-	DurationMs      int64               `json:"durationMs"`
-	Language        string              `json:"language"`
-	Model           *string             `json:"model"`
-	Status          string              `json:"status"`
-	Summary         *string             `json:"summary"`
-	EnhancedSummary *string             `json:"enhancedSummary,omitempty"`
-	RecipeID        *string             `json:"recipeId,omitempty"`
-	Error           *string             `json:"error"`
-	App             *string             `json:"app"`
-	UserNotes       string              `json:"userNotes"`
-	Speakers        map[string]string   `json:"speakers"`
-	Segments        []TranscriptSegment `json:"segments"`
-	Items           []BackupItem        `json:"items"`
+	ID                string              `json:"id"`
+	FolderID          *string             `json:"folderId"`
+	Title             string              `json:"title"`
+	StartedAt         string              `json:"startedAt"`
+	EndedAt           *string             `json:"endedAt"`
+	DurationMs        int64               `json:"durationMs"`
+	Language          string              `json:"language"`
+	Model             *string             `json:"model"`
+	Status            string              `json:"status"`
+	Summary           *string             `json:"summary"`
+	EnhancedSummary   *string             `json:"enhancedSummary,omitempty"`
+	RecipeID          *string             `json:"recipeId,omitempty"`
+	Error             *string             `json:"error"`
+	App               *string             `json:"app"`
+	UserNotes         string              `json:"userNotes"`
+	Speakers          map[string]string   `json:"speakers"`
+	DiarizationStatus string              `json:"diarizationStatus,omitempty"`
+	Segments          []TranscriptSegment `json:"segments"`
+	Items             []BackupItem        `json:"items"`
 }
 
 // BackupConversation is one chat thread inside a backup.
@@ -81,6 +82,8 @@ type BackupData struct {
 	Meetings      []BackupMeeting      `json:"meetings"`
 	Notes         []Note               `json:"notes,omitempty"`
 	Conversations []BackupConversation `json:"conversations,omitempty"`
+	Chunks        []BackupChunk        `json:"chunks,omitempty"`
+	Images        []BackupMeetingImage `json:"images,omitempty"`
 }
 
 // ImportOutcome reports a restore.
@@ -88,6 +91,25 @@ type ImportOutcome struct {
 	Imported    int      `json:"imported"`
 	Skipped     int      `json:"skipped"`
 	ImportedIDs []string `json:"importedIds"`
+}
+
+// BackupChunk is one semantic-search chunk plus its vector when embedded.
+// Vectors ride along so a restore into a second machine keeps chat search
+// instant. Chunk row ids differ per database, so backup keys stay stable.
+type BackupChunk struct {
+	MeetingID string `json:"meetingId"`
+	Idx       int    `json:"idx"`
+	StartMs   *int64 `json:"startMs"`
+	EndMs     *int64 `json:"endMs"`
+	Text      string `json:"text"`
+	Embedding []int8 `json:"embedding,omitempty"`
+}
+
+// BackupMeetingImage is one snapshot row inside a backup.
+type BackupMeetingImage struct {
+	MeetingID  string `json:"meetingId"`
+	File       string `json:"file"`
+	CapturedAt string `json:"capturedAt"`
 }
 
 // NewItem is one extracted item to store.
@@ -175,7 +197,8 @@ func (s *Store) ExportBackup() (BackupData, error) {
 			Language: detail.Language, Model: detail.Model, Status: detail.Status,
 			Summary: detail.Summary, EnhancedSummary: detail.EnhancedSummary, RecipeID: detail.RecipeID, Error: detail.Error, App: detail.App,
 			UserNotes: detail.UserNotes, Speakers: detail.Speakers,
-			Segments: detail.Segments, Items: items,
+			DiarizationStatus: detail.DiarizationStatus,
+			Segments:          detail.Segments, Items: items,
 		})
 	}
 	folders, err := s.ListFolders()
@@ -206,7 +229,81 @@ func (s *Store) ExportBackup() (BackupData, error) {
 	if err != nil {
 		return BackupData{}, err
 	}
-	return BackupData{Folders: backupFolders, Meetings: meetings, Notes: notes, Conversations: conversations}, nil
+	chunks, err := s.backupChunks()
+	if err != nil {
+		return BackupData{}, err
+	}
+	images, err := s.backupImages()
+	if err != nil {
+		return BackupData{}, err
+	}
+	return BackupData{Folders: backupFolders, Meetings: meetings, Notes: notes, Conversations: conversations, Chunks: chunks, Images: images}, nil
+}
+
+// backupChunks reads chunk rows with vectors when the vec table exists.
+// Older databases without vec_chunks export text only; the next semantic
+// pass re-embeds them after restore.
+func (s *Store) backupChunks() ([]BackupChunk, error) {
+	query := `
+		SELECT c.meeting_id, c.idx, c.start_ms, c.end_ms, c.text, c.embedded, v.embedding
+		FROM chunks c LEFT JOIN vec_chunks v ON v.chunk_id = c.id
+		ORDER BY c.meeting_id, c.idx`
+	rows, err := s.db.Query(query)
+	if err != nil {
+		query = `
+		SELECT c.meeting_id, c.idx, c.start_ms, c.end_ms, c.text, c.embedded, NULL
+		FROM chunks c ORDER BY c.meeting_id, c.idx`
+		rows, err = s.db.Query(query)
+		if err != nil {
+			return nil, err
+		}
+	}
+	defer rows.Close()
+	out := []BackupChunk{}
+	for rows.Next() {
+		var chunk BackupChunk
+		var startMs, endMs sql.NullInt64
+		var embedded int64
+		var blob []byte
+		if err := rows.Scan(&chunk.MeetingID, &chunk.Idx, &startMs, &endMs, &chunk.Text, &embedded, &blob); err != nil {
+			return nil, err
+		}
+		if startMs.Valid {
+			value := startMs.Int64
+			chunk.StartMs = &value
+		}
+		if endMs.Valid {
+			value := endMs.Int64
+			chunk.EndMs = &value
+		}
+		if embedded == 1 && len(blob) == 384 {
+			chunk.Embedding = make([]int8, len(blob))
+			for i, b := range blob {
+				chunk.Embedding[i] = int8(b)
+			}
+		}
+		out = append(out, chunk)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) backupImages() ([]BackupMeetingImage, error) {
+	rows, err := s.db.Query(`
+		SELECT meeting_id, file, captured_at FROM meeting_images
+		ORDER BY meeting_id, captured_at`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []BackupMeetingImage{}
+	for rows.Next() {
+		var image BackupMeetingImage
+		if err := rows.Scan(&image.MeetingID, &image.File, &image.CapturedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, image)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) backupConversations() ([]BackupConversation, error) {
@@ -325,12 +422,23 @@ func (s *Store) ImportBackup(data BackupData, meetingsRoot string) (ImportOutcom
 			return ImportOutcome{}, fmt.Errorf("The backup contains an invalid conversation id")
 		}
 	}
+	for _, chunk := range data.Chunks {
+		if !isUUID(chunk.MeetingID) {
+			return ImportOutcome{}, fmt.Errorf("The backup contains an invalid chunk meeting id")
+		}
+	}
+	chunksByMeeting := map[string][]BackupChunk{}
+	for _, chunk := range data.Chunks {
+		chunksByMeeting[chunk.MeetingID] = append(chunksByMeeting[chunk.MeetingID], chunk)
+	}
 
 	tx, err := s.db.Begin()
 	if err != nil {
 		return ImportOutcome{}, err
 	}
 	defer tx.Rollback()
+	_, vecErr := tx.Exec(`CREATE VIRTUAL TABLE IF NOT EXISTS vec_chunks USING vec0(chunk_id INTEGER PRIMARY KEY, embedding int8[384] distance_metric=cosine)`)
+	hasVec := vecErr == nil
 
 	created := time.Now().UTC().Format("2006-01-02T15:04:05Z")
 	unordered := true
@@ -374,11 +482,11 @@ func (s *Store) ImportBackup(data BackupData, meetingsRoot string) (ImportOutcom
 		if _, err := tx.Exec(`
 			INSERT INTO meetings
 			(id, title, started_at, ended_at, duration_ms, language, model, status,
-			 summary, enhanced_summary, error, dir, app, user_notes, speakers, folder_id, recipe_id)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			 summary, enhanced_summary, error, dir, app, user_notes, speakers, folder_id, recipe_id, diarization_status)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			meeting.ID, meeting.Title, meeting.StartedAt, meeting.EndedAt, meeting.DurationMs,
 			meeting.Language, meeting.Model, meeting.Status, meeting.Summary, meeting.EnhancedSummary, meeting.Error,
-			dir, meeting.App, meeting.UserNotes, string(speakersJSON), meeting.FolderID, meeting.RecipeID,
+			dir, meeting.App, meeting.UserNotes, string(speakersJSON), meeting.FolderID, meeting.RecipeID, meeting.DiarizationStatus,
 		); err != nil {
 			return ImportOutcome{}, err
 		}
@@ -408,11 +516,56 @@ func (s *Store) ImportBackup(data BackupData, meetingsRoot string) (ImportOutcom
 				return ImportOutcome{}, err
 			}
 		}
+		for _, chunk := range chunksByMeeting[meeting.ID] {
+			embedded := int64(0)
+			var vecBytes []byte
+			if hasVec && len(chunk.Embedding) == 384 {
+				embedded = 1
+				vecBytes = make([]byte, len(chunk.Embedding))
+				for i, value := range chunk.Embedding {
+					vecBytes[i] = byte(value)
+				}
+			}
+			res, err := tx.Exec(
+				"INSERT INTO chunks (meeting_id, idx, start_ms, end_ms, text, embedded) VALUES (?, ?, ?, ?, ?, ?)",
+				meeting.ID, chunk.Idx, chunk.StartMs, chunk.EndMs, chunk.Text, embedded,
+			)
+			if err != nil {
+				return ImportOutcome{}, err
+			}
+			if embedded == 1 {
+				chunkID, err := res.LastInsertId()
+				if err != nil {
+					return ImportOutcome{}, err
+				}
+				if _, err := tx.Exec(
+					"INSERT INTO vec_chunks (chunk_id, embedding) VALUES (?, vec_int8(?))",
+					chunkID, vecBytes,
+				); err != nil {
+					return ImportOutcome{}, err
+				}
+			}
+		}
 		imported++
 		importedIDs = append(importedIDs, meeting.ID)
 	}
 	if err := s.insertBackupNotesAndChats(tx, data); err != nil {
 		return ImportOutcome{}, err
+	}
+	importedSet := map[string]bool{}
+	for _, id := range importedIDs {
+		importedSet[id] = true
+	}
+	for _, image := range data.Images {
+		if !importedSet[image.MeetingID] {
+			continue
+		}
+		if _, err := tx.Exec(
+			"INSERT OR IGNORE INTO meeting_images (id, meeting_id, file, captured_at) VALUES (?, ?, ?, ?)",
+			newUUIDv4(), image.MeetingID, image.File, image.CapturedAt,
+		); err != nil {
+			return ImportOutcome{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return ImportOutcome{}, err

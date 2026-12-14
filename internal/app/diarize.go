@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	sherpa_onnx "github.com/k2-fsa/sherpa-onnx-go/v2/sherpa_onnx"
@@ -179,6 +180,126 @@ func max64(a, b int64) int64 {
 type clusterKey struct {
 	fromMic bool
 	speaker int32
+}
+
+// splitSegmentsAtTurns cuts segments at diarization turn boundaries so one
+// segment never carries two speakers. Words divide by piece duration.
+// A second speaker needs at least a fifth of the segment to force a cut.
+func splitSegmentsAtTurns(segments []TranscriptSegment, mic, system []SpeakerTurn) []TranscriptSegment {
+	out := []TranscriptSegment{}
+	for _, segment := range segments {
+		turns := system
+		if segment.Speaker != SpeakerSystem {
+			turns = mic
+		}
+		pieces := turnBoundaries(segment, turns)
+		if len(pieces) <= 1 {
+			out = append(out, segment)
+			continue
+		}
+		out = append(out, pieces...)
+	}
+	for i := range out {
+		out[i].Index = int64(i)
+	}
+	return out
+}
+
+// turnBoundaries returns the pieces of one segment cut at turn edges.
+// Returns nil when no cut applies and the caller keeps the segment whole.
+func turnBoundaries(segment TranscriptSegment, turns []SpeakerTurn) []TranscriptSegment {
+	duration := segment.EndMs - segment.StartMs
+	if duration <= 0 || len(turns) == 0 {
+		return nil
+	}
+	points := []int64{segment.StartMs, segment.EndMs}
+	overlapBySpeaker := map[int32]int64{}
+	for _, turn := range turns {
+		overlap := min64(segment.EndMs, turn.EndMs) - max64(segment.StartMs, turn.StartMs)
+		if overlap <= 0 {
+			continue
+		}
+		overlapBySpeaker[turn.Speaker] += overlap
+		if turn.StartMs > segment.StartMs && turn.StartMs < segment.EndMs {
+			points = append(points, turn.StartMs)
+		}
+		if turn.EndMs > segment.StartMs && turn.EndMs < segment.EndMs {
+			points = append(points, turn.EndMs)
+		}
+	}
+	if len(overlapBySpeaker) < 2 {
+		return nil
+	}
+	var overlaps []int64
+	for _, value := range overlapBySpeaker {
+		overlaps = append(overlaps, value)
+	}
+	sort.Slice(overlaps, func(i, j int) bool { return overlaps[i] > overlaps[j] })
+	if float64(overlaps[1]) < 0.2*float64(duration) {
+		return nil
+	}
+	sort.Slice(points, func(i, j int) bool { return points[i] < points[j] })
+	unique := points[:1]
+	for _, point := range points[1:] {
+		if point != unique[len(unique)-1] {
+			unique = append(unique, point)
+		}
+	}
+	type piece struct {
+		start, end int64
+		speaker    int32
+	}
+	pieces := []piece{}
+	for i := 0; i+1 < len(unique); i++ {
+		start, end := unique[i], unique[i+1]
+		best := int32(-1)
+		var bestOverlap int64
+		for _, turn := range turns {
+			overlap := min64(end, turn.EndMs) - max64(start, turn.StartMs)
+			if overlap > bestOverlap {
+				bestOverlap = overlap
+				best = turn.Speaker
+			}
+		}
+		if best < 0 {
+			continue
+		}
+		if len(pieces) > 0 && pieces[len(pieces)-1].speaker == best {
+			pieces[len(pieces)-1].end = end
+			continue
+		}
+		pieces = append(pieces, piece{start: start, end: end, speaker: best})
+	}
+	if len(pieces) <= 1 {
+		return nil
+	}
+	words := strings.Fields(segment.Text)
+	out := []TranscriptSegment{}
+	consumed := 0
+	for i, p := range pieces {
+		var take int
+		if i == len(pieces)-1 {
+			take = len(words) - consumed
+		} else {
+			endFrac := float64(p.end-segment.StartMs) / float64(duration)
+			take = int(float64(len(words))*endFrac+0.5) - consumed
+			if take < 0 {
+				take = 0
+			}
+		}
+		if take <= 0 {
+			continue
+		}
+		text := strings.Join(words[consumed:consumed+take], " ")
+		consumed += take
+		out = append(out, TranscriptSegment{
+			StartMs: p.start, EndMs: p.end, Speaker: segment.Speaker, Text: text,
+		})
+	}
+	if len(out) <= 1 {
+		return nil
+	}
+	return out
 }
 
 // AssignSpeakerLabels relabels transcript segments from diarization turns.

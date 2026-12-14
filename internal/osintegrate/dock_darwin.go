@@ -8,11 +8,11 @@ package osintegrate
 #import <AppKit/AppKit.h>
 #include <stdlib.h>
 
-@interface MuesliDockProgressView : NSView
+@interface OataraDockProgressView : NSView
 @property double fraction;
 @end
 
-@implementation MuesliDockProgressView
+@implementation OataraDockProgressView
 - (void)drawRect:(NSRect)dirtyRect {
 	[super drawRect:dirtyRect];
 	NSRect bounds = self.bounds;
@@ -30,32 +30,32 @@ package osintegrate
 }
 @end
 
-static MuesliDockProgressView *muesliProgressView = nil;
+static OataraDockProgressView *oataraProgressView = nil;
 
-static void muesliDockProgress(double fraction) {
+static void oataraDockProgress(double fraction) {
 	@autoreleasepool {
 		NSDockTile *tile = [NSApp dockTile];
 		if (tile == nil) return;
-		if (muesliProgressView == nil) {
-			muesliProgressView = [[MuesliDockProgressView alloc] initWithFrame:NSMakeRect(0, 0, tile.size.width, tile.size.height)];
-			muesliProgressView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+		if (oataraProgressView == nil) {
+			oataraProgressView = [[OataraDockProgressView alloc] initWithFrame:NSMakeRect(0, 0, tile.size.width, tile.size.height)];
+			oataraProgressView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
 		}
 		if (fraction < 0) {
-			if (tile.contentView == muesliProgressView) {
+			if (tile.contentView == oataraProgressView) {
 				tile.contentView = nil;
 			}
 		} else {
-			muesliProgressView.fraction = fraction;
-			if (muesliProgressView.frame.size.width != tile.size.width || muesliProgressView.frame.size.height != tile.size.height) {
-				muesliProgressView.frame = NSMakeRect(0, 0, tile.size.width, tile.size.height);
+			oataraProgressView.fraction = fraction;
+			if (oataraProgressView.frame.size.width != tile.size.width || oataraProgressView.frame.size.height != tile.size.height) {
+				oataraProgressView.frame = NSMakeRect(0, 0, tile.size.width, tile.size.height);
 			}
-			tile.contentView = muesliProgressView;
+			tile.contentView = oataraProgressView;
 		}
 		[tile display];
 	}
 }
 
-static void muesliDockBadge(const char *label) {
+static void oataraDockBadge(const char *label) {
 	@autoreleasepool {
 		NSDockTile *tile = [NSApp dockTile];
 		if (tile == nil) return;
@@ -84,14 +84,14 @@ func SetDockProgress(fraction float64) {
 	if fraction > 1 {
 		fraction = 1
 	}
-	C.muesliDockProgress(C.double(fraction))
+	C.oataraDockProgress(C.double(fraction))
 }
 
 // SetDockBadge sets the macOS Dock badge label. Empty clears it.
 func SetDockBadge(label string) {
 	cLabel := C.CString(label)
 	defer C.free(unsafe.Pointer(cLabel))
-	C.muesliDockBadge(cLabel)
+	C.oataraDockBadge(cLabel)
 }
 
 // SetDockBadgeCount sets the Dock badge to a count. Zero clears it.

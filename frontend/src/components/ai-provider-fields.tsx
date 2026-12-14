@@ -354,7 +354,6 @@ export function AiProviderFields({
               )
             })}
           </div>
-          <FieldDescription>{t("settings.agentsHint")}</FieldDescription>
         </Field>
       ) : null}
     </div>

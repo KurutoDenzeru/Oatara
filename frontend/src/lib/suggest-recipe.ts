@@ -14,7 +14,7 @@ export interface RecipeLike {
 
 /** Stable sort with favorites ahead, preserving list order otherwise. */
 export function favoriteFirst<T extends RecipeLike>(recipes: T[]): T[] {
-  return [...recipes].sort(
+  return recipes.toSorted(
     (a, b) => Number(b.favorite ?? false) - Number(a.favorite ?? false)
   )
 }

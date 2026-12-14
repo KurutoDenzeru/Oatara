@@ -1,13 +1,13 @@
 [Desktop Entry]
 Version=1.0
-Name=Muesli
+Name=Oatara
 Comment=Record meetings from device audio, transcribe locally, and write AI notes
 # The Exec line includes %u to pass the URL to the application
-Exec=/usr/local/bin/muesli %u
+Exec=/usr/local/bin/oatara %u
 Terminal=false
 Type=Application
-Icon=muesli
+Icon=oatara
 Categories=Utility;
-StartupWMClass=muesli
+StartupWMClass=oatara
 
  

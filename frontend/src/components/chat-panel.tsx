@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next"
 
 import {
   AttachButton,
+  SourcesPopover,
   VoiceButton,
   AttachmentChips,
   ChatRecipeMenu,
@@ -22,10 +23,11 @@ import {
   useChatRecipes,
   type ChatAttachment,
 } from "@/components/chat-extras"
+import { RecipeDialog } from "@/components/recipe-dialog"
 import { ThinkingBlock } from "@/components/thinking-block"
 import { ChatHistoryDialog } from "@/components/chat-history-dialog"
 import { ModelPanel } from "@/components/model-panel"
-import { MuesliMark } from "@/components/muesli-mark"
+import { OataraMark } from "@/components/oatara-mark"
 import { NoteBody } from "@/components/note-body"
 import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -88,6 +90,7 @@ interface ChatPanelProps {
   /** When set, the composer carries the same model chip as the Ask bar. */
   settings?: Settings
   onSettings?: (next: Settings) => Promise<unknown>
+  onOpenSource?: (meetingId: string, startMs: number | null) => void
 }
 
 /**
@@ -98,6 +101,7 @@ export function ChatPanel({
   fill = false,
   settings,
   onSettings,
+  onOpenSource,
 }: ChatPanelProps) {
   const { t, i18n } = useTranslation()
   const [messages, setMessages] = useState<MessageRecord[]>([])
@@ -107,6 +111,7 @@ export function ChatPanel({
   const { recipes: chatRecipes, reload: reloadChatRecipes } =
     useChatRecipes("multiple")
   const slash = slashQuery(input)
+  const [recipeOpen, setRecipeOpen] = useState(false)
   const tokenRef = useRef("")
   const [error, setError] = useState<string | null>(null)
   const [conversation, setConversation] = useState<string | null>(null)
@@ -527,7 +532,7 @@ export function ChatPanel({
         >
           <div className="space-y-2">
             <p className="flex items-center justify-center gap-2 font-serif text-2xl leading-none">
-              <MuesliMark className="size-4 text-primary" />
+              <OataraMark className="size-4 text-primary" />
               {t("chat.emptyTitle")}
             </p>
             <p className="mx-auto max-w-[46ch] text-xs leading-relaxed text-muted-foreground">
@@ -638,9 +643,11 @@ export function ChatPanel({
                                   </div>
                                 </div>
                               ) : message.role === "assistant" ? (
-                                message.pending && message.content === "" ? (
+                                message.pending &&
+                                message.content === "" &&
+                                trace.length === 0 ? (
                                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                    <MuesliMark className="thinking-mark size-4 text-primary" />
+                                    <OataraMark className="thinking-mark size-4 text-primary" />
                                     <span className="shimmer">
                                       {t("meeting.askThinking")}
                                     </span>
@@ -670,23 +677,10 @@ export function ChatPanel({
                               )}
 
                               {message.sources && message.sources.length > 0 ? (
-                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                  <span className="text-2xs text-muted-foreground">
-                                    {t("meeting.askSources")}
-                                  </span>
-                                  {message.sources.map((source, _index) => (
-                                    <span
-                                      key={`${source.meetingId}-${source.startMs ?? 0}`}
-                                      className="flex items-center gap-3 font-mono text-2xs text-muted-foreground tabular-nums"
-                                    >
-                                      {index > 0 ? <span>·</span> : null}
-                                      {source.title}
-                                      {source.startMs !== null
-                                        ? ` ${formatSeconds(source.startMs)}`
-                                        : ""}
-                                    </span>
-                                  ))}
-                                </div>
+                                <SourcesPopover
+                                  sources={message.sources}
+                                  onJump={onOpenSource}
+                                />
                               ) : null}
 
                               {message.pending || isEditing ? null : (
@@ -844,28 +838,8 @@ export function ChatPanel({
             recipes={chatRecipes}
             query={slash}
             onPick={(recipe) => setInput(recipe.prompt)}
-            onCreate={async () => {
-              const name = window.prompt(t("chat.recipeNamePrompt"))
-              if (!name?.trim()) {
-                return
-              }
-              const promptText = window.prompt(
-                t("chat.recipePromptPrompt"),
-                input.slice(1)
-              )
-              if (!promptText?.trim()) {
-                return
-              }
-              await api.saveChatRecipe({
-                id: "",
-                name: name.trim(),
-                prompt: promptText.trim(),
-                scopeMode: "multiple",
-                createdAt: "",
-              })
-              reloadChatRecipes()
-              setInput("")
-            }}
+            onCreate={() => setRecipeOpen(true)}
+            onBrowse={() => setRecipeOpen(true)}
             onDelete={(id) => {
               if (window.confirm(t("chat.deleteRecipeConfirm"))) {
                 void api.deleteChatRecipe(id).then(() => reloadChatRecipes())
@@ -919,26 +893,36 @@ export function ChatPanel({
           />
         ) : null}
         {busy ? (
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="destructive"
-            aria-label={t("chat.stopGenerating")}
-            className="rounded-full"
-            onClick={() => void api.cancelChat(tokenRef.current)}
-          >
-            <Square className="size-3.5" strokeWidth={2} />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="destructive"
+                aria-label={t("chat.stopGenerating")}
+                className="rounded-full"
+                onClick={() => void api.cancelChat(tokenRef.current)}
+              >
+                <Square className="size-3.5" strokeWidth={2} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t("chat.stopGenerating")}</TooltipContent>
+          </Tooltip>
         ) : (
-          <Button
-            type="submit"
-            size="icon-sm"
-            disabled={input.trim().length === 0}
-            aria-label={t("meeting.askSend")}
-            className="rounded-full"
-          >
-            <ArrowUp className="size-3.5" strokeWidth={2} />
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="submit"
+                size="icon-sm"
+                disabled={input.trim().length === 0}
+                aria-label={t("meeting.askSend")}
+                className="rounded-full"
+              >
+                <ArrowUp className="size-3.5" strokeWidth={2} />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{t("meeting.askSend")}</TooltipContent>
+          </Tooltip>
         )}
       </form>
 
@@ -960,6 +944,20 @@ export function ChatPanel({
           if (id === active) {
             startConversation()
           }
+        }}
+      />
+      <RecipeDialog
+        open={recipeOpen}
+        onOpenChange={setRecipeOpen}
+        onSave={async (recipe) => {
+          await api.saveChatRecipe({
+            ...recipe,
+            id: "",
+            createdAt: "",
+          })
+          reloadChatRecipes()
+          setInput("")
+          toast.success(t("chat.newRecipe"))
         }}
       />
     </div>
@@ -1006,11 +1004,4 @@ function fromStored(turn: StoredTurn): MessageRecord {
     }
   }
   return { role: turn.role, content: turn.content, sources }
-}
-
-function formatSeconds(ms: number) {
-  const total = Math.max(0, Math.floor(ms / 1000))
-  const minutes = Math.floor(total / 60)
-  const seconds = total % 60
-  return `${minutes}:${seconds.toString().padStart(2, "0")}`
 }

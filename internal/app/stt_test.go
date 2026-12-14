@@ -240,6 +240,34 @@ func TestGroupTokensDropsEmpty(t *testing.T) {
 	}
 }
 
+func TestSplitLongSegmentsBySentence(t *testing.T) {
+	out := SplitLongSegments([]RawSegment{
+		rawAt(0, 30_000, "First sentence here. Second one follows! Third has questions? And a fourth chunk of speech to finish."),
+	})
+	if len(out) != 4 {
+		t.Fatalf("segments = %+v", out)
+	}
+	if out[0].StartMs != 0 || out[3].EndMs != 30_000 {
+		t.Fatalf("span = %+v", out)
+	}
+	for i, s := range out {
+		if s.EndMs <= s.StartMs {
+			t.Fatalf("empty timespan: %+v", s)
+		}
+		if i > 0 && s.StartMs < out[i-1].EndMs {
+			t.Fatalf("overlapping pieces: %+v", out)
+		}
+	}
+}
+
+func TestSplitLongSegmentsKeepsShort(t *testing.T) {
+	in := []RawSegment{rawAt(1000, 4000, "Short one.")}
+	out := SplitLongSegments(in)
+	if len(out) != 1 || out[0].Text != "Short one." || out[0].StartMs != 1000 {
+		t.Fatalf("out = %+v", out)
+	}
+}
+
 func TestSeamDedupeDropsRepeatedWords(t *testing.T) {
 	out := DedupeSeams([]RawSegment{
 		rawAt(0, 5000, "We ship on Friday and keep the notes"),

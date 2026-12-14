@@ -77,7 +77,7 @@ type Catalog = {
 const CATALOG_TTL_MS = 5 * 60_000
 const catalogCache = new Map<string, { at: number; value: Catalog }>()
 
-const SOURCE_STORAGE_KEY = "muesli:model-source"
+const SOURCE_STORAGE_KEY = "oatara:model-source"
 
 function storedSource(): Source | null {
   try {
@@ -426,10 +426,10 @@ export function ModelPanel({
           >
             <AiModelMark id={currentModel} className="size-3" />
             {iconOnly ? null : (
-              <span className="max-w-24 truncate">{currentLabel}</span>
+              <span className="max-w-36 truncate">{currentLabel}</span>
             )}
             {iconOnly ? null : (
-              <ChevronDown className="size-3" strokeWidth={2} />
+              <ChevronDown className="ml-auto size-3.5" strokeWidth={2} />
             )}
           </button>
         </PopoverTrigger>

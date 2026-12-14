@@ -13,6 +13,7 @@ export {
     Folder,
     ImportOutcome,
     MeetingDetail,
+    MeetingImage,
     MeetingItem,
     MeetingListItem,
     Note,

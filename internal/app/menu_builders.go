@@ -24,10 +24,11 @@ func BuildAppMenu(onCommand MenuCommandSink) *application.Menu {
 
 	root := application.NewMenu()
 
-	appMenu := root.AddSubmenu("Muesli")
+	appMenu := root.AddSubmenu("Oatara")
 	appMenu.AddRole(application.About)
 	appMenu.AddSeparator()
 	item(appMenu, "Settings…", "settings", "CmdOrCtrl+,")
+	item(appMenu, "Check for Updates", "check-updates", "")
 	appMenu.AddSeparator()
 	// Services submenu holds system services on macOS.
 	services := appMenu.AddSubmenu("Services")
@@ -81,7 +82,7 @@ func BuildAppMenu(onCommand MenuCommandSink) *application.Menu {
 // onboarding runs, so recording and navigation commands stay hidden.
 func MinimalAppMenu() *application.Menu {
 	root := application.NewMenu()
-	appMenu := root.AddSubmenu("Muesli")
+	appMenu := root.AddSubmenu("Oatara")
 	appMenu.AddRole(application.About)
 	appMenu.AddSeparator()
 	appMenu.AddRole(application.Quit)
@@ -98,12 +99,13 @@ func TrayMenu(recording bool, onCommand MenuCommandSink) *application.Menu {
 		}
 	}
 	menu := application.NewMenu()
-	menu.Add("Open Muesli").OnClick(click("open-app"))
+	menu.Add("Open Oatara").OnClick(click("open-app"))
 	menu.AddSeparator()
 	menu.Add("New Recording").OnClick(click("new-recording"))
 	menu.Add("Stop Recording").OnClick(click("stop-recording")).SetEnabled(recording)
 	menu.Add("Settings…").OnClick(click("settings"))
+	menu.Add("Check for Updates").OnClick(click("check-updates"))
 	menu.AddSeparator()
-	menu.Add("Quit Muesli").OnClick(click("tray-quit"))
+	menu.Add("Quit Oatara").OnClick(click("tray-quit"))
 	return menu
 }

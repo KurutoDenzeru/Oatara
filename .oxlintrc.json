@@ -11,6 +11,14 @@
     "react/immutability": "off",
     "unicorn/no-thenable": "off"
   },
+  "overrides": [
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "no-underscore-dangle": "off"
+      }
+    }
+  ],
   "ignorePatterns": [
     "dist",
     "third_party/**",

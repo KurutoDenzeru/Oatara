@@ -1,0 +1,79 @@
+package app
+
+// Model family install commands: status, install, uninstall, pause.
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+// --- Models ---
+
+// ModelsStatusCmd lists every family with install state.
+func (s *AppState) ModelsStatusCmd() []FamilyStatus {
+	return FamilyStatuses(func(family Family) (bool, uint64) {
+		dir := filepath.Join(s.ModelsRoot, family.ID())
+		installed := ModelInstalled(dir, family)
+		var bytes uint64
+		if installed {
+			bytes = DirSize(dir)
+		}
+		for _, repo := range MarketFamilyDirs(s.ModelsRoot, family) {
+			if ModelInstalled(repo, family) {
+				installed = true
+				bytes += DirSize(repo)
+			}
+		}
+		if family == FamilyWhisper {
+			if model, ok := GgmlInMarket(s.ModelsRoot); ok {
+				installed = true
+				if info, err := os.Stat(model); err == nil {
+					bytes += uint64(info.Size())
+				}
+			}
+		}
+		return installed, bytes
+	})
+}
+
+// UninstallModelCmd removes one family installed files.
+func (s *AppState) UninstallModelCmd(family Family) ([]FamilyStatus, error) {
+	s.recorderMu.Lock()
+	recording := s.recorder != nil
+	s.recorderMu.Unlock()
+	if recording {
+		return nil, fmt.Errorf("Stop the recording before removing a model")
+	}
+	dir := filepath.Join(s.ModelsRoot, family.ID())
+	if fileExists(dir) {
+		if err := os.RemoveAll(dir); err != nil {
+			return nil, err
+		}
+	}
+	for _, repo := range MarketFamilyDirs(s.ModelsRoot, family) {
+		_ = os.RemoveAll(repo)
+	}
+	os.Remove(filepath.Join(s.ModelsRoot, family.ID()+".tar.bz2"))
+	return s.ModelsStatusCmd(), nil
+}
+
+// InstallModelCmd downloads and unpacks one family with progress events.
+func (s *AppState) InstallModelCmd(family Family) ([]FamilyStatus, error) {
+	_, err := InstallFamily(family, s.ModelsRoot, func(done, total uint64) {
+		s.reportDownloadProgress(family.ID(), done, total)
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.finishDownload(family.Label())
+	return s.ModelsStatusCmd(), nil
+}
+
+func (s *AppState) PauseModelInstallCmd(family Family) {
+	SetDownloadPaused(family, true)
+}
+
+func (s *AppState) ResumeModelInstallCmd(family Family) {
+	SetDownloadPaused(family, false)
+}

@@ -2,6 +2,7 @@ import { CheckCircle2, Wrench } from "lucide-react"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { OataraMark } from "@/components/oatara-mark"
 import {
   Accordion,
   AccordionContent,
@@ -52,15 +53,19 @@ export function ThinkingBlock({
     : t("chat.thoughtFor", { seconds })
   if (steps.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+        <OataraMark className="thinking-mark size-4 text-primary" />
         <span className="shimmer">{label}</span>
-      </p>
+      </div>
     )
   }
   return (
     <Accordion type="single" collapsible className="w-full">
       <AccordionItem value="thinking" className="border-b-0">
         <AccordionTrigger className="justify-start gap-1 py-1 text-sm font-normal text-muted-foreground hover:no-underline [&>svg]:size-4">
+          {pending ? (
+            <OataraMark className="thinking-mark size-4 shrink-0 text-primary" />
+          ) : null}
           <span className={pending && running ? "shimmer" : undefined}>
             {label}
           </span>

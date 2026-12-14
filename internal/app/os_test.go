@@ -103,7 +103,7 @@ func TestPermissionStatusShape(t *testing.T) {
 
 func TestMenuBuildersConstruct(t *testing.T) {
 	// Role menu constructors read the global app name, so create one first.
-	_ = application.New(application.Options{Name: "Muesli"})
+	_ = application.New(application.Options{Name: "Oatara"})
 	var commands []string
 	onCommand := func(id string) { commands = append(commands, id) }
 	menu := BuildAppMenu(onCommand)

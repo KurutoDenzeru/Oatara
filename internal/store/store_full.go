@@ -629,24 +629,26 @@ func (s *Store) segmentMatchesScan(words []string, limit int, folder *string) ([
 // Stats returns dashboard totals.
 func (s *Store) Stats() (DashboardStats, error) {
 	var stats DashboardStats
-	err := s.db.QueryRow("SELECT COUNT(*), COALESCE(SUM(duration_ms), 0) FROM meetings").
+	err := s.db.QueryRow("SELECT COUNT(*), COALESCE(SUM(duration_ms), 0) FROM meetings WHERE deleted_at IS NULL").
 		Scan(&stats.Meetings, &stats.TotalMs)
 	if err != nil {
 		return DashboardStats{}, err
 	}
 	if err := s.db.QueryRow(`
 		SELECT COALESCE(SUM(LENGTH(TRIM(text)) - LENGTH(REPLACE(TRIM(text), ' ', '')) + 1), 0)
-		FROM segments`).Scan(&stats.Words); err != nil {
+		FROM segments
+		WHERE meeting_id IN (SELECT id FROM meetings WHERE deleted_at IS NULL)`).Scan(&stats.Words); err != nil {
 		return DashboardStats{}, err
 	}
 	if err := s.db.QueryRow(`
 		SELECT
-		  COALESCE(SUM(CASE WHEN kind = 'action' THEN 1 ELSE 0 END), 0),
-		  COALESCE(SUM(CASE WHEN kind = 'decision' THEN 1 ELSE 0 END), 0)
-		FROM items`).Scan(&stats.Actions, &stats.Decisions); err != nil {
+			COALESCE(SUM(CASE WHEN kind = 'action' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN kind = 'decision' THEN 1 ELSE 0 END), 0)
+		FROM items
+		WHERE meeting_id IN (SELECT id FROM meetings WHERE deleted_at IS NULL)`).Scan(&stats.Actions, &stats.Decisions); err != nil {
 		return DashboardStats{}, err
 	}
-	rows, err := s.db.Query("SELECT DISTINCT language FROM meetings ORDER BY language")
+	rows, err := s.db.Query("SELECT DISTINCT language FROM meetings WHERE deleted_at IS NULL ORDER BY language")
 	if err != nil {
 		return DashboardStats{}, err
 	}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 export interface QueryResult<T> {
   data: T | null
@@ -20,12 +20,24 @@ export function useQuery<T>(
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [nonce, setNonce] = useState(0)
+  const loadRef = useRef(load)
+  useEffect(() => {
+    loadRef.current = load
+  })
 
   useEffect(() => {
     let alive = true
+    // A missing loader means a stale mock or binding drift. Surface it as
+    // query error state instead of crashing the whole screen.
+    if (typeof loadRef.current !== "function") {
+      setError("loader unavailable")
+      return () => {
+        alive = false
+      }
+    }
     // The loader is the closure from the render that changed the deps; adding it
     // to the array would refetch on every render.
-    load().then(
+    loadRef.current().then(
       (result) => {
         if (alive) {
           setData(result)
@@ -42,7 +54,7 @@ export function useQuery<T>(
     return () => {
       alive = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies -- dynamic deps contract, see hook doc
   }, [nonce, ...deps])
 
   const reload = useCallback(() => setNonce((value) => value + 1), [])

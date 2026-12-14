@@ -1,11 +1,11 @@
-import * as AppState from "./bindings/com.muesli.app/internal/app/appstate"
+import * as AppState from "./bindings/com.oatara.app/internal/app/appstate"
 // Generated model types are the wire truth. Local types keep optional
 // fields the UI relies on, so this module casts once at the boundary.
 import type {
   Family as GeneratedFamily,
   Settings as GeneratedSettings,
   StartOptions as GeneratedStartOptions,
-} from "./bindings/com.muesli.app/internal/app/models"
+} from "./bindings/com.oatara.app/internal/app/models"
 import { listen } from "./events"
 import type {
   AgentCatalog,
@@ -13,6 +13,8 @@ import type {
   LiveSegment,
   CalendarEvent,
   CalendarInfo,
+  ICSCalendar,
+  ICSFeedStatus,
   BackupFolder,
   BackupResult,
   CalendarStatus,
@@ -32,6 +34,7 @@ import type {
   Folder,
   Language,
   MeetingDetail,
+  MeetingImage,
   MeetingListItem,
   ModelProgress,
   SemanticProgress,
@@ -89,6 +92,12 @@ export const api = {
     AppState.UpcomingEvents(limit) as Promise<CalendarEvent[]>,
   calendarCalendars: () =>
     AppState.CalendarCalendars() as Promise<CalendarInfo[]>,
+  addICSCalendar: (name: string, url: string) =>
+    AppState.AddICSCalendarCmd(name, url) as Promise<ICSCalendar[]>,
+  removeICSCalendar: (id: string) =>
+    AppState.RemoveICSCalendarCmd(id) as Promise<ICSCalendar[]>,
+  icsFeedStatuses: () =>
+    AppState.ICSFeedStatusesCmd() as Promise<ICSFeedStatus[]>,
   createCalendarEvent: (event: NewCalendarEvent) =>
     AppState.CreateCalendarEvent(event) as Promise<CalendarEvent>,
   updateCalendarEvent: (id: string, edit: EventEdit) =>
@@ -288,8 +297,14 @@ export const api = {
     AppState.RecoverMeetingCmd(id) as Promise<MeetingDetail>,
   enrollSpeaker: (meetingId: string, name: string, consent: boolean) =>
     AppState.EnrollSpeakerCmd(meetingId, name, consent) as Promise<void>,
+  diarizeMeeting: (id: string) =>
+    AppState.DiarizeMeetingCmd(id) as Promise<MeetingDetail>,
   enrolledSpeakers: () => AppState.EnrolledSpeakersCmd() as Promise<string[]>,
   microphones: () => AppState.ListMicrophones() as Promise<string[]>,
+  deleteEnrolledSpeaker: (name: string) =>
+    AppState.DeleteEnrolledSpeakerCmd(name) as Promise<void>,
+  switchMic: (device: string | null) =>
+    AppState.SwitchMicCmd(device) as Promise<void>,
   exportMeeting: (id: string) =>
     AppState.ExportMeetingCmd(id) as Promise<string | null>,
   models: () => AppState.ModelsStatusCmd() as Promise<FamilyStatus[]>,
@@ -329,10 +344,16 @@ export const api = {
     AppState.InstalledAgents(commands) as Promise<boolean[]>,
   testAi: (settings: Settings) =>
     AppState.TestAiCmd(asSettings(settings)) as Promise<string>,
+  testAsr: (settings: Settings, wavBase64: string) =>
+    AppState.TestAsrCmd(asSettings(settings), wavBase64) as Promise<string>,
   listNotes: () => AppState.ListNotesCmd() as Promise<Note[]>,
   saveNote: (note: Note) => AppState.SaveNoteCmd(note) as Promise<Note>,
   saveNoteAsset: (bytes: Uint8Array, ext: string) =>
     AppState.SaveNoteAssetCmd(bytesToBase64(bytes), ext) as Promise<string>,
+  listMeetingImages: (id: string) =>
+    AppState.ListMeetingImagesCmd(id) as Promise<MeetingImage[]>,
+  deleteMeetingImage: (id: string) =>
+    AppState.DeleteMeetingImageCmd(id) as Promise<void>,
   deleteNote: (id: string) => AppState.DeleteNoteCmd(id) as Promise<void>,
   meetingMarkdown: (id: string) =>
     AppState.MeetingMarkdownCmd(id) as Promise<string>,
@@ -361,7 +382,8 @@ export const api = {
   exportAll: () => AppState.ExportAllCmd() as Promise<string | null>,
   importAll: (path: string, passphrase?: string) =>
     AppState.ImportAllCmd(path, passphrase ?? null) as Promise<RestoreOutcome>,
-  listTrash: () => AppState.ListTrashCmd() as Promise<TrashedItem[]>,
+  listTrash: (query = "") =>
+    AppState.ListTrashCmd(query) as Promise<TrashedItem[]>,
   trashMeeting: (id: string) => AppState.TrashMeetingCmd(id) as Promise<void>,
   restoreMeeting: (id: string) =>
     AppState.RestoreMeetingCmd(id) as Promise<void>,

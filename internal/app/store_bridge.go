@@ -3,7 +3,7 @@ package app
 // Store types used by the app command layer. The canonical
 // definitions live in internal/store.
 
-import "com.muesli.app/internal/store"
+import "com.oatara.app/internal/store"
 
 type Store = store.Store
 type Folder = store.Folder

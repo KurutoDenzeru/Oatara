@@ -117,3 +117,27 @@ func TestLoadOldCliProviderAsAcp(t *testing.T) {
 		t.Fatalf("language = %q, want es", s.MeetingLanguage)
 	}
 }
+
+func TestLoadSummaryLanguageDefaultsAuto(t *testing.T) {
+	dir := t.TempDir()
+	emptyPath := filepath.Join(dir, "empty.json")
+	if err := os.WriteFile(emptyPath, []byte(`{"summaryLanguage":""}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadSettings(emptyPath).SummaryLanguage; got != "auto" {
+		t.Fatalf("empty summary language = %q, want auto", got)
+	}
+	if got := LoadSettings(emptyPath).Backup.Schedule; got != "manual" {
+		t.Fatalf("empty backup schedule = %q, want manual", got)
+	}
+	if got := LoadSettings(emptyPath).TranscriptQA; !got {
+		t.Fatalf("missing transcriptQA = %v, want true", got)
+	}
+	frPath := filepath.Join(dir, "fr.json")
+	if err := os.WriteFile(frPath, []byte(`{"summaryLanguage":"fr"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadSettings(frPath).SummaryLanguage; got != "fr" {
+		t.Fatalf("summary language = %q, want fr", got)
+	}
+}

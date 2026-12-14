@@ -3,7 +3,7 @@
 #
 # The lines below are called `modelines`. See `:help modeline`
 
-name: "muesli"
+name: "oatara"
 arch: ${GOARCH}
 platform: "linux"
 version: "0.1.0"
@@ -18,18 +18,18 @@ license: "MIT"
 release: "1"
 
 contents:
-  - src: "./bin/muesli"
-    dst: "/usr/local/bin/muesli"
+  - src: "./bin/oatara"
+    dst: "/usr/local/bin/oatara"
   - src: "./bin/libonnxruntime.so"
-    dst: "/usr/local/lib/muesli/libonnxruntime.so"
+    dst: "/usr/local/lib/oatara/libonnxruntime.so"
   - src: "./bin/libsherpa-onnx-c-api.so"
-    dst: "/usr/local/lib/muesli/libsherpa-onnx-c-api.so"
+    dst: "/usr/local/lib/oatara/libsherpa-onnx-c-api.so"
   - src: "./bin/libsherpa-onnx-cxx-api.so"
-    dst: "/usr/local/lib/muesli/libsherpa-onnx-cxx-api.so"
-  - src: "./build/linux/muesli-128.png"
-    dst: "/usr/share/icons/hicolor/128x128/apps/muesli.png"
-  - src: "./build/linux/muesli.desktop"
-    dst: "/usr/share/applications/muesli.desktop"
+    dst: "/usr/local/lib/oatara/libsherpa-onnx-cxx-api.so"
+  - src: "./build/linux/oatara-128.png"
+    dst: "/usr/share/icons/hicolor/128x128/apps/oatara.png"
+  - src: "./build/linux/oatara.desktop"
+    dst: "/usr/share/applications/oatara.desktop"
 
 # Default dependencies for the GTK4 + WebKitGTK 6.0 stack (Ubuntu 24.04+ /
 # Debian 13+)

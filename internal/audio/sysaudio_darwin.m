@@ -5,14 +5,20 @@
 #include <stdlib.h>
 #include <string.h>
 #include <dispatch/dispatch.h>
+@class OataraAudioHandler;
 
 // goAudioCallback copies the buffer, then frees it. Ownership moves to Go.
 extern void goAudioCallback(float *mono, int count);
+const char *oataraStartCapture(void);
+static SCStream *oataraStream;
+static OataraAudioHandler *oataraHandler;
+static BOOL oataraWantsStop = NO;
+extern void goSystemStreamStopped(const char *msg);
 
-@interface MuesliAudioHandler : NSObject <SCStreamOutput>
+@interface OataraAudioHandler : NSObject <SCStreamOutput, SCStreamDelegate>
 @end
 
-@implementation MuesliAudioHandler
+@implementation OataraAudioHandler
 - (void)stream:(SCStream *)stream didOutputSampleBuffer:(CMSampleBufferRef)sampleBuffer ofType:(SCStreamOutputType)type {
 	if (type != SCStreamOutputTypeAudio) return;
 	CMFormatDescriptionRef format = CMSampleBufferGetFormatDescription(sampleBuffer);
@@ -76,12 +82,22 @@ extern void goAudioCallback(float *mono, int count);
 	if (retained) CFRelease(retained);
 	goAudioCallback(mono, (int)frames);
 }
+
+- (void)stream:(SCStream *)stream didStopWithError:(NSError *)error {
+	if (oataraWantsStop) return;
+	const char *msg = strdup([[NSString stringWithFormat:@"System audio stream stopped (%@). Restarting capture.", error.localizedDescription] UTF8String]);
+	goSystemStreamStopped(msg);
+	dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
+		if (!oataraWantsStop) {
+			oataraStartCapture();
+		}
+	});
+}
 @end
 
-static SCStream *muesliStream = nil;
-static MuesliAudioHandler *muesliHandler = nil;
 
-const char *muesliStartCapture(void) {
+const char *oataraStartCapture(void) {
+	oataraWantsStop = NO;
 	if (@available(macOS 13.0, *)) {
 		// fall through to the guarded body below
 	} else {
@@ -113,16 +129,16 @@ const char *muesliStartCapture(void) {
 			config.width = 2;
 			config.height = 2;
 
-			muesliHandler = [[MuesliAudioHandler alloc] init];
-			muesliStream = [[SCStream alloc] initWithFilter:filter configuration:config delegate:nil];
-			dispatch_queue_t queue = dispatch_queue_create("com.muesli.sysaudio", DISPATCH_QUEUE_CONCURRENT);
+			oataraHandler = [[OataraAudioHandler alloc] init];
+			oataraStream = [[SCStream alloc] initWithFilter:filter configuration:config delegate:oataraHandler];
+			dispatch_queue_t queue = dispatch_queue_create("com.oatara.sysaudio", DISPATCH_QUEUE_CONCURRENT);
 			NSError *addError = nil;
-			if (![muesliStream addStreamOutput:muesliHandler type:SCStreamOutputTypeAudio sampleHandlerQueue:queue error:&addError]) {
+			if (![oataraStream addStreamOutput:oataraHandler type:SCStreamOutputTypeAudio sampleHandlerQueue:queue error:&addError]) {
 				errMsg = strdup([[NSString stringWithFormat:@"Cannot attach audio handler: %@", addError.localizedDescription] UTF8String]);
 				dispatch_semaphore_signal(sem);
 				return;
 			}
-			[muesliStream startCaptureWithCompletionHandler:^(NSError *startError) {
+			[oataraStream startCaptureWithCompletionHandler:^(NSError *startError) {
 				if (startError != nil) {
 					errMsg = strdup([[NSString stringWithFormat:@"Screen Recording permission is required for system audio (%@)", startError.localizedDescription] UTF8String]);
 				}
@@ -135,10 +151,11 @@ const char *muesliStartCapture(void) {
 	return errMsg;
 }
 
-void muesliStopCapture(void) {
-	if (muesliStream != nil) {
-		[muesliStream stopCaptureWithCompletionHandler:nil];
-		muesliStream = nil;
+void oataraStopCapture(void) {
+	oataraWantsStop = YES;
+	if (oataraStream != nil) {
+		[oataraStream stopCaptureWithCompletionHandler:nil];
+		oataraStream = nil;
 	}
-	muesliHandler = nil;
+	oataraHandler = nil;
 }
