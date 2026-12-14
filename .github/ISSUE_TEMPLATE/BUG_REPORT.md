@@ -36,7 +36,7 @@ assignees: ""
 | Detail         | Value |
 | -------------- | ----- |
 | macOS          |       |
-| Muesli version |       |
+| Oatara version |       |
 | Speech model   |       |
 | Provider       |       |
 

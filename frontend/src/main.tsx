@@ -1,0 +1,63 @@
+import { StrictMode } from "react"
+import { createRoot } from "react-dom/client"
+
+import "./index.css"
+import "./i18n"
+import App from "@/App"
+import { ThemeProvider } from "@/components/theme-provider"
+import { Toaster } from "@/components/ui/sonner"
+import { TooltipProvider } from "@/components/ui/tooltip"
+import { api } from "@/lib/api"
+
+function installCrashHandlers() {
+  const save = (source: string, error: unknown) => {
+    try {
+      const err = error instanceof Error ? error : null
+      void api
+        .saveCrashReport({
+          source,
+          message: err?.message ?? String(error),
+          stack: err?.stack ?? "",
+        })
+        .catch(() => {})
+    } catch {
+      // Reporting must never mask the original error.
+    }
+  }
+  window.addEventListener("error", (event) =>
+    save("window.onerror", event.error ?? event.message)
+  )
+  window.addEventListener("unhandledrejection", (event) =>
+    save("unhandledrejection", event.reason)
+  )
+}
+
+function boot() {
+  installCrashHandlers()
+  document.documentElement.dataset.window = "main"
+
+  // ThemeProvider applies the class in an effect, which is one paint too late:
+  // the splash and the first frame would use the wrong tokens. Resolve the same
+  // value here, before React mounts.
+  const storedTheme = window.localStorage.getItem("theme")
+  document.documentElement.classList.add(
+    storedTheme === "light" || storedTheme === "dark"
+      ? storedTheme
+      : window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light"
+  )
+
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <ThemeProvider>
+        <TooltipProvider delayDuration={150}>
+          <App />
+          <Toaster position="bottom-right" />
+        </TooltipProvider>
+      </ThemeProvider>
+    </StrictMode>
+  )
+}
+
+boot()

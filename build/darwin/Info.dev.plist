@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+	<dict>
+		<key>CFBundleExecutable</key>
+		<string>oatara</string>
+		<key>CFBundleGetInfoString</key>
+		<string>Local meeting notes</string>
+		<key>CFBundleIconFile</key>
+		<string>icons</string>
+	<key>CFBundleIconName</key>
+		<string>AppIcon</string>
+		<key>CFBundleIdentifier</key>
+		<string>com.oatara.app</string>
+		<key>CFBundleName</key>
+		<string>Oatara</string>
+		<key>CFBundlePackageType</key>
+		<string>APPL</string>
+		<key>CFBundleShortVersionString</key>
+		<string>0.1.0</string>
+		<key>CFBundleVersion</key>
+		<string>0.1.0</string>
+		<key>LSMinimumSystemVersion</key>
+		<string>13.0.0</string>
+		<key>NSAppTransportSecurity</key>
+		<dict>
+			<key>NSAllowsLocalNetworking</key>
+			<true/>
+		</dict>
+		<key>NSHighResolutionCapable</key>
+		<string>true</string>
+		<key>NSHumanReadableCopyright</key>
+		<string>(c) 2026, KurutoDenzeru</string>
+		<key>NSCalendarsFullAccessUsageDescription</key>
+		<string>Oatara reads your upcoming meetings to show them on Home and start recordings with the event title. Nothing leaves this Mac.</string>
+		<key>NSCalendarsUsageDescription</key>
+		<string>Oatara reads your upcoming meetings to show them on Home and start recordings with the event title. Nothing leaves this Mac.</string>
+		<key>NSMicrophoneUsageDescription</key>
+		<string>Oatara records your voice and call audio on this Mac to transcribe the meeting locally.</string>
+	</dict>
+</plist>

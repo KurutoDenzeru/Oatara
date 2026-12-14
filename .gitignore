@@ -8,7 +8,7 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
-dist
+/dist
 dist-ssr
 *.local
 
@@ -25,9 +25,18 @@ dist-ssr
 
 # Tool artifacts
 coverage
+.vitest/
 .playwright-cli
-# Generated from the SVGs beside them by scripts/build-icons.sh
-src-tauri/icons/AppIcon.icon/Assets/*.png
 
 # CodeGraph index
 .codegraph
+
+# Wails build output
+bin/
+.task/
+third_party/whisper.cpp/build_go/
+frontend/dist/*
+!frontend/dist/.gitkeep
+
+# Stray root binary from a manual build
+/com.oatara.app

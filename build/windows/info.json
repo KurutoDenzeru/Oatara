@@ -1,0 +1,15 @@
+{
+  "fixed": {
+    "file_version": "0.1.0"
+  },
+  "info": {
+    "0409": {
+      "ProductVersion": "0.1.0",
+      "CompanyName": "KurutoDenzeru",
+      "FileDescription": "Record meetings from device audio, transcribe locally, and write AI notes",
+      "LegalCopyright": "(c) 2026, KurutoDenzeru",
+      "ProductName": "Oatara",
+      "Comments": "Local meeting notes"
+    }
+  }
+}

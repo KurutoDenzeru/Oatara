@@ -11,11 +11,20 @@
     "react/immutability": "off",
     "unicorn/no-thenable": "off"
   },
+  "overrides": [
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "no-underscore-dangle": "off"
+      }
+    }
+  ],
   "ignorePatterns": [
     "dist",
-    "src-tauri/target",
+    "third_party/**",
+    "frontend/src/lib/bindings/**",
     "node_modules",
-    "src/components/ui/**",
-    "src/hooks/use-mobile.ts"
+    "frontend/src/components/ui/**",
+    "frontend/src/hooks/use-mobile.ts"
   ]
 }

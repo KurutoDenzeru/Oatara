@@ -1,0 +1,590 @@
+package app
+
+// Agent Client Protocol client over stdio.
+// One process per call: spawn, initialize, open a session, set options,
+// prompt, collect streamed text, then stop the process.
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+const (
+	acpModelsTimeout = 30 * time.Second
+	acpPromptTimeout = 600 * time.Second
+)
+
+const acpEmptyAnswer = "The agent returned an empty answer"
+
+// AcpModel is one model a session offers.
+type AcpModel struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// AiCatalogShape is defined in providers.go; this alias keeps ACP naming
+// close to the Rust module without a second catalog type.
+
+// AcpCatalog is the picker payload from one agent session.
+type AcpCatalog = AiCatalog
+
+type acpConfigOption struct {
+	ID           string          `json:"id"`
+	Name         string          `json:"name"`
+	Category     string          `json:"category"`
+	Type         string          `json:"type"`
+	CurrentValue string          `json:"currentValue"`
+	Options      json.RawMessage `json:"options"`
+}
+
+type acpSelectEntry struct {
+	Value string `json:"value"`
+	Name  string `json:"name"`
+}
+
+type acpSelectGroup struct {
+	Options []acpSelectEntry `json:"options"`
+}
+
+func selectEntries(option acpConfigOption) []acpSelectEntry {
+	if len(option.Options) == 0 {
+		return nil
+	}
+	var probe []map[string]json.RawMessage
+	if err := json.Unmarshal(option.Options, &probe); err != nil || len(probe) == 0 {
+		return nil
+	}
+	if _, grouped := probe[0]["options"]; grouped {
+		var groups []acpSelectGroup
+		if err := json.Unmarshal(option.Options, &groups); err != nil {
+			return nil
+		}
+		out := []acpSelectEntry{}
+		for _, group := range groups {
+			out = append(out, group.Options...)
+		}
+		return out
+	}
+	var flat []acpSelectEntry
+	if err := json.Unmarshal(option.Options, &flat); err != nil {
+		return nil
+	}
+	return flat
+}
+
+// modelOption finds the model selector and its choices.
+func modelOption(options []acpConfigOption) (string, []AcpModel, bool) {
+	for _, option := range options {
+		if option.Category != "model" || option.Type != "select" {
+			continue
+		}
+		entries := selectEntries(option)
+		models := make([]AcpModel, 0, len(entries))
+		for _, entry := range entries {
+			models = append(models, AcpModel{ID: entry.Value, Name: entry.Name})
+		}
+		return option.ID, models, true
+	}
+	return "", nil, false
+}
+
+func modelOptions(options []acpConfigOption) []AcpModel {
+	_, models, _ := modelOption(options)
+	if models == nil {
+		return []AcpModel{}
+	}
+	return models
+}
+
+// effortOption finds the thought-level selector: id, values, current.
+func effortOption(options []acpConfigOption) (string, []string, string, bool) {
+	for _, option := range options {
+		if option.Category != "thought_level" || option.Type != "select" {
+			continue
+		}
+		entries := selectEntries(option)
+		values := make([]string, 0, len(entries))
+		for _, entry := range entries {
+			values = append(values, entry.Value)
+		}
+		return option.ID, values, option.CurrentValue, true
+	}
+	return "", nil, "", false
+}
+
+// ResolveAcpCommand resolves the first token of a command string against
+// the agent install dirs, then PATH. A Finder-launched app inherits a bare
+// PATH, so terminal tools vanish without this.
+func ResolveAcpCommand(command string) string {
+	return resolveAcpWith(command, acpSearchDirs())
+}
+
+func acpSearchDirs() []string {
+	dirs := []string{}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		for _, entry := range []string{
+			".local/bin",
+			".opencode/bin",
+			".bun/bin",
+			".cargo/bin",
+			".volta/bin",
+			".asdf/shims",
+			".local/share/fnm/aliases/default/bin",
+		} {
+			dirs = append(dirs, filepath.Join(home, entry))
+		}
+		if versions, err := os.ReadDir(filepath.Join(home, ".nvm", "versions", "node")); err == nil {
+			for _, version := range versions {
+				if version.IsDir() {
+					dirs = append(dirs, filepath.Join(home, ".nvm", "versions", "node", version.Name(), "bin"))
+				}
+			}
+		}
+	}
+	dirs = append(dirs, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin")
+	if path := os.Getenv("PATH"); path != "" {
+		dirs = append(dirs, filepath.SplitList(path)...)
+	}
+	return dirs
+}
+
+func augmentedAcpPath() string {
+	joined := acpSearchDirs()
+	seen := map[string]bool{}
+	unique := []string{}
+	for _, dir := range joined {
+		if !seen[dir] {
+			seen[dir] = true
+			unique = append(unique, dir)
+		}
+	}
+	return strings.Join(unique, string(os.PathListSeparator))
+}
+
+func resolveAcpWith(command string, dirs []string) string {
+	parts := strings.SplitN(command, " ", 2)
+	binary := strings.TrimSpace(parts[0])
+	if binary == "" {
+		return command
+	}
+	if strings.Contains(binary, "/") {
+		return command
+	}
+	rest := ""
+	if len(parts) > 1 {
+		rest = strings.TrimSpace(parts[1])
+	}
+	for _, dir := range dirs {
+		candidate := filepath.Join(dir, binary)
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			if rest == "" {
+				return candidate
+			}
+			return candidate + " " + rest
+		}
+	}
+	return command
+}
+
+// AcpCommandInstalled reports whether the first token resolves to a file.
+func AcpCommandInstalled(command string) bool {
+	resolved := ResolveAcpCommand(command)
+	fields := strings.Fields(resolved)
+	if len(fields) == 0 {
+		return false
+	}
+	first := fields[0]
+	if !strings.Contains(first, "/") {
+		return false
+	}
+	info, err := os.Stat(first)
+	return err == nil && !info.IsDir()
+}
+
+type acpSession struct {
+	ID            string            `json:"sessionId"`
+	ConfigOptions []acpConfigOption `json:"configOptions"`
+	Meta          json.RawMessage   `json:"_meta"`
+}
+
+func startupInfo(session acpSession) string {
+	var meta struct {
+		PiAcp struct {
+			StartupInfo string `json:"startupInfo"`
+		} `json:"piAcp"`
+	}
+	if err := json.Unmarshal(session.Meta, &meta); err != nil {
+		return ""
+	}
+	if strings.TrimSpace(meta.PiAcp.StartupInfo) == "" {
+		return ""
+	}
+	return meta.PiAcp.StartupInfo
+}
+
+func withoutStartup(answer, startup string) string {
+	trimmed := strings.TrimSpace(answer)
+	body := trimmed
+	if text := strings.TrimSpace(startup); text != "" {
+		if stripped := strings.TrimPrefix(trimmed, text); stripped != trimmed {
+			body = stripped
+		}
+	}
+	return strings.TrimSpace(body)
+}
+
+type acpRPCResult struct {
+	result json.RawMessage
+	err    error
+}
+
+type acpConnection struct {
+	cmd   *exec.Cmd
+	stdin *bufio.Writer
+	mu    sync.Mutex
+	next  int64
+	wait  map[int64]chan acpRPCResult
+
+	collected   strings.Builder
+	collectedMu sync.Mutex
+	turnStarted atomic.Bool
+	sink        DeltaSink
+	trace       TraceSink
+}
+
+func startAcpProcess(command string) (*acpConnection, error) {
+	resolved := ResolveAcpCommand(command)
+	fields := strings.Fields(resolved)
+	if len(fields) == 0 {
+		return nil, fmt.Errorf("ACP command is empty")
+	}
+	cmd := exec.Command(fields[0], fields[1:]...)
+	cmd.Env = append(os.Environ(), "PATH="+augmentedAcpPath())
+	// Replace PATH instead of appending a duplicate entry.
+	env := []string{}
+	for _, entry := range os.Environ() {
+		if strings.HasPrefix(entry, "PATH=") {
+			continue
+		}
+		env = append(env, entry)
+	}
+	cmd.Env = append(env, "PATH="+augmentedAcpPath())
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return nil, err
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	conn := &acpConnection{
+		cmd:   cmd,
+		stdin: bufio.NewWriter(stdin),
+		wait:  map[int64]chan acpRPCResult{},
+	}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	go conn.readLoop(stdout)
+	return conn, nil
+}
+
+func (c *acpConnection) Close() {
+	if c.cmd.Process != nil {
+		_ = c.cmd.Process.Kill()
+	}
+	_ = c.cmd.Wait()
+}
+
+func (c *acpConnection) writeLine(line []byte) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, err := c.stdin.Write(line); err != nil {
+		return err
+	}
+	if err := c.stdin.WriteByte('\n'); err != nil {
+		return err
+	}
+	return c.stdin.Flush()
+}
+
+type acpWireMessage struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      *int64          `json:"id"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+	Result  json.RawMessage `json:"result"`
+	Error   json.RawMessage `json:"error"`
+}
+
+func (c *acpConnection) readLoop(stdout ioReadCloser) {
+	scanner := bufio.NewScanner(stdout)
+	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
+	for scanner.Scan() {
+		line := scanner.Bytes()
+		if len(line) == 0 {
+			continue
+		}
+		var msg acpWireMessage
+		if err := json.Unmarshal(line, &msg); err != nil {
+			continue
+		}
+		if msg.ID != nil && msg.Method == "" {
+			c.mu.Lock()
+			ch := c.wait[*msg.ID]
+			delete(c.wait, *msg.ID)
+			c.mu.Unlock()
+			if ch != nil {
+				if msg.Error != nil {
+					ch <- acpRPCResult{err: fmt.Errorf("%s", string(msg.Error))}
+				} else {
+					ch <- acpRPCResult{result: msg.Result}
+				}
+			}
+			continue
+		}
+		switch msg.Method {
+		case "session/update":
+			c.onSessionUpdate(msg.Params)
+		case "session/request_permission":
+			if msg.ID != nil {
+				resp := map[string]any{
+					"jsonrpc": "2.0",
+					"id":      *msg.ID,
+					"result":  map[string]any{"outcome": map[string]any{"outcome": "cancelled"}},
+				}
+				data, _ := json.Marshal(resp)
+				_ = c.writeLine(data)
+			}
+		}
+	}
+}
+
+type ioReadCloser interface {
+	Read(p []byte) (int, error)
+	Close() error
+}
+
+func (c *acpConnection) onSessionUpdate(params json.RawMessage) {
+	var envelope struct {
+		Update json.RawMessage `json:"update"`
+	}
+	if err := json.Unmarshal(params, &envelope); err != nil {
+		return
+	}
+	var update struct {
+		SessionUpdate string          `json:"sessionUpdate"`
+		Content       json.RawMessage `json:"content"`
+	}
+	if err := json.Unmarshal(envelope.Update, &update); err != nil {
+		return
+	}
+	switch update.SessionUpdate {
+	case "agent_message_chunk":
+		var content struct {
+			Type string `json:"type"`
+			Text string `json:"text"`
+		}
+		if err := json.Unmarshal(update.Content, &content); err != nil || content.Type != "text" {
+			return
+		}
+		c.collectedMu.Lock()
+		c.collected.WriteString(content.Text)
+		c.collectedMu.Unlock()
+		if c.turnStarted.Load() && c.sink != nil {
+			c.sink(content.Text)
+		}
+	case "tool_call", "tool_call_update":
+		if c.trace != nil {
+			c.trace(envelope.Update)
+		}
+	}
+}
+
+func (c *acpConnection) request(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	id := atomic.AddInt64(&c.next, 1)
+	ch := make(chan acpRPCResult, 1)
+	c.mu.Lock()
+	c.wait[id] = ch
+	c.mu.Unlock()
+	payload, err := json.Marshal(params)
+	if err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      id,
+		"method":  method,
+		"params":  json.RawMessage(payload),
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := c.writeLine(data); err != nil {
+		return nil, err
+	}
+	select {
+	case res := <-ch:
+		return res.result, res.err
+	case <-ctx.Done():
+		c.mu.Lock()
+		delete(c.wait, id)
+		c.mu.Unlock()
+		return nil, fmt.Errorf("The agent did not answer in time")
+	}
+}
+
+func (c *acpConnection) open(ctx context.Context, cwd string) (acpSession, error) {
+	if _, err := c.request(ctx, "initialize", map[string]any{
+		"protocolVersion":    1,
+		"clientCapabilities": map[string]any{},
+	}); err != nil {
+		return acpSession{}, err
+	}
+	raw, err := c.request(ctx, "session/new", map[string]any{
+		"cwd":        cwd,
+		"mcpServers": []any{},
+	})
+	if err != nil {
+		return acpSession{}, err
+	}
+	var session acpSession
+	if err := json.Unmarshal(raw, &session); err != nil {
+		return acpSession{}, err
+	}
+	return session, nil
+}
+
+func (c *acpConnection) setConfigOption(ctx context.Context, sessionID, configID, value string) error {
+	_, err := c.request(ctx, "session/set_config_option", map[string]any{
+		"sessionId": sessionID,
+		"configId":  configID,
+		"type":      "value_id",
+		"value":     value,
+	})
+	return err
+}
+
+// AcpModels reads the model list from one agent session.
+func AcpModels(command, cwd string) ([]AcpModel, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), acpModelsTimeout)
+	defer cancel()
+	conn, err := startAcpProcess(command)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	session, err := conn.open(ctx, cwd)
+	if err != nil {
+		return nil, fmt.Errorf("ACP agent failed: %w", err)
+	}
+	return modelOptions(session.ConfigOptions), nil
+}
+
+// AcpCatalogFull reads models and reasoning levels from one session.
+func AcpCatalogFull(command, cwd string) (AiCatalog, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), acpModelsTimeout)
+	defer cancel()
+	conn, err := startAcpProcess(command)
+	if err != nil {
+		return AiCatalog{}, err
+	}
+	defer conn.Close()
+	session, err := conn.open(ctx, cwd)
+	if err != nil {
+		return AiCatalog{}, fmt.Errorf("ACP agent failed: %w", err)
+	}
+	catalog := AiCatalog{Models: modelOptions(session.ConfigOptions), Efforts: []string{}}
+	if id, values, current, ok := effortOption(session.ConfigOptions); ok {
+		_ = id
+		catalog.Efforts = values
+		catalog.CurrentEffort = current
+	}
+	return catalog, nil
+}
+
+// AcpPrompt sends one prompt and returns the whole answer.
+func AcpPrompt(command, cwd, system, body string, model, effort *string) (string, error) {
+	return AcpPromptStream(command, cwd, system, body, model, effort, nil, nil)
+}
+
+// AcpPromptStream sends one prompt with streamed fragments. A failed saved
+// model retries once with the agent default, without streaming the retry.
+func AcpPromptStream(command, cwd, system, body string, model, effort *string, sink DeltaSink, trace TraceSink) (string, error) {
+	answer, err := acpPromptOnce(command, cwd, system, body, model, effort, sink, trace)
+	if err != nil && model != nil && err.Error() == acpEmptyAnswer {
+		return acpPromptOnce(command, cwd, system, body, nil, effort, nil, nil)
+	}
+	return answer, err
+}
+
+func acpPromptOnce(command, cwd, system, body string, model, effort *string, sink DeltaSink, trace TraceSink) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), acpPromptTimeout)
+	defer cancel()
+	conn, err := startAcpProcess(command)
+	if err != nil {
+		return "", err
+	}
+	defer conn.Close()
+	conn.sink = sink
+	conn.trace = trace
+
+	session, err := conn.open(ctx, cwd)
+	if err != nil {
+		return "", fmt.Errorf("ACP agent failed: %w", err)
+	}
+	startup := startupInfo(session)
+	if model != nil && strings.TrimSpace(*model) != "" {
+		if optionID, _, ok := modelOption(session.ConfigOptions); ok {
+			if err := conn.setConfigOption(ctx, session.ID, optionID, *model); err != nil {
+				return "", fmt.Errorf("ACP agent failed: %w", err)
+			}
+		}
+	}
+	if effort != nil && strings.TrimSpace(*effort) != "" {
+		if optionID, values, _, ok := effortOption(session.ConfigOptions); ok && containsString(values, *effort) {
+			if err := conn.setConfigOption(ctx, session.ID, optionID, *effort); err != nil {
+				return "", fmt.Errorf("ACP agent failed: %w", err)
+			}
+		}
+	}
+	// Only text after the prompt is the answer. The gate opens before the
+	// request, and the buffer clears at the same moment.
+	conn.collectedMu.Lock()
+	conn.collected.Reset()
+	conn.collectedMu.Unlock()
+	conn.turnStarted.Store(true)
+	message := system + "\n\n" + body
+	if _, err := conn.request(ctx, "session/prompt", map[string]any{
+		"sessionId": session.ID,
+		"prompt":    []map[string]any{{"type": "text", "text": message}},
+	}); err != nil {
+		return "", fmt.Errorf("ACP agent failed: %w", err)
+	}
+	conn.collectedMu.Lock()
+	full := conn.collected.String()
+	conn.collectedMu.Unlock()
+	answer := withoutStartup(full, startup)
+	if answer == "" {
+		return "", fmt.Errorf("%s", acpEmptyAnswer)
+	}
+	return answer, nil
+}
+
+func containsString(list []string, value string) bool {
+	for _, entry := range list {
+		if entry == value {
+			return true
+		}
+	}
+	return false
+}

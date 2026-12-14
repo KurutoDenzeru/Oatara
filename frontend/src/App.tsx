@@ -1,0 +1,679 @@
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react"
+import { listen } from "@/lib/events"
+import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
+
+import { AppShell, type View } from "@/components/app-shell"
+import { MeetingAppMark } from "@/components/brand-icon"
+import { ChatPanel } from "@/components/chat-panel"
+import { CommandPalette } from "@/components/command-palette"
+import { DesktopRequired } from "@/components/desktop-required"
+import { MeetingsView } from "@/components/meetings-view"
+import { TrashView } from "@/components/trash-view"
+import { Onboarding } from "@/components/onboarding"
+import { RecordView } from "@/components/record-view"
+import { SettingsView } from "@/components/settings-view"
+import { ShortcutsDialog } from "@/components/shortcuts-dialog"
+import { Splash, markSplashPlayed, splashPlayed } from "@/components/splash"
+import { Dialog, DialogContent } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { useHotkeys } from "@/hooks/use-hotkeys"
+import { useQuery } from "@/hooks/use-query"
+import { useRecording } from "@/hooks/use-recording"
+import { useCalendarReminders } from "@/hooks/use-calendar-reminders"
+import { setUiLanguage } from "@/i18n"
+import { api } from "@/lib/api"
+import { suppressWebviewMenu } from "@/lib/native-menu"
+import { isDesktopShell } from "@/lib/runtime"
+import type { Settings } from "@/lib/types"
+
+const SIDEBAR_KEY = "oatara:sidebar"
+
+// Charts and the flow diagram are the heaviest view in the app. Splitting them
+// off keeps them out of the first paint and out of memory until a note opens.
+const MeetingView = lazy(() =>
+  import("@/components/meeting-view").then((module) => ({
+    default: module.MeetingView,
+  }))
+)
+
+export function App() {
+  if (!isDesktopShell()) {
+    return <DesktopRequired />
+  }
+  return <DesktopApp />
+}
+
+/** Onboarding as a modal dialog over the main window. */
+function OnboardingDialog({
+  open,
+  onOpenChange,
+  settings,
+  languages,
+  onDone,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  settings: Settings
+  languages: Parameters<typeof Onboarding>[0]["languages"]
+  onDone: (next: Settings) => Promise<void>
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        overlayClassName="bg-black/40 backdrop-blur-md"
+        onPointerDownOutside={(event) => event.preventDefault()}
+        onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => event.preventDefault()}
+        className="overflow-hidden p-0 sm:max-w-2xl"
+      >
+        <Onboarding settings={settings} languages={languages} onDone={onDone} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function DesktopApp() {
+  const { t } = useTranslation()
+  const [view, setView] = useState<View>({ name: "record" })
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  // Bumped when the backend settles a recording it recovered at launch, so
+  // every list remounts and shows the new state.
+  const [dataVersion, setDataVersion] = useState(0)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [focusTitle, setFocusTitle] = useState(0)
+  const [collapsed, setCollapsed] = useState(
+    () => window.localStorage.getItem(SIDEBAR_KEY) === "collapsed"
+  )
+  // The intro covers the first paint, including the settings read.
+  const [splash, setSplash] = useState(() => !splashPlayed())
+  const [forcedOnboardingOpen, setForcedOnboardingOpen] = useState(false)
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false)
+  useEffect(() => {
+    const unlisten = listen("onboarding:open", () => {
+      setForcedOnboardingOpen(true)
+      setOnboardingDismissed(false)
+    })
+    return () => {
+      void unlisten.then((stop) => stop())
+    }
+  }, [])
+  // The dataset flag mirrors the derived material state below. The Go shell
+  // sets the native backdrop at window creation, so no async accept step
+  // gates the CSS fallback layering.
+
+  const settings = useQuery(api.getSettings, [])
+  const onboardingOpen =
+    !onboardingDismissed &&
+    (forcedOnboardingOpen || (settings.data ? !settings.data.onboarded : false))
+  const languages = useQuery(api.languages, [])
+  const platform = useQuery(api.platform, [])
+  const recording = useRecording()
+  const os = platform.data
+  const accent = settings.data?.accent ?? "ink"
+  const fontSize = settings.data?.fontSize ?? "default"
+  const dyslexicFont = settings.data?.dyslexicFont ?? false
+  const highContrast = settings.data?.highContrast ?? false
+  const reduceMotion = settings.data?.reduceMotion ?? false
+
+  useEffect(() => {
+    if (settings.data) {
+      setUiLanguage(settings.data.uiLanguage)
+    }
+  }, [settings.data])
+
+  useCalendarReminders(settings.data, recording.status.active)
+
+  useEffect(() => {
+    window.localStorage.setItem(
+      SIDEBAR_KEY,
+      collapsed ? "collapsed" : "expanded"
+    )
+  }, [collapsed])
+
+  useEffect(() => {
+    const root = document.documentElement
+    root.dataset.accent = accent
+    root.dataset.fontSize = fontSize
+    root.dataset.dyslexic = dyslexicFont ? "on" : "off"
+    root.dataset.contrast = highContrast ? "high" : "normal"
+    root.dataset.motion = reduceMotion ? "reduce" : "full"
+  }, [accent, fontSize, dyslexicFont, highContrast, reduceMotion])
+
+  useEffect(() => {
+    if (!isDesktopShell()) {
+      return
+    }
+    // The webview's own Reload and Inspect Element menu is leftover chrome.
+    return suppressWebviewMenu()
+  }, [])
+
+  const { setData: setSettingsData } = settings
+  const saveSettings = useCallback(
+    async (next: Settings) => {
+      const saved = await api.saveSettings(next)
+      setSettingsData(saved)
+      setUiLanguage(saved.uiLanguage)
+      return saved
+    },
+    [setSettingsData]
+  )
+
+  const navigate = useCallback((next: View) => {
+    setView(next)
+    setPaletteOpen(false)
+    setShortcutsOpen(false)
+  }, [])
+  const { start: startRecording } = recording
+  const meetingSettings = settings.data
+  const autoStartRef = useRef(false)
+  const promptedRef = useRef<string | null>(null)
+  const autoStartAppRef = useRef<string | null>(null)
+  const stopAndOpen = useCallback(
+    async (onlyFromRecord = false) => {
+      const result = await recording.stop()
+      if (!result) {
+        return
+      }
+      setView((current) =>
+        !onlyFromRecord || current.name === "record"
+          ? { name: "meeting", id: result.meeting.id }
+          : current
+      )
+    },
+    [recording]
+  )
+  useEffect(() => {
+    if (recording.status.active) {
+      return
+    }
+    let stopped = false
+    const check = async () => {
+      try {
+        const found = await api.detectMeeting()
+        if (stopped) {
+          return
+        }
+        if (!found) {
+          promptedRef.current = null
+          autoStartRef.current = false
+          return
+        }
+        if (recording.status.active) {
+          return
+        }
+        if (!meetingSettings) {
+          return
+        }
+        if (meetingSettings?.autoRecord && meetingSettings.consentSeen) {
+          if (autoStartRef.current) {
+            return
+          }
+          autoStartRef.current = true
+          autoStartAppRef.current = found.app
+          void startRecording({
+            title: found.window || found.app,
+            app: found.app,
+            language: meetingSettings.meetingLanguage ?? null,
+            mic: meetingSettings.recordMic ?? true,
+            system: meetingSettings.recordSystem ?? true,
+          }).then((started) => {
+            if (!started) {
+              autoStartRef.current = false
+              return
+            }
+            toast.success(found.app, {
+              description: t("settings.meetingPromptTitle"),
+              icon: <MeetingAppMark app={found.app} className="size-4" />,
+            })
+          })
+          return
+        }
+        const promptKey = `${found.app}|${found.window}`
+        if (promptedRef.current === promptKey || autoStartRef.current) {
+          return
+        }
+        promptedRef.current = promptKey
+        toast(t("settings.meetingPromptTitle"), {
+          description: t("settings.meetingPromptBody", { app: found.app }),
+          icon: <MeetingAppMark app={found.app} className="size-4" />,
+          action: {
+            label: t("settings.meetingPromptAction"),
+            onClick: () => {
+              autoStartRef.current = true
+              autoStartAppRef.current = found.app
+              void startRecording({
+                title: found.window || found.app,
+                app: found.app,
+                language: meetingSettings?.meetingLanguage ?? null,
+                mic: meetingSettings?.recordMic ?? true,
+                system: meetingSettings?.recordSystem ?? true,
+              })
+            },
+          },
+          duration: 15000,
+        })
+      } catch {
+        // Detection unavailable; the next tick retries quietly.
+      }
+    }
+    void check()
+    const timer = window.setInterval(
+      () => void check(),
+      meetingSettings?.autoRecord ? 10_000 : 60_000
+    )
+    return () => {
+      stopped = true
+      window.clearInterval(timer)
+    }
+  }, [recording.status.active, startRecording, meetingSettings, t])
+
+  // Auto-stop: an auto-started recording ends when its meeting window
+  // stays gone for two polls. Manual starts never auto-stop.
+  useEffect(() => {
+    if (
+      !recording.status.active ||
+      !meetingSettings?.autoRecord ||
+      !autoStartRef.current
+    ) {
+      return undefined
+    }
+    let misses = 0
+    let dead = false
+    const app = autoStartAppRef.current
+    const tick = async () => {
+      if (dead) {
+        return
+      }
+      try {
+        const found = await api.detectMeeting()
+        if (found && (!app || found.app === app)) {
+          misses = 0
+          return
+        }
+        misses++
+        if (misses >= 2) {
+          dead = true
+          void stopAndOpen(true)
+        }
+      } catch {
+        // Next poll retries.
+      }
+    }
+    const timer = window.setInterval(() => void tick(), 5_000)
+    return () => {
+      dead = true
+      window.clearInterval(timer)
+    }
+  }, [recording.status.active, meetingSettings?.autoRecord, stopAndOpen])
+
+  // Silence backup: some web meetings keep their title after you leave.
+  // 45 seconds of near-silence on both sources ends the recording.
+  const lastAudibleRef = useRef(0)
+  useEffect(() => {
+    if (!recording.status.active) {
+      lastAudibleRef.current = Date.now()
+      return
+    }
+    if (
+      recording.status.micLevel > 0.02 ||
+      recording.status.systemLevel > 0.02
+    ) {
+      lastAudibleRef.current = Date.now()
+    }
+  }, [recording.status])
+  useEffect(() => {
+    if (
+      !recording.status.active ||
+      !meetingSettings?.autoRecord ||
+      !autoStartRef.current
+    ) {
+      return undefined
+    }
+    const timer = window.setInterval(() => {
+      if (lastAudibleRef.current === 0) {
+        lastAudibleRef.current = Date.now()
+        return
+      }
+      if (Date.now() - lastAudibleRef.current > 45_000) {
+        void stopAndOpen(true)
+      }
+    }, 5_000)
+    return () => window.clearInterval(timer)
+  }, [recording.status.active, meetingSettings?.autoRecord, stopAndOpen])
+
+  const toggleSidebar = useCallback(
+    () => setCollapsed((current) => !current),
+    []
+  )
+
+  const newRecording = useCallback(() => {
+    navigate({ name: "record" })
+    setFocusTitle((value) => value + 1)
+  }, [navigate])
+
+  const runSetup = useCallback(async () => {
+    if (!settings.data) {
+      return
+    }
+    await saveSettings({ ...settings.data, onboarded: false })
+    setForcedOnboardingOpen(true)
+    setOnboardingDismissed(false)
+  }, [saveSettings, settings.data])
+
+  const handleMenu = useCallback(
+    (id: string) => {
+      switch (id) {
+        case "new-recording":
+          newRecording()
+          break
+        case "stop-recording":
+          if (recording.status.active) {
+            void stopAndOpen()
+          }
+          break
+        case "settings":
+        case "nav-settings":
+        case "about":
+          break
+        case "nav-record":
+          navigate({ name: "record" })
+          break
+        case "nav-meetings":
+          navigate({ name: "meetings" })
+          break
+        case "check-updates": {
+          const running = toast.loading(t("settings.checkUpdates"))
+          api.checkUpdate().then(
+            (result) => {
+              toast.dismiss(running)
+              if (result.newer) {
+                toast.success(
+                  t("settings.updateReady", { version: result.latest })
+                )
+                void api.openUrl(result.url)
+              } else {
+                toast.success(t("settings.upToDate"))
+              }
+            },
+            (failure) => {
+              toast.dismiss(running)
+              toast.error(t("settings.updateFailed"), {
+                description: String(failure),
+              })
+            }
+          )
+          break
+        }
+        case "toggle-sidebar":
+          toggleSidebar()
+          break
+        case "palette":
+          setPaletteOpen(true)
+          break
+        case "shortcuts":
+          setShortcutsOpen(true)
+          break
+        default:
+          // The tray panel names a meeting to open: `open-meeting:<id>`.
+          if (id.startsWith("open-meeting:")) {
+            navigate({ name: "meeting", id: id.slice("open-meeting:".length) })
+          }
+          break
+      }
+    },
+    [
+      navigate,
+      newRecording,
+      recording.status.active,
+      stopAndOpen,
+      toggleSidebar,
+    ]
+  )
+
+  useEffect(() => {
+    const unlisten = listen("meetings:changed", () => {
+      setDataVersion((version) => version + 1)
+    })
+    return () => {
+      void unlisten.then((stop) => stop())
+    }
+  }, [])
+
+  useEffect(() => {
+    const unlisten = listen<{ title: string; body: string }>(
+      "notify",
+      (event) => {
+        toast(event.payload.title, {
+          description: event.payload.body || undefined,
+        })
+      }
+    )
+    return () => {
+      void unlisten.then((stop) => stop())
+    }
+  }, [])
+
+  useEffect(() => {
+    const unlisten = listen<string>("menu", (event) =>
+      handleMenu(event.payload)
+    )
+    return () => {
+      void unlisten.then((stop) => stop())
+    }
+  }, [handleMenu])
+
+  useHotkeys(
+    [
+      {
+        combo: "mod+k",
+        allowInInput: true,
+        run: () => setPaletteOpen((open) => !open),
+      },
+      {
+        combo: "mod+1",
+        allowInInput: true,
+        run: () => navigate({ name: "record" }),
+      },
+      {
+        combo: "mod+2",
+        allowInInput: true,
+        run: () => navigate({ name: "meetings" }),
+      },
+      {
+        combo: "mod+3",
+        allowInInput: true,
+        run: () => navigate({ name: "settings" }),
+      },
+      {
+        combo: "mod+5",
+        allowInInput: true,
+        run: () => navigate({ name: "chat" }),
+      },
+      { combo: "mod+n", allowInInput: true, run: newRecording },
+      {
+        combo: "mod+.",
+        allowInInput: true,
+        run: () => {
+          if (recording.status.active) {
+            void stopAndOpen()
+          }
+        },
+      },
+      {
+        combo: "mod+/",
+        allowInInput: true,
+        run: () => setShortcutsOpen(true),
+      },
+      {
+        combo: "mod+,",
+        allowInInput: true,
+        run: () => navigate({ name: "settings" }),
+      },
+      { combo: "mod+\\", allowInInput: true, run: toggleSidebar },
+    ],
+    true
+  )
+
+  const splashLayer = splash ? (
+    <Splash
+      onDone={() => {
+        markSplashPlayed()
+        setSplash(false)
+      }}
+    />
+  ) : null
+
+  return (
+    <>
+      {splashLayer}
+      <AppShell
+        view={view}
+        onNavigate={navigate}
+        collapsed={collapsed}
+        onToggleSidebar={toggleSidebar}
+        onPalette={() => setPaletteOpen(true)}
+        material={false}
+        recordingActive={recording.status.active}
+        recordingMeetingId={recording.status.meetingId}
+        selectedIds={selectedIds}
+      >
+        <div key={dataVersion} className="contents">
+          {settings.error ? (
+            <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
+              <p className="text-sm text-destructive">{settings.error}</p>
+              <Button variant="outline" onClick={settings.reload}>
+                {t("common.retry")}
+              </Button>
+            </div>
+          ) : null}
+
+          {!settings.error && !settings.data ? (
+            <div className="p-8 text-sm text-muted-foreground">
+              {t("common.loading")}…
+            </div>
+          ) : null}
+
+          {settings.data && view.name === "record" ? (
+            <RecordView
+              settings={settings.data}
+              recording={recording}
+              onSettings={saveSettings}
+              onOpenMeeting={(id) => setView({ name: "meeting", id })}
+              onOpenModels={() => {
+                window.localStorage.setItem("oatara:settings-tab", "models")
+                navigate({ name: "settings" })
+              }}
+              onOpenAi={() => {
+                window.localStorage.setItem("oatara:settings-tab", "general")
+                navigate({ name: "settings" })
+              }}
+              onMeetings={() => navigate({ name: "meetings" })}
+              focusSignal={focusTitle}
+            />
+          ) : null}
+
+          {settings.data && view.name === "meetings" ? (
+            <MeetingsView
+              languages={languages.data ?? []}
+              onOpen={(id) => setView({ name: "meeting", id })}
+              onRecord={newRecording}
+              folderId={view.folderId}
+              onCheckedChange={setSelectedIds}
+            />
+          ) : null}
+
+          {settings.data && view.name === "meeting" ? (
+            <Suspense
+              fallback={
+                <div className="p-8 text-sm text-muted-foreground">
+                  {t("common.loading")}…
+                </div>
+              }
+            >
+              <MeetingView
+                key={view.id}
+                meetingId={view.id}
+                languages={languages.data ?? []}
+                onBack={() => navigate({ name: "meetings" })}
+                onStopRecording={
+                  recording.status.active &&
+                  recording.status.meetingId === view.id
+                    ? () => void stopAndOpen()
+                    : undefined
+                }
+                recordingStatus={
+                  recording.status.active &&
+                  recording.status.meetingId === view.id
+                    ? recording.status
+                    : null
+                }
+              />
+            </Suspense>
+          ) : null}
+
+          {settings.data && view.name === "trash" ? <TrashView /> : null}
+          {settings.data && view.name === "chat" ? (
+            <div
+              className={`animate-rise mx-auto flex h-full min-h-0 w-full flex-col px-6 py-8 ${
+                settings.data.chatWidth === "wide" ? "max-w-5xl" : "max-w-3xl"
+              }`}
+            >
+              <div className="min-h-0 flex-1">
+                <ChatPanel
+                  fill
+                  settings={settings.data}
+                  onSettings={saveSettings}
+                  onOpenSource={(id) => navigate({ name: "meeting", id })}
+                />
+              </div>
+            </div>
+          ) : null}
+
+          {settings.data && view.name === "settings" ? (
+            <SettingsView
+              settings={settings.data}
+              languages={languages.data ?? []}
+              platform={os ?? "unknown"}
+              onSave={saveSettings}
+              onRestartSetup={() => void runSetup()}
+            />
+          ) : null}
+        </div>
+      </AppShell>
+
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        onNavigate={navigate}
+        recordingActive={recording.status.active}
+        onStopRecording={() => void stopAndOpen()}
+        onToggleSidebar={toggleSidebar}
+        onShortcuts={() => setShortcutsOpen(true)}
+        onSetup={() => void runSetup()}
+      />
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      {settings.data && languages.data ? (
+        <OnboardingDialog
+          open={onboardingOpen}
+          onOpenChange={(open) => {
+            if (!open) {
+              setOnboardingDismissed(true)
+            }
+          }}
+          settings={settings.data}
+          languages={languages.data}
+          onDone={async (next) => {
+            await api.saveSettings(next)
+            await api.completeOnboarding()
+            setOnboardingDismissed(true)
+          }}
+        />
+      ) : null}
+    </>
+  )
+}
+
+export default App

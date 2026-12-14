@@ -1,0 +1,2603 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+import {
+  X,
+  AlignJustify,
+  AlignLeft,
+  CalendarDays,
+  Cloud,
+  Brain,
+  Computer,
+  Loader2,
+  Mic,
+  Radio,
+  RefreshCw,
+  CheckCircle2,
+  CloudUpload,
+  ExternalLink,
+  FileDown,
+  FolderOpen,
+  Monitor,
+  Moon,
+  Plus,
+  RefreshCcw,
+  RotateCcw,
+  Sun,
+  Trash2,
+  Upload,
+} from "lucide-react"
+import { toast } from "sonner"
+import { siGithub, siGooglecalendar, siIcloud, siInstagram } from "simple-icons"
+import { useTranslation } from "react-i18next"
+
+import { OataraMark } from "@/components/oatara-mark"
+import { useTheme } from "@/components/theme-provider"
+import { Dialogs } from "@wailsio/runtime"
+
+import {
+  BrandIcon,
+  CalendarSourceMark,
+  MeetingAppMark,
+  StorageMark,
+} from "@/components/brand-icon"
+import { AnalyticsTab } from "@/components/settings-analytics"
+import { AsrModelsList } from "@/components/asr-market"
+import { Group } from "@/components/settings-group"
+import { SettingsRecipesTab } from "@/components/settings-recipes"
+import { Button } from "@/components/ui/button"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Combobox } from "@/components/ui/combobox"
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Progress } from "@/components/ui/progress"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
+import { useHotkeys } from "@/hooks/use-hotkeys"
+import { useQuery } from "@/hooks/use-query"
+import { UI_LANGUAGES } from "@/i18n"
+import { AiProviderFields } from "@/components/ai-provider-fields"
+import { ModelPanel } from "@/components/model-panel"
+import { formatBytes, formatDate } from "@/lib/format"
+import { api, events } from "@/lib/api"
+import { cancelDelayedToast, toastSuccessDelayed } from "@/lib/toast-delay"
+import { cn } from "@/lib/utils"
+import type {
+  BackupResult,
+  CalendarInfo,
+  Family,
+  FamilyStatus,
+  Language,
+  RestoreOutcome,
+  SemanticProgress,
+  Settings,
+  UpdateCheck,
+} from "@/lib/types"
+import { applyProviderSelection } from "@/lib/ai"
+
+interface SettingsViewProps {
+  settings: Settings
+  languages: Language[]
+  platform: string
+  onSave: (next: Settings) => Promise<Settings>
+  onRestartSetup: () => void
+}
+
+const FAMILY_OPTIONS: { value: string; label: string }[] = [
+  { value: "auto", label: "Automatic (per language)" },
+  { value: "parakeet", label: "NVIDIA Parakeet v3" },
+  { value: "sense_voice", label: "SenseVoice" },
+  { value: "whisper", label: "Whisper small (fast)" },
+  { value: "whisper_medium", label: "Whisper medium (accurate)" },
+  { value: "cohere_transcribe", label: "Cohere Transcribe (14 languages)" },
+  { value: "cohere_nano", label: "Cohere Transcribe 2.0 Nano" },
+  { value: "canary_flash", label: "NVIDIA Canary 180M Flash" },
+  { value: "whisper_tiny", label: "Whisper tiny (fastest)" },
+  { value: "whisper_base", label: "Whisper base" },
+  { value: "whisper_large", label: "Whisper large v3 (accurate)" },
+  { value: "whisper_turbo", label: "Whisper large turbo" },
+  { value: "distil_whisper", label: "Distil-Whisper large v3" },
+  { value: "parakeet_v2", label: "NVIDIA Parakeet v2" },
+  { value: "moonshine_tiny", label: "Moonshine tiny (English)" },
+  { value: "qwen3_asr", label: "Qwen3-ASR 0.6B" },
+  { value: "paraformer", label: "FunASR Paraformer (English)" },
+]
+
+function familyOptions(
+  models: FamilyStatus[]
+): { value: string; label: string }[] {
+  const installed = models.filter((model) => model.installed)
+  const known = new Set(FAMILY_OPTIONS.map((option) => option.value))
+  const options = FAMILY_OPTIONS.filter(
+    (option) =>
+      option.value === "auto" ||
+      installed.some((model) => model.family === option.value)
+  )
+  for (const model of installed) {
+    if (!known.has(model.family)) {
+      options.push({ value: model.family, label: model.label || model.family })
+    }
+  }
+  return options.length > 1
+    ? options
+    : [{ value: "auto", label: "Automatic (per language)" }]
+}
+
+// simple-icons dropped LinkedIn, so its glyph path lives here verbatim
+// (the pre-removal simple-icons path, viewBox 0 0 24 24).
+const LINKEDIN_PATH =
+  "M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"
+
+const ABOUT_LINKS = [
+  {
+    label: "GitHub",
+    href: "https://github.com/KurutoDenzeru",
+    path: siGithub.path,
+  },
+  {
+    label: "LinkedIn",
+    href: "https://www.linkedin.com/in/KurtCalacday",
+    path: LINKEDIN_PATH,
+  },
+  {
+    label: "Instagram",
+    href: "https://www.instagram.com/krtclcdy",
+    path: siInstagram.path,
+  },
+] as const
+
+const SETTINGS_TABS = [
+  "general",
+  "models",
+  "calendar",
+  "templates",
+  "speakers",
+  "backup",
+  "analytics",
+  "appearance",
+  "about",
+] as const
+
+type SettingsTab = (typeof SETTINGS_TABS)[number]
+
+const TAB_STORAGE_KEY = "oatara:settings-tab"
+
+export function SettingsView({
+  settings,
+  languages,
+  onSave,
+  onRestartSetup,
+}: SettingsViewProps) {
+  const { t, i18n } = useTranslation()
+  const { theme, setTheme } = useTheme()
+  const models = useQuery(api.models, [])
+  const crashReports = useQuery(api.listCrashReports, [])
+  const enrolled = useQuery(api.enrolledSpeakers, [])
+  const calendar = useQuery(api.calendarStatus, [])
+  const calendarList = useQuery(api.calendarCalendars, [])
+  const modelsPath = useQuery(api.modelsRootPath, [])
+  const microphones = useQuery(api.microphones, [])
+  const version = useQuery(api.appVersion, [])
+  const backupFolders = useQuery(api.backupFolders, [])
+  const recipeList = useQuery(api.recipes, [])
+  const icsStatusQuery = useQuery(api.icsFeedStatuses, [])
+  const icsErrors = new Map(
+    (icsStatusQuery.data ?? [])
+      .filter((status) => !status.ok && status.error)
+      .map((status) => [status.id, status.error])
+  )
+  const [draft, setDraft] = useState<Settings>(settings)
+  const [jargonDraft, setJargonDraft] = useState("")
+  // The payload of the last successful write. Comparing it to the draft is how
+  // the autosave knows whether anything still needs to go out.
+  const lastSaved = useRef(JSON.stringify(settings))
+  const [error, setError] = useState<string | null>(null)
+  const [installing, setInstalling] = useState<{
+    family: string
+    done: number
+    total: number
+  } | null>(null)
+  const [testingAi, setTestingAi] = useState(false)
+  const [aiTest, setAiTest] = useState<{ ok: boolean; text: string } | null>(
+    null
+  )
+  const [icsName, setIcsName] = useState("")
+  const [icsURL, setIcsURL] = useState("")
+  const [icsBusy, setIcsBusy] = useState(false)
+  const addICS = async () => {
+    setIcsBusy(true)
+    try {
+      const next = await api.addICSCalendar(icsName.trim(), icsURL.trim())
+      setDraft((prev) => ({ ...prev, icsCalendars: next }))
+      setIcsName("")
+      setIcsURL("")
+    } catch (failure) {
+      toast.error(String(failure).replace(/^RuntimeError:\s*/, ""))
+    } finally {
+      setIcsBusy(false)
+    }
+  }
+  const removeICS = async (id: string) => {
+    try {
+      const next = await api.removeICSCalendar(id)
+      setDraft((prev) => ({ ...prev, icsCalendars: next }))
+    } catch (failure) {
+      toast.error(String(failure).replace(/^RuntimeError:\s*/, ""))
+    }
+  }
+  const [uninstall, setUninstall] = useState<FamilyStatus | null>(null)
+  const [uninstalling, setUninstalling] = useState(false)
+  const [calendarBusy, setCalendarBusy] = useState(false)
+  const [backupBusy, setBackupBusy] = useState(false)
+  const [backupResult, setBackupResult] = useState<BackupResult | null>(null)
+  const [update, setUpdate] = useState<UpdateCheck | null>(null)
+  const [updateBusy, setUpdateBusy] = useState(false)
+  const [restorePath, setRestorePath] = useState<string | null>(null)
+  const [restorePassphrase, setRestorePassphrase] = useState("")
+  const [restoring, setRestoring] = useState(false)
+  const [restoreOutcome, setRestoreOutcome] = useState<RestoreOutcome | null>(
+    null
+  )
+  const [semantic, setSemantic] = useState<SemanticProgress | null>(null)
+  const [tab, setTab] = useState<SettingsTab>(() => {
+    const stored = window.localStorage.getItem(TAB_STORAGE_KEY)
+    return SETTINGS_TABS.includes(stored as SettingsTab)
+      ? (stored as SettingsTab)
+      : "general"
+  })
+
+  useEffect(() => {
+    window.localStorage.setItem(TAB_STORAGE_KEY, tab)
+  }, [tab])
+  useEffect(() => {
+    const onTab = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail
+      if (SETTINGS_TABS.includes(detail as SettingsTab)) {
+        setTab(detail as SettingsTab)
+      }
+    }
+    window.addEventListener(TAB_STORAGE_KEY, onTab)
+    return () => window.removeEventListener(TAB_STORAGE_KEY, onTab)
+  }, [])
+
+  useEffect(() => {
+    const unlisten = events.modelProgress((payload) => {
+      setInstalling({
+        family: payload.family,
+        done: payload.done,
+        total: payload.total,
+      })
+    })
+    return () => {
+      void unlisten.then((stop) => stop())
+    }
+  }, [])
+
+  // Opening Settings is a good moment to catch up; the pass is idempotent.
+  useEffect(() => {
+    api.indexSemantics().catch(() => {})
+  }, [])
+
+  // The vector index builds in the background; the page mirrors its progress.
+  useEffect(() => {
+    let alive = true
+    api.semanticProgress().then(
+      (value) => {
+        if (alive) {
+          setSemantic(value)
+        }
+      },
+      () => {}
+    )
+    const unlisten = events.semanticProgress((payload) => setSemantic(payload))
+    return () => {
+      alive = false
+      void unlisten.then((stop) => stop())
+    }
+  }, [])
+
+  const persist = useCallback(
+    async (next: Settings) => {
+      const payload = JSON.stringify(next)
+      setError(null)
+      try {
+        await onSave(next)
+        lastSaved.current = payload
+        // Delayed, so a typed URL stays quiet while typing continues.
+        toastSuccessDelayed(t("settings.saved"), { id: "settings-saved" })
+      } catch (failure) {
+        setError(String(failure))
+        cancelDelayedToast()
+        toast.error(t("settings.saveFailed"), {
+          id: "settings-saved",
+          description: String(failure),
+        })
+      }
+    },
+    [onSave, t]
+  )
+
+  const flush = useCallback(() => {
+    if (JSON.stringify(draft) === lastSaved.current) {
+      return
+    }
+    void persist(draft)
+  }, [draft, persist])
+
+  // Every field saves itself after the typing stops for half a second.
+  useEffect(() => {
+    if (JSON.stringify(draft) === lastSaved.current) {
+      return
+    }
+    const handle = window.setTimeout(flush, 500)
+    return () => window.clearTimeout(handle)
+  }, [draft, flush])
+
+  useHotkeys(
+    [
+      {
+        combo: "mod+s",
+        allowInInput: true,
+        run: () => {
+          window.clearTimeout(0)
+          flush()
+        },
+      },
+    ],
+    true
+  )
+
+  const install = useCallback(
+    async (family: Family) => {
+      setError(null)
+      setInstalling({ family, done: 0, total: 0 })
+      const toastId = `install-${family}`
+      toast.loading(t("settings.modelProcessing"), {
+        id: toastId,
+        duration: Infinity,
+      })
+      try {
+        models.setData(await api.installModel(family))
+        toast.success(t("settings.installDone"), { id: toastId })
+      } catch (failure) {
+        setError(String(failure))
+        toast.error(t("settings.installFailed"), {
+          id: toastId,
+          description: String(failure),
+        })
+      } finally {
+        setInstalling(null)
+      }
+    },
+    [models, t]
+  )
+
+  const removeModel = useCallback(async () => {
+    if (!uninstall) {
+      return
+    }
+    setError(null)
+    setUninstalling(true)
+    try {
+      models.setData(await api.uninstallModel(uninstall.family))
+      toast.success(t("settings.uninstallDone"))
+      setUninstall(null)
+    } catch (failure) {
+      setError(String(failure))
+      toast.error(t("settings.saveFailed"), {
+        description: String(failure),
+      })
+    } finally {
+      setUninstalling(false)
+    }
+  }, [models, t, uninstall])
+
+  // A control that should not wait for the debounce.
+  const saveImmediate = useCallback(
+    async (patch: Partial<Settings>) => {
+      const next = { ...draft, ...patch }
+      setDraft(next)
+      await persist(next)
+    },
+    [draft, persist]
+  )
+
+  const connectCalendar = useCallback(async () => {
+    setError(null)
+    setCalendarBusy(true)
+    const toastId = toast.loading(t("settings.calendarRequesting"))
+    try {
+      const next = await api.requestCalendarAccess()
+      calendar.setData(next)
+      calendarList.reload()
+      if (next.state === "granted") {
+        toast.success(t("settings.calendarConnected"), { id: toastId })
+      } else if (next.state === "notDetermined") {
+        toast.error(t("settings.calendarNoBundle"), { id: toastId })
+      } else {
+        toast.error(t("settings.calendarDenied"), { id: toastId })
+      }
+    } catch (failure) {
+      setError(String(failure))
+      toast.error(t("settings.calendarDenied"), {
+        id: toastId,
+        description: String(failure),
+      })
+    } finally {
+      setCalendarBusy(false)
+    }
+  }, [calendar, calendarList, t])
+
+  const runAiTest = useCallback(async () => {
+    setTestingAi(true)
+    setAiTest(null)
+    try {
+      const answer = await api.testAi(draft)
+      setAiTest({ ok: true, text: `${t("settings.aiTestOk")}: ${answer}` })
+      toast.success(t("settings.aiTestOk"), { description: answer })
+    } catch (failure) {
+      setAiTest({ ok: false, text: String(failure) })
+      toast.error(t("settings.aiTestFailed"), {
+        description: String(failure),
+      })
+    } finally {
+      setTestingAi(false)
+    }
+  }, [draft, t])
+
+  const allCalendarIds = (calendarList.data ?? []).map((entry) => entry.id)
+  const selectedCalendarIds = draft.calendarIds ?? allCalendarIds
+
+  const themeOptions = [
+    {
+      value: "system" as const,
+      label: t("settings.themeSystem"),
+      icon: Monitor,
+    },
+    { value: "light" as const, label: t("settings.themeLight"), icon: Sun },
+    { value: "dark" as const, label: t("settings.themeDark"), icon: Moon },
+  ]
+
+  const accentOptions = [
+    { id: "ink", label: t("settings.accentInk"), swatch: "#2b2a27" },
+    { id: "sage", label: t("settings.accentSage"), swatch: "#4f7a5a" },
+    { id: "ocean", label: t("settings.accentOcean"), swatch: "#3f6e9e" },
+    { id: "amber", label: t("settings.accentAmber"), swatch: "#a97318" },
+    { id: "plum", label: t("settings.accentPlum"), swatch: "#7c4b76" },
+  ]
+
+  const fontSizes = [
+    { id: "small", label: t("settings.textSmall") },
+    { id: "default", label: t("settings.textDefault") },
+    { id: "large", label: t("settings.textLarge") },
+    { id: "xlarge", label: t("settings.textXlarge") },
+  ]
+
+  const patchBackup = useCallback((patch: Partial<Settings["backup"]>) => {
+    setDraft((current) => ({
+      ...current,
+      backup: { ...current.backup, ...patch },
+    }))
+  }, [])
+
+  const chooseBackupFolder = useCallback(async () => {
+    const selected = await Dialogs.OpenFile({
+      Title: t("settings.backupChooseFolder"),
+      CanChooseDirectories: true,
+      CanCreateDirectories: true,
+    })
+    const [first] = selected
+    if (typeof first === "string") {
+      patchBackup({ folder: first })
+    }
+  }, [patchBackup, t])
+
+  const runBackup = useCallback(async () => {
+    setBackupBusy(true)
+    setBackupResult(null)
+    setError(null)
+    try {
+      const saved = await onSave(draft)
+      const result = await api.backupNow(saved)
+      setBackupResult(result)
+      setDraft({
+        ...saved,
+        backup: {
+          ...saved.backup,
+          lastBackupAt: result.createdAt,
+          lastBackupDetail: result.location,
+        },
+      })
+      toast.success(t("settings.backupDone"), {
+        description: result.location,
+      })
+    } catch (failure) {
+      setError(String(failure))
+      toast.error(t("settings.saveFailed"), {
+        description: String(failure),
+      })
+    } finally {
+      setBackupBusy(false)
+    }
+  }, [draft, onSave, t])
+
+  const chooseRestore = useCallback(async () => {
+    const selected = await Dialogs.OpenFile({
+      Title: t("settings.backupChooseFile"),
+      Filters: [{ DisplayName: "Oatara backup", Pattern: "*.zip" }],
+    })
+    const [first] = selected
+    if (typeof first === "string") {
+      setRestorePath(first)
+    }
+  }, [t])
+
+  const confirmRestore = useCallback(async () => {
+    if (!restorePath) {
+      return
+    }
+    setRestoring(true)
+    setRestoreOutcome(null)
+    setError(null)
+    try {
+      const outcome = await api.restoreBackup(
+        restorePath,
+        restorePassphrase || undefined
+      )
+      setRestoreOutcome(outcome)
+      setRestorePath(null)
+      toast.success(
+        t("settings.backupRestored", {
+          imported: outcome.imported,
+          skipped: outcome.skipped,
+        })
+      )
+    } catch (failure) {
+      setError(String(failure))
+      toast.error(t("settings.saveFailed"), {
+        description: String(failure),
+      })
+    } finally {
+      setRestoring(false)
+    }
+  }, [restorePath, restorePassphrase, t])
+
+  const backupDestinations: {
+    id: Settings["backup"]["destination"]
+    label: string
+    hint: string
+  }[] = [
+    {
+      id: "folder",
+      label: t("settings.backupFolderOption"),
+      hint: t("settings.backupFolderOptionHint"),
+    },
+    {
+      id: "webdav",
+      label: t("settings.backupWebdavOption"),
+      hint: t("settings.backupWebdavOptionHint"),
+    },
+    {
+      id: "s3",
+      label: t("settings.backupS3Option"),
+      hint: t("settings.backupS3OptionHint"),
+    },
+    {
+      id: "github",
+      label: t("settings.backupGithubOption"),
+      hint: t("settings.backupGithubOptionHint"),
+    },
+  ]
+
+  const languageOptions = [
+    { value: "auto", label: t("meeting.languageAuto") },
+    ...languages.map((language) => ({
+      value: language.code,
+      label: language.label,
+      hint:
+        language.quality === "medium" ? t("settings.mediumQuality") : undefined,
+    })),
+  ]
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="animate-rise mx-auto w-full max-w-3xl px-6 pt-2 pb-6">
+          <div className="flex flex-col gap-8">
+            <div
+              key={tab}
+              role="tabpanel"
+              id={`settings-panel-${tab}`}
+              aria-labelledby={`settings-tab-${tab}`}
+              className="animate-rise w-full min-w-0"
+            >
+              {tab === "general" ? (
+                <div className="flex flex-col gap-4">
+                  <Group title={t("settings.languageGroup")}>
+                    <div className="space-y-5">
+                      <Field>
+                        <FieldLabel htmlFor="ui-language">
+                          {t("settings.uiLanguage")}
+                        </FieldLabel>
+                        <Select
+                          value={draft.uiLanguage}
+                          onValueChange={(value) =>
+                            setDraft({ ...draft, uiLanguage: value })
+                          }
+                        >
+                          <SelectTrigger id="ui-language" className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {UI_LANGUAGES.map((language) => (
+                              <SelectItem
+                                key={language.code}
+                                value={language.code}
+                              >
+                                {language.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
+
+                      <Field>
+                        <FieldLabel htmlFor="meeting-language">
+                          {t("settings.meetingLanguage")}
+                        </FieldLabel>
+                        <Combobox
+                          id="meeting-language"
+                          value={draft.meetingLanguage}
+                          onChange={(value) =>
+                            setDraft({ ...draft, meetingLanguage: value })
+                          }
+                          options={languageOptions}
+                          aria-label={t("settings.meetingLanguage")}
+                        />
+                        <FieldDescription>
+                          {t("settings.meetingLanguageHint")}
+                        </FieldDescription>
+                      </Field>
+
+                      <Field>
+                        <FieldLabel htmlFor="summary-language">
+                          {t("settings.summaryLanguage")}
+                        </FieldLabel>
+                        <Combobox
+                          id="summary-language"
+                          value={draft.summaryLanguage || "auto"}
+                          onChange={(value) =>
+                            setDraft({ ...draft, summaryLanguage: value })
+                          }
+                          options={[
+                            {
+                              value: "auto",
+                              label: t("settings.summaryAuto"),
+                            },
+                            ...languages.map((entry) => ({
+                              value: entry.code,
+                              label: entry.label,
+                            })),
+                          ]}
+                          aria-label={t("settings.summaryLanguage")}
+                        />
+                        <FieldDescription>
+                          {t("settings.summaryLanguageHint")}
+                        </FieldDescription>
+                      </Field>
+
+                      <Field>
+                        <FieldLabel htmlFor="jargon">
+                          {t("settings.jargon")}
+                        </FieldLabel>
+                        <FieldDescription>
+                          {t("settings.jargonHint")}
+                        </FieldDescription>
+                        <div className="flex flex-wrap gap-1.5">
+                          {(draft.jargon ?? []).map((term) => (
+                            <span
+                              key={term}
+                              className="flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 py-1 ps-3 pe-1.5 text-xs"
+                            >
+                              {term}
+                              <button
+                                type="button"
+                                aria-label={t("common.clear")}
+                                onClick={() =>
+                                  setDraft({
+                                    ...draft,
+                                    jargon: (draft.jargon ?? []).filter(
+                                      (entry) => entry !== term
+                                    ),
+                                  })
+                                }
+                                className="flex size-4 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                              >
+                                <X className="size-3" strokeWidth={2} />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                        <Input
+                          id="jargon"
+                          value={jargonDraft}
+                          onChange={(event) =>
+                            setJargonDraft(event.target.value)
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key !== "Enter") {
+                              return
+                            }
+                            event.preventDefault()
+                            const term = jargonDraft.trim()
+                            const current = draft.jargon ?? []
+                            if (
+                              !term ||
+                              current.length >= 30 ||
+                              current.some(
+                                (entry) =>
+                                  entry.toLowerCase() === term.toLowerCase()
+                              )
+                            ) {
+                              return
+                            }
+                            setDraft({ ...draft, jargon: [...current, term] })
+                            setJargonDraft("")
+                          }}
+                          placeholder={t("settings.jargonPlaceholder")}
+                        />
+                      </Field>
+                    </div>
+                  </Group>
+
+                  <Group title={t("settings.transcriptionGroup")}>
+                    <div className="space-y-5">
+                      <Field>
+                        <FieldLabel htmlFor="model-family">
+                          {t("record.asrModel")}
+                        </FieldLabel>
+                        <Select
+                          value={draft.forceFamily ?? "auto"}
+                          onValueChange={(value) =>
+                            setDraft({
+                              ...draft,
+                              forceFamily:
+                                value === "auto" ? null : (value as Family),
+                            })
+                          }
+                        >
+                          <SelectTrigger id="model-family" className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {familyOptions(models.data ?? []).map((option) => (
+                              <SelectItem
+                                key={option.value}
+                                value={option.value}
+                              >
+                                {option.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FieldDescription>
+                          {t("settings.modelFamilyHint")}
+                        </FieldDescription>
+                      </Field>
+
+                      <label className="flex items-center justify-between gap-4 border-t border-border/60 pt-4">
+                        <span>
+                          <span className="block text-sm font-medium">
+                            {t("settings.live")}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {t("settings.liveHint")}
+                          </span>
+                        </span>
+                        <Switch
+                          checked={draft.liveTranscript}
+                          onCheckedChange={(value) =>
+                            setDraft({ ...draft, liveTranscript: value })
+                          }
+                        />
+                      </label>
+
+                      <label className="flex items-center justify-between gap-4 border-t border-border/60 pt-4">
+                        <span>
+                          <span className="block text-sm font-medium">
+                            {t("settings.transcriptQA")}
+                          </span>
+                          <span className="block text-xs text-muted-foreground">
+                            {t("settings.transcriptQAHint")}
+                          </span>
+                        </span>
+                        <Switch
+                          checked={draft.transcriptQA ?? true}
+                          onCheckedChange={(value) =>
+                            setDraft({ ...draft, transcriptQA: value })
+                          }
+                        />
+                      </label>
+                    </div>
+                  </Group>
+
+                  <Group
+                    title={t("settings.recording")}
+                    description={t("settings.recordingHint")}
+                  >
+                    <div className="flex flex-col gap-5">
+                      <Field>
+                        <FieldLabel htmlFor="mic-device">
+                          {t("settings.microphone")}
+                        </FieldLabel>
+                        <Select
+                          value={
+                            draft.micDevice &&
+                            (microphones.data ?? []).includes(draft.micDevice)
+                              ? draft.micDevice
+                              : "default"
+                          }
+                          onValueChange={(value) =>
+                            setDraft({
+                              ...draft,
+                              micDevice: value === "default" ? null : value,
+                            })
+                          }
+                        >
+                          <SelectTrigger id="mic-device" className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="default">
+                              {t("settings.systemDefault")}
+                            </SelectItem>
+                            {(microphones.data ?? []).map((name) => (
+                              <SelectItem key={name} value={name}>
+                                {name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </Field>
+
+                      <div className="grid gap-3">
+                        <label className="flex items-center justify-between gap-4 rounded-lg bg-muted/30 px-4 py-3">
+                          <span className="flex items-center gap-2">
+                            <Mic
+                              className="size-4 text-muted-foreground"
+                              strokeWidth={1.75}
+                            />
+                            <span>
+                              <span className="block text-sm font-medium">
+                                {t("record.mic")}
+                              </span>
+                              <span className="block text-xs text-muted-foreground">
+                                {t("settings.recordSources")}
+                              </span>
+                            </span>
+                          </span>
+                          <Switch
+                            checked={draft.recordMic}
+                            onCheckedChange={(value) =>
+                              setDraft({ ...draft, recordMic: value })
+                            }
+                          />
+                        </label>
+                        <label className="flex items-center justify-between gap-4 rounded-lg bg-muted/30 px-4 py-3">
+                          <span className="flex items-center gap-2">
+                            <Radio
+                              className="size-4 text-muted-foreground"
+                              strokeWidth={1.75}
+                            />
+                            <span>
+                              <span className="block text-sm font-medium">
+                                {t("record.system")}
+                              </span>
+                              <span className="block text-xs text-muted-foreground">
+                                {t("settings.recordSources")}
+                              </span>
+                            </span>
+                          </span>
+                          <Switch
+                            checked={draft.recordSystem}
+                            onCheckedChange={(value) =>
+                              setDraft({ ...draft, recordSystem: value })
+                            }
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  </Group>
+                  <Group
+                    title={t("settings.captureGroup")}
+                    description={t("settings.captureGroupHint")}
+                  >
+                    <div className="space-y-2">
+                      {(
+                        [
+                          [
+                            "captureSharedScreens",
+                            "settings.captureSharedScreens",
+                          ],
+                          ["autoRecord", "settings.autoRecord"],
+                        ] as const
+                      ).map(([field, labelKey]) => (
+                        <div
+                          key={field}
+                          className="flex items-center justify-between gap-4 rounded-lg bg-muted/30 px-4 py-3"
+                        >
+                          <span className="text-sm">{t(labelKey)}</span>
+                          <Switch
+                            checked={draft[field] ?? true}
+                            onCheckedChange={(value) =>
+                              setDraft({ ...draft, [field]: value })
+                            }
+                          />
+                        </div>
+                      ))}
+                      <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg bg-muted/30 px-4 py-3">
+                        <span className="text-sm">
+                          {t("settings.supportedPlatforms")}
+                        </span>
+                        <span className="flex items-center">
+                          {["Zoom", "Google Meet", "Microsoft Teams"].map(
+                            (app) => (
+                              <Tooltip key={app}>
+                                <TooltipTrigger asChild>
+                                  <span className="-ml-3 flex size-10 items-center justify-center rounded-full bg-background ring-2 ring-black/10 first:ml-0 dark:ring-white/10">
+                                    <MeetingAppMark
+                                      app={app}
+                                      className="size-5 text-foreground/80"
+                                    />
+                                    <span className="sr-only">{app}</span>
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent>{app}</TooltipContent>
+                              </Tooltip>
+                            )
+                          )}
+                        </span>
+                      </div>
+                      <p className="text-2xs leading-relaxed text-muted-foreground">
+                        {t("settings.captureHint")}
+                      </p>
+                    </div>
+                  </Group>
+                </div>
+              ) : null}
+
+              {tab === "models" ? (
+                <div className="flex flex-col gap-4">
+                  <Group
+                    title={t("settings.asrCardTitle")}
+                    description={t("settings.modelsHint")}
+                  >
+                    <AsrModelsList
+                      families={models.data ?? []}
+                      installing={installing}
+                      onInstall={(family) => void install(family)}
+                      onUninstall={(model) => setUninstall(model)}
+                      uninstallingFamily={
+                        uninstalling ? (uninstall?.family ?? null) : null
+                      }
+                      recommendedFamily={
+                        languages.find(
+                          (entry) => entry.code === draft.meetingLanguage
+                        )?.family ?? "whisper"
+                      }
+                    />
+
+                    {modelsPath.data ? (
+                      <p className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/60 pt-4 text-2xs text-muted-foreground">
+                        <FolderOpen className="size-3.5" strokeWidth={1.75} />
+                        <span className="font-mono" data-selectable>
+                          {modelsPath.data}
+                        </span>
+                      </p>
+                    ) : null}
+                  </Group>
+
+                  <Group
+                    icon={<Brain className="size-4" strokeWidth={1.75} />}
+                    title={t("settings.semanticTitle")}
+                    description={t("settings.semanticHint")}
+                    action={
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={semantic?.running === true}
+                        onClick={async () => {
+                          const toastId = toast.loading(
+                            t("settings.semanticBuild")
+                          )
+                          try {
+                            await api.indexSemantics()
+                            let started = false
+                            for (let attempt = 0; attempt < 600; attempt++) {
+                              await new Promise<void>((resolve) =>
+                                setTimeout(resolve, 1000)
+                              )
+                              const progress = await api.semanticProgress()
+                              if (progress.running) {
+                                started = true
+                              }
+                              if (started && !progress.running) {
+                                if (progress.error) {
+                                  toast.error(progress.error, { id: toastId })
+                                } else {
+                                  toast.success(t("settings.semanticReady"), {
+                                    id: toastId,
+                                  })
+                                }
+                                return
+                              }
+                              if (!started && attempt >= 4) {
+                                toast.success(t("settings.semanticReady"), {
+                                  id: toastId,
+                                })
+                                return
+                              }
+                            }
+                            toast.dismiss(toastId)
+                          } catch (failure) {
+                            toast.error(String(failure), { id: toastId })
+                          }
+                        }}
+                      >
+                        <RefreshCw
+                          className={cn(
+                            "size-3.5",
+                            semantic?.running === true && "animate-spin"
+                          )}
+                          strokeWidth={1.75}
+                        />
+                        {t("settings.semanticBuild")}
+                      </Button>
+                    }
+                  >
+                    {semantic?.running ? (
+                      <div className="space-y-1.5">
+                        <Progress
+                          value={
+                            semantic.downloadTotal > 0
+                              ? Math.round(
+                                  (semantic.downloadDone /
+                                    semantic.downloadTotal) *
+                                    100
+                                )
+                              : semantic.total > 0
+                                ? Math.round(
+                                    (semantic.done / semantic.total) * 100
+                                  )
+                                : 0
+                          }
+                        />
+                        <p className="text-2xs text-muted-foreground tabular-nums">
+                          {semantic.downloadTotal > 0 && semantic.total === 0
+                            ? t("settings.semanticDownload", {
+                                percent: Math.round(
+                                  (semantic.downloadDone /
+                                    semantic.downloadTotal) *
+                                    100
+                                ),
+                                size: formatBytes(semantic.downloadTotal),
+                              })
+                            : t("settings.semanticProgress", {
+                                done: semantic.done,
+                                total: semantic.total,
+                              })}
+                        </p>
+                      </div>
+                    ) : semantic?.error ? (
+                      <p className="text-xs text-destructive" role="alert">
+                        {semantic.error}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        {semantic?.detail
+                          ? t("settings.semanticReady")
+                          : t("settings.semanticIdle")}
+                      </p>
+                    )}
+                  </Group>
+
+                  <Group
+                    title={t("settings.tabAi")}
+                    description={t("settings.aiHint")}
+                  >
+                    <div className="flex flex-col gap-5">
+                      <AiProviderFields
+                        draft={draft}
+                        onChange={setDraft}
+                        onAgentToggle={(patch) => void saveImmediate(patch)}
+                        idPrefix="settings"
+                        headerAccessory={
+                          <ModelPanel
+                            label={t("settings.aiActiveModel")}
+                            settings={draft}
+                            triggerClassName="h-8 gap-1.5 rounded-full border border-input bg-transparent px-3.5 text-xs hover:bg-accent/60"
+                            onSelect={async ({
+                              provider,
+                              command,
+                              modelId,
+                            }) => {
+                              const next =
+                                provider === "acp"
+                                  ? {
+                                      ...draft,
+                                      aiProvider: "acp" as const,
+                                      aiAcpCommand:
+                                        command ?? draft.aiAcpCommand,
+                                      aiModel: modelId,
+                                    }
+                                  : applyProviderSelection(
+                                      draft,
+                                      provider,
+                                      modelId
+                                    )
+                              setDraft(next)
+                              await saveImmediate(next)
+                            }}
+                            onEffort={async (effort) => {
+                              setDraft({ ...draft, thinkingEffort: effort })
+                              await saveImmediate({ thinkingEffort: effort })
+                            }}
+                            onFavorites={async (favorites) => {
+                              setDraft({ ...draft, favoriteModels: favorites })
+                              await saveImmediate({ favoriteModels: favorites })
+                            }}
+                          />
+                        }
+                      />
+
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={testingAi}
+                          onClick={() => void runAiTest()}
+                        >
+                          {testingAi ? (
+                            <Loader2
+                              className="size-3.5 animate-spin"
+                              strokeWidth={1.75}
+                            />
+                          ) : (
+                            <RefreshCcw
+                              className="size-3.5"
+                              strokeWidth={1.75}
+                            />
+                          )}
+                          {t("settings.aiTest")}
+                        </Button>
+                        {aiTest ? (
+                          <span
+                            className={
+                              aiTest.ok
+                                ? "text-xs text-success"
+                                : "text-xs text-destructive"
+                            }
+                          >
+                            {aiTest.text}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                  </Group>
+                </div>
+              ) : null}
+
+              {tab === "calendar" ? (
+                <div className="flex w-full flex-col gap-4">
+                  <Group description={t("settings.calendarHint")}>
+                    <label className="flex items-center justify-between gap-4">
+                      <span>
+                        <span className="block text-sm font-medium">
+                          {t("settings.calendarShow")}
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {t("settings.calendarShowHint")}
+                        </span>
+                      </span>
+                      <Switch
+                        checked={draft.calendarEnabled}
+                        onCheckedChange={(value) =>
+                          void saveImmediate({ calendarEnabled: value })
+                        }
+                      />
+                    </label>
+
+                    {calendar.data?.state === "granted" ? (
+                      <div className="mt-3">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="-ml-2 text-destructive hover:text-destructive"
+                          onClick={() =>
+                            void saveImmediate({
+                              calendarEnabled: false,
+                              calendarIds: [],
+                            })
+                          }
+                        >
+                          {t("settings.calendarRemove")}
+                        </Button>
+                      </div>
+                    ) : null}
+                    {draft.calendarEnabled ? (
+                      <div className="mt-5 space-y-5 border-t border-border/60 pt-5">
+                        <Field>
+                          <FieldLabel htmlFor="calendar-reminder">
+                            {t("settings.calendarReminder")}
+                          </FieldLabel>
+                          <Select
+                            value={String(draft.calendarReminderMinutes ?? 5)}
+                            onValueChange={(value) =>
+                              void saveImmediate({
+                                calendarReminderMinutes: Number(value),
+                              })
+                            }
+                          >
+                            <SelectTrigger
+                              id="calendar-reminder"
+                              className="w-full"
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="0">
+                                {t("settings.calendarReminderOff")}
+                              </SelectItem>
+                              <SelectItem value="1">
+                                {t("settings.calendarReminder1")}
+                              </SelectItem>
+                              <SelectItem value="5">
+                                {t("settings.calendarReminder5")}
+                              </SelectItem>
+                              <SelectItem value="15">
+                                {t("settings.calendarReminder15")}
+                              </SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <FieldDescription>
+                            {t("settings.calendarReminderHint")}
+                          </FieldDescription>
+                        </Field>
+                        <div className="flex flex-wrap items-center gap-3">
+                          {calendar.data?.state === "granted" ? (
+                            <span className="flex items-center gap-2 text-sm text-success">
+                              <CheckCircle2
+                                className="size-4"
+                                strokeWidth={2}
+                              />
+                              {t("settings.calendarConnected")}
+                            </span>
+                          ) : calendar.data?.state === "unsupported" ? (
+                            <span className="text-xs text-muted-foreground">
+                              {t("settings.calendarUnsupported")}
+                            </span>
+                          ) : (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={calendarBusy || !calendar.data}
+                                onClick={() => void connectCalendar()}
+                              >
+                                <CalendarDays
+                                  className="size-3.5"
+                                  strokeWidth={1.75}
+                                />
+                                {calendarBusy
+                                  ? t("settings.calendarRequesting")
+                                  : t("settings.calendarConnect")}
+                              </Button>
+                              {calendar.data?.state === "denied" ||
+                              calendar.data?.state === "restricted" ? (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={() =>
+                                    void api.openCalendarSettings()
+                                  }
+                                >
+                                  {t("settings.calendarOpen")}
+                                </Button>
+                              ) : null}
+                            </>
+                          )}
+                        </div>
+
+                        <div className="space-y-2">
+                          <p className="text-sm font-medium">
+                            {t("settings.calendarAccountsTitle")}
+                          </p>
+                          <p className="max-w-[64ch] text-xs leading-relaxed text-muted-foreground">
+                            {t("settings.calendarAccountsHint")}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={calendarBusy}
+                            onClick={() => void api.openInternetAccounts()}
+                          >
+                            <ExternalLink
+                              className="size-3.5"
+                              strokeWidth={1.75}
+                            />
+                            {t("settings.calendarAccounts")}
+                          </Button>
+                          <Button size="sm" variant="ghost" asChild>
+                            <a
+                              href="https://calendar.google.com/calendar/u/0/r/settings"
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(event) => {
+                                event.preventDefault()
+                                void api.openUrl(
+                                  "https://calendar.google.com/calendar/u/0/r/settings"
+                                )
+                              }}
+                            >
+                              <BrandIcon
+                                icon={siGooglecalendar}
+                                className="size-3.5"
+                              />
+                              Google
+                            </a>
+                          </Button>
+                          <Button size="sm" variant="ghost" asChild>
+                            <a
+                              href="https://www.icloud.com/calendar"
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(event) => {
+                                event.preventDefault()
+                                void api.openUrl(
+                                  "https://www.icloud.com/calendar"
+                                )
+                              }}
+                            >
+                              <BrandIcon icon={siIcloud} className="size-3.5" />
+                              iCloud
+                            </a>
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => calendarList.reload()}
+                          >
+                            <RefreshCcw
+                              className="size-3.5"
+                              strokeWidth={1.75}
+                            />
+                            {t("settings.aiModelRefresh")}
+                          </Button>
+                        </div>
+
+                        {(
+                          [
+                            {
+                              id: "local",
+                              title: t("settings.calendarLocal"),
+                              hint: t("settings.calendarLocalHint"),
+                              icon: (
+                                <Computer
+                                  className="size-3.5"
+                                  strokeWidth={1.75}
+                                />
+                              ),
+                              matches: (entry: CalendarInfo) =>
+                                entry.sourceType === "local" ||
+                                entry.sourceType === "mobileme" ||
+                                entry.sourceType === "birthdays" ||
+                                entry.sourceType === "subscribed",
+                            },
+                            {
+                              id: "accounts",
+                              title: t("settings.calendarSources"),
+                              hint: t("settings.calendarSourcesHint"),
+                              icon: (
+                                <Cloud
+                                  className="size-3.5"
+                                  strokeWidth={1.75}
+                                />
+                              ),
+                              matches: (entry: CalendarInfo) =>
+                                entry.sourceType === "caldav" ||
+                                entry.sourceType === "exchange",
+                            },
+                          ] as const
+                        ).map((group) => {
+                          const entries = (calendarList.data ?? []).filter(
+                            group.matches
+                          )
+                          return (
+                            <div
+                              key={group.id}
+                              className="space-y-2 border-t border-border/60 pt-5"
+                            >
+                              <p className="flex items-center gap-2 text-sm font-medium">
+                                {group.icon}
+                                {group.title}
+                              </p>
+                              <p className="max-w-[64ch] text-xs leading-relaxed text-muted-foreground">
+                                {group.hint}
+                              </p>
+                              {entries.length === 0 ? (
+                                <p className="text-xs text-muted-foreground">
+                                  {t("settings.calendarNoSources")}
+                                </p>
+                              ) : (
+                                <ul className="divide-y divide-border/60">
+                                  {entries.map((entry) => (
+                                    <li key={entry.id}>
+                                      <label className="flex items-center gap-3 py-2.5">
+                                        <Checkbox
+                                          checked={selectedCalendarIds.includes(
+                                            entry.id
+                                          )}
+                                          aria-label={`${entry.title} ${entry.source}`}
+                                          onCheckedChange={(value) =>
+                                            void saveImmediate({
+                                              calendarIds: value
+                                                ? [
+                                                    ...selectedCalendarIds,
+                                                    entry.id,
+                                                  ]
+                                                : selectedCalendarIds.filter(
+                                                    (id) => id !== entry.id
+                                                  ),
+                                            })
+                                          }
+                                        />
+                                        <CalendarSourceMark
+                                          source={entry.source}
+                                          sourceType={entry.sourceType}
+                                          className="size-3.5 shrink-0 text-muted-foreground"
+                                        />
+                                        <span className="min-w-0 flex-1 truncate text-sm">
+                                          {entry.title}
+                                        </span>
+                                        <span className="shrink-0 text-2xs text-muted-foreground">
+                                          {entry.source}
+                                        </span>
+                                      </label>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    ) : (
+                      <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+                        {t("settings.calendarOffHint")}
+                      </p>
+                    )}
+                  </Group>
+                  <Group
+                    title={t("settings.icsTitle")}
+                    description={t("settings.icsHint")}
+                  >
+                    {(draft.icsCalendars ?? []).length === 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        {t("settings.icsEmpty")}
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-border/60">
+                        {(draft.icsCalendars ?? []).map((cal) => (
+                          <li
+                            key={cal.id}
+                            className="flex items-center gap-3 py-3"
+                          >
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium">
+                                {cal.name}
+                              </span>
+                              {icsErrors.get(cal.id) ? (
+                                <span className="block text-xs text-destructive">
+                                  {icsErrors.get(cal.id)}
+                                </span>
+                              ) : null}
+                            </span>
+                            <Button
+                              size="icon-sm"
+                              variant="ghost"
+                              aria-label={t("settings.icsRemove")}
+                              onClick={() => void removeICS(cal.id)}
+                            >
+                              <Trash2 className="size-3.5" strokeWidth={1.75} />
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_2fr_auto]">
+                      <Input
+                        value={icsName}
+                        onChange={(event) => setIcsName(event.target.value)}
+                        placeholder={t("settings.icsName")}
+                        aria-label={t("settings.icsName")}
+                      />
+                      <Input
+                        type="password"
+                        value={icsURL}
+                        onChange={(event) => setIcsURL(event.target.value)}
+                        placeholder={t("settings.icsLink")}
+                        aria-label={t("settings.icsLink")}
+                        autoComplete="off"
+                        className="font-mono text-xs"
+                      />
+                      <Button
+                        size="sm"
+                        disabled={icsBusy || !icsName.trim() || !icsURL.trim()}
+                        onClick={() => void addICS()}
+                      >
+                        <Plus className="size-3.5" strokeWidth={1.75} />
+                        {t("settings.icsAdd")}
+                      </Button>
+                    </div>
+                  </Group>
+                </div>
+              ) : null}
+
+              {tab === "templates" ? (
+                <SettingsRecipesTab
+                  draft={draft}
+                  onDraft={setDraft}
+                  onPersist={persist}
+                  onSave={onSave}
+                  onError={setError}
+                  recipes={recipeList.data ?? []}
+                  onRecipes={(all) => recipeList.setData(all)}
+                />
+              ) : null}
+              {tab === "speakers" ? (
+                <div className="flex w-full flex-col gap-4">
+                  <Group
+                    title={t("settings.tabSpeakers")}
+                    description={t("settings.speakersHint")}
+                  >
+                    {(enrolled.data ?? []).length === 0 ? (
+                      <p className="text-sm text-muted-foreground">
+                        {t("settings.speakersEmpty")}
+                      </p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {(enrolled.data ?? []).map((name) => (
+                          <li
+                            key={name}
+                            className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-muted/40 px-4 py-3"
+                          >
+                            <span className="text-sm font-medium">{name}</span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={t("settings.speakerForget", { name })}
+                              title={t("settings.speakerForget", { name })}
+                              onClick={async () => {
+                                try {
+                                  await api.deleteEnrolledSpeaker(name)
+                                  enrolled.reload()
+                                  toast.success(
+                                    t("settings.speakerForgot", { name })
+                                  )
+                                } catch (failure) {
+                                  toast.error(String(failure))
+                                }
+                              }}
+                            >
+                              <Trash2 className="size-4" strokeWidth={1.75} />
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </Group>
+                </div>
+              ) : null}
+
+              {tab === "analytics" ? <AnalyticsTab /> : null}
+
+              {tab === "backup" ? (
+                <div className="flex w-full flex-col gap-4">
+                  <Group
+                    title={t("settings.backupDestination")}
+                    description={t("settings.backupHint")}
+                  >
+                    <div className="space-y-5">
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {backupDestinations.map((option) => {
+                          const active = draft.backup.destination === option.id
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() =>
+                                patchBackup({ destination: option.id })
+                              }
+                              className={cn(
+                                "rounded-lg border px-3 py-2.5 text-left transition-colors",
+                                active
+                                  ? "border-primary/40 bg-primary/10"
+                                  : "border-border/70 hover:bg-accent/40"
+                              )}
+                            >
+                              <span className="block text-sm font-medium">
+                                {option.label}
+                              </span>
+                              <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
+                                {option.hint}
+                              </span>
+                            </button>
+                          )
+                        })}
+                      </div>
+
+                      {draft.backup.destination === "folder" ? (
+                        <div className="space-y-3 border-t border-border/60 pt-4">
+                          <p className="text-xs text-muted-foreground">
+                            {t("settings.backupDetected")}
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {(backupFolders.data ?? []).map((folder) => (
+                              <Button
+                                key={folder.id}
+                                size="sm"
+                                variant={
+                                  draft.backup.folder === folder.path
+                                    ? "default"
+                                    : "outline"
+                                }
+                                disabled={!folder.available}
+                                onClick={() =>
+                                  patchBackup({ folder: folder.path })
+                                }
+                              >
+                                <StorageMark
+                                  id={folder.id}
+                                  className="size-3.5"
+                                />
+                                {folder.label}
+                              </Button>
+                            ))}
+                          </div>
+                          <Field>
+                            <FieldLabel htmlFor="backup-folder">
+                              {t("settings.backupFolder")}
+                            </FieldLabel>
+                            <div className="flex gap-2">
+                              <Input
+                                id="backup-folder"
+                                value={draft.backup.folder}
+                                onChange={(event) =>
+                                  patchBackup({ folder: event.target.value })
+                                }
+                                className="font-mono text-xs"
+                              />
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="shrink-0"
+                                onClick={() => void chooseBackupFolder()}
+                              >
+                                <FolderOpen
+                                  className="size-3.5"
+                                  strokeWidth={1.75}
+                                />
+                                {t("settings.backupBrowse")}
+                              </Button>
+                            </div>
+                            <FieldDescription>
+                              {t("settings.backupFolderHint")}
+                            </FieldDescription>
+                          </Field>
+                        </div>
+                      ) : null}
+
+                      {draft.backup.destination === "webdav" ? (
+                        <div className="grid gap-4 border-t border-border/60 pt-4 sm:grid-cols-2">
+                          <Field>
+                            <FieldLabel htmlFor="webdav-url">
+                              {t("settings.backupWebdavUrl")}
+                            </FieldLabel>
+                            <Input
+                              id="webdav-url"
+                              value={draft.backup.webdavUrl}
+                              onChange={(event) =>
+                                patchBackup({ webdavUrl: event.target.value })
+                              }
+                            />
+                          </Field>
+                          <Field>
+                            <FieldLabel htmlFor="webdav-path">
+                              {t("settings.backupWebdavPath")}
+                            </FieldLabel>
+                            <Input
+                              id="webdav-path"
+                              value={draft.backup.webdavPath}
+                              onChange={(event) =>
+                                patchBackup({ webdavPath: event.target.value })
+                              }
+                            />
+                          </Field>
+                          <Field>
+                            <FieldLabel htmlFor="webdav-user">
+                              {t("settings.backupWebdavUser")}
+                            </FieldLabel>
+                            <Input
+                              id="webdav-user"
+                              value={draft.backup.webdavUsername}
+                              onChange={(event) =>
+                                patchBackup({
+                                  webdavUsername: event.target.value,
+                                })
+                              }
+                            />
+                          </Field>
+                          <Field>
+                            <FieldLabel htmlFor="webdav-password">
+                              {t("settings.backupWebdavPassword")}
+                            </FieldLabel>
+                            <Input
+                              id="webdav-password"
+                              type="password"
+                              value={draft.backup.webdavPassword}
+                              onChange={(event) =>
+                                patchBackup({
+                                  webdavPassword: event.target.value,
+                                })
+                              }
+                            />
+                            <FieldDescription>
+                              {t("settings.keychainStored")}
+                            </FieldDescription>
+                          </Field>
+                        </div>
+                      ) : null}
+
+                      {draft.backup.destination === "s3" ? (
+                        <div className="grid gap-4 border-t border-border/60 pt-4 sm:grid-cols-2">
+                          <Field>
+                            <FieldLabel htmlFor="s3-endpoint">
+                              {t("settings.backupS3Endpoint")}
+                            </FieldLabel>
+                            <Input
+                              id="s3-endpoint"
+                              value={draft.backup.s3Endpoint}
+                              onChange={(event) =>
+                                patchBackup({ s3Endpoint: event.target.value })
+                              }
+                            />
+                          </Field>
+                          <Field>
+                            <FieldLabel htmlFor="s3-region">
+                              {t("settings.backupS3Region")}
+                            </FieldLabel>
+                            <Input
+                              id="s3-region"
+                              value={draft.backup.s3Region}
+                              onChange={(event) =>
+                                patchBackup({ s3Region: event.target.value })
+                              }
+                            />
+                          </Field>
+                          <Field>
+                            <FieldLabel htmlFor="s3-bucket">
+                              {t("settings.backupS3Bucket")}
+                            </FieldLabel>
+                            <Input
+                              id="s3-bucket"
+                              value={draft.backup.s3Bucket}
+                              onChange={(event) =>
+                                patchBackup({ s3Bucket: event.target.value })
+                              }
+                            />
+                          </Field>
+                          <Field>
+                            <FieldLabel htmlFor="s3-prefix">
+                              {t("settings.backupS3Prefix")}
+                            </FieldLabel>
+                            <Input
+                              id="s3-prefix"
+                              value={draft.backup.s3Prefix}
+                              onChange={(event) =>
+                                patchBackup({ s3Prefix: event.target.value })
+                              }
+                            />
+                          </Field>
+                          <Field>
+                            <FieldLabel htmlFor="s3-access">
+                              {t("settings.backupS3Access")}
+                            </FieldLabel>
+                            <Input
+                              id="s3-access"
+                              value={draft.backup.s3AccessKey}
+                              onChange={(event) =>
+                                patchBackup({ s3AccessKey: event.target.value })
+                              }
+                            />
+                          </Field>
+                          <Field>
+                            <FieldLabel htmlFor="s3-secret">
+                              {t("settings.backupS3Secret")}
+                            </FieldLabel>
+                            <Input
+                              id="s3-secret"
+                              type="password"
+                              value={draft.backup.s3Secret}
+                              onChange={(event) =>
+                                patchBackup({ s3Secret: event.target.value })
+                              }
+                            />
+                            <FieldDescription>
+                              {t("settings.keychainStored")}
+                            </FieldDescription>
+                          </Field>
+                          <label className="flex items-center justify-between gap-4 sm:col-span-2">
+                            <span>
+                              <span className="block text-sm font-medium">
+                                {t("settings.backupS3PathStyle")}
+                              </span>
+                              <span className="block text-xs leading-relaxed text-muted-foreground">
+                                {t("settings.backupS3Hint")}
+                              </span>
+                            </span>
+                            <Switch
+                              checked={draft.backup.s3PathStyle}
+                              onCheckedChange={(value) =>
+                                patchBackup({ s3PathStyle: value })
+                              }
+                            />
+                          </label>
+                        </div>
+                      ) : null}
+
+                      {draft.backup.destination === "github" ? (
+                        <div className="grid gap-4 border-t border-border/60 pt-4 sm:grid-cols-2">
+                          <Field>
+                            <FieldLabel htmlFor="github-owner">
+                              {t("settings.backupGithubOwner")}
+                            </FieldLabel>
+                            <Input
+                              id="github-owner"
+                              value={draft.backup.githubOwner}
+                              onChange={(event) =>
+                                patchBackup({ githubOwner: event.target.value })
+                              }
+                            />
+                          </Field>
+                          <Field>
+                            <FieldLabel htmlFor="github-repo">
+                              {t("settings.backupGithubRepo")}
+                            </FieldLabel>
+                            <Input
+                              id="github-repo"
+                              value={draft.backup.githubRepo}
+                              onChange={(event) =>
+                                patchBackup({ githubRepo: event.target.value })
+                              }
+                            />
+                          </Field>
+                          <Field>
+                            <FieldLabel htmlFor="github-branch">
+                              {t("settings.backupGithubBranch")}
+                            </FieldLabel>
+                            <Input
+                              id="github-branch"
+                              value={draft.backup.githubBranch}
+                              onChange={(event) =>
+                                patchBackup({
+                                  githubBranch: event.target.value,
+                                })
+                              }
+                            />
+                          </Field>
+                          <Field>
+                            <FieldLabel htmlFor="github-path">
+                              {t("settings.backupGithubPath")}
+                            </FieldLabel>
+                            <Input
+                              id="github-path"
+                              value={draft.backup.githubPath}
+                              onChange={(event) =>
+                                patchBackup({ githubPath: event.target.value })
+                              }
+                            />
+                          </Field>
+                          <Field className="sm:col-span-2">
+                            <FieldLabel htmlFor="github-token">
+                              {t("settings.backupGithubToken")}
+                            </FieldLabel>
+                            <Input
+                              id="github-token"
+                              type="password"
+                              value={draft.backup.githubToken}
+                              onChange={(event) =>
+                                patchBackup({ githubToken: event.target.value })
+                              }
+                            />
+                            <FieldDescription>
+                              {t("settings.keychainStored")}
+                            </FieldDescription>
+                            <FieldDescription>
+                              {t("settings.backupGithubHint")}
+                            </FieldDescription>
+                          </Field>
+                        </div>
+                      ) : null}
+
+                      <label className="flex items-start justify-between gap-4 border-t border-border/60 pt-4">
+                        <span>
+                          <span className="block text-sm font-medium">
+                            {t("settings.backupIncludeAudio")}
+                          </span>
+                          <span className="block text-xs leading-relaxed text-muted-foreground">
+                            {t("settings.backupIncludeAudioHint")}
+                          </span>
+                        </span>
+                        <Switch
+                          checked={draft.backup.includeAudio}
+                          onCheckedChange={(value) =>
+                            patchBackup({ includeAudio: value })
+                          }
+                        />
+                      </label>
+                      <Field>
+                        <FieldLabel htmlFor="backup-passphrase">
+                          {t("settings.backupPassphrase")}
+                        </FieldLabel>
+                        <Input
+                          id="backup-passphrase"
+                          type="password"
+                          autoComplete="new-password"
+                          value={draft.backup.passphrase ?? ""}
+                          onChange={(event) =>
+                            patchBackup({ passphrase: event.target.value })
+                          }
+                        />
+                        <FieldDescription>
+                          {t("settings.backupPassphraseHint")}
+                        </FieldDescription>
+                      </Field>
+                    </div>
+                  </Group>
+
+                  <Group title={t("settings.backupRun")}>
+                    <Field>
+                      <FieldLabel htmlFor="backup-schedule">
+                        {t("settings.backupSchedule")}
+                      </FieldLabel>
+                      <Select
+                        value={draft.backup.schedule ?? "manual"}
+                        onValueChange={(value) =>
+                          patchBackup({ schedule: value })
+                        }
+                      >
+                        <SelectTrigger id="backup-schedule" className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="manual">
+                            {t("settings.backupScheduleManual")}
+                          </SelectItem>
+                          <SelectItem value="daily">
+                            {t("settings.backupScheduleDaily")}
+                          </SelectItem>
+                          <SelectItem value="weekly">
+                            {t("settings.backupScheduleWeekly")}
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FieldDescription>
+                        {t("settings.backupScheduleHint")}
+                      </FieldDescription>
+                    </Field>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button
+                        size="sm"
+                        disabled={backupBusy}
+                        onClick={() => void runBackup()}
+                      >
+                        <CloudUpload className="size-3.5" strokeWidth={1.75} />
+                        {backupBusy
+                          ? t("settings.backupRunning")
+                          : t("settings.backupNow")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void chooseRestore()}
+                      >
+                        <RotateCcw className="size-3.5" strokeWidth={1.75} />
+                        {t("settings.backupRestore")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void api.exportMeetingsCsv()}
+                      >
+                        <FileDown className="size-3.5" strokeWidth={1.75} />
+                        {t("share.exportMeetingsCsv")}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => void api.exportNotesCsv()}
+                      >
+                        <FileDown className="size-3.5" strokeWidth={1.75} />
+                        {t("share.exportNotesCsv")}
+                      </Button>
+                      <span className="text-xs text-muted-foreground">
+                        {draft.backup.lastBackupAt
+                          ? t("settings.backupLast", {
+                              time: formatDate(
+                                draft.backup.lastBackupAt,
+                                draft.uiLanguage
+                              ),
+                            })
+                          : t("settings.backupNever")}
+                      </span>
+                    </div>
+                    {backupResult ? (
+                      <p className="mt-3 text-xs text-success">
+                        {t("settings.backupDone")} ·{" "}
+                        {t("settings.backupUploaded", {
+                          size: formatBytes(backupResult.bytes),
+                          target: backupResult.location,
+                        })}
+                      </p>
+                    ) : null}
+                    {restoreOutcome ? (
+                      <p className="mt-3 text-xs text-success">
+                        {t("settings.backupRestored", {
+                          imported: restoreOutcome.imported,
+                          skipped: restoreOutcome.skipped,
+                        })}
+                      </p>
+                    ) : null}
+                    <p className="mt-3 text-2xs leading-relaxed text-muted-foreground">
+                      {t("settings.backupNote")}
+                    </p>
+                  </Group>
+                  <Group
+                    title={t("settings.exportAllTitle")}
+                    description={t("settings.exportAllHint")}
+                  >
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button
+                        size="sm"
+                        onClick={async () => {
+                          const toastId = toast.loading(
+                            t("settings.exportAllWorking")
+                          )
+                          try {
+                            await onSave(draft)
+                            const target = await api.exportAll()
+                            if (target) {
+                              toast.success(t("settings.exportAllDone"), {
+                                id: toastId,
+                                description: target,
+                              })
+                            } else {
+                              toast.dismiss(toastId)
+                            }
+                          } catch (failure) {
+                            toast.error(String(failure), { id: toastId })
+                          }
+                        }}
+                      >
+                        <FileDown className="size-3.5" strokeWidth={1.75} />
+                        {t("settings.exportAll")}
+                      </Button>
+                    </div>
+                  </Group>
+                  <Group
+                    title={t("settings.importAllTitle")}
+                    description={t("settings.importAllNote")}
+                  >
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          const selected = await Dialogs.OpenFile({
+                            Title: t("settings.importAllTitle"),
+                            Filters: [
+                              {
+                                DisplayName: "Oatara export",
+                                Pattern: "*.zip",
+                              },
+                            ],
+                          })
+                          const [first] = selected
+                          if (typeof first !== "string") {
+                            return
+                          }
+                          const toastId = toast.loading(
+                            t("settings.importAllWorking")
+                          )
+                          try {
+                            const outcome = await api.importAll(
+                              first,
+                              draft.backup.passphrase?.trim()
+                                ? draft.backup.passphrase
+                                : undefined
+                            )
+                            toast.success(
+                              t("settings.backupRestored", {
+                                imported: outcome.imported,
+                                skipped: outcome.skipped,
+                              }),
+                              { id: toastId }
+                            )
+                          } catch (failure) {
+                            toast.error(String(failure), { id: toastId })
+                          }
+                        }}
+                      >
+                        <Upload className="size-3.5" strokeWidth={1.75} />
+                        {t("settings.importAll")}
+                      </Button>
+                    </div>
+                  </Group>
+                  <Group
+                    title={t("settings.crashReports")}
+                    description={t("settings.crashReportsHint")}
+                  >
+                    {crashReports.data && crashReports.data.length > 0 ? (
+                      <ul className="space-y-1.5">
+                        {crashReports.data.slice(0, 5).map((report) => (
+                          <li
+                            key={report.name}
+                            className="flex items-center gap-3 rounded-lg bg-muted/30 px-3 py-2 text-xs"
+                          >
+                            <span className="min-w-0 flex-1 truncate font-mono">
+                              {report.name}
+                            </span>
+                            <span className="shrink-0 text-muted-foreground tabular-nums">
+                              {formatDate(report.at, i18n.language)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">
+                        {t("settings.crashReportsEmpty")}
+                      </p>
+                    )}
+                  </Group>
+                </div>
+              ) : null}
+
+              {tab === "appearance" ? (
+                <div className="flex w-full flex-col gap-4">
+                  <Group
+                    title={t("settings.theme")}
+                    description={t("settings.themeHint")}
+                  >
+                    <div className="grid grid-cols-3 gap-1 rounded-full bg-muted/40 p-1">
+                      {themeOptions.map((option) => {
+                        const Icon = option.icon
+                        const active = theme === option.value
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setTheme(option.value)}
+                            className={cn(
+                              "flex h-9 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors",
+                              active
+                                ? "bg-primary text-primary-foreground shadow-sm"
+                                : "text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            <Icon className="size-3.5" strokeWidth={1.75} />
+                            {option.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    <div className="mt-5 border-t border-border/60 pt-4">
+                      <p className="text-xs font-medium">
+                        {t("settings.accent")}
+                      </p>
+                      <p className="mt-0.5 text-2xs leading-relaxed text-muted-foreground">
+                        {t("settings.accentHint")}
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {accentOptions.map((option) => {
+                          const active = draft.accent === option.id
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() =>
+                                void saveImmediate({ accent: option.id })
+                              }
+                              className={cn(
+                                "flex items-center gap-2 rounded-full border px-2.5 py-1.5 text-xs transition-colors",
+                                active
+                                  ? "border-primary/50 bg-primary/10"
+                                  : "border-border/70 hover:bg-muted/25"
+                              )}
+                            >
+                              <span
+                                aria-hidden
+                                className="size-3 rounded-full ring-1 ring-black/10"
+                                style={{ backgroundColor: option.swatch }}
+                              />
+                              {option.label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  </Group>
+
+                  <Group
+                    title={t("settings.text")}
+                    description={t("settings.textHint")}
+                  >
+                    <Field>
+                      <FieldLabel>{t("settings.textSize")}</FieldLabel>
+                      <div className="grid grid-cols-4 gap-1 rounded-full bg-muted/40 p-1">
+                        {fontSizes.map((option) => {
+                          const active = draft.fontSize === option.id
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() =>
+                                void saveImmediate({ fontSize: option.id })
+                              }
+                              className={cn(
+                                "h-8 rounded-full text-xs font-medium transition-colors",
+                                active
+                                  ? "bg-primary text-primary-foreground shadow-sm"
+                                  : "text-muted-foreground hover:text-foreground"
+                              )}
+                            >
+                              {option.label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </Field>
+
+                    <label className="mt-5 flex items-start justify-between gap-4 border-t border-border/60 pt-4">
+                      <span>
+                        <span className="block text-sm font-medium">
+                          {t("settings.dyslexicFont")}
+                        </span>
+                        <span className="block text-xs leading-relaxed text-muted-foreground">
+                          {t("settings.dyslexicFontHint")}
+                        </span>
+                      </span>
+                      <Switch
+                        checked={draft.dyslexicFont}
+                        onCheckedChange={(value) =>
+                          void saveImmediate({ dyslexicFont: value })
+                        }
+                      />
+                    </label>
+                  </Group>
+
+                  <Group
+                    title={t("settings.chatLayout")}
+                    description={t("settings.chatLayoutHint")}
+                  >
+                    <div className="grid grid-cols-2 gap-1 rounded-full bg-muted/40 p-1">
+                      {[
+                        {
+                          id: "narrow" as const,
+                          label: t("settings.chatNarrow"),
+                          icon: AlignLeft,
+                        },
+                        {
+                          id: "wide" as const,
+                          label: t("settings.chatWide"),
+                          icon: AlignJustify,
+                        },
+                      ].map((option) => {
+                        const active =
+                          (draft.chatWidth || "narrow") === option.id
+                        const Icon = option.icon
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              void saveImmediate({ chatWidth: option.id })
+                            }
+                            className={cn(
+                              "flex h-9 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors",
+                              active
+                                ? "bg-primary text-primary-foreground shadow-sm"
+                                : "text-muted-foreground hover:text-foreground"
+                            )}
+                          >
+                            <Icon className="size-3.5" strokeWidth={1.75} />
+                            {option.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </Group>
+
+                  <Group
+                    title={t("settings.accessibility")}
+                    description={t("settings.accessibilityHint")}
+                  >
+                    <div className="grid gap-3">
+                      <label className="flex items-start justify-between gap-4 rounded-lg bg-muted/30 px-4 py-3">
+                        <span>
+                          <span className="block text-sm font-medium">
+                            {t("settings.highContrast")}
+                          </span>
+                          <span className="block text-xs leading-relaxed text-muted-foreground">
+                            {t("settings.highContrastHint")}
+                          </span>
+                        </span>
+                        <Switch
+                          checked={draft.highContrast}
+                          onCheckedChange={(value) =>
+                            void saveImmediate({ highContrast: value })
+                          }
+                        />
+                      </label>
+                      <label className="flex items-start justify-between gap-4 rounded-lg bg-muted/30 px-4 py-3">
+                        <span>
+                          <span className="block text-sm font-medium">
+                            {t("settings.reduceMotion")}
+                          </span>
+                          <span className="block text-xs leading-relaxed text-muted-foreground">
+                            {t("settings.reduceMotionHint")}
+                          </span>
+                        </span>
+                        <Switch
+                          checked={draft.reduceMotion}
+                          onCheckedChange={(value) =>
+                            void saveImmediate({ reduceMotion: value })
+                          }
+                        />
+                      </label>
+                    </div>
+                  </Group>
+                </div>
+              ) : null}
+
+              {tab === "about" ? (
+                <div className="flex w-full flex-col gap-4">
+                  <Group
+                    title={t("settings.setup")}
+                    description={t("settings.setupHint")}
+                  >
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={onRestartSetup}
+                    >
+                      <RotateCcw className="size-3.5" strokeWidth={1.75} />
+                      {t("settings.runSetup")}
+                    </Button>
+                  </Group>
+                  <Group
+                    title={t("settings.about")}
+                    description={t("settings.aboutHint")}
+                  >
+                    <div className="flex flex-col gap-4">
+                      <div className="flex flex-col items-start gap-2 text-left">
+                        <OataraMark className="size-14" />
+                        <p className="font-serif text-2xl leading-none">
+                          {t("app.name")}
+                        </p>
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                          {t("settings.version")} {version.data ?? "—"}
+                        </p>
+                        <p className="max-w-[52ch] text-xs leading-relaxed text-muted-foreground">
+                          {t("settings.aboutBody")}
+                        </p>
+                        {update ? (
+                          <p
+                            className={cn(
+                              "text-2xs",
+                              update.newer
+                                ? "text-foreground"
+                                : "text-muted-foreground"
+                            )}
+                          >
+                            {update.newer
+                              ? t("settings.updateReady", {
+                                  version: update.latest,
+                                })
+                              : t("settings.upToDate")}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="gap-2"
+                          disabled={updateBusy}
+                          onClick={() => {
+                            setUpdateBusy(true)
+                            api.checkUpdate().then(
+                              (result) => {
+                                setUpdate(result)
+                                setUpdateBusy(false)
+                                if (result.newer) {
+                                  void api.openUrl(result.url)
+                                }
+                              },
+                              (failure) => {
+                                setUpdateBusy(false)
+                                toast.error(t("settings.updateFailed"), {
+                                  description: String(failure),
+                                })
+                              }
+                            )
+                          }}
+                        >
+                          <RefreshCcw
+                            className={cn(
+                              "size-3.5",
+                              updateBusy && "animate-spin"
+                            )}
+                            strokeWidth={1.75}
+                          />
+                          {t("settings.checkUpdates")}
+                        </Button>
+                        {ABOUT_LINKS.map((link) => (
+                          <Button
+                            key={link.label}
+                            asChild
+                            variant="outline"
+                            size="sm"
+                            className="gap-2"
+                          >
+                            <a
+                              href={link.href}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(event) => {
+                                event.preventDefault()
+                                void api.openUrl(link.href)
+                              }}
+                            >
+                              {link.path ? (
+                                <svg
+                                  viewBox="0 0 24 24"
+                                  className="size-3.5"
+                                  fill="currentColor"
+                                  aria-hidden="true"
+                                >
+                                  <path d={link.path} />
+                                </svg>
+                              ) : null}
+                              {link.label}
+                            </a>
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  </Group>
+                </div>
+              ) : null}
+            </div>
+          </div>
+
+          {error ? (
+            <p className="mt-4 text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          ) : null}
+
+          <AlertDialog
+            open={uninstall !== null}
+            onOpenChange={(open) => {
+              if (!open) {
+                setUninstall(null)
+              }
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  {t("settings.uninstallTitle", {
+                    model: uninstall?.label ?? "",
+                  })}
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  {t("settings.uninstallBody")}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={uninstalling}
+                  onClick={() => void removeModel()}
+                >
+                  {t("settings.uninstallConfirm")}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
+          <AlertDialog
+            open={restorePath !== null}
+            onOpenChange={(value) => {
+              if (!value) {
+                setRestorePath(null)
+              }
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  {t("settings.backupRestoreConfirmTitle")}
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  {t("settings.backupRestoreConfirmBody")}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <Field>
+                <FieldLabel htmlFor="restore-passphrase">
+                  {t("settings.backupPassphrase")}
+                </FieldLabel>
+                <Input
+                  id="restore-passphrase"
+                  type="password"
+                  autoComplete="off"
+                  value={restorePassphrase}
+                  onChange={(event) => setRestorePassphrase(event.target.value)}
+                />
+              </Field>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={restoring}
+                  onClick={() => void confirmRestore()}
+                >
+                  {t("settings.backupRestoreAction")}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+      </div>
+    </div>
+  )
+}
