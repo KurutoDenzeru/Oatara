@@ -162,9 +162,9 @@ func (s *Store) SetEnhancedSummary(id, summary string) error {
 	return err
 }
 
-// SetMeetingRecipe stores the template picked for one meeting.
-func (s *Store) SetMeetingRecipe(id string, recipeID *string) error {
-	_, err := s.db.Exec("UPDATE meetings SET recipe_id = ? WHERE id = ?", recipeID, id)
+// SetMeetingTemplate stores the template picked for one meeting.
+func (s *Store) SetMeetingTemplate(id string, templateID *string) error {
+	_, err := s.db.Exec("UPDATE meetings SET template_id = ? WHERE id = ?", templateID, id)
 	return err
 }
 

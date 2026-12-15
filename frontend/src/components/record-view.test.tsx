@@ -84,7 +84,7 @@ const SETTINGS: Settings = {
   aiModel: "gpt-4o-mini",
   lmStudioUrl: "http://127.0.0.1:1234/v1",
   aiAcpCommand: "omp acp",
-  recipes: [],
+  templates: [],
   thinkingEffort: "medium",
   recordMic: true,
   recordSystem: true,

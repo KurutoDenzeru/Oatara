@@ -249,8 +249,8 @@ export function DeleteNoteForeverCmd(id: string): $CancellablePromise<void> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.DeleteNoteForeverCmd", id);
 }
 
-export function DeleteRecipeCmd(id: string): $CancellablePromise<$models.Recipe[]> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.DeleteRecipeCmd", id).then(($result: any) => {
+export function DeleteTemplateCmd(id: string): $CancellablePromise<$models.Template[]> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.DeleteTemplateCmd", id).then(($result: any) => {
         return $$createType23($result);
     });
 }
@@ -315,8 +315,8 @@ export function EmptyTrashCmd(): $CancellablePromise<void> {
 /**
  * EnhanceNotesCmd writes the Enhanced variant only.
  */
-export function EnhanceNotesCmd(id: string, recipeID: string | null): $CancellablePromise<$models.MeetingDetail> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.EnhanceNotesCmd", id, recipeID).then(($result: any) => {
+export function EnhanceNotesCmd(id: string, templateID: string | null): $CancellablePromise<$models.MeetingDetail> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.EnhanceNotesCmd", id, templateID).then(($result: any) => {
         return $$createType26($result);
     });
 }
@@ -531,8 +531,8 @@ export function ListNotesCmd(): $CancellablePromise<$models.Note[]> {
     });
 }
 
-export function ListRecipesCmd(): $CancellablePromise<$models.Recipe[]> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.ListRecipesCmd").then(($result: any) => {
+export function ListTemplatesCmd(): $CancellablePromise<$models.Template[]> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.ListTemplatesCmd").then(($result: any) => {
         return $$createType23($result);
     });
 }
@@ -819,21 +819,21 @@ export function SaveNoteCmd(note: $models.Note): $CancellablePromise<$models.Not
 }
 
 /**
- * SaveRecipeCmd stores a custom template. Saving under a builtin id
- * stores a local override that shadows the builtin everywhere.
- */
-export function SaveRecipeCmd(recipe: $models.Recipe): $CancellablePromise<$models.Recipe[]> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.SaveRecipeCmd", recipe).then(($result: any) => {
-        return $$createType23($result);
-    });
-}
-
-/**
  * SaveSettings persists settings and broadcasts the masked copy.
  */
 export function SaveSettings(next: $models.Settings): $CancellablePromise<$models.Settings> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.SaveSettings", next).then(($result: any) => {
         return $$createType28($result);
+    });
+}
+
+/**
+ * SaveTemplateCmd stores a custom template. Saving under a builtin id
+ * stores a local override that shadows the builtin everywhere.
+ */
+export function SaveTemplateCmd(template: $models.Template): $CancellablePromise<$models.Template[]> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.SaveTemplateCmd", template).then(($result: any) => {
+        return $$createType23($result);
     });
 }
 
@@ -906,17 +906,17 @@ export function SetMeetingNotesCmd(id: string, notes: string): $CancellablePromi
 }
 
 /**
- * SetMeetingRecipeCmd stores the template picked for one meeting.
- */
-export function SetMeetingRecipeCmd(id: string, recipeID: string | null): $CancellablePromise<void> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.SetMeetingRecipeCmd", id, recipeID);
-}
-
-/**
  * SetMeetingSummaryCmd restores a summary after a chat edit undo.
  */
 export function SetMeetingSummaryCmd(id: string, summary: string): $CancellablePromise<void> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.SetMeetingSummaryCmd", id, summary);
+}
+
+/**
+ * SetMeetingTemplateCmd stores the template picked for one meeting.
+ */
+export function SetMeetingTemplateCmd(id: string, templateID: string | null): $CancellablePromise<void> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.SetMeetingTemplateCmd", id, templateID);
 }
 
 export function SetNoteFolderCmd(id: string, folderID: string | null): $CancellablePromise<void> {
@@ -928,15 +928,6 @@ export function SetNoteFolderCmd(id: string, folderID: string | null): $Cancella
  */
 export function SetPanelHeightCmd(height: number): $CancellablePromise<void> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.SetPanelHeightCmd", height);
-}
-
-/**
- * SetRecipeFavoriteCmd toggles a template in the favorite list.
- */
-export function SetRecipeFavoriteCmd(id: string, favorite: boolean): $CancellablePromise<$models.Recipe[]> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.SetRecipeFavoriteCmd", id, favorite).then(($result: any) => {
-        return $$createType23($result);
-    });
 }
 
 /**
@@ -956,6 +947,15 @@ export function SetRecordingSources(mic: boolean, system: boolean): $Cancellable
 export function SetSpeakersCmd(id: string, speakers: { [_ in string]?: string }): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.SetSpeakersCmd", id, speakers).then(($result: any) => {
         return $$createType26($result);
+    });
+}
+
+/**
+ * SetTemplateFavoriteCmd toggles a template in the favorite list.
+ */
+export function SetTemplateFavoriteCmd(id: string, favorite: boolean): $CancellablePromise<$models.Template[]> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.SetTemplateFavoriteCmd", id, favorite).then(($result: any) => {
+        return $$createType23($result);
     });
 }
 
@@ -995,8 +995,8 @@ export function StopRecordingCmd(): $CancellablePromise<$models.StopResult> {
  * SummarizeCmd writes the note, then rewrites Enhanced to match. One
  * action keeps both variants on the same facts and template.
  */
-export function SummarizeCmd(id: string, recipeID: string | null): $CancellablePromise<$models.MeetingDetail> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.SummarizeCmd", id, recipeID).then(($result: any) => {
+export function SummarizeCmd(id: string, templateID: string | null): $CancellablePromise<$models.MeetingDetail> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.SummarizeCmd", id, templateID).then(($result: any) => {
         return $$createType26($result);
     });
 }
@@ -1087,7 +1087,7 @@ const $$createType18 = $models.UpdateCheck.createFrom;
 const $$createType19 = osintegrate$0.CalendarEvent.createFrom;
 const $$createType20 = store$0.Folder.createFrom;
 const $$createType21 = store$0.DashboardStats.createFrom;
-const $$createType22 = $models.Recipe.createFrom;
+const $$createType22 = $models.Template.createFrom;
 const $$createType23 = $Create.Array($$createType22);
 const $$createType24 = osintegrate$0.DetectedMeeting.createFrom;
 const $$createType25 = $Create.Nullable($$createType24);

@@ -54,7 +54,7 @@ type BackupMeeting struct {
 	Status            string              `json:"status"`
 	Summary           *string             `json:"summary"`
 	EnhancedSummary   *string             `json:"enhancedSummary,omitempty"`
-	RecipeID          *string             `json:"recipeId,omitempty"`
+	TemplateID        *string             `json:"templateId,omitempty"`
 	Error             *string             `json:"error"`
 	App               *string             `json:"app"`
 	UserNotes         string              `json:"userNotes"`
@@ -195,8 +195,8 @@ func (s *Store) ExportBackup() (BackupData, error) {
 			StartedAt: detail.StartedAt, EndedAt: detail.EndedAt, DurationMs: detail.DurationMs,
 			Language: detail.Language, Model: detail.Model, Status: detail.Status,
 			Summary: detail.Summary, EnhancedSummary: detail.EnhancedSummary, Error: detail.Error, App: detail.App,
-			RecipeID:  detail.RecipeID,
-			UserNotes: detail.UserNotes, Speakers: detail.Speakers,
+			TemplateID: detail.TemplateID,
+			UserNotes:  detail.UserNotes, Speakers: detail.Speakers,
 			DiarizationStatus: detail.DiarizationStatus,
 			Segments:          detail.Segments, Items: items,
 		})
@@ -482,11 +482,11 @@ func (s *Store) ImportBackup(data BackupData, meetingsRoot string) (ImportOutcom
 		if _, err := tx.Exec(`
 			INSERT INTO meetings
 			(id, title, started_at, ended_at, duration_ms, language, model, status,
-			 summary, enhanced_summary, error, dir, app, user_notes, speakers, folder_id, recipe_id, diarization_status)
+			 summary, enhanced_summary, error, dir, app, user_notes, speakers, folder_id, template_id, diarization_status)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			meeting.ID, meeting.Title, meeting.StartedAt, meeting.EndedAt, meeting.DurationMs,
 			meeting.Language, meeting.Model, meeting.Status, meeting.Summary, meeting.EnhancedSummary, meeting.Error,
-			dir, meeting.App, meeting.UserNotes, string(speakersJSON), meeting.FolderID, meeting.RecipeID, meeting.DiarizationStatus,
+			dir, meeting.App, meeting.UserNotes, string(speakersJSON), meeting.FolderID, meeting.TemplateID, meeting.DiarizationStatus,
 		); err != nil {
 			return ImportOutcome{}, err
 		}

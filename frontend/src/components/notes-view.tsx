@@ -27,7 +27,7 @@ import { useQuery } from "@/hooks/use-query"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { formatDate } from "@/lib/format"
-import { favoriteFirst } from "@/lib/suggest-recipe"
+import { favoriteFirst } from "@/lib/suggest-template"
 import type { Note } from "@/lib/types"
 
 function displayTitle(note: Note, untitled: string): string {
@@ -62,7 +62,7 @@ export function NotesView() {
     () => (debounced ? api.searchNotes(debounced) : api.listNotes()),
     [debounced]
   )
-  const recipes = useQuery(api.recipes, [])
+  const templates = useQuery(api.templates, [])
   const listRef = useRef<Note[]>([])
   useEffect(() => {
     listRef.current = notes.data ?? []
@@ -275,7 +275,7 @@ export function NotesView() {
               value={draft.body}
               onChange={(body) => setDraft({ ...draft, body })}
               placeholder={t("notes.bodyPlaceholder")}
-              slashTemplates={favoriteFirst(recipes.data ?? [])}
+              slashTemplates={favoriteFirst(templates.data ?? [])}
               className="rich-editor min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-10 [&>div]:mx-auto [&>div]:max-w-3xl"
             />
           </>

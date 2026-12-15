@@ -50,7 +50,7 @@ export function RichNoteEditor({
   placeholder?: string
   className?: string
   slashTemplates?: { id: string; name: string }[]
-  onSlashTemplate?: (recipeId: string) => void
+  onSlashTemplate?: (templateId: string) => void
   showToolbar?: boolean
 }) {
   const { t } = useTranslation()

@@ -25,10 +25,10 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { api } from "@/lib/api"
-import { favoriteFirst } from "@/lib/suggest-recipe"
-import type { Recipe, Settings } from "@/lib/types"
+import { favoriteFirst } from "@/lib/suggest-template"
+import type { Template, Settings } from "@/lib/types"
 
-const RECIPE_EMOJIS = [
+const TEMPLATE_EMOJIS = [
   "📝",
   "💼",
   "👥",
@@ -54,61 +54,61 @@ const RECIPE_EMOJIS = [
   "🔁",
   "🧑‍💼",
 ] as const
-export function SettingsRecipesTab({
+export function SettingsTemplatesTab({
   draft,
   onDraft,
   onPersist,
   onSave,
   onError,
-  recipes,
-  onRecipes,
+  templates,
+  onTemplates,
 }: {
   draft: Settings
   onDraft: (next: Settings) => void
   onPersist: (next: Settings) => Promise<void>
   onSave: (next: Settings) => Promise<unknown>
   onError: (message: string) => void
-  recipes: Recipe[]
-  onRecipes: (all: Recipe[]) => void
+  templates: Template[]
+  onTemplates: (all: Template[]) => void
 }) {
   const { t } = useTranslation()
-  const [recipeOpen, setRecipeOpen] = useState(false)
-  const [recipeDraft, setRecipeDraft] = useState<Recipe>({
+  const [templateOpen, setTemplateOpen] = useState(false)
+  const [templateDraft, setTemplateDraft] = useState<Template>({
     id: "",
     name: "",
     instructions: "",
     builtin: false,
   })
-  const [recipeBusy, setRecipeBusy] = useState(false)
-  const builtinRecipes = recipes.filter((entry) => entry.builtin)
+  const [templateBusy, setTemplateBusy] = useState(false)
+  const builtinTemplates = templates.filter((entry) => entry.builtin)
 
-  const saveRecipe = useCallback(async () => {
+  const saveTemplate = useCallback(async () => {
     onError("")
-    setRecipeBusy(true)
+    setTemplateBusy(true)
     try {
-      const all = await api.saveRecipe(recipeDraft)
+      const all = await api.saveTemplate(templateDraft)
       const custom = all.filter((entry) => !entry.builtin)
-      const next = { ...draft, recipes: custom }
+      const next = { ...draft, templates: custom }
       onDraft(next)
       await onPersist(next)
-      setRecipeOpen(false)
+      setTemplateOpen(false)
     } catch (failure) {
       onError(String(failure))
       toast.error(t("settings.saveFailed"), {
         description: String(failure),
       })
     } finally {
-      setRecipeBusy(false)
+      setTemplateBusy(false)
     }
-  }, [draft, onDraft, onPersist, onError, recipeDraft, t])
+  }, [draft, onDraft, onPersist, onError, templateDraft, t])
 
-  const removeRecipe = useCallback(
+  const removeTemplate = useCallback(
     async (id: string) => {
       onError("")
       try {
-        const all = await api.deleteRecipe(id)
+        const all = await api.deleteTemplate(id)
         const custom = all.filter((entry) => !entry.builtin)
-        const next = { ...draft, recipes: custom }
+        const next = { ...draft, templates: custom }
         onDraft(next)
         await onSave(next)
         toast.success(t("settings.saved"))
@@ -122,26 +122,26 @@ export function SettingsRecipesTab({
     [draft, onDraft, onSave, onError, t]
   )
 
-  const openNewRecipe = useCallback(() => {
-    setRecipeDraft({
+  const openNewTemplate = useCallback(() => {
+    setTemplateDraft({
       id: "",
       name: "",
       instructions: "",
       builtin: false,
     })
-    setRecipeOpen(true)
+    setTemplateOpen(true)
   }, [])
 
   return (
     <>
       <div className="flex w-full flex-col gap-4">
         <Group
-          title={t("settings.recipes")}
-          description={t("settings.recipesHint")}
+          title={t("settings.templates")}
+          description={t("settings.templatesHint")}
           action={
-            <Button size="sm" variant="outline" onClick={openNewRecipe}>
+            <Button size="sm" variant="outline" onClick={openNewTemplate}>
               <Plus className="size-3.5" strokeWidth={1.75} />
-              {t("settings.recipeAdd")}
+              {t("settings.templateAdd")}
             </Button>
           }
         >
@@ -151,9 +151,9 @@ export function SettingsRecipesTab({
                 {t("settings.defaultTemplate")}
               </FieldLabel>
               <Select
-                value={draft.defaultRecipe || "standard"}
+                value={draft.defaultTemplate || "standard"}
                 onValueChange={(value) =>
-                  onDraft({ ...draft, defaultRecipe: value })
+                  onDraft({ ...draft, defaultTemplate: value })
                 }
               >
                 <SelectTrigger
@@ -163,9 +163,9 @@ export function SettingsRecipesTab({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {favoriteFirst(recipes).map((recipe) => (
-                    <SelectItem key={recipe.id} value={recipe.id}>
-                      {recipe.name}
+                  {favoriteFirst(templates).map((template) => (
+                    <SelectItem key={template.id} value={template.id}>
+                      {template.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -175,48 +175,50 @@ export function SettingsRecipesTab({
               </FieldDescription>
             </Field>
           </div>
-          {draft.recipes.length === 0 ? (
+          {draft.templates.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              {t("settings.recipeEmpty")}
+              {t("settings.templateEmpty")}
             </p>
           ) : (
             <ScrollArea className="max-h-[560px] w-full pr-3 [&_[data-slot=scroll-area-viewport]]:max-h-[560px]">
               <ul className="divide-y divide-border/60">
-                {draft.recipes.map((recipe) => (
+                {draft.templates.map((template) => (
                   <li
-                    key={recipe.id}
+                    key={template.id}
                     className="flex flex-wrap items-start justify-between gap-3 py-3.5 first:pt-0 last:pb-0"
                   >
                     <div className="min-w-0 space-y-0.5">
-                      <p className="text-sm font-medium">{recipe.name}</p>
+                      <p className="text-sm font-medium">{template.name}</p>
                       <p className="max-w-[64ch] text-xs leading-relaxed text-muted-foreground">
-                        {recipe.instructions}
+                        {template.instructions}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       <Button
                         size="sm"
                         variant="ghost"
-                        aria-label={t("settings.recipeFavorite")}
+                        aria-label={t("settings.templateFavorite")}
                         onClick={async () => {
-                          const favs = draft.favoriteRecipes ?? []
-                          const next = !favs.includes(recipe.id)
-                          const all = await api.setRecipeFavorite(
-                            recipe.id,
+                          const favs = draft.favoriteTemplates ?? []
+                          const next = !favs.includes(template.id)
+                          const all = await api.setTemplateFavorite(
+                            template.id,
                             next
                           )
-                          onRecipes(all)
+                          onTemplates(all)
                           onDraft({
                             ...draft,
-                            favoriteRecipes: next
-                              ? [...favs, recipe.id]
-                              : favs.filter((id) => id !== recipe.id),
+                            favoriteTemplates: next
+                              ? [...favs, template.id]
+                              : favs.filter((id) => id !== template.id),
                           })
                         }}
                       >
                         <Star
                           className={
-                            (draft.favoriteRecipes ?? []).includes(recipe.id)
+                            (draft.favoriteTemplates ?? []).includes(
+                              template.id
+                            )
                               ? "size-3.5 fill-current"
                               : "size-3.5"
                           }
@@ -226,10 +228,10 @@ export function SettingsRecipesTab({
                       <Button
                         size="sm"
                         variant="ghost"
-                        aria-label={t("settings.recipeEdit")}
+                        aria-label={t("settings.templateEdit")}
                         onClick={() => {
-                          setRecipeDraft(recipe)
-                          setRecipeOpen(true)
+                          setTemplateDraft(template)
+                          setTemplateOpen(true)
                         }}
                       >
                         <Pencil className="size-3.5" strokeWidth={1.75} />
@@ -237,8 +239,8 @@ export function SettingsRecipesTab({
                       <Button
                         size="sm"
                         variant="ghost"
-                        aria-label={t("settings.recipeDelete")}
-                        onClick={() => void removeRecipe(recipe.id)}
+                        aria-label={t("settings.templateDelete")}
+                        onClick={() => void removeTemplate(template.id)}
                       >
                         <Trash2 className="size-3.5" strokeWidth={1.75} />
                       </Button>
@@ -249,48 +251,50 @@ export function SettingsRecipesTab({
             </ScrollArea>
           )}
 
-          {builtinRecipes.length > 0 ? (
+          {builtinTemplates.length > 0 ? (
             <div className="mt-5 border-t border-border/60 pt-4">
               <p className="text-xs font-medium">
-                {t("settings.recipesExamples")}
+                {t("settings.templatesExamples")}
               </p>
               <ScrollArea className="max-h-[560px] w-full pr-3 [&_[data-slot=scroll-area-viewport]]:max-h-[560px]">
                 <ul className="mt-2 divide-y divide-border/60">
-                  {builtinRecipes.map((recipe) => (
+                  {builtinTemplates.map((template) => (
                     <li
-                      key={recipe.id}
+                      key={template.id}
                       className="flex flex-wrap items-start justify-between gap-3 py-3"
                     >
                       <div className="min-w-0 space-y-0.5">
-                        <p className="text-sm font-medium">{recipe.name}</p>
+                        <p className="text-sm font-medium">{template.name}</p>
                         <p className="max-w-[64ch] text-xs leading-relaxed text-muted-foreground">
-                          {recipe.instructions}
+                          {template.instructions}
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         <Button
                           size="sm"
                           variant="ghost"
-                          aria-label={t("settings.recipeFavorite")}
+                          aria-label={t("settings.templateFavorite")}
                           onClick={async () => {
-                            const favs = draft.favoriteRecipes ?? []
-                            const next = !favs.includes(recipe.id)
-                            const all = await api.setRecipeFavorite(
-                              recipe.id,
+                            const favs = draft.favoriteTemplates ?? []
+                            const next = !favs.includes(template.id)
+                            const all = await api.setTemplateFavorite(
+                              template.id,
                               next
                             )
-                            onRecipes(all)
+                            onTemplates(all)
                             onDraft({
                               ...draft,
-                              favoriteRecipes: next
-                                ? [...favs, recipe.id]
-                                : favs.filter((id) => id !== recipe.id),
+                              favoriteTemplates: next
+                                ? [...favs, template.id]
+                                : favs.filter((id) => id !== template.id),
                             })
                           }}
                         >
                           <Star
                             className={
-                              (draft.favoriteRecipes ?? []).includes(recipe.id)
+                              (draft.favoriteTemplates ?? []).includes(
+                                template.id
+                              )
                                 ? "size-3.5 fill-current"
                                 : "size-3.5"
                             }
@@ -302,16 +306,16 @@ export function SettingsRecipesTab({
                           variant="ghost"
                           className="shrink-0"
                           onClick={() => {
-                            setRecipeDraft({
-                              id: recipe.id,
-                              name: recipe.name,
-                              instructions: recipe.instructions,
+                            setTemplateDraft({
+                              id: template.id,
+                              name: template.name,
+                              instructions: template.instructions,
                               builtin: false,
                             })
-                            setRecipeOpen(true)
+                            setTemplateOpen(true)
                           }}
                         >
-                          {t("settings.recipeEdit")}
+                          {t("settings.templateEdit")}
                         </Button>
                       </div>
                     </li>
@@ -322,47 +326,47 @@ export function SettingsRecipesTab({
           ) : null}
         </Group>
       </div>
-      <Dialog open={recipeOpen} onOpenChange={setRecipeOpen}>
+      <Dialog open={templateOpen} onOpenChange={setTemplateOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {recipeDraft.id
-                ? t("settings.recipeEdit")
-                : t("settings.recipeAdd")}
+              {templateDraft.id
+                ? t("settings.templateEdit")
+                : t("settings.templateAdd")}
             </DialogTitle>
             <DialogDescription>
-              {t("settings.recipeDialogHint")}
+              {t("settings.templateDialogHint")}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <Field>
-              <FieldLabel htmlFor="recipe-name">
-                {t("settings.recipeName")}
+              <FieldLabel htmlFor="template-name">
+                {t("settings.templateName")}
               </FieldLabel>
               <Input
-                id="recipe-name"
-                value={recipeDraft.name}
-                placeholder={t("settings.recipeNamePlaceholder")}
+                id="template-name"
+                value={templateDraft.name}
+                placeholder={t("settings.templateNamePlaceholder")}
                 onChange={(event) =>
-                  setRecipeDraft({
-                    ...recipeDraft,
+                  setTemplateDraft({
+                    ...templateDraft,
                     name: event.target.value,
                   })
                 }
               />
             </Field>
             <div className="flex flex-wrap gap-1">
-              {RECIPE_EMOJIS.map((emoji) => (
+              {TEMPLATE_EMOJIS.map((emoji) => (
                 <button
                   key={emoji}
                   type="button"
                   aria-label={emoji}
                   className="rounded-md px-1.5 py-1 text-base hover:bg-accent"
                   onClick={() =>
-                    setRecipeDraft({
-                      ...recipeDraft,
-                      name: recipeDraft.name.trim()
-                        ? `${emoji} ${recipeDraft.name.trim()}`
+                    setTemplateDraft({
+                      ...templateDraft,
+                      name: templateDraft.name.trim()
+                        ? `${emoji} ${templateDraft.name.trim()}`
                         : emoji,
                     })
                   }
@@ -372,17 +376,17 @@ export function SettingsRecipesTab({
               ))}
             </div>
             <Field>
-              <FieldLabel htmlFor="recipe-instructions">
-                {t("settings.recipeInstructions")}
+              <FieldLabel htmlFor="template-instructions">
+                {t("settings.templateInstructions")}
               </FieldLabel>
               <Textarea
-                id="recipe-instructions"
-                value={recipeDraft.instructions}
+                id="template-instructions"
+                value={templateDraft.instructions}
                 rows={4}
-                placeholder={t("settings.recipeInstructionsPlaceholder")}
+                placeholder={t("settings.templateInstructionsPlaceholder")}
                 onChange={(event) =>
-                  setRecipeDraft({
-                    ...recipeDraft,
+                  setTemplateDraft({
+                    ...templateDraft,
                     instructions: event.target.value,
                   })
                 }
@@ -390,18 +394,18 @@ export function SettingsRecipesTab({
             </Field>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRecipeOpen(false)}>
+            <Button variant="outline" onClick={() => setTemplateOpen(false)}>
               {t("common.cancel")}
             </Button>
             <Button
               disabled={
-                recipeBusy ||
-                recipeDraft.name.trim().length === 0 ||
-                recipeDraft.instructions.trim().length === 0
+                templateBusy ||
+                templateDraft.name.trim().length === 0 ||
+                templateDraft.instructions.trim().length === 0
               }
-              onClick={() => void saveRecipe()}
+              onClick={() => void saveTemplate()}
             >
-              {t("settings.recipeSave")}
+              {t("settings.templateSave")}
             </Button>
           </DialogFooter>
         </DialogContent>

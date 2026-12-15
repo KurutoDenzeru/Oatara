@@ -73,7 +73,7 @@ type MeetingDetail struct {
 	Status            string              `json:"status"`
 	Summary           *string             `json:"summary"`
 	EnhancedSummary   *string             `json:"enhancedSummary"`
-	RecipeID          *string             `json:"recipeId"`
+	TemplateID        *string             `json:"templateId"`
 	Error             *string             `json:"error"`
 	App               *string             `json:"app"`
 	UserNotes         string              `json:"userNotes"`
@@ -230,13 +230,29 @@ CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
 	if _, err := s.db.Exec(schema); err != nil {
 		return err
 	}
+	// Old template column used the recipe name before the rename.
+	if has, err := s.hasColumn("meetings", "recipe_id"); err != nil {
+		return err
+	} else if has {
+		hasNew, err := s.hasColumn("meetings", "template_id")
+		if err != nil {
+			return err
+		}
+		if !hasNew {
+			if _, err := s.db.Exec("ALTER TABLE meetings RENAME COLUMN recipe_id TO template_id"); err != nil {
+				return err
+			}
+		} else if _, err := s.db.Exec("UPDATE meetings SET template_id = recipe_id WHERE template_id IS NULL"); err != nil {
+			return err
+		}
+	}
 	adds := []struct{ table, col, ddl string }{
 		{"items", "done", "ALTER TABLE items ADD COLUMN done INTEGER NOT NULL DEFAULT 0"},
 		{"folders", "parent_id", "ALTER TABLE folders ADD COLUMN parent_id TEXT"},
 		{"meetings", "user_notes", "ALTER TABLE meetings ADD COLUMN user_notes TEXT NOT NULL DEFAULT ''"},
 		{"meetings", "enhanced_summary", "ALTER TABLE meetings ADD COLUMN enhanced_summary TEXT"},
 		{"meetings", "folder_id", "ALTER TABLE meetings ADD COLUMN folder_id TEXT"},
-		{"meetings", "recipe_id", "ALTER TABLE meetings ADD COLUMN recipe_id TEXT"},
+		{"meetings", "template_id", "ALTER TABLE meetings ADD COLUMN template_id TEXT"},
 		{"folders", "icon", "ALTER TABLE folders ADD COLUMN icon TEXT NOT NULL DEFAULT ''"},
 		{"folders", "sort_order", "ALTER TABLE folders ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0"},
 		{"chat_conversations", "pinned", "ALTER TABLE chat_conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"},
@@ -598,9 +614,9 @@ func (s *Store) Detail(id string) (MeetingDetail, error) {
 	var folderID sql.NullString
 	_ = s.db.QueryRow("SELECT folder_id FROM meetings WHERE id = ?", id).Scan(&folderID)
 	d.FolderID = sqlNullStr(folderID)
-	var recipeID sql.NullString
-	_ = s.db.QueryRow("SELECT recipe_id FROM meetings WHERE id = ?", id).Scan(&recipeID)
-	d.RecipeID = sqlNullStr(recipeID)
+	var templateID sql.NullString
+	_ = s.db.QueryRow("SELECT template_id FROM meetings WHERE id = ?", id).Scan(&templateID)
+	d.TemplateID = sqlNullStr(templateID)
 
 	rows, err := s.db.Query(
 		"SELECT idx, start_ms, end_ms, speaker, text FROM segments WHERE meeting_id = ? ORDER BY idx", id)

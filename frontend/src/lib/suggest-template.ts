@@ -1,20 +1,20 @@
 /**
- * Template ordering and title-based suggestions for note recipes.
+ * Template ordering and title-based suggestions for note templates.
  *
  * Favorites sort first in every picker. Suggestions stay a local
  * keyword scan over the meeting title: the first matching rule wins,
  * and no match renders no suggestion.
  */
 
-export interface RecipeLike {
+export interface TemplateLike {
   id: string
   name: string
   favorite?: boolean
 }
 
 /** Stable sort with favorites ahead, preserving list order otherwise. */
-export function favoriteFirst<T extends RecipeLike>(recipes: T[]): T[] {
-  return recipes.toSorted(
+export function favoriteFirst<T extends TemplateLike>(templates: T[]): T[] {
+  return templates.toSorted(
     (a, b) => Number(b.favorite ?? false) - Number(a.favorite ?? false)
   )
 }
@@ -41,13 +41,13 @@ const RULES: [string, string[]][] = [
   ["weekly_team", ["weekly"]],
 ]
 
-/** Best builtin recipe id for a meeting title, or null. */
-export function suggestRecipeId(
+/** Best builtin template id for a meeting title, or null. */
+export function suggestTemplateId(
   title: string,
-  recipes: RecipeLike[]
+  templates: TemplateLike[]
 ): string | null {
   const lower = title.toLowerCase()
-  const known = new Set(recipes.map((recipe) => recipe.id))
+  const known = new Set(templates.map((template) => template.id))
   for (const [id, keywords] of RULES) {
     if (!known.has(id)) {
       continue

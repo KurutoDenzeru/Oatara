@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 
-import { favoriteFirst, suggestRecipeId } from "./suggest-recipe"
+import { favoriteFirst, suggestTemplateId } from "./suggest-template"
 
-const RECIPES = [
+const TEMPLATES = [
   { id: "standard", name: "Standard" },
   { id: "standup", name: "Stand-up" },
   { id: "interview", name: "Interview" },
@@ -12,23 +12,27 @@ const RECIPES = [
   { id: "one_on_one", name: "1:1" },
 ]
 
-describe("suggestRecipeId", () => {
+describe("suggestTemplateId", () => {
   it("matches standup titles", () => {
-    expect(suggestRecipeId("Daily standup notes", RECIPES)).toBe("standup")
+    expect(suggestTemplateId("Daily standup notes", TEMPLATES)).toBe("standup")
   })
 
   it("prefers debrief over interview", () => {
-    expect(suggestRecipeId("Interview debrief for Ana", RECIPES)).toBe(
+    expect(suggestTemplateId("Interview debrief for Ana", TEMPLATES)).toBe(
       "hiring_debrief"
     )
   })
 
   it("matches 1:1 titles", () => {
-    expect(suggestRecipeId("Weekly 1:1 with Ana", RECIPES)).toBe("one_on_one")
+    expect(suggestTemplateId("Weekly 1:1 with Ana", TEMPLATES)).toBe(
+      "one_on_one"
+    )
   })
 
   it("returns null without a keyword hit", () => {
-    expect(suggestRecipeId("Quarterly offsite planning", RECIPES)).toBeNull()
+    expect(
+      suggestTemplateId("Quarterly offsite planning", TEMPLATES)
+    ).toBeNull()
   })
 })
 

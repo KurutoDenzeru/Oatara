@@ -873,43 +873,6 @@ export enum Quality {
     QualityMedium = "medium",
 };
 
-export class Recipe {
-    "id": string;
-    "name": string;
-    "instructions": string;
-    "builtin": boolean;
-    "favorite": boolean;
-
-    /** Creates a new Recipe instance. */
-    constructor($$source: Partial<Recipe> = {}) {
-        if (!("id" in $$source)) {
-            this["id"] = "";
-        }
-        if (!("name" in $$source)) {
-            this["name"] = "";
-        }
-        if (!("instructions" in $$source)) {
-            this["instructions"] = "";
-        }
-        if (!("builtin" in $$source)) {
-            this["builtin"] = false;
-        }
-        if (!("favorite" in $$source)) {
-            this["favorite"] = false;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new Recipe instance from a string or object.
-     */
-    static createFrom($$source: any = {}): Recipe {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new Recipe($$parsedSource as Partial<Recipe>);
-    }
-}
-
 /**
  * RecordingStatus mirrors the Rust payload.
  */
@@ -1046,9 +1009,9 @@ export class Settings {
     "transcriptQA": boolean;
     "captureSharedScreens": boolean;
     "capturePausedApps": string[];
-    "recipes": Recipe[];
-    "defaultRecipe": string;
-    "favoriteRecipes": string[];
+    "templates": Template[];
+    "defaultTemplate": string;
+    "favoriteTemplates": string[];
     "windowStyle": string;
     "accent": string;
     "fontSize": string;
@@ -1157,14 +1120,14 @@ export class Settings {
         if (!("capturePausedApps" in $$source)) {
             this["capturePausedApps"] = [];
         }
-        if (!("recipes" in $$source)) {
-            this["recipes"] = [];
+        if (!("templates" in $$source)) {
+            this["templates"] = [];
         }
-        if (!("defaultRecipe" in $$source)) {
-            this["defaultRecipe"] = "";
+        if (!("defaultTemplate" in $$source)) {
+            this["defaultTemplate"] = "";
         }
-        if (!("favoriteRecipes" in $$source)) {
-            this["favoriteRecipes"] = [];
+        if (!("favoriteTemplates" in $$source)) {
+            this["favoriteTemplates"] = [];
         }
         if (!("windowStyle" in $$source)) {
             this["windowStyle"] = "";
@@ -1243,11 +1206,11 @@ export class Settings {
         if ("capturePausedApps" in $$parsedSource) {
             $$parsedSource["capturePausedApps"] = $$createField30_0($$parsedSource["capturePausedApps"]);
         }
-        if ("recipes" in $$parsedSource) {
-            $$parsedSource["recipes"] = $$createField31_0($$parsedSource["recipes"]);
+        if ("templates" in $$parsedSource) {
+            $$parsedSource["templates"] = $$createField31_0($$parsedSource["templates"]);
         }
-        if ("favoriteRecipes" in $$parsedSource) {
-            $$parsedSource["favoriteRecipes"] = $$createField33_0($$parsedSource["favoriteRecipes"]);
+        if ("favoriteTemplates" in $$parsedSource) {
+            $$parsedSource["favoriteTemplates"] = $$createField33_0($$parsedSource["favoriteTemplates"]);
         }
         if ("backup" in $$parsedSource) {
             $$parsedSource["backup"] = $$createField41_0($$parsedSource["backup"]);
@@ -1341,6 +1304,43 @@ export type StorageFolder = backup$0.StorageFolder;
 export const StoredTurn = store$0.StoredTurn;
 export type StoredTurn = store$0.StoredTurn;
 
+export class Template {
+    "id": string;
+    "name": string;
+    "instructions": string;
+    "builtin": boolean;
+    "favorite": boolean;
+
+    /** Creates a new Template instance. */
+    constructor($$source: Partial<Template> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("instructions" in $$source)) {
+            this["instructions"] = "";
+        }
+        if (!("builtin" in $$source)) {
+            this["builtin"] = false;
+        }
+        if (!("favorite" in $$source)) {
+            this["favorite"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Template instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Template {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Template($$parsedSource as Partial<Template>);
+    }
+}
+
 export const TrashedItem = store$0.TrashedItem;
 export type TrashedItem = store$0.TrashedItem;
 
@@ -1394,7 +1394,7 @@ const $$createType9 = CustomProvider.createFrom;
 const $$createType10 = $Create.Array($$createType9);
 const $$createType11 = FavoriteModel.createFrom;
 const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = Recipe.createFrom;
+const $$createType13 = Template.createFrom;
 const $$createType14 = $Create.Array($$createType13);
 const $$createType15 = BackupSettings.createFrom;
 const $$createType16 = store$0.MeetingDetail.createFrom;

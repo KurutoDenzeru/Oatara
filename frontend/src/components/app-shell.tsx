@@ -158,7 +158,7 @@ export const SETTINGS_NAV: {
   {
     id: "templates",
     icon: FileText,
-    key: "settings.tabRecipes",
+    key: "settings.tabTemplates",
     groupKey: "settings.groupIntelligence",
   },
   {

@@ -47,7 +47,7 @@ import {
   splitParagraphs,
   type SourceSegment,
 } from "@/lib/provenance"
-import { favoriteFirst, suggestRecipeId } from "@/lib/suggest-recipe"
+import { favoriteFirst, suggestTemplateId } from "@/lib/suggest-template"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -277,7 +277,7 @@ export function MeetingView({
   )
   const folders = useQuery(api.folders, [meetingId])
   const models = useQuery(api.models, [])
-  const recipes = useQuery(api.recipes, [])
+  const templates = useQuery(api.templates, [])
   const microphones = useQuery(api.microphones, [])
   const settingsQuery = useQuery(api.getSettings, [])
   const [micChoice, setMicChoice] = useState<string | null | undefined>(
@@ -326,9 +326,9 @@ export function MeetingView({
     },
     [settingsQuery, t]
   )
-  const sortedRecipes = useMemo(
-    () => favoriteFirst(recipes.data ?? []),
-    [recipes.data]
+  const sortedTemplates = useMemo(
+    () => favoriteFirst(templates.data ?? []),
+    [templates.data]
   )
 
   useEffect(() => {
@@ -480,10 +480,10 @@ export function MeetingView({
     }
   }, [liveRows.length, liveReady])
   const suggestedId = detail
-    ? suggestRecipeId(detail.title, recipes.data ?? [])
+    ? suggestTemplateId(detail.title, templates.data ?? [])
     : null
-  const suggestedRecipe = suggestedId
-    ? (recipes.data ?? []).find((recipe) => recipe.id === suggestedId)
+  const suggestedTemplate = suggestedId
+    ? (templates.data ?? []).find((template) => template.id === suggestedId)
     : undefined
   const runRevise = useCallback(
     async (
@@ -666,7 +666,7 @@ export function MeetingView({
   const run = useCallback(
     async (
       kind: "transcribe" | "summarize",
-      recipeId?: string,
+      templateId?: string,
       family?: Family | null
     ) => {
       setPending(kind)
@@ -696,7 +696,7 @@ export function MeetingView({
                 language ?? undefined,
                 family ?? null
               )
-            : await api.summarize(meetingId, recipeId)
+            : await api.summarize(meetingId, templateId)
         setMeetingData(updated)
         processingToast.current = false
         toast.success(t("meeting.notesWritten"), {
@@ -1199,12 +1199,12 @@ export function MeetingView({
                         </DropdownMenuTrigger>
                       </Tip>
                       <DropdownMenuContent align="end" className="min-w-56">
-                        {suggestedRecipe ? (
+                        {suggestedTemplate ? (
                           <>
                             <DropdownMenuItem
                               disabled={busy}
                               onSelect={() =>
-                                void run("summarize", suggestedRecipe.id)
+                                void run("summarize", suggestedTemplate.id)
                               }
                             >
                               <Sparkles
@@ -1212,19 +1212,19 @@ export function MeetingView({
                                 strokeWidth={1.75}
                               />
                               {t("meeting.suggestedTemplate", {
-                                name: suggestedRecipe.name,
+                                name: suggestedTemplate.name,
                               })}
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
                           </>
                         ) : null}
-                        {sortedRecipes.map((recipe) => (
+                        {sortedTemplates.map((template) => (
                           <DropdownMenuItem
-                            key={recipe.id}
+                            key={template.id}
                             disabled={busy}
-                            onSelect={() => void run("summarize", recipe.id)}
+                            onSelect={() => void run("summarize", template.id)}
                           >
-                            {recipe.name}
+                            {template.name}
                           </DropdownMenuItem>
                         ))}
                       </DropdownMenuContent>
@@ -1659,10 +1659,10 @@ export function MeetingView({
                                 onBlur={() => void flushSummaryEdit()}
                                 placeholder={t("meeting.noSummary")}
                                 showToolbar={false}
-                                slashTemplates={sortedRecipes}
-                                onSlashTemplate={(recipeId) => {
+                                slashTemplates={sortedTemplates}
+                                onSlashTemplate={(templateId) => {
                                   void api
-                                    .setMeetingRecipe(meetingId, recipeId)
+                                    .setMeetingTemplate(meetingId, templateId)
                                     .catch(() => {})
                                 }}
                                 className="rich-editor min-h-24 text-sm outline-none"

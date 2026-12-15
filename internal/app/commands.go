@@ -1,7 +1,7 @@
 package app
 
 // Application state and misc commands. Domain commands live in
-// meetings_cmds.go, notes_cmds.go, recipes_cmds.go, and os_cmds.go.
+// meetings_cmds.go, notes_cmds.go, templates_cmds.go, and os_cmds.go.
 
 import (
 	"com.oatara.app/internal/audio"

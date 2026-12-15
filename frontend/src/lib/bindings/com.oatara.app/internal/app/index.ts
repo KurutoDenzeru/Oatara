@@ -44,7 +44,6 @@ export {
     OllamaStatus,
     Permissions,
     Quality,
-    Recipe,
     RecordingStatus,
     SemanticProgress,
     Settings,
@@ -52,6 +51,7 @@ export {
     StopResult,
     StorageFolder,
     StoredTurn,
+    Template,
     TrashedItem,
     UpdateCheck
 } from "./models.js";

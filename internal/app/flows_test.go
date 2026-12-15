@@ -379,8 +379,8 @@ func TestAnalyticsTimeline(t *testing.T) {
 	}
 }
 
-func TestRecipesResolve(t *testing.T) {
-	all := ListRecipes(nil, nil)
+func TestTemplatesResolve(t *testing.T) {
+	all := ListTemplates(nil, nil)
 	if len(all) != 23 || all[0].ID != "standard" || !all[0].Builtin {
 		t.Fatalf("builtins = %+v", all)
 	}
@@ -388,15 +388,15 @@ func TestRecipesResolve(t *testing.T) {
 		t.Fatalf("standard name lacks its emoji: %q", all[0].Name)
 	}
 	for _, id := range []string{"discovery", "sprint_planning", "investor_update", "pipeline_review", "project_kickoff", "standup", "prd_review", "ic_memo", "retrospective", "design_crit", "board_update"} {
-		if _, ok := RecipeInstructions(id, nil); !ok {
+		if _, ok := TemplateInstructions(id, nil); !ok {
 			t.Fatalf("builtin %s missing", id)
 		}
 	}
-	override := []Recipe{{ID: "sales_call", Name: "💼 My sales", Instructions: "Custom sales."}}
-	if text, ok := RecipeInstructions("sales_call", override); !ok || text != "Custom sales." {
+	override := []Template{{ID: "sales_call", Name: "💼 My sales", Instructions: "Custom sales."}}
+	if text, ok := TemplateInstructions("sales_call", override); !ok || text != "Custom sales." {
 		t.Fatalf("override = %q %v", text, ok)
 	}
-	listed := ListRecipes(override, []string{"standup"})
+	listed := ListTemplates(override, []string{"standup"})
 	for _, entry := range listed {
 		if entry.ID == "sales_call" && (entry.Builtin || entry.Name != "💼 My sales") {
 			t.Fatalf("override slot = %+v", entry)
@@ -405,16 +405,16 @@ func TestRecipesResolve(t *testing.T) {
 			t.Fatalf("standup favorite = %+v", entry)
 		}
 	}
-	custom := []Recipe{{ID: "abc", Name: "Sales call", Instructions: "Summarize objections.", Builtin: false}}
-	all = ListRecipes(custom, nil)
+	custom := []Template{{ID: "abc", Name: "Sales call", Instructions: "Summarize objections.", Builtin: false}}
+	all = ListTemplates(custom, nil)
 	if all[len(all)-1].ID != "abc" || all[len(all)-1].Builtin {
 		t.Fatalf("custom last = %+v", all[len(all)-1])
 	}
-	if text, ok := RecipeInstructions("customer_interview", nil); !ok || !strings.Contains(text, "direct quotes") {
+	if text, ok := TemplateInstructions("customer_interview", nil); !ok || !strings.Contains(text, "direct quotes") {
 		t.Fatalf("customer interview = %q %v", text, ok)
 	}
-	if _, ok := RecipeInstructions("missing", custom); ok {
-		t.Fatal("missing recipe resolved")
+	if _, ok := TemplateInstructions("missing", custom); ok {
+		t.Fatal("missing template resolved")
 	}
 }
 

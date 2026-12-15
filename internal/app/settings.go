@@ -16,7 +16,7 @@ const keyringService = "com.oatara.app"
 
 const secretPreserve = "__oatara_keychain__"
 
-type Recipe struct {
+type Template struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
 	Instructions string `json:"instructions"`
@@ -122,9 +122,9 @@ type Settings struct {
 	TranscriptQA            bool             `json:"transcriptQA"`
 	CaptureSharedScreens    bool             `json:"captureSharedScreens"`
 	CapturePausedApps       []string         `json:"capturePausedApps"`
-	Recipes                 []Recipe         `json:"recipes"`
-	DefaultRecipe           string           `json:"defaultRecipe"`
-	FavoriteRecipes         []string         `json:"favoriteRecipes"`
+	Templates               []Template       `json:"templates"`
+	DefaultTemplate         string           `json:"defaultTemplate"`
+	FavoriteTemplates       []string         `json:"favoriteTemplates"`
 	WindowStyle             string           `json:"windowStyle"`
 	Accent                  string           `json:"accent"`
 	FontSize                string           `json:"fontSize"`
@@ -171,8 +171,8 @@ func defaultSettings() Settings {
 		TranscriptQA:            true,
 		CaptureSharedScreens:    false,
 		CapturePausedApps:       []string{},
-		Recipes:                 []Recipe{},
-		FavoriteRecipes:         []string{},
+		Templates:               []Template{},
+		FavoriteTemplates:       []string{},
 		WindowStyle:             "glass",
 		Accent:                  "sage",
 		FontSize:                "default",
@@ -300,8 +300,22 @@ func LoadSettings(path string) Settings {
 	// Old "cli" provider values rewrite to "acp" before parse.
 	var raw map[string]any
 	if err := json.Unmarshal(data, &raw); err == nil {
+		changed := false
 		if v, _ := raw["aiProvider"].(string); v == "cli" {
 			raw["aiProvider"] = "acp"
+			changed = true
+		}
+		// Old template keys used the recipe name before the rename.
+		for _, pair := range [][2]string{{"recipes", "templates"}, {"defaultRecipe", "defaultTemplate"}, {"favoriteRecipes", "favoriteTemplates"}} {
+			if _, ok := raw[pair[1]]; ok {
+				continue
+			}
+			if value, ok := raw[pair[0]]; ok {
+				raw[pair[1]] = value
+				changed = true
+			}
+		}
+		if changed {
 			data, _ = json.Marshal(raw)
 		}
 	}
@@ -315,11 +329,11 @@ func LoadSettings(path string) Settings {
 	if s.SummaryLanguage == "" {
 		s.SummaryLanguage = "auto"
 	}
-	if s.Recipes == nil {
-		s.Recipes = []Recipe{}
+	if s.Templates == nil {
+		s.Templates = []Template{}
 	}
-	if s.FavoriteRecipes == nil {
-		s.FavoriteRecipes = []string{}
+	if s.FavoriteTemplates == nil {
+		s.FavoriteTemplates = []string{}
 	}
 	if s.Backup.Schedule != "daily" && s.Backup.Schedule != "weekly" {
 		s.Backup.Schedule = "manual"

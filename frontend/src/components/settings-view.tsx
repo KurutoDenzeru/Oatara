@@ -42,7 +42,7 @@ import {
 import { AnalyticsTab } from "@/components/settings-analytics"
 import { AsrModelsList } from "@/components/asr-market"
 import { Group } from "@/components/settings-group"
-import { SettingsRecipesTab } from "@/components/settings-recipes"
+import { SettingsTemplatesTab } from "@/components/settings-templates"
 import { Button } from "@/components/ui/button"
 import {
   Tooltip,
@@ -197,7 +197,7 @@ export function SettingsView({
   const microphones = useQuery(api.microphones, [])
   const version = useQuery(api.appVersion, [])
   const backupFolders = useQuery(api.backupFolders, [])
-  const recipeList = useQuery(api.recipes, [])
+  const templateList = useQuery(api.templates, [])
   const icsStatusQuery = useQuery(api.icsFeedStatuses, [])
   const icsErrors = new Map(
     (icsStatusQuery.data ?? [])
@@ -1686,14 +1686,14 @@ export function SettingsView({
               ) : null}
 
               {tab === "templates" ? (
-                <SettingsRecipesTab
+                <SettingsTemplatesTab
                   draft={draft}
                   onDraft={setDraft}
                   onPersist={persist}
                   onSave={onSave}
                   onError={setError}
-                  recipes={recipeList.data ?? []}
-                  onRecipes={(all) => recipeList.setData(all)}
+                  templates={templateList.data ?? []}
+                  onTemplates={(all) => templateList.setData(all)}
                 />
               ) : null}
 

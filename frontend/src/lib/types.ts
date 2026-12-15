@@ -113,7 +113,7 @@ export interface MeetingItem {
   done: boolean
 }
 
-export interface Recipe {
+export interface Template {
   id: string
   name: string
   instructions: string
@@ -373,9 +373,9 @@ export interface Settings {
   transcriptQA?: boolean
   captureSharedScreens?: boolean
   capturePausedApps?: string[]
-  recipes: Recipe[]
-  defaultRecipe?: string
-  favoriteRecipes?: string[]
+  templates: Template[]
+  defaultTemplate?: string
+  favoriteTemplates?: string[]
   windowStyle: WindowStyle
   accent: string
   fontSize: string

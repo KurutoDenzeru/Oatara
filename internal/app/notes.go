@@ -12,21 +12,21 @@ import (
 	"strings"
 )
 
-// effectiveRecipe picks the template for one run: an explicit pick
+// effectiveTemplate picks the template for one run: an explicit pick
 // wins, then the meeting's own choice, then the default setting.
-func effectiveRecipe(explicit *string, detail MeetingDetail, settings Settings) string {
+func effectiveTemplate(explicit *string, detail MeetingDetail, settings Settings) string {
 	if explicit != nil && *explicit != "" {
 		return *explicit
 	}
-	if detail.RecipeID != nil && *detail.RecipeID != "" {
-		return *detail.RecipeID
+	if detail.TemplateID != nil && *detail.TemplateID != "" {
+		return *detail.TemplateID
 	}
-	if settings.DefaultRecipe != "" {
-		return settings.DefaultRecipe
+	if settings.DefaultTemplate != "" {
+		return settings.DefaultTemplate
 	}
 	return "standard"
 }
-func (s *AppState) runSummary(id string, recipeID *string) (MeetingDetail, error) {
+func (s *AppState) runSummary(id string, templateID *string) (MeetingDetail, error) {
 	var detail MeetingDetail
 	err := s.withStore(func(st *Store) error {
 		loaded, err := st.Detail(id)
@@ -37,8 +37,8 @@ func (s *AppState) runSummary(id string, recipeID *string) (MeetingDetail, error
 		return detail, err
 	}
 	settings := s.currentSettings()
-	recipe := effectiveRecipe(recipeID, detail, settings)
-	instructions, _ := RecipeInstructions(recipe, settings.Recipes)
+	template := effectiveTemplate(templateID, detail, settings)
+	instructions, _ := TemplateInstructions(template, settings.Templates)
 	if len(detail.Segments) == 0 {
 		return detail, fmt.Errorf("Transcribe the meeting first")
 	}
@@ -88,7 +88,7 @@ func (s *AppState) runSummary(id string, recipeID *string) (MeetingDetail, error
 	return detail, nil
 }
 
-func (s *AppState) enhanceFor(id string, recipeID *string) (MeetingDetail, error) {
+func (s *AppState) enhanceFor(id string, templateID *string) (MeetingDetail, error) {
 	var detail MeetingDetail
 	err := s.withStore(func(st *Store) error {
 		loaded, err := st.Detail(id)
@@ -99,8 +99,8 @@ func (s *AppState) enhanceFor(id string, recipeID *string) (MeetingDetail, error
 		return detail, err
 	}
 	settings := s.currentSettings()
-	recipe := effectiveRecipe(recipeID, detail, settings)
-	instructions, _ := RecipeInstructions(recipe, settings.Recipes)
+	template := effectiveTemplate(templateID, detail, settings)
+	instructions, _ := TemplateInstructions(template, settings.Templates)
 	if len(detail.Segments) == 0 {
 		return detail, fmt.Errorf("Transcribe the meeting first")
 	}
@@ -145,14 +145,14 @@ func (s *AppState) enhanceFor(id string, recipeID *string) (MeetingDetail, error
 
 // SummarizeCmd writes the note, then rewrites Enhanced to match. One
 // action keeps both variants on the same facts and template.
-func (s *AppState) SummarizeCmd(id string, recipeID *string) (MeetingDetail, error) {
-	detail, err := s.runSummary(id, recipeID)
+func (s *AppState) SummarizeCmd(id string, templateID *string) (MeetingDetail, error) {
+	detail, err := s.runSummary(id, templateID)
 	if err != nil {
 		_ = s.withStore(func(st *Store) error { return st.SetError(id, err.Error()) })
 		s.emit("summary:done", map[string]any{"meetingId": id})
 		return detail, err
 	}
-	_, _ = s.enhanceFor(id, recipeID)
+	_, _ = s.enhanceFor(id, templateID)
 	var refreshed MeetingDetail
 	_ = s.withStore(func(st *Store) error {
 		loaded, err := st.Detail(id)
@@ -163,8 +163,8 @@ func (s *AppState) SummarizeCmd(id string, recipeID *string) (MeetingDetail, err
 }
 
 // EnhanceNotesCmd writes the Enhanced variant only.
-func (s *AppState) EnhanceNotesCmd(id string, recipeID *string) (MeetingDetail, error) {
-	return s.enhanceFor(id, recipeID)
+func (s *AppState) EnhanceNotesCmd(id string, templateID *string) (MeetingDetail, error) {
+	return s.enhanceFor(id, templateID)
 }
 
 // runRevision rewrites one meeting text block from a chat instruction.

@@ -186,7 +186,7 @@ export class MeetingDetail {
     "status": string;
     "summary": string | null;
     "enhancedSummary": string | null;
-    "recipeId": string | null;
+    "templateId": string | null;
     "error": string | null;
     "app": string | null;
     "userNotes": string;
@@ -233,8 +233,8 @@ export class MeetingDetail {
         if (!("enhancedSummary" in $$source)) {
             this["enhancedSummary"] = null;
         }
-        if (!("recipeId" in $$source)) {
-            this["recipeId"] = null;
+        if (!("templateId" in $$source)) {
+            this["templateId"] = null;
         }
         if (!("error" in $$source)) {
             this["error"] = null;

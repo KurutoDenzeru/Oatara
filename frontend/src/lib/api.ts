@@ -43,7 +43,7 @@ import type {
   Note,
   OllamaStatus,
   Permissions,
-  Recipe,
+  Template,
   RecordingStatus,
   RestoreOutcome,
   Settings,
@@ -162,10 +162,10 @@ export const api = {
       language ?? null,
       asFamilyOrNull(family ?? null)
     ) as Promise<MeetingDetail>,
-  summarize: (id: string, recipeId?: string) =>
-    AppState.SummarizeCmd(id, recipeId ?? null) as Promise<MeetingDetail>,
-  enhanceNotes: (id: string, recipeId?: string) =>
-    AppState.EnhanceNotesCmd(id, recipeId ?? null) as Promise<MeetingDetail>,
+  summarize: (id: string, templateId?: string) =>
+    AppState.SummarizeCmd(id, templateId ?? null) as Promise<MeetingDetail>,
+  enhanceNotes: (id: string, templateId?: string) =>
+    AppState.EnhanceNotesCmd(id, templateId ?? null) as Promise<MeetingDetail>,
   reviseEnhanced: (id: string, instruction: string, passage: string = "") =>
     AppState.ReviseEnhancedCmd(
       id,
@@ -190,22 +190,22 @@ export const api = {
     AppState.ImportAudioCmd(path) as Promise<MeetingDetail>,
   dictate: (wav: Uint8Array) =>
     AppState.DictateCmd(bytesToBase64(wav)) as Promise<string>,
-  setMeetingRecipe: (id: string, recipeId: string) =>
-    AppState.SetMeetingRecipeCmd(id, recipeId) as Promise<void>,
+  setMeetingTemplate: (id: string, templateId: string) =>
+    AppState.SetMeetingTemplateCmd(id, templateId) as Promise<void>,
   setMeetingNotes: (id: string, notes: string) =>
     AppState.SetMeetingNotesCmd(id, notes) as Promise<void>,
   setSpeakers: (id: string, speakers: Record<string, string>) =>
     AppState.SetSpeakersCmd(id, speakers) as Promise<MeetingDetail>,
-  recipes: () => AppState.ListRecipesCmd() as Promise<Recipe[]>,
-  saveRecipe: (recipe: Recipe) =>
-    AppState.SaveRecipeCmd({
-      ...recipe,
-      favorite: recipe.favorite ?? false,
-    }) as Promise<Recipe[]>,
-  deleteRecipe: (id: string) =>
-    AppState.DeleteRecipeCmd(id) as Promise<Recipe[]>,
-  setRecipeFavorite: (id: string, favorite: boolean) =>
-    AppState.SetRecipeFavoriteCmd(id, favorite) as Promise<Recipe[]>,
+  templates: () => AppState.ListTemplatesCmd() as Promise<Template[]>,
+  saveTemplate: (template: Template) =>
+    AppState.SaveTemplateCmd({
+      ...template,
+      favorite: template.favorite ?? false,
+    }) as Promise<Template[]>,
+  deleteTemplate: (id: string) =>
+    AppState.DeleteTemplateCmd(id) as Promise<Template[]>,
+  setTemplateFavorite: (id: string, favorite: boolean) =>
+    AppState.SetTemplateFavoriteCmd(id, favorite) as Promise<Template[]>,
   chat: (
     meetingId: string | null,
     question: string,

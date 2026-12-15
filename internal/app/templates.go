@@ -1,17 +1,17 @@
 package app
 
-// Note recipes: named instructions that shape the summary prompt.
+// Note templates: named instructions that shape the summary prompt.
 // Builtins mirror the standard meeting-type catalog users expect from
 // Granola-style templates: one emoji-led name per meeting type, with
 // instructions that state the purpose, the sections in order, and
 // where verbatim quotes matter.
-type builtinRecipe struct {
+type builtinTemplate struct {
 	id           string
 	name         string
 	instructions string
 }
 
-var builtinRecipes = []builtinRecipe{
+var builtinTemplates = []builtinTemplate{
 	{id: "standard", name: "📝 Standard notes", instructions: "Structure the notes as: objective and context; key discussion points; decisions made; action items with one owner and a due date each; open questions; next steps. Keep detail proportional to the meeting length."},
 	{id: "actions", name: "✅ Commitments and next steps", instructions: "Focus on who committed to what, by when, and what unblocks them. List each commitment as task, owner, and due date. Keep the summary to two or three sentences about the commitments."},
 	{id: "decisions", name: "⚖️ Decisions and rationale", instructions: "Focus on what the group decided, the reason for each choice, and the alternatives that were rejected. Name who owns communicating each decision. Keep the summary short."},
@@ -37,15 +37,15 @@ var builtinRecipes = []builtinRecipe{
 	{id: "board_update", name: "🏛️ Board update", instructions: "Write board update notes with these sections: executive summary; financial and operational metrics; strategic priorities; key risks; decisions needed from the board; asks with owners and dates."},
 }
 
-// RecipeInstructions resolves a recipe id: custom overrides first,
+// TemplateInstructions resolves a template id: custom overrides first,
 // then builtins. A saved override shadows its builtin everywhere.
-func RecipeInstructions(id string, custom []Recipe) (string, bool) {
+func TemplateInstructions(id string, custom []Template) (string, bool) {
 	for _, entry := range custom {
 		if entry.ID == id {
 			return entry.Instructions, true
 		}
 	}
-	for _, entry := range builtinRecipes {
+	for _, entry := range builtinTemplates {
 		if entry.id == id {
 			return entry.instructions, true
 		}
@@ -53,20 +53,20 @@ func RecipeInstructions(id string, custom []Recipe) (string, bool) {
 	return "", false
 }
 
-// ListRecipes returns builtins in UI shape, with saved overrides in
+// ListTemplates returns builtins in UI shape, with saved overrides in
 // their place, then the custom ones. Favorite flags come from both
-// the stored recipe and the favorite id list.
-func ListRecipes(custom []Recipe, favorites []string) []Recipe {
+// the stored template and the favorite id list.
+func ListTemplates(custom []Template, favorites []string) []Template {
 	favoriteSet := map[string]bool{}
 	for _, id := range favorites {
 		favoriteSet[id] = true
 	}
-	overrides := map[string]Recipe{}
+	overrides := map[string]Template{}
 	for _, entry := range custom {
 		overrides[entry.ID] = entry
 	}
-	out := []Recipe{}
-	for _, entry := range builtinRecipes {
+	out := []Template{}
+	for _, entry := range builtinTemplates {
 		if override, ok := overrides[entry.id]; ok {
 			override.Builtin = false
 			override.Favorite = override.Favorite || favoriteSet[entry.id]
@@ -74,7 +74,7 @@ func ListRecipes(custom []Recipe, favorites []string) []Recipe {
 			delete(overrides, entry.id)
 			continue
 		}
-		out = append(out, Recipe{
+		out = append(out, Template{
 			ID: entry.id, Name: entry.name, Instructions: entry.instructions, Builtin: true,
 			Favorite: favoriteSet[entry.id],
 		})
