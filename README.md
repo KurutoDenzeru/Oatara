@@ -1,4 +1,4 @@
-![Oatara](./docs/banner.png)
+![Oatara](./docs/banner.webp)
 
 # 🥣 Oatara — Local Meeting Notes
 
