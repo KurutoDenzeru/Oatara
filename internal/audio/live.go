@@ -1,12 +1,11 @@
 package audio
 
-// Live transcript: read the growing Source files in windows, mix them, and
-// decode each window while the meeting still runs.
+// Live transcript: read growing in-memory source buffers in windows, mix
+// them, and decode each window while the meeting still runs.
 
 import (
-	"encoding/binary"
-	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode"
@@ -30,28 +29,29 @@ type LiveSegment struct {
 }
 
 // RunLive runs on its own goroutine. Emit receives finished windows in order.
-func RunLive(mic, system *string, decode func([]float32) *string, gain float32, stop *atomic.Bool, emit func(LiveSegment)) error {
+func RunLive(mic, system *liveBuffer, decode func([]float32) *string, gain float32, stop *atomic.Bool, emit func(LiveSegment)) error {
 	window := uint64(liveWindowSeconds * wavRate)
 	step := window - uint64(liveOverlapSeconds*wavRate)
 	minimum := uint64(liveMinTailSeconds * wavRate)
 	var next uint64
 	previous := ""
-	failures := 0
 	var skippedMs uint64
 
 	for {
-		// The writer buffers its header, so the first probes can fail while
-		// the file is still being created.
-		micLen, systemLen, probeErr := ProbeLengths(mic, system)
-		if probeErr != nil {
-			failures++
-			if stop.Load() || failures > 10 {
-				return probeErr
-			}
-			time.Sleep(livePollInterval)
-			continue
+		micBase, micLen := mic.bounds()
+		systemBase, systemLen := system.bounds()
+		skipTo := next
+		if micLen > next && micBase > skipTo {
+			skipTo = micBase
 		}
-		failures = 0
+		if systemLen > next && systemBase > skipTo {
+			skipTo = systemBase
+		}
+		if skipTo > next {
+			skippedMs += (skipTo - next) * 1000 / wavRate
+			next = skipTo
+			previous = ""
+		}
 		available := micLen
 		if systemLen > available {
 			available = systemLen
@@ -68,13 +68,13 @@ func RunLive(mic, system *string, decode func([]float32) *string, gain float32, 
 			if take > window {
 				take = window
 			}
-			micWindow, err := ReadLiveWindow(mic, next, int(take))
-			if err != nil {
-				return err
+			micWindow, ok := mic.window(next, int(take))
+			if !ok {
+				continue
 			}
-			systemWindow, err := ReadLiveWindow(system, next, int(take))
-			if err != nil {
-				return err
+			systemWindow, ok := system.window(next, int(take))
+			if !ok {
+				continue
 			}
 			mixed := MixWindows(micWindow, systemWindow, gain)
 
@@ -134,81 +134,53 @@ func LiveSkipTarget(next, available, window uint64) (uint64, bool) {
 	return 0, false
 }
 
-func ProbeLengths(mic, system *string) (uint64, uint64, error) {
-	var micLen, systemLen uint64
-	var err error
-	if mic != nil {
-		micLen, err = PcmLength(*mic)
-		if err != nil {
-			return 0, 0, err
-		}
-	}
-	if system != nil {
-		systemLen, err = PcmLength(*system)
-		if err != nil {
-			return 0, 0, err
-		}
-	}
-	return micLen, systemLen, nil
+// liveBuffer keeps the newest capture samples in memory for the preview.
+// Retention covers one full window plus the skip backlog with margin.
+type liveBuffer struct {
+	mu      sync.Mutex
+	samples []float32
+	base    uint64
+	total   uint64
+	keep    uint64
 }
 
-// pcmLength counts samples in a WAV being written. The header size field is
-// only patched on finish, so length comes from file size minus data offset.
-func PcmLength(path string) (uint64, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return 0, err
-	}
-	defer f.Close()
-	offset, err := dataOffset(f)
-	if err != nil {
-		return 0, err
-	}
-	info, err := f.Stat()
-	if err != nil {
-		return 0, err
-	}
-	if info.Size() <= offset {
-		return 0, nil
-	}
-	return uint64(info.Size()-offset) / 2, nil
+func newLiveBuffer() *liveBuffer {
+	return &liveBuffer{keep: uint64(liveWindowSeconds * 3 * wavRate)}
 }
 
-func ReadLiveWindow(path *string, start uint64, length int) ([]float32, error) {
-	samples := make([]float32, length)
-	if path == nil {
-		return samples, nil
+func (b *liveBuffer) append(samples []float32) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.samples = append(b.samples, samples...)
+	b.total += uint64(len(samples))
+	if uint64(len(b.samples)) > b.keep {
+		drop := uint64(len(b.samples)) - b.keep
+		n := copy(b.samples, b.samples[drop:])
+		b.samples = b.samples[:n]
+		b.base += drop
 	}
-	f, err := os.Open(*path)
-	if err != nil {
-		return nil, err
+}
+
+func (b *liveBuffer) bounds() (uint64, uint64) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.base, b.total
+}
+
+// window returns length samples starting at start, zero-padding past the
+// newest sample. ok is false when retention already dropped start.
+func (b *liveBuffer) window(start uint64, length int) ([]float32, bool) {
+	out := make([]float32, length)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if start < b.base {
+		return nil, false
 	}
-	defer f.Close()
-	offset, err := dataOffset(f)
-	if err != nil {
-		return nil, err
+	if start >= b.total {
+		return out, true
 	}
-	if _, err := f.Seek(offset+int64(start)*2, 0); err != nil {
-		return nil, err
-	}
-	buf := make([]byte, length*2)
-	filled := 0
-	for filled < len(buf) {
-		n, readErr := f.Read(buf[filled:])
-		filled += n
-		if readErr != nil {
-			break
-		}
-		if n == 0 {
-			break
-		}
-	}
-	buf = buf[:filled-filled%2]
-	for i := 0; i+2 <= len(buf); i += 2 {
-		v := int16(binary.LittleEndian.Uint16(buf[i:]))
-		samples[i/2] = float32(v) / 32768.0
-	}
-	return samples, nil
+	copy(out, b.samples[start-b.base:])
+	return out, true
 }
 
 func MixWindows(first, second []float32, gain float32) []float32 {

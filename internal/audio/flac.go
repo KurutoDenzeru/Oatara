@@ -1,9 +1,8 @@
 package audio
 
-// FLAC is the on-disk archive format for finished meetings. Capture still
-// streams WAV to disk so a crash mid-meeting leaves a repairable file; the
-// trio converts to FLAC when the session ends. Readers go through ReadMono
-// or SourcePath, so either format works everywhere.
+// FLAC is the archive format for capture stems and finished meetings.
+// Legacy WAV folders convert in place on session end and library open.
+// Readers go through ReadMono or SourcePath, so old folders still work.
 
 import (
 	"bytes"
@@ -23,8 +22,8 @@ import (
 const flacBlock = 4096
 
 // SourcePath returns the stored file for one stem ("mic", "system", or
-// "mixed") in a meeting folder: the FLAC archive when present, else the
-// WAV working file (also the default when neither exists yet).
+// "mixed") in a meeting folder: the FLAC archive when valid, else a legacy
+// WAV stem, else the expected FLAC path when neither exists yet.
 func SourcePath(dir, stem string) string {
 	flacPath := filepath.Join(dir, stem+".flac")
 	if f, err := os.Open(flacPath); err == nil {
@@ -35,7 +34,11 @@ func SourcePath(dir, stem string) string {
 			return flacPath
 		}
 	}
-	return filepath.Join(dir, stem+".wav")
+	wavPath := filepath.Join(dir, stem+".wav")
+	if fileExists(wavPath) {
+		return wavPath
+	}
+	return flacPath
 }
 
 // ConvertMeetingAudio encodes each WAV stem in dir to FLAC and removes the
@@ -73,68 +76,50 @@ func ConvertMeetingAudio(dir string) []string {
 // samples cannot form a valid FLAC frame, so they report converted=false
 // and keep the WAV.
 func ConvertWavToFlac(wavPath string) (bool, error) {
+	total, err := wavSampleCount(wavPath)
+	if err != nil {
+		return false, err
+	}
+	if flacFrameSizes(total) == nil {
+		return false, nil
+	}
 	src, err := openMono16(wavPath)
 	if err != nil {
 		return false, err
 	}
 	defer src.close()
-	total, err := wavSampleCount(wavPath)
-	if err != nil {
-		return false, err
-	}
-	sizes := flacFrameSizes(total)
-	if sizes == nil {
-		return false, nil
-	}
 	flacPath := wavPath[:len(wavPath)-len(".wav")] + ".flac"
 	tmpPath := flacPath + ".tmp"
-	out, err := os.Create(tmpPath)
+	writer, err := newFlacWriter(tmpPath, wavRate)
 	if err != nil {
 		return false, err
 	}
-	enc, encErr := newMonoEncoder(out, wavRate)
-	if encErr != nil {
-		out.Close()
-		os.Remove(tmpPath)
-		return false, encErr
-	}
 	fail := func(err error) (bool, error) {
-		out.Close()
-		os.Remove(tmpPath)
+		writer.abort()
 		return false, err
 	}
-	var pending []int32
 	buf := make([]float32, mixBlock)
-	fill := func(want int) error {
-		for len(pending) < want {
-			n, readErr := src.next(buf)
-			for _, v := range buf[:n] {
-				pending = append(pending, int32(toI16(v)))
+	written := 0
+	for {
+		n, readErr := src.next(buf)
+		if n > 0 {
+			if err := writer.write(buf[:n]); err != nil {
+				return fail(err)
 			}
-			if readErr == io.EOF || (n == 0 && readErr == nil) {
-				break
-			}
-			if readErr != nil {
-				return readErr
-			}
+			written += n
 		}
-		return nil
+		if readErr == io.EOF || (n == 0 && readErr == nil) {
+			break
+		}
+		if readErr != nil {
+			return fail(readErr)
+		}
 	}
-	for _, size := range sizes {
-		if err := fill(size); err != nil {
-			return fail(err)
-		}
-		if len(pending) < size {
-			return fail(fmt.Errorf("unexpected end of %s", wavPath))
-		}
-		if err := writeFlacFrame(enc, pending[:size]); err != nil {
-			return fail(err)
-		}
-		pending = pending[size:]
+	if written != total {
+		return fail(fmt.Errorf("unexpected end of %s", wavPath))
 	}
-	if err := enc.Close(); err != nil {
-		out.Close()
-		os.Remove(tmpPath)
+	if err := writer.finish(); err != nil {
+		writer.abort()
 		return false, err
 	}
 	if err := verifyFlacFile(tmpPath, total); err != nil {
@@ -142,6 +127,7 @@ func ConvertWavToFlac(wavPath string) (bool, error) {
 		return false, err
 	}
 	if err := os.Rename(tmpPath, flacPath); err != nil {
+		os.Remove(tmpPath)
 		return false, err
 	}
 	return true, nil

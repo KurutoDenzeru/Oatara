@@ -269,7 +269,7 @@ func TestWavRoundTripAndRepair(t *testing.T) {
 
 func TestSinkWritesResampledAudio(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "mic.wav")
+	path := filepath.Join(dir, "mic.flac")
 	s, err := newSourceSink(&path)
 	if err != nil {
 		t.Fatal(err)
@@ -314,21 +314,57 @@ func TestSinkIgnoresDisabledSource(t *testing.T) {
 
 func TestRecoverRecordingNeverMixed(t *testing.T) {
 	dir := t.TempDir()
-	writeSource(t, dir, "mic.wav", []float32{0.01, 0.01})
-	writeSource(t, dir, "system.wav", []float32{0.01, 0.01})
+	samples := make([]float32, 32)
+	for i := range samples {
+		samples[i] = 0.01
+	}
+	writeSource(t, dir, "mic.wav", samples)
+	writeSource(t, dir, "system.wav", samples)
 	count, err := RecoverRecording(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if count != 2 {
-		t.Fatalf("count = %d, want 2", count)
+	if count != 32 {
+		t.Fatalf("count = %d, want 32", count)
 	}
 	mixed := readSource(t, SourcePath(dir, "mixed"))
-	if len(mixed) != 2 {
-		t.Fatalf("mixed samples = %d, want 2", len(mixed))
+	if len(mixed) != 32 {
+		t.Fatalf("mixed samples = %d, want 32", len(mixed))
 	}
 	// Recovery lifts quiet sources before the mix. Mic gain caps at 8, system at 4.
 	approx(t, mixed[0], 0.0961)
+	if got := SourcePath(dir, "mixed"); filepath.Ext(got) != ".flac" {
+		t.Fatalf("mixed source = %q, want FLAC", got)
+	}
+}
+
+func TestLiveBufferWindow(t *testing.T) {
+	buf := newLiveBuffer()
+	buf.append([]float32{0.1, -0.2, 0.3})
+	buf.append([]float32{0.4})
+	base, total := buf.bounds()
+	if base != 0 || total != 4 {
+		t.Fatalf("bounds = %d, %d; want 0, 4", base, total)
+	}
+	window, ok := buf.window(1, 4)
+	if !ok {
+		t.Fatal("window dropped")
+	}
+	if len(window) != 4 {
+		t.Fatalf("window len = %d", len(window))
+	}
+	approx(t, window[0], -0.2)
+	approx(t, window[2], 0.4)
+	approx(t, window[3], 0)
+	big := make([]float32, 3*buf.keep)
+	buf.append(big)
+	base, _ = buf.bounds()
+	if base == 0 {
+		t.Fatal("expected retention to advance base")
+	}
+	if _, ok := buf.window(0, 1); ok {
+		t.Fatal("window before base should be rejected")
+	}
 }
 
 func TestInputDevicesSortedNoPanic(t *testing.T) {

@@ -64,11 +64,10 @@ func (s *AppState) ImportAudioCmd(path string) (MeetingDetail, error) {
 		return MeetingDetail{}, err
 	}
 	for _, stem := range []string{"mic", "mixed"} {
-		if err := audio.WriteMono(filepath.Join(dir, stem+".wav"), TargetRate, samples); err != nil {
+		if err := audio.WriteMonoFlac(filepath.Join(dir, stem+".flac"), TargetRate, samples); err != nil {
 			return MeetingDetail{}, err
 		}
 	}
-	audio.ConvertMeetingAudio(dir)
 	durationMs := int64(len(samples)) * 1000 / int64(TargetRate)
 	err = s.withStore(func(st *Store) error {
 		return st.FinishRecording(id, nowRFC3339(), durationMs)

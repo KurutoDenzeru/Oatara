@@ -112,8 +112,8 @@ func TestConvertMeetingAudio(t *testing.T) {
 			t.Fatalf("%s.flac missing: %v", stem, err)
 		}
 	}
-	if got := SourcePath(dir, "system"); got != filepath.Join(dir, "system.wav") {
-		t.Fatalf("SourcePath fallback = %q", got)
+	if got := SourcePath(dir, "system"); got != filepath.Join(dir, "system.flac") {
+		t.Fatalf("SourcePath fallback = %q, want .flac", got)
 	}
 }
 
@@ -195,6 +195,79 @@ func TestVerifyFlacRejectsCorrupt(t *testing.T) {
 	}
 	if got := SourcePath(dir, "tone"); got != flacPath {
 		t.Fatalf("SourcePath = %q, want %q", got, flacPath)
+	}
+}
+
+func TestFlacWriterRecoversUnfinishedStream(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mic.flac")
+	writer, err := newFlacWriter(path, wavRate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	samples := make([]float32, 10000)
+	for i := range samples {
+		samples[i] = float32(0.25 * math.Sin(float64(i)/10))
+	}
+	if err := writer.write(samples); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a crash before finish: header sizes stay zero and the tail
+	// block never reaches disk.
+	if err := writer.f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	writer.done = true
+	count, err := finalizeFlac(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 8192 {
+		t.Fatalf("recovered count = %d, want 8192", count)
+	}
+	if err := verifyFlacFile(path, int(count)); err != nil {
+		t.Fatalf("recovered archive invalid: %v", err)
+	}
+	rate, got, err := ReadMono(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rate != wavRate || uint64(len(got)) != count {
+		t.Fatalf("read rate=%d len=%d, want %d", rate, len(got), count)
+	}
+}
+
+func TestRecoverRecordingFromUnfinishedFlac(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mic.flac")
+	writer, err := newFlacWriter(path, wavRate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	samples := make([]float32, 4200)
+	for i := range samples {
+		samples[i] = float32(0.02 * math.Sin(float64(i)/5))
+	}
+	if err := writer.write(samples); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	writer.done = true
+	count, err := RecoverRecording(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count == 0 || count > uint64(len(samples)) {
+		t.Fatalf("recovered count = %d", count)
+	}
+	mixed := SourcePath(dir, "mixed")
+	if filepath.Ext(mixed) != ".flac" {
+		t.Fatalf("mixed source = %q, want FLAC", mixed)
+	}
+	if err := verifyFlacFile(mixed, int(count)); err != nil {
+		t.Fatalf("mixed archive invalid: %v", err)
 	}
 }
 

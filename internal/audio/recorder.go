@@ -164,9 +164,9 @@ func (r *Recorder) Stop() (Recording, error) {
 }
 
 func runRecorder(options RecordingOptions, r *Recorder) (Recording, error) {
-	micPathFull := filepath.Join(options.Dir, "mic.wav")
-	systemPathFull := filepath.Join(options.Dir, "system.wav")
-	mixedPath := filepath.Join(options.Dir, "mixed.wav")
+	micPathFull := filepath.Join(options.Dir, "mic.flac")
+	systemPathFull := filepath.Join(options.Dir, "system.flac")
+	mixedPath := filepath.Join(options.Dir, "mixed.flac")
 
 	tx := make(chan Chunk, 128)
 	var warnings []string
@@ -234,7 +234,7 @@ func runRecorder(options RecordingOptions, r *Recorder) (Recording, error) {
 		decode := options.LiveDecode
 		emit := options.OnLive
 		go func() {
-			liveDone <- RunLive(rec.micPath, rec.systemPath, decode, mixGain, liveStop, emit)
+			liveDone <- RunLive(sink.mic.live, sink.system.live, decode, mixGain, liveStop, emit)
 		}()
 	}
 
@@ -329,7 +329,6 @@ drain:
 	if _, err := MixFiles(rec.micPath, rec.systemPath, mixedPath, mixGain); err != nil {
 		return Recording{}, err
 	}
-	warnings = append(warnings, ConvertMeetingAudio(options.Dir)...)
 	return Recording{DurationMs: durationMs, Warnings: warnings}, nil
 }
 
@@ -369,7 +368,7 @@ func normalizeSources(mic, system *string) []string {
 }
 
 // RecoverRecording mixes a recording the app never finished, for example
-// after a crash. Returns the number of samples written to mixed.wav.
+// after a crash. Returns the number of samples written to mixed.flac.
 
 func fileExists(path string) bool {
 	if _, err := os.Stat(path); err == nil {
@@ -379,51 +378,38 @@ func fileExists(path string) bool {
 }
 
 func RecoverRecording(dir string) (uint64, error) {
-	mixed := filepath.Join(dir, "mixed.wav")
+	// Convert legacy WAV stems first so recovery produces only FLAC.
+	ConvertMeetingAudio(dir)
+	mixed := filepath.Join(dir, "mixed.flac")
 	if fileExists(mixed) {
-		declared, err := DeclaredDataBytes(mixed)
-		if err != nil {
-			return 0, err
+		if samples, err := finalizeFlac(mixed); err == nil && samples > 0 {
+			return samples, nil
 		}
-		if declared == 0 {
-			bytes, err := RepairHeader(mixed)
-			if err != nil {
-				return 0, err
-			}
-			if bytes == 0 {
-				return 0, fmt.Errorf("The mix has no audio to recover")
-			}
-			ConvertMeetingAudio(dir)
-			return bytes / 2, nil
-		}
-		return 0, fmt.Errorf("This recording was already mixed")
+		_ = os.Remove(mixed)
 	}
 
-	micFull := filepath.Join(dir, "mic.wav")
-	systemFull := filepath.Join(dir, "system.wav")
+	micFull := filepath.Join(dir, "mic.flac")
+	systemFull := filepath.Join(dir, "system.flac")
 	var mic, system *string
 	if fileExists(micFull) {
-		mic = &micFull
+		if samples, err := finalizeFlac(micFull); err == nil && samples > 0 {
+			mic = &micFull
+		} else {
+			_ = os.Remove(micFull)
+		}
 	}
 	if fileExists(systemFull) {
-		system = &systemFull
+		if samples, err := finalizeFlac(systemFull); err == nil && samples > 0 {
+			system = &systemFull
+		} else {
+			_ = os.Remove(systemFull)
+		}
 	}
 	if mic == nil && system == nil {
 		return 0, fmt.Errorf("No Source audio to recover")
 	}
-	for _, path := range []*string{mic, system} {
-		if path != nil {
-			if _, err := RepairHeader(*path); err != nil {
-				return 0, err
-			}
-		}
-	}
 	normalizeSources(mic, system)
-	samples, err := MixFiles(mic, system, mixed, mixGain)
-	if err == nil {
-		ConvertMeetingAudio(dir)
-	}
-	return samples, err
+	return MixFiles(mic, system, mixed, mixGain)
 }
 
 // sink writes each Source as it arrives, resampling to the target rate.
@@ -459,22 +445,23 @@ func (s *sink) finish() error {
 }
 
 type sourceSink struct {
-	writer    *monoWriter
+	writer    *flacWriter
+	live      *liveBuffer
 	resampler *resampler
 	out       []float32
 	samples   uint64
 }
 
 func newSourceSink(path *string) (*sourceSink, error) {
-	var writer *monoWriter
+	var writer *flacWriter
 	var err error
 	if path != nil {
-		writer, err = newMonoWriter(*path, wavRate)
+		writer, err = newFlacWriter(*path, wavRate)
 		if err != nil {
 			return nil, err
 		}
 	}
-	return &sourceSink{writer: writer, out: make([]float32, 0, 8192)}, nil
+	return &sourceSink{writer: writer, live: newLiveBuffer(), out: make([]float32, 0, 8192)}, nil
 }
 
 func (s *sourceSink) push(chunk Chunk) error {
@@ -489,6 +476,7 @@ func (s *sourceSink) push(chunk Chunk) error {
 	if err := s.writer.write(s.out); err != nil {
 		return err
 	}
+	s.live.append(s.out)
 	s.samples += uint64(len(s.out))
 	return nil
 }
@@ -503,6 +491,7 @@ func (s *sourceSink) finish() error {
 		if err := s.writer.write(s.out); err != nil {
 			return err
 		}
+		s.live.append(s.out)
 		s.samples += uint64(len(s.out))
 	}
 	writer := s.writer

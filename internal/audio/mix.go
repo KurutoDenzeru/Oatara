@@ -1,7 +1,7 @@
 package audio
 
-// Mixing the two capture streams into one file for transcription.
-// // the target rate. The mix streams in blocks.
+// Mixing the two capture streams into one FLAC archive for transcription.
+// The mix streams in blocks so long meetings stay frame-sized in memory.
 
 import (
 	"bufio"
@@ -76,23 +76,23 @@ func clampSample(v float32) float32 {
 // MixFiles sums two recordings into out with equal gain, clamped.
 // Either input may be missing. Returns the number of samples written.
 func MixFiles(first, second *string, out string, gain float32) (uint64, error) {
-	var firstStream, secondStream *mono16Stream
+	var firstStream, secondStream monoStream
 	var err error
 	if first != nil {
-		firstStream, err = openMono16(*first)
+		firstStream, err = openMonoStream(*first)
 		if err != nil {
 			return 0, err
 		}
 		defer firstStream.close()
 	}
 	if second != nil {
-		secondStream, err = openMono16(*second)
+		secondStream, err = openMonoStream(*second)
 		if err != nil {
 			return 0, err
 		}
 		defer secondStream.close()
 	}
-	writer, err := newMonoWriter(out, wavRate)
+	writer, err := newFlacWriter(out, wavRate)
 	if err != nil {
 		return 0, err
 	}
@@ -141,7 +141,7 @@ func MixFiles(first, second *string, out string, gain float32) (uint64, error) {
 	return written, nil
 }
 
-func readMixBlock(s *mono16Stream, out []float32) (int, error) {
+func readMixBlock(s monoStream, out []float32) (int, error) {
 	if s == nil {
 		return 0, nil
 	}
@@ -151,7 +151,7 @@ func readMixBlock(s *mono16Stream, out []float32) (int, error) {
 // NormalizePeak raises one Source so its peak reaches target, capped at
 // maxGain. Returns the gain applied, or 1 when no lift applies.
 func NormalizePeak(path string, target, maxGain float32) (float32, error) {
-	stream, err := openMono16(path)
+	stream, err := openMonoStream(path)
 	if err != nil {
 		return 1, err
 	}
@@ -184,7 +184,7 @@ func NormalizePeak(path string, target, maxGain float32) (float32, error) {
 	return gain, nil
 }
 
-func streamPeak(s *mono16Stream) (float32, error) {
+func streamPeak(s monoStream) (float32, error) {
 	var peak float32
 	block := make([]float32, mixBlock)
 	for {
@@ -212,16 +212,16 @@ func absf(v float32) float32 {
 
 func gainPath(path string) string {
 	ext := filepath.Ext(path)
-	return path[:len(path)-len(ext)] + ".gain.wav"
+	return path[:len(path)-len(ext)] + ".gain.tmp"
 }
 
 func applyGain(src, dst string, gain float32) error {
-	stream, err := openMono16(src)
+	stream, err := openMonoStream(src)
 	if err != nil {
 		return err
 	}
 	defer stream.close()
-	writer, err := newMonoWriter(dst, wavRate)
+	writer, err := newFlacWriter(dst, wavRate)
 	if err != nil {
 		return err
 	}

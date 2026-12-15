@@ -364,31 +364,6 @@ func TestLiveSkipTarget(t *testing.T) {
 	}
 }
 
-func TestPcmLengthAndWindow(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "mic.wav")
-	samples := []float32{0.1, -0.2, 0.3}
-	if err := WriteMono(path, TargetRate, samples); err != nil {
-		t.Fatal(err)
-	}
-	length, err := pcmLength(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if length != 3 {
-		t.Fatalf("length = %d, want 3", length)
-	}
-	window, err := readLiveWindow(&path, 1, 3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(window) != 3 {
-		t.Fatalf("window len = %d", len(window))
-	}
-	approxFloat(t, window[0], -0.2)
-	approxFloat(t, window[2], 0)
-}
-
 // TestRealModelTranscribesSilence runs the installed Parakeet model when the
 // user library has one. It skips cleanly on machines without the model.
 

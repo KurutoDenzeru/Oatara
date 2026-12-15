@@ -22,7 +22,7 @@ func newLiveDecode(files *ModelFiles, family Family, language string) (func([]fl
 	return session.Decode, session.Close, nil
 }
 
-// readMonoAudio reads a mono WAV at the target rate for the pipeline.
+// readMonoAudio reads a mono source at the target rate for the pipeline.
 func readMonoAudio(path string) (uint32, []float32, error) {
 	return audio.ReadMono(path)
 }
@@ -37,10 +37,4 @@ func liveSkipTarget(next, available, window uint64) (uint64, bool) {
 
 func WriteMono(path string, sampleRate uint32, samples []float32) error {
 	return audio.WriteMono(path, sampleRate, samples)
-}
-
-func pcmLength(path string) (uint64, error) { return audio.PcmLength(path) }
-
-func readLiveWindow(path *string, start uint64, length int) ([]float32, error) {
-	return audio.ReadLiveWindow(path, start, length)
 }

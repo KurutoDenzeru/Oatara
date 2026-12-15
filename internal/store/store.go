@@ -576,12 +576,17 @@ func canRecover(dir, status string) bool {
 	if status != StatusFailed && status != StatusRecording {
 		return false
 	}
-	mixed := filepath.Join(dir, "mixed.wav")
-	if fileExists(mixed) {
-		declared, err := declaredDataBytes(mixed)
+	if fileExists(filepath.Join(dir, "mixed.flac")) {
+		return true
+	}
+	if fileExists(filepath.Join(dir, "mixed.wav")) {
+		declared, err := declaredDataBytes(filepath.Join(dir, "mixed.wav"))
 		return err == nil && declared == 0
 	}
-	return fileExists(filepath.Join(dir, "mic.wav")) || fileExists(filepath.Join(dir, "system.wav"))
+	return fileExists(filepath.Join(dir, "mic.flac")) ||
+		fileExists(filepath.Join(dir, "system.flac")) ||
+		fileExists(filepath.Join(dir, "mic.wav")) ||
+		fileExists(filepath.Join(dir, "system.wav"))
 }
 
 func (s *Store) Detail(id string) (MeetingDetail, error) {
@@ -608,7 +613,7 @@ func (s *Store) Detail(id string) (MeetingDetail, error) {
 	d.App = sqlNullStr(app)
 	d.Speakers = parseSpeakers(speakersRaw)
 	d.PlatformSpeakers = parseStringList(platformRaw)
-	d.AudioPresent = fileExists(filepath.Join(dir, "mixed.wav")) || fileExists(filepath.Join(dir, "mixed.flac"))
+	d.AudioPresent = fileExists(filepath.Join(dir, "mixed.flac")) || fileExists(filepath.Join(dir, "mixed.wav"))
 	d.CanRecover = canRecover(dir, d.Status)
 
 	var folderID sql.NullString

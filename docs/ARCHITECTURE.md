@@ -38,11 +38,12 @@ flowchart TD
     write --> open["Meeting page opens"]
 ```
 
-While you talk, sound saves as plain WAV files.
-A crash then costs almost nothing. The file tail stays recoverable.
-After you stop, each file seals into a checked FLAC archive.
-The app decodes the archive and compares it before it deletes the WAV copy.
-Live words come from the growing WAV files during the meeting.
+Capture opens at 48 kHz. Each stream resamples to 16 kHz for the archive and words.
+While you talk, sound saves as FLAC frames on disk.
+A crash costs at most the unfinished tail frame. Recovery rebuilds the stream.
+After you stop, each stem seals into a checked FLAC archive.
+Legacy WAV folders convert in place when you open the library.
+Live words come from in-memory buffers during the meeting.
 
 ## Who said what
 

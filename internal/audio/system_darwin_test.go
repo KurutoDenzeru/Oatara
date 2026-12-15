@@ -50,7 +50,7 @@ func TestSystemCaptureReceivesAudio(t *testing.T) {
 }
 
 // TestRecorderSystemOnlyE2E records system audio alone through the sink
-// and mix, then checks system.wav and mixed.wav land on disk with samples.
+// and mix, then checks system.flac and mixed.flac land on disk with samples.
 func TestRecorderSystemOnlyE2E(t *testing.T) {
 	if os.Getenv("OATARA_TEST_SYSAUDIO") == "" {
 		t.Skip("set OATARA_TEST_SYSAUDIO=1 to run the real capture test")
@@ -66,7 +66,7 @@ func TestRecorderSystemOnlyE2E(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runRecorder: %v (warnings: %v)", err, rec.Warnings)
 	}
-	for _, name := range []string{"system.wav", "mixed.wav"} {
+	for _, name := range []string{"system.flac", "mixed.flac"} {
 		info, err := os.Stat(filepath.Join(dir, name))
 		if err != nil {
 			t.Fatalf("%s missing: %v (warnings: %v)", name, err, rec.Warnings)
