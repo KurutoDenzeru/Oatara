@@ -21,7 +21,6 @@ import type {
   EventEdit,
   NewCalendarEvent,
   ChatAnswer,
-  ChatRecipe,
   TrashedItem,
   ChatTurn,
   StoredTurn,
@@ -35,6 +34,7 @@ import type {
   FamilyStatus,
   Folder,
   Language,
+  LinkPreview,
   MeetingDetail,
   MeetingImage,
   MeetingListItem,
@@ -111,18 +111,20 @@ export const api = {
   languages: () => AppState.LanguagesCmd() as Promise<Language[]>,
   appVersion: () => AppState.AppVersion() as Promise<string>,
   openUrl: (url: string) => AppState.OpenURL(url) as Promise<void>,
+  linkPreview: (url: string) =>
+    AppState.LinkPreviewCmd(url) as Promise<LinkPreview>,
   checkUpdate: () => AppState.CheckUpdate() as Promise<UpdateCheck>,
   listMeetings: (query = "", folder?: string | null) =>
     AppState.ListMeetingsCmd(query, folder ?? null) as Promise<
       MeetingListItem[]
     >,
   folders: () => AppState.ListFoldersCmd() as Promise<Folder[]>,
-  createFolder: (name: string, color = "", parent: string | null = null) =>
-    AppState.CreateFolderCmd(name, color, parent) as Promise<Folder>,
+  createFolder: (name: string, icon = "", parent: string | null = null) =>
+    AppState.CreateFolderCmd(name, icon, parent) as Promise<Folder>,
   setFolderParent: (id: string, parent: string | null) =>
     AppState.SetFolderParentCmd(id, parent) as Promise<void>,
-  setFolderColor: (id: string, color: string) =>
-    AppState.SetFolderColorCmd(id, color) as Promise<void>,
+  setFolderIcon: (id: string, icon: string) =>
+    AppState.SetFolderIconCmd(id, icon) as Promise<void>,
   moveFolder: (id: string, up: boolean) =>
     AppState.MoveFolderCmd(id, up) as Promise<void>,
   reorderFolders: (ids: string[]) =>
@@ -130,8 +132,6 @@ export const api = {
   renameFolder: (id: string, name: string) =>
     AppState.RenameFolderCmd(id, name) as Promise<void>,
   deleteFolder: (id: string) => AppState.DeleteFolderCmd(id) as Promise<void>,
-  setFolderShare: (id: string, shared: boolean, mode: string) =>
-    AppState.SetFolderShareCmd(id, shared, mode) as Promise<void>,
   clearDownloadBadge: () => AppState.ClearDownloadBadge() as Promise<void>,
   setMeetingFolder: (id: string, folder: string | null) =>
     AppState.SetMeetingFolderCmd(id, folder) as Promise<MeetingDetail>,
@@ -164,8 +164,6 @@ export const api = {
     ) as Promise<MeetingDetail>,
   summarize: (id: string, recipeId?: string) =>
     AppState.SummarizeCmd(id, recipeId ?? null) as Promise<MeetingDetail>,
-  draftEmail: (meetingId: string) =>
-    AppState.DraftEmailCmd(meetingId) as Promise<string>,
   enhanceNotes: (id: string, recipeId?: string) =>
     AppState.EnhanceNotesCmd(id, recipeId ?? null) as Promise<MeetingDetail>,
   reviseEnhanced: (id: string, instruction: string, passage: string = "") =>
@@ -208,11 +206,6 @@ export const api = {
     AppState.DeleteRecipeCmd(id) as Promise<Recipe[]>,
   setRecipeFavorite: (id: string, favorite: boolean) =>
     AppState.SetRecipeFavoriteCmd(id, favorite) as Promise<Recipe[]>,
-  listChatRecipes: () => AppState.ListChatRecipesCmd() as Promise<ChatRecipe[]>,
-  saveChatRecipe: (recipe: ChatRecipe) =>
-    AppState.SaveChatRecipeCmd(recipe) as Promise<ChatRecipe[]>,
-  deleteChatRecipe: (id: string) =>
-    AppState.DeleteChatRecipeCmd(id) as Promise<ChatRecipe[]>,
   chat: (
     meetingId: string | null,
     question: string,
@@ -317,6 +310,8 @@ export const api = {
     AppState.SwitchMicCmd(device) as Promise<void>,
   exportMeeting: (id: string) =>
     AppState.ExportMeetingCmd(id) as Promise<string | null>,
+  exportMeetingAudio: (id: string) =>
+    AppState.ExportMeetingAudioCmd(id) as Promise<string | null>,
   models: () => AppState.ModelsStatusCmd() as Promise<FamilyStatus[]>,
   modelsRootPath: () => AppState.ModelsRootPath() as Promise<string>,
   installModel: (family: Family) =>
@@ -362,6 +357,8 @@ export const api = {
     AppState.SaveNoteAssetCmd(bytesToBase64(bytes), ext) as Promise<string>,
   listMeetingImages: (id: string) =>
     AppState.ListMeetingImagesCmd(id) as Promise<MeetingImage[]>,
+  setCaptureScreens: (on: boolean) =>
+    AppState.SetCaptureScreensCmd(on) as Promise<void>,
   deleteMeetingImage: (id: string) =>
     AppState.DeleteMeetingImageCmd(id) as Promise<void>,
   deleteNote: (id: string) => AppState.DeleteNoteCmd(id) as Promise<void>,
@@ -394,6 +391,12 @@ export const api = {
     AppState.ImportAllCmd(path, passphrase ?? null) as Promise<RestoreOutcome>,
   listTrash: (query = "") =>
     AppState.ListTrashCmd(query) as Promise<TrashedItem[]>,
+  emptyTrash: () => AppState.EmptyTrashCmd() as Promise<void>,
+  focusMainWindow: () => AppState.FocusMainWindowCmd() as Promise<void>,
+  expandPill: (expanded: boolean) =>
+    AppState.ExpandPillCmd(expanded) as Promise<void>,
+  setPanelHeight: (height: number) =>
+    AppState.SetPanelHeightCmd(height) as Promise<void>,
   trashMeeting: (id: string) => AppState.TrashMeetingCmd(id) as Promise<void>,
   restoreMeeting: (id: string) =>
     AppState.RestoreMeetingCmd(id) as Promise<void>,

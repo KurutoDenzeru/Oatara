@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode"
 
 	_ "modernc.org/sqlite"
@@ -23,13 +24,10 @@ const (
 type Folder struct {
 	ID        string  `json:"id"`
 	Name      string  `json:"name"`
-	Color     string  `json:"color"`
+	Icon      string  `json:"icon"`
 	SortOrder int64   `json:"sortOrder"`
 	Count     int64   `json:"count"`
 	ParentID  *string `json:"parentId"`
-	Shared    bool    `json:"shared"`
-	ShareMode string  `json:"shareMode"`
-	Role      string  `json:"role"`
 }
 
 type MeetingListItem struct {
@@ -83,6 +81,7 @@ type MeetingDetail struct {
 	AudioPresent      bool                `json:"audioPresent"`
 	CanRecover        bool                `json:"canRecover"`
 	DiarizationStatus string              `json:"diarizationStatus"`
+	PlatformSpeakers  []string            `json:"platformSpeakers"`
 	Segments          []TranscriptSegment `json:"segments"`
 	Items             []MeetingItem       `json:"items"`
 }
@@ -191,13 +190,6 @@ CREATE TABLE IF NOT EXISTS chat_turns (
 	created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS chat_turns_thread ON chat_turns(thread, id);
-CREATE TABLE IF NOT EXISTS chat_recipes (
-	id         TEXT PRIMARY KEY,
-	name       TEXT NOT NULL,
-	prompt     TEXT NOT NULL,
-	scope_mode TEXT NOT NULL DEFAULT 'multiple',
-	created_at TEXT NOT NULL
-);
 CREATE TABLE IF NOT EXISTS items (
 	id         INTEGER PRIMARY KEY AUTOINCREMENT,
 	meeting_id TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
@@ -232,6 +224,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
 	tokenize = 'porter unicode61 remove_diacritics 2'
 );
 `
+	var folderTables int
+	_ = s.db.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'folders'").Scan(&folderTables)
+	fresh := folderTables == 0
 	if _, err := s.db.Exec(schema); err != nil {
 		return err
 	}
@@ -240,9 +235,9 @@ CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
 		{"folders", "parent_id", "ALTER TABLE folders ADD COLUMN parent_id TEXT"},
 		{"meetings", "user_notes", "ALTER TABLE meetings ADD COLUMN user_notes TEXT NOT NULL DEFAULT ''"},
 		{"meetings", "enhanced_summary", "ALTER TABLE meetings ADD COLUMN enhanced_summary TEXT"},
-		{"meetings", "recipe_id", "ALTER TABLE meetings ADD COLUMN recipe_id TEXT"},
 		{"meetings", "folder_id", "ALTER TABLE meetings ADD COLUMN folder_id TEXT"},
-		{"folders", "color", "ALTER TABLE folders ADD COLUMN color TEXT NOT NULL DEFAULT ''"},
+		{"meetings", "recipe_id", "ALTER TABLE meetings ADD COLUMN recipe_id TEXT"},
+		{"folders", "icon", "ALTER TABLE folders ADD COLUMN icon TEXT NOT NULL DEFAULT ''"},
 		{"folders", "sort_order", "ALTER TABLE folders ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0"},
 		{"chat_conversations", "pinned", "ALTER TABLE chat_conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0"},
 		{"chat_conversations", "folder_id", "ALTER TABLE chat_conversations ADD COLUMN folder_id TEXT"},
@@ -251,9 +246,8 @@ CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
 		{"meetings", "deleted_at", "ALTER TABLE meetings ADD COLUMN deleted_at TEXT"},
 		{"notes", "deleted_at", "ALTER TABLE notes ADD COLUMN deleted_at TEXT"},
 		{"meetings", "speakers", "ALTER TABLE meetings ADD COLUMN speakers TEXT NOT NULL DEFAULT '{}'"},
-		{"folders", "shared", "ALTER TABLE folders ADD COLUMN shared INTEGER NOT NULL DEFAULT 0"},
-		{"folders", "share_mode", "ALTER TABLE folders ADD COLUMN share_mode TEXT NOT NULL DEFAULT ''"},
 		{"meetings", "diarization_status", "ALTER TABLE meetings ADD COLUMN diarization_status TEXT NOT NULL DEFAULT ''"},
+		{"meetings", "platform_speakers", "ALTER TABLE meetings ADD COLUMN platform_speakers TEXT NOT NULL DEFAULT ''"},
 		{"meeting_images", "deleted_at", "ALTER TABLE meeting_images ADD COLUMN deleted_at TEXT"},
 	}
 	for _, a := range adds {
@@ -265,6 +259,14 @@ CREATE VIRTUAL TABLE IF NOT EXISTS segments_fts USING fts5(
 			if _, err := s.db.Exec(a.ddl); err != nil {
 				return err
 			}
+		}
+	}
+	if fresh {
+		if _, err := s.db.Exec(
+			"INSERT OR IGNORE INTO folders (id, name, icon, sort_order, created_at) VALUES ('00000000-0000-4000-8000-000000000001', 'Default', 'emoji:🏠', 0, ?)",
+			time.Now().UTC().Format("2006-01-02T15:04:05Z"),
+		); err != nil {
+			return err
 		}
 	}
 	var indexed, segments int
@@ -475,9 +477,9 @@ func containsAllTermsFold(text string, terms []string) bool {
 
 func (s *Store) ListFolders() ([]Folder, error) {
 	rows, err := s.db.Query(`
-		SELECT f.id, f.name, f.color, f.sort_order,
+		SELECT f.id, f.name, f.icon, f.sort_order,
 		       (SELECT COUNT(*) FROM meetings m WHERE m.folder_id = f.id),
-		       f.parent_id, f.shared, f.share_mode
+		       f.parent_id
 		FROM folders f ORDER BY f.sort_order, f.name COLLATE NOCASE`)
 	if err != nil {
 		return nil, err
@@ -487,64 +489,13 @@ func (s *Store) ListFolders() ([]Folder, error) {
 	for rows.Next() {
 		var f Folder
 		var parent sql.NullString
-		var shared int64
-		var mode string
-		if err := rows.Scan(&f.ID, &f.Name, &f.Color, &f.SortOrder, &f.Count, &parent, &shared, &mode); err != nil {
+		if err := rows.Scan(&f.ID, &f.Name, &f.Icon, &f.SortOrder, &f.Count, &parent); err != nil {
 			return nil, err
 		}
 		f.ParentID = sqlNullStr(parent)
-		f.Shared = shared != 0
-		f.ShareMode = mode
-		f.Role = roleForFolder(f)
 		out = append(out, f)
 	}
 	return out, rows.Err()
-}
-
-// roleForFolder returns the local role for a folder. Owner stays owner.
-// Shared folders grant editor by default. Viewer mode grants view.
-func roleForFolder(f Folder) string {
-	if !f.Shared {
-		return "owner"
-	}
-	if f.ShareMode == "view" {
-		return "viewer"
-	}
-	return "editor"
-}
-
-// CanEditFolder reports whether the local role may edit a folder.
-func CanEditFolder(f Folder) bool {
-	return f.Role == "owner" || f.Role == "editor"
-}
-
-// SetFolderShare marks a folder shared or private with a mode.
-// Mode must be view or edit. Shared false clears the mode.
-func (s *Store) SetFolderShare(id string, shared bool, mode string) error {
-	mode = strings.TrimSpace(mode)
-	if shared {
-		if mode != "view" && mode != "edit" {
-			return fmt.Errorf("Share mode must be view or edit")
-		}
-	} else {
-		mode = ""
-	}
-	flag := int64(0)
-	if shared {
-		flag = 1
-	}
-	res, err := s.db.Exec("UPDATE folders SET shared = ?, share_mode = ? WHERE id = ?", flag, mode, id)
-	if err != nil {
-		return err
-	}
-	changed, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if changed == 0 {
-		return fmt.Errorf("Tag %s does not exist", id)
-	}
-	return nil
 }
 
 func parseSpeakers(raw string) map[string]string {
@@ -560,6 +511,34 @@ func parseSpeakers(raw string) map[string]string {
 		}
 	}
 	return out
+}
+
+func parseStringList(raw string) []string {
+	out := []string{}
+	if raw == "" {
+		return out
+	}
+	parsed := []string{}
+	if err := json.Unmarshal([]byte(raw), &parsed); err != nil {
+		return out
+	}
+	for _, item := range parsed {
+		if name := strings.TrimSpace(item); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// SetPlatformSpeakers stores participant names harvested from the meeting
+// app at session start. Empty clears the suggestions.
+func (s *Store) SetPlatformSpeakers(id string, names []string) error {
+	encoded, err := json.Marshal(names)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec("UPDATE meetings SET platform_speakers = ? WHERE id = ?", string(encoded), id)
+	return err
 }
 
 // declaredDataBytes reads the data chunk size a WAV header claims. Zero
@@ -592,13 +571,13 @@ func canRecover(dir, status string) bool {
 func (s *Store) Detail(id string) (MeetingDetail, error) {
 	var d MeetingDetail
 	var endedAt, model, summary, enhanced, errText, app sql.NullString
-	var dir, speakersRaw string
+	var dir, speakersRaw, platformRaw string
 	err := s.db.QueryRow(`
 		SELECT id, title, started_at, ended_at, duration_ms, language, model, status,
-		       summary, enhanced_summary, error, dir, app, user_notes, speakers, diarization_status
+		       summary, enhanced_summary, error, dir, app, user_notes, speakers, diarization_status, platform_speakers
 		FROM meetings WHERE id = ?`, id).Scan(
 		&d.ID, &d.Title, &d.StartedAt, &endedAt, &d.DurationMs, &d.Language, &model,
-		&d.Status, &summary, &enhanced, &errText, &dir, &app, &d.UserNotes, &speakersRaw, &d.DiarizationStatus)
+		&d.Status, &summary, &enhanced, &errText, &dir, &app, &d.UserNotes, &speakersRaw, &d.DiarizationStatus, &platformRaw)
 	if err == sql.ErrNoRows {
 		return d, fmt.Errorf("meeting %s does not exist", id)
 	}
@@ -612,6 +591,7 @@ func (s *Store) Detail(id string) (MeetingDetail, error) {
 	d.Error = sqlNullStr(errText)
 	d.App = sqlNullStr(app)
 	d.Speakers = parseSpeakers(speakersRaw)
+	d.PlatformSpeakers = parseStringList(platformRaw)
 	d.AudioPresent = fileExists(filepath.Join(dir, "mixed.wav")) || fileExists(filepath.Join(dir, "mixed.flac"))
 	d.CanRecover = canRecover(dir, d.Status)
 

@@ -19,7 +19,7 @@ A Go shell (Wails v3) hosts a React frontend in the system webview.
 Audio stays on-device: mic plus system capture, local ASR, local AI notes.
 Repo root is the single Wails project per https://wails.io/guides/dev/project-structure/:
 `main.go`, `go.mod`, `build/`, `Taskfile.yml` at root, frontend in `frontend/`.
-Status and gaps live in `docs/granola-scorecard.md`.
+Architecture lives in `docs/ARCHITECTURE.md`.
 
 ---
 

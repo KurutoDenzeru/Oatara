@@ -34,7 +34,11 @@ function installCrashHandlers() {
 
 function boot() {
   installCrashHandlers()
-  document.documentElement.dataset.window = "main"
+  // The pill and panel windows take the transparent panel canvas from the
+  // first frame. Their components set the same value on mount.
+  const params = new URLSearchParams(window.location.search)
+  document.documentElement.dataset.window =
+    params.has("pill") || params.has("panel") ? "panel" : "main"
 
   // ThemeProvider applies the class in an effect, which is one paint too late:
   // the splash and the first frame would use the wrong tokens. Resolve the same

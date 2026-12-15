@@ -14,8 +14,6 @@ type TrashedItem struct {
 	Snippet   string `json:"snippet"`
 }
 
-const trashRetention = 30 * 24 * time.Hour
-
 // TrashMeeting moves one meeting to the trash.
 func (s *Store) TrashMeeting(id string) error {
 	_, err := s.db.Exec("UPDATE meetings SET deleted_at = ? WHERE id = ?", NowRFC3339(), id)
@@ -149,7 +147,15 @@ func (s *Store) meetingSearchText(id string) string {
 // PurgeTrashOlder removes trash older than the retention window and
 // returns the meeting ids whose folders the caller should delete.
 func (s *Store) PurgeTrashOlder(retention time.Duration) ([]string, error) {
-	cutoff := time.Now().Add(-retention)
+	return s.purgeTrashBefore(time.Now().Add(-retention))
+}
+
+// PurgeTrashAll permanently removes every trashed item.
+func (s *Store) PurgeTrashAll() ([]string, error) {
+	return s.purgeTrashBefore(time.Now().Add(time.Hour))
+}
+
+func (s *Store) purgeTrashBefore(cutoff time.Time) ([]string, error) {
 	rows, err := s.db.Query(`
 		SELECT id FROM meetings
 		WHERE deleted_at IS NOT NULL AND deleted_at < ?`, cutoff.Format(time.RFC3339))

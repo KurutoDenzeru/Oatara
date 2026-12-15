@@ -18,8 +18,8 @@ const mocks = vi.hoisted(() => ({
   transcriptionProgress: vi.fn(),
   transcriptionDone: vi.fn(),
   liveSegment: vi.fn(),
-  recipes: vi.fn(),
   setSpeakers: vi.fn(),
+  recipes: vi.fn(),
   chat: vi.fn(),
   meetingAudio: vi.fn(),
   meetingMarkdown: vi.fn(),
@@ -49,8 +49,8 @@ vi.mock("@/lib/api", () => ({
     renameMeeting: mocks.renameMeeting,
     setItemDone: mocks.setItemDone,
     recoverMeeting: mocks.recoverMeeting,
-    recipes: mocks.recipes,
     setSpeakers: mocks.setSpeakers,
+    recipes: mocks.recipes,
     chat: mocks.chat,
     meetingAudio: mocks.meetingAudio,
     meetingMarkdown: mocks.meetingMarkdown,
@@ -150,6 +150,7 @@ function setup(meeting = detail(), models: FamilyStatus[] = []) {
   mocks.renameMeeting.mockResolvedValue(meeting)
   mocks.setItemDone.mockResolvedValue(meeting)
   mocks.recoverMeeting.mockResolvedValue(meeting)
+  mocks.setSpeakers.mockResolvedValue(meeting)
   mocks.recipes.mockResolvedValue([
     { id: "standard", name: "Standard notes", instructions: "", builtin: true },
     {
@@ -159,7 +160,6 @@ function setup(meeting = detail(), models: FamilyStatus[] = []) {
       builtin: true,
     },
   ])
-  mocks.setSpeakers.mockResolvedValue(meeting)
   mocks.chat.mockResolvedValue({
     answer: "You agreed to ship on Friday.",
     sources: [{ meetingId: "m1", title: "Q3 planning sync", startMs: null }],

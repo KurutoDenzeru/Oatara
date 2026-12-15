@@ -181,8 +181,8 @@ export function CreateCalendarEvent(event: $models.NewCalendarEvent): $Cancellab
     });
 }
 
-export function CreateFolderCmd(name: string, color: string, parent: string | null): $CancellablePromise<$models.Folder> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.CreateFolderCmd", name, color, parent).then(($result: any) => {
+export function CreateFolderCmd(name: string, icon: string, parent: string | null): $CancellablePromise<$models.Folder> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.CreateFolderCmd", name, icon, parent).then(($result: any) => {
         return $$createType20($result);
     });
 }
@@ -199,15 +199,6 @@ export function DeleteCalendarEvent(id: string): $CancellablePromise<void> {
 
 export function DeleteChatConversationCmd(conversation: string): $CancellablePromise<void> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.DeleteChatConversationCmd", conversation);
-}
-
-/**
- * DeleteChatRecipeCmd removes one saved chat prompt.
- */
-export function DeleteChatRecipeCmd(id: string): $CancellablePromise<$models.ChatRecipe[]> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.DeleteChatRecipeCmd", id).then(($result: any) => {
-        return $$createType23($result);
-    });
 }
 
 /**
@@ -260,13 +251,13 @@ export function DeleteNoteForeverCmd(id: string): $CancellablePromise<void> {
 
 export function DeleteRecipeCmd(id: string): $CancellablePromise<$models.Recipe[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.DeleteRecipeCmd", id).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType23($result);
     });
 }
 
 export function DetectMeeting(): $CancellablePromise<$models.DetectedMeeting | null> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.DetectMeeting").then(($result: any) => {
-        return $$createType27($result);
+        return $$createType25($result);
     });
 }
 
@@ -277,7 +268,7 @@ export function DetectMeeting(): $CancellablePromise<$models.DetectedMeeting | n
  */
 export function DiarizeMeetingCmd(id: string): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.DiarizeMeetingCmd", id).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType26($result);
     });
 }
 
@@ -301,7 +292,7 @@ export function DownloadBadgeCount(): $CancellablePromise<number> {
  */
 export function DownloadMarketModelCmd(id: string): $CancellablePromise<string[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.DownloadMarketModelCmd", id).then(($result: any) => {
-        return $$createType29($result);
+        return $$createType27($result);
     });
 }
 
@@ -310,15 +301,15 @@ export function DownloadMarketModelCmd(id: string): $CancellablePromise<string[]
  */
 export function DownloadedMarketModelsCmd(): $CancellablePromise<string[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.DownloadedMarketModelsCmd").then(($result: any) => {
-        return $$createType29($result);
+        return $$createType27($result);
     });
 }
 
 /**
- * DraftEmailCmd drafts a follow-up email from a finished note.
+ * EmptyTrashCmd permanently deletes every trashed item.
  */
-export function DraftEmailCmd(meetingID: string): $CancellablePromise<string> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.DraftEmailCmd", meetingID);
+export function EmptyTrashCmd(): $CancellablePromise<void> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.EmptyTrashCmd");
 }
 
 /**
@@ -326,7 +317,7 @@ export function DraftEmailCmd(meetingID: string): $CancellablePromise<string> {
  */
 export function EnhanceNotesCmd(id: string, recipeID: string | null): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.EnhanceNotesCmd", id, recipeID).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType26($result);
     });
 }
 
@@ -343,17 +334,31 @@ export function EnrollSpeakerCmd(meetingID: string, name: string, consent: boole
  */
 export function EnrolledSpeakersCmd(): $CancellablePromise<string[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.EnrolledSpeakersCmd").then(($result: any) => {
-        return $$createType29($result);
+        return $$createType27($result);
     });
 }
 
 /**
+ * ExpandPillCmd shows or hides the snapshot panel beside the pill.
+ */
+export function ExpandPillCmd(expanded: boolean): $CancellablePromise<void> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.ExpandPillCmd", expanded);
+}
+
+/**
  * ExportAllCmd writes one zip with the library archive, the settings
- * file as stored (secrets stay in the keychain), chat recipes, and
- * note asset files. Audio follows the backup audio toggle setting.
+ * file as stored (secrets stay in the keychain), and note asset files.
+ * Audio follows the backup audio toggle setting.
  */
 export function ExportAllCmd(): $CancellablePromise<string | null> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ExportAllCmd");
+}
+
+/**
+ * ExportMeetingAudioCmd copies the mixed audio file through a save dialog.
+ */
+export function ExportMeetingAudioCmd(id: string): $CancellablePromise<string | null> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.ExportMeetingAudioCmd", id);
 }
 
 /**
@@ -377,9 +382,16 @@ export function ExportNotesCsvCmd(): $CancellablePromise<string | null> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ExportNotesCsvCmd");
 }
 
+/**
+ * FocusMainWindowCmd brings the main window forward from the pill.
+ */
+export function FocusMainWindowCmd(): $CancellablePromise<void> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.FocusMainWindowCmd");
+}
+
 export function GetMeetingCmd(id: string): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.GetMeetingCmd", id).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType26($result);
     });
 }
 
@@ -388,7 +400,7 @@ export function GetMeetingCmd(id: string): $CancellablePromise<$models.MeetingDe
  */
 export function GetSettings(): $CancellablePromise<$models.Settings> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.GetSettings").then(($result: any) => {
-        return $$createType30($result);
+        return $$createType28($result);
     });
 }
 
@@ -397,17 +409,17 @@ export function GetSettings(): $CancellablePromise<$models.Settings> {
  */
 export function ICSFeedStatusesCmd(): $CancellablePromise<$models.ICSFeedStatus[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ICSFeedStatusesCmd").then(($result: any) => {
-        return $$createType32($result);
+        return $$createType30($result);
     });
 }
 
 /**
  * ImportAllCmd restores a full export: library meetings additively,
- * chat recipes, note assets, and settings as stored on disk.
+ * note assets, and settings as stored on disk.
  */
 export function ImportAllCmd(path: string, passphrase: string | null): $CancellablePromise<$models.ImportOutcome> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ImportAllCmd", path, passphrase).then(($result: any) => {
-        return $$createType33($result);
+        return $$createType31($result);
     });
 }
 
@@ -417,7 +429,7 @@ export function ImportAllCmd(path: string, passphrase: string | null): $Cancella
  */
 export function ImportAudioCmd(path: string): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ImportAudioCmd", path).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType26($result);
     });
 }
 
@@ -435,7 +447,7 @@ export function ImportSystemCrashReports(): $CancellablePromise<void> {
  */
 export function ImportTranscriptCmd(title: string, text: string): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ImportTranscriptCmd", title, text).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType26($result);
     });
 }
 
@@ -451,28 +463,29 @@ export function IndexSemanticsCmd(): $CancellablePromise<void> {
  */
 export function InstallModelCmd(family: $models.Family): $CancellablePromise<$models.FamilyStatus[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.InstallModelCmd", family).then(($result: any) => {
-        return $$createType35($result);
+        return $$createType33($result);
     });
 }
 
 export function InstalledAgents(commands: string[]): $CancellablePromise<boolean[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.InstalledAgents", commands).then(($result: any) => {
-        return $$createType36($result);
+        return $$createType34($result);
     });
 }
 
 export function LanguagesCmd(): $CancellablePromise<$models.Language[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.LanguagesCmd").then(($result: any) => {
-        return $$createType38($result);
+        return $$createType36($result);
     });
 }
 
 /**
- * ListChatRecipesCmd returns saved chat prompts.
+ * LinkPreviewCmd fetches Open Graph and title metadata for one URL.
+ * Only http and https schemes pass validation.
  */
-export function ListChatRecipesCmd(): $CancellablePromise<$models.ChatRecipe[]> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.ListChatRecipesCmd").then(($result: any) => {
-        return $$createType23($result);
+export function LinkPreviewCmd(raw: string): $CancellablePromise<$models.LinkPreview> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.LinkPreviewCmd", raw).then(($result: any) => {
+        return $$createType37($result);
     });
 }
 
@@ -481,13 +494,13 @@ export function ListChatRecipesCmd(): $CancellablePromise<$models.ChatRecipe[]> 
  */
 export function ListCrashReportsCmd(): $CancellablePromise<$models.CrashReportInfo[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ListCrashReportsCmd").then(($result: any) => {
-        return $$createType40($result);
+        return $$createType39($result);
     });
 }
 
 export function ListFoldersCmd(): $CancellablePromise<$models.Folder[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ListFoldersCmd").then(($result: any) => {
-        return $$createType41($result);
+        return $$createType40($result);
     });
 }
 
@@ -496,31 +509,31 @@ export function ListFoldersCmd(): $CancellablePromise<$models.Folder[]> {
  */
 export function ListMeetingImagesCmd(meetingID: string): $CancellablePromise<$models.MeetingImage[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ListMeetingImagesCmd", meetingID).then(($result: any) => {
-        return $$createType43($result);
+        return $$createType42($result);
     });
 }
 
 export function ListMeetingsCmd(query: string, folder: string | null): $CancellablePromise<$models.MeetingListItem[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ListMeetingsCmd", query, folder).then(($result: any) => {
-        return $$createType45($result);
+        return $$createType44($result);
     });
 }
 
 export function ListMicrophones(): $CancellablePromise<string[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ListMicrophones").then(($result: any) => {
-        return $$createType29($result);
+        return $$createType27($result);
     });
 }
 
 export function ListNotesCmd(): $CancellablePromise<$models.Note[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ListNotesCmd").then(($result: any) => {
-        return $$createType47($result);
+        return $$createType46($result);
     });
 }
 
 export function ListRecipesCmd(): $CancellablePromise<$models.Recipe[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ListRecipesCmd").then(($result: any) => {
-        return $$createType25($result);
+        return $$createType23($result);
     });
 }
 
@@ -529,7 +542,7 @@ export function ListRecipesCmd(): $CancellablePromise<$models.Recipe[]> {
  */
 export function ListTrashCmd(query: string): $CancellablePromise<$models.TrashedItem[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ListTrashCmd", query).then(($result: any) => {
-        return $$createType49($result);
+        return $$createType48($result);
     });
 }
 
@@ -564,7 +577,7 @@ export function ModelsRootPath(): $CancellablePromise<string> {
  */
 export function ModelsStatusCmd(): $CancellablePromise<$models.FamilyStatus[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ModelsStatusCmd").then(($result: any) => {
-        return $$createType35($result);
+        return $$createType33($result);
     });
 }
 
@@ -578,7 +591,7 @@ export function NoteMarkdownCmd(id: string): $CancellablePromise<string> {
 
 export function OllamaStatusCmd(url: string | null): $CancellablePromise<$models.OllamaStatus> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.OllamaStatusCmd", url).then(($result: any) => {
-        return $$createType50($result);
+        return $$createType49($result);
     });
 }
 
@@ -600,7 +613,7 @@ export function OpenOnboardingCmd(): $CancellablePromise<void> {
 
 export function OpenScreenRecordingSettings(): $CancellablePromise<$models.Permissions> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.OpenScreenRecordingSettings").then(($result: any) => {
-        return $$createType51($result);
+        return $$createType50($result);
     });
 }
 
@@ -618,7 +631,7 @@ export function PauseModelInstallCmd(family: $models.Family): $CancellablePromis
 
 export function Permissions(): $CancellablePromise<$models.Permissions> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.Permissions").then(($result: any) => {
-        return $$createType51($result);
+        return $$createType50($result);
     });
 }
 
@@ -635,7 +648,8 @@ export function Platform(): $CancellablePromise<string> {
 }
 
 /**
- * PurgeTrashNow removes trash past the retention window.
+ * PurgeTrashNow removes trash past the configured retention window.
+ * Zero or negative retention disables automatic cleanup.
  */
 export function PurgeTrashNow(): $CancellablePromise<void> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.PurgeTrashNow");
@@ -643,7 +657,7 @@ export function PurgeTrashNow(): $CancellablePromise<void> {
 
 export function RecordingStatusCmd(): $CancellablePromise<$models.RecordingStatus> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.RecordingStatusCmd").then(($result: any) => {
-        return $$createType52($result);
+        return $$createType51($result);
     });
 }
 
@@ -652,7 +666,7 @@ export function RecordingStatusCmd(): $CancellablePromise<$models.RecordingStatu
  */
 export function RecoverMeetingCmd(id: string): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.RecoverMeetingCmd", id).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType26($result);
     });
 }
 
@@ -679,7 +693,7 @@ export function RemoveICSCalendarCmd(id: string): $CancellablePromise<$models.IC
  */
 export function RemoveMarketModelCmd(id: string): $CancellablePromise<string[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.RemoveMarketModelCmd", id).then(($result: any) => {
-        return $$createType29($result);
+        return $$createType27($result);
     });
 }
 
@@ -693,7 +707,7 @@ export function RenameFolderCmd(id: string, name: string): $CancellablePromise<v
 
 export function RenameMeetingCmd(id: string, title: string): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.RenameMeetingCmd", id, title).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType26($result);
     });
 }
 
@@ -723,7 +737,7 @@ export function RequestMicrophoneAccess(): $CancellablePromise<boolean> {
  */
 export function RestoreBackupCmd(path: string, passphrase: string | null): $CancellablePromise<$models.ImportOutcome> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.RestoreBackupCmd", path, passphrase).then(($result: any) => {
-        return $$createType33($result);
+        return $$createType31($result);
     });
 }
 
@@ -761,7 +775,7 @@ export function ResumeModelInstallCmd(family: $models.Family): $CancellablePromi
  */
 export function ReviseEnhancedCmd(id: string, instruction: string, passage: string): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ReviseEnhancedCmd", id, instruction, passage).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType26($result);
     });
 }
 
@@ -770,7 +784,7 @@ export function ReviseEnhancedCmd(id: string, instruction: string, passage: stri
  */
 export function ReviseNotesCmd(id: string, instruction: string, passage: string): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ReviseNotesCmd", id, instruction, passage).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType26($result);
     });
 }
 
@@ -779,16 +793,7 @@ export function ReviseNotesCmd(id: string, instruction: string, passage: string)
  */
 export function ReviseSummaryCmd(id: string, instruction: string, passage: string): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.ReviseSummaryCmd", id, instruction, passage).then(($result: any) => {
-        return $$createType28($result);
-    });
-}
-
-/**
- * SaveChatRecipeCmd stores one saved chat prompt.
- */
-export function SaveChatRecipeCmd(recipe: $models.ChatRecipe): $CancellablePromise<$models.ChatRecipe[]> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.SaveChatRecipeCmd", recipe).then(($result: any) => {
-        return $$createType23($result);
+        return $$createType26($result);
     });
 }
 
@@ -809,17 +814,17 @@ export function SaveNoteAssetCmd(data: string, ext: string): $CancellablePromise
 
 export function SaveNoteCmd(note: $models.Note): $CancellablePromise<$models.Note> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.SaveNoteCmd", note).then(($result: any) => {
-        return $$createType46($result);
+        return $$createType45($result);
     });
 }
 
 /**
- * SaveRecipeCmd stores a custom recipe. Saving under a builtin id
+ * SaveRecipeCmd stores a custom template. Saving under a builtin id
  * stores a local override that shadows the builtin everywhere.
  */
 export function SaveRecipeCmd(recipe: $models.Recipe): $CancellablePromise<$models.Recipe[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.SaveRecipeCmd", recipe).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType23($result);
     });
 }
 
@@ -828,7 +833,7 @@ export function SaveRecipeCmd(recipe: $models.Recipe): $CancellablePromise<$mode
  */
 export function SaveSettings(next: $models.Settings): $CancellablePromise<$models.Settings> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.SaveSettings", next).then(($result: any) => {
-        return $$createType30($result);
+        return $$createType28($result);
     });
 }
 
@@ -844,7 +849,7 @@ export function SaveTextCmd(fileName: string, contents: string, extension: strin
  */
 export function SearchNotesCmd(query: string): $CancellablePromise<$models.Note[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.SearchNotesCmd", query).then(($result: any) => {
-        return $$createType47($result);
+        return $$createType46($result);
     });
 }
 
@@ -853,8 +858,16 @@ export function SearchNotesCmd(query: string): $CancellablePromise<$models.Note[
  */
 export function SemanticProgressNow(): $CancellablePromise<$models.SemanticProgress> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.SemanticProgressNow").then(($result: any) => {
-        return $$createType53($result);
+        return $$createType52($result);
     });
+}
+
+/**
+ * SetCaptureScreensCmd toggles automatic shared-screen snapshots and
+ * starts or stops the capture loop for the running recording.
+ */
+export function SetCaptureScreensCmd(on: boolean): $CancellablePromise<void> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.SetCaptureScreensCmd", on);
 }
 
 export function SetChatFolderCmd(id: string, folderID: string | null): $CancellablePromise<void> {
@@ -868,30 +881,23 @@ export function SetEnhancedSummaryCmd(id: string, summary: string): $Cancellable
     return $Call.ByName("com.oatara.app/internal/app.AppState.SetEnhancedSummaryCmd", id, summary);
 }
 
-export function SetFolderColorCmd(id: string, color: string): $CancellablePromise<void> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.SetFolderColorCmd", id, color);
+export function SetFolderIconCmd(id: string, icon: string): $CancellablePromise<void> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.SetFolderIconCmd", id, icon);
 }
 
 export function SetFolderParentCmd(id: string, parent: string | null): $CancellablePromise<void> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.SetFolderParentCmd", id, parent);
 }
 
-/**
- * SetFolderShareCmd marks a folder shared or private.
- */
-export function SetFolderShareCmd(id: string, shared: boolean, mode: string): $CancellablePromise<void> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.SetFolderShareCmd", id, shared, mode);
-}
-
 export function SetItemDoneCmd(id: string, itemID: number, done: boolean): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.SetItemDoneCmd", id, itemID, done).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType26($result);
     });
 }
 
 export function SetMeetingFolderCmd(id: string, folder: string | null): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.SetMeetingFolderCmd", id, folder).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType26($result);
     });
 }
 
@@ -918,11 +924,18 @@ export function SetNoteFolderCmd(id: string, folderID: string | null): $Cancella
 }
 
 /**
- * SetRecipeFavoriteCmd toggles a recipe in the favorite lists.
+ * SetPanelHeightCmd fits the snapshot panel window to its content height.
+ */
+export function SetPanelHeightCmd(height: number): $CancellablePromise<void> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.SetPanelHeightCmd", height);
+}
+
+/**
+ * SetRecipeFavoriteCmd toggles a template in the favorite list.
  */
 export function SetRecipeFavoriteCmd(id: string, favorite: boolean): $CancellablePromise<$models.Recipe[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.SetRecipeFavoriteCmd", id, favorite).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType23($result);
     });
 }
 
@@ -942,7 +955,7 @@ export function SetRecordingSources(mic: boolean, system: boolean): $Cancellable
 
 export function SetSpeakersCmd(id: string, speakers: { [_ in string]?: string }): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.SetSpeakersCmd", id, speakers).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType26($result);
     });
 }
 
@@ -957,7 +970,7 @@ export function StartBackgroundIndex(): $CancellablePromise<void> {
 
 export function StartRecordingCmd(options: $models.StartOptions): $CancellablePromise<$models.RecordingStatus> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.StartRecordingCmd", options).then(($result: any) => {
-        return $$createType52($result);
+        return $$createType51($result);
     });
 }
 
@@ -974,16 +987,17 @@ export function StartScheduledBackup(): $CancellablePromise<void> {
  */
 export function StopRecordingCmd(): $CancellablePromise<$models.StopResult> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.StopRecordingCmd").then(($result: any) => {
-        return $$createType54($result);
+        return $$createType53($result);
     });
 }
 
 /**
- * SummarizeCmd writes the first note, then enhances it best-effort.
+ * SummarizeCmd writes the note, then rewrites Enhanced to match. One
+ * action keeps both variants on the same facts and template.
  */
 export function SummarizeCmd(id: string, recipeID: string | null): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.SummarizeCmd", id, recipeID).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType26($result);
     });
 }
 
@@ -1011,7 +1025,7 @@ export function TestAsrCmd(settings: $models.Settings, wavBase64: string): $Canc
  */
 export function TranscribeCmd(id: string, language: string | null, family: $models.Family | null): $CancellablePromise<$models.MeetingDetail> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.TranscribeCmd", id, language, family).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType26($result);
     });
 }
 
@@ -1034,13 +1048,13 @@ export function TrashNoteCmd(id: string): $CancellablePromise<void> {
  */
 export function UninstallModelCmd(family: $models.Family): $CancellablePromise<$models.FamilyStatus[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.UninstallModelCmd", family).then(($result: any) => {
-        return $$createType35($result);
+        return $$createType33($result);
     });
 }
 
 export function UpcomingEvents(limit: number | null): $CancellablePromise<$models.CalendarEvent[]> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.UpcomingEvents", limit).then(($result: any) => {
-        return $$createType55($result);
+        return $$createType54($result);
     });
 }
 
@@ -1073,37 +1087,36 @@ const $$createType18 = $models.UpdateCheck.createFrom;
 const $$createType19 = osintegrate$0.CalendarEvent.createFrom;
 const $$createType20 = store$0.Folder.createFrom;
 const $$createType21 = store$0.DashboardStats.createFrom;
-const $$createType22 = store$0.ChatRecipe.createFrom;
+const $$createType22 = $models.Recipe.createFrom;
 const $$createType23 = $Create.Array($$createType22);
-const $$createType24 = $models.Recipe.createFrom;
-const $$createType25 = $Create.Array($$createType24);
-const $$createType26 = osintegrate$0.DetectedMeeting.createFrom;
-const $$createType27 = $Create.Nullable($$createType26);
-const $$createType28 = store$0.MeetingDetail.createFrom;
-const $$createType29 = $Create.Array($Create.Any);
-const $$createType30 = $models.Settings.createFrom;
-const $$createType31 = $models.ICSFeedStatus.createFrom;
-const $$createType32 = $Create.Array($$createType31);
-const $$createType33 = store$0.ImportOutcome.createFrom;
-const $$createType34 = $models.FamilyStatus.createFrom;
-const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = $Create.Array($Create.Any);
-const $$createType37 = $models.Language.createFrom;
-const $$createType38 = $Create.Array($$createType37);
-const $$createType39 = $models.CrashReportInfo.createFrom;
-const $$createType40 = $Create.Array($$createType39);
-const $$createType41 = $Create.Array($$createType20);
-const $$createType42 = store$0.MeetingImage.createFrom;
-const $$createType43 = $Create.Array($$createType42);
-const $$createType44 = store$0.MeetingListItem.createFrom;
-const $$createType45 = $Create.Array($$createType44);
-const $$createType46 = store$0.Note.createFrom;
-const $$createType47 = $Create.Array($$createType46);
-const $$createType48 = store$0.TrashedItem.createFrom;
-const $$createType49 = $Create.Array($$createType48);
-const $$createType50 = $models.OllamaStatus.createFrom;
-const $$createType51 = osintegrate$0.Permissions.createFrom;
-const $$createType52 = $models.RecordingStatus.createFrom;
-const $$createType53 = $models.SemanticProgress.createFrom;
-const $$createType54 = $models.StopResult.createFrom;
-const $$createType55 = $Create.Array($$createType19);
+const $$createType24 = osintegrate$0.DetectedMeeting.createFrom;
+const $$createType25 = $Create.Nullable($$createType24);
+const $$createType26 = store$0.MeetingDetail.createFrom;
+const $$createType27 = $Create.Array($Create.Any);
+const $$createType28 = $models.Settings.createFrom;
+const $$createType29 = $models.ICSFeedStatus.createFrom;
+const $$createType30 = $Create.Array($$createType29);
+const $$createType31 = store$0.ImportOutcome.createFrom;
+const $$createType32 = $models.FamilyStatus.createFrom;
+const $$createType33 = $Create.Array($$createType32);
+const $$createType34 = $Create.Array($Create.Any);
+const $$createType35 = $models.Language.createFrom;
+const $$createType36 = $Create.Array($$createType35);
+const $$createType37 = $models.LinkPreview.createFrom;
+const $$createType38 = $models.CrashReportInfo.createFrom;
+const $$createType39 = $Create.Array($$createType38);
+const $$createType40 = $Create.Array($$createType20);
+const $$createType41 = store$0.MeetingImage.createFrom;
+const $$createType42 = $Create.Array($$createType41);
+const $$createType43 = store$0.MeetingListItem.createFrom;
+const $$createType44 = $Create.Array($$createType43);
+const $$createType45 = store$0.Note.createFrom;
+const $$createType46 = $Create.Array($$createType45);
+const $$createType47 = store$0.TrashedItem.createFrom;
+const $$createType48 = $Create.Array($$createType47);
+const $$createType49 = $models.OllamaStatus.createFrom;
+const $$createType50 = osintegrate$0.Permissions.createFrom;
+const $$createType51 = $models.RecordingStatus.createFrom;
+const $$createType52 = $models.SemanticProgress.createFrom;
+const $$createType53 = $models.StopResult.createFrom;
+const $$createType54 = $Create.Array($$createType19);

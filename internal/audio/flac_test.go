@@ -54,6 +54,41 @@ func TestFlacRoundTrip(t *testing.T) {
 	}
 }
 
+func TestTranscodeFlacToWav(t *testing.T) {
+	dir := t.TempDir()
+	samples := make([]float32, 0, 16000)
+	for i := range 16000 {
+		samples = append(samples, float32(0.25*math.Sin(2*math.Pi*220*float64(i)/16000)))
+	}
+	wavPath := filepath.Join(dir, "mixed.wav")
+	if err := WriteMono(wavPath, wavRate, samples); err != nil {
+		t.Fatal(err)
+	}
+	flacPath := filepath.Join(dir, "mixed.flac")
+	if converted, err := ConvertWavToFlac(wavPath); err != nil || !converted {
+		t.Fatalf("convert = %v, %v", converted, err)
+	}
+	backPath := filepath.Join(dir, "mixed.playback.wav")
+	if err := TranscodeFlacToWav(flacPath, backPath); err != nil {
+		t.Fatal(err)
+	}
+	rate, got, err := ReadMono(backPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rate != wavRate {
+		t.Fatalf("rate = %d, want %d", rate, wavRate)
+	}
+	if len(got) != len(samples) {
+		t.Fatalf("len = %d, want %d", len(got), len(samples))
+	}
+	for i := range samples {
+		if math.Abs(float64(got[i]-samples[i])) > 0.01 {
+			t.Fatalf("sample %d = %f, want %f", i, got[i], samples[i])
+		}
+	}
+}
+
 func TestConvertMeetingAudio(t *testing.T) {
 	dir := t.TempDir()
 	samples := make([]float32, 0, 64)

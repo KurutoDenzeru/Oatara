@@ -1,29 +1,27 @@
 package app
 
-// Recipe commands: note templates and saved chat prompts.
+// Note template commands. Saved chat prompts stay removed.
 
 import (
 	"fmt"
 	"strings"
 )
 
-// --- Recipes ---
-
 func (s *AppState) ListRecipesCmd() []Recipe {
 	settings := s.currentSettings()
 	return ListRecipes(settings.Recipes, settings.FavoriteRecipes)
 }
 
-// SaveRecipeCmd stores a custom recipe. Saving under a builtin id
+// SaveRecipeCmd stores a custom template. Saving under a builtin id
 // stores a local override that shadows the builtin everywhere.
 func (s *AppState) SaveRecipeCmd(recipe Recipe) ([]Recipe, error) {
 	recipe.Builtin = false
 	name := strings.TrimSpace(recipe.Name)
 	if name == "" {
-		return nil, fmt.Errorf("A recipe needs a name")
+		return nil, fmt.Errorf("A template needs a name")
 	}
 	if strings.TrimSpace(recipe.Instructions) == "" {
-		return nil, fmt.Errorf("A recipe needs instructions")
+		return nil, fmt.Errorf("A template needs instructions")
 	}
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
@@ -36,7 +34,7 @@ func (s *AppState) SaveRecipeCmd(recipe Recipe) ([]Recipe, error) {
 		}
 	}
 	if len(settings.Recipes) >= 20 && !existing {
-		return nil, fmt.Errorf("The recipe list is full")
+		return nil, fmt.Errorf("The template list is full")
 	}
 	recipe.Name = name
 	recipe.Favorite = false
@@ -78,7 +76,7 @@ func (s *AppState) DeleteRecipeCmd(id string) ([]Recipe, error) {
 		}
 	}
 	if isBuiltin && !hasOverride {
-		return nil, fmt.Errorf("Builtin recipes cannot be deleted")
+		return nil, fmt.Errorf("Builtin templates cannot be deleted")
 	}
 	kept := []Recipe{}
 	for _, entry := range settings.Recipes {
@@ -104,7 +102,7 @@ func (s *AppState) DeleteRecipeCmd(id string) ([]Recipe, error) {
 	return ListRecipes(settings.Recipes, settings.FavoriteRecipes), nil
 }
 
-// SetRecipeFavoriteCmd toggles a recipe in the favorite lists.
+// SetRecipeFavoriteCmd toggles a template in the favorite list.
 func (s *AppState) SetRecipeFavoriteCmd(id string, favorite bool) ([]Recipe, error) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
@@ -139,48 +137,4 @@ func (s *AppState) SetMeetingRecipeCmd(id string, recipeID *string) error {
 	return s.withStore(func(st *Store) error {
 		return st.SetMeetingRecipe(id, recipeID)
 	})
-}
-
-// ListChatRecipesCmd returns saved chat prompts.
-func (s *AppState) ListChatRecipesCmd() ([]ChatRecipe, error) {
-	var out []ChatRecipe
-	err := s.withStore(func(st *Store) error {
-		recipes, err := st.ListChatRecipes()
-		out = recipes
-		return err
-	})
-	return out, err
-}
-
-// SaveChatRecipeCmd stores one saved chat prompt.
-func (s *AppState) SaveChatRecipeCmd(recipe ChatRecipe) ([]ChatRecipe, error) {
-	recipe.Name = strings.TrimSpace(recipe.Name)
-	recipe.Prompt = strings.TrimSpace(recipe.Prompt)
-	if recipe.Name == "" {
-		return nil, fmt.Errorf("A chat recipe needs a name")
-	}
-	if recipe.Prompt == "" {
-		return nil, fmt.Errorf("A chat recipe needs a prompt")
-	}
-	if recipe.ScopeMode != "single" {
-		recipe.ScopeMode = "multiple"
-	}
-	if strings.TrimSpace(recipe.ID) == "" {
-		recipe.ID = newUUIDv4()
-		recipe.CreatedAt = nowRFC3339()
-	}
-	err := s.withStore(func(st *Store) error { return st.UpsertChatRecipe(recipe) })
-	if err != nil {
-		return nil, err
-	}
-	return s.ListChatRecipesCmd()
-}
-
-// DeleteChatRecipeCmd removes one saved chat prompt.
-func (s *AppState) DeleteChatRecipeCmd(id string) ([]ChatRecipe, error) {
-	err := s.withStore(func(st *Store) error { return st.DeleteChatRecipe(id) })
-	if err != nil {
-		return nil, err
-	}
-	return s.ListChatRecipesCmd()
 }

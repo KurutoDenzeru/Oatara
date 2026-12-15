@@ -152,32 +152,49 @@ func summaryLanguageFor(s Settings, meetingLanguage string) string {
 	return meetingLanguage
 }
 
-// ApplyJargon corrects near-miss spellings of user terms in transcript text.
-// Engines here take no prompt bias, so correction runs after decode.
+// ApplyJargon applies dictionary entries to transcript text. Entries store
+// as "wrong=right"; a bare entry names only the correct term. Engines
+// take no prompt bias, so correction runs after decode.
 func ApplyJargon(text string, terms []string) string {
 	for _, term := range terms {
-		trimmed := strings.TrimSpace(term)
-		if trimmed == "" {
+		wrong, right := splitJargonTerm(term)
+		if right == "" || wrong == right {
 			continue
 		}
-		if replacement := jargonVariant(trimmed); replacement != "" {
-			text = strings.ReplaceAll(text, replacement, trimmed)
+		for _, variant := range jargonVariants(wrong) {
+			text = strings.ReplaceAll(text, variant, right)
 		}
 	}
 	return text
 }
 
-func jargonVariant(term string) string {
-	lower := strings.ToLower(term)
-	switch lower {
-	case "blokk":
-		return "block"
-	case "projekt dolfin":
-		return "project dolphin"
-	case "tekto":
-		return "tech toe"
+// JargonRight returns the display side of one dictionary entry.
+func JargonRight(term string) string {
+	_, right := splitJargonTerm(term)
+	return right
+}
+
+func splitJargonTerm(term string) (string, string) {
+	if wrong, right, ok := strings.Cut(term, "="); ok {
+		return strings.TrimSpace(wrong), strings.TrimSpace(right)
 	}
-	return ""
+	trimmed := strings.TrimSpace(term)
+	return trimmed, trimmed
+}
+
+func jargonVariants(wrong string) []string {
+	lower := strings.ToLower(wrong)
+	variants := []string{wrong}
+	if lower != wrong {
+		variants = append(variants, lower)
+	}
+	if lower != "" && lower[0] < 128 {
+		capitalized := strings.ToUpper(lower[:1]) + lower[1:]
+		if capitalized != wrong && capitalized != lower {
+			variants = append(variants, capitalized)
+		}
+	}
+	return variants
 }
 
 // SummaryPrompt builds the note prompt in the meeting language.
@@ -544,27 +561,6 @@ func askMessages(system string, history []ChatTurn, question string) ([]chatMess
 	}
 	messages = append(messages, chatMessage{"user", strings.TrimSpace(question)})
 	return messages, nil
-}
-
-// DraftEmail drafts a follow-up email from a finished note.
-func DraftEmail(s Settings, language, title, summary string, items []string) (string, error) {
-	system := fmt.Sprintf("Write a concise follow-up email based only on the meeting material. Start with a 'Subject:' line, then a blank line, then a short body. Plain text only. Write in this language: %s.", language)
-	body := fmt.Sprintf("Meeting: %s\n\nSummary:\n%s", title, summary)
-	if len(items) > 0 {
-		body += "\n\nAction items and decisions:\n"
-		for _, item := range items {
-			body += "- " + item + "\n"
-		}
-	}
-	draft, err := complete(s, []chatMessage{{"system", system}, {"user", body}})
-	if err != nil {
-		return "", err
-	}
-	draft = strings.TrimSpace(draft)
-	if draft == "" {
-		return "", fmt.Errorf("The model returned an empty draft")
-	}
-	return draft, nil
 }
 
 // ParseSummary extracts the summary JSON object from a model answer. Models

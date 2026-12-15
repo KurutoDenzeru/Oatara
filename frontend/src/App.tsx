@@ -9,7 +9,10 @@ import { ChatPanel } from "@/components/chat-panel"
 import { CommandPalette } from "@/components/command-palette"
 import { DesktopRequired } from "@/components/desktop-required"
 import { MeetingsView } from "@/components/meetings-view"
+import { NotesView } from "@/components/notes-view"
 import { TrashView } from "@/components/trash-view"
+import { RecordingPill } from "@/components/recording-pill"
+import { SnapshotPanel } from "@/components/snapshot-panel"
 import { Onboarding } from "@/components/onboarding"
 import { RecordView } from "@/components/record-view"
 import { SettingsView } from "@/components/settings-view"
@@ -38,6 +41,13 @@ const MeetingView = lazy(() =>
 )
 
 export function App() {
+  const params = new URLSearchParams(window.location.search)
+  if (params.has("panel")) {
+    return <SnapshotPanel />
+  }
+  if (params.has("pill")) {
+    return <RecordingPill />
+  }
   if (!isDesktopShell()) {
     return <DesktopRequired />
   }
@@ -77,6 +87,7 @@ function OnboardingDialog({
 function DesktopApp() {
   const { t } = useTranslation()
   const [view, setView] = useState<View>({ name: "record" })
+  const [history, setHistory] = useState<View[]>([])
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [paletteOpen, setPaletteOpen] = useState(false)
   // Bumped when the backend settles a recording it recovered at launch, so
@@ -87,6 +98,12 @@ function DesktopApp() {
   const [collapsed, setCollapsed] = useState(
     () => window.localStorage.getItem(SIDEBAR_KEY) === "collapsed"
   )
+  const [narrow, setNarrow] = useState(() => window.innerWidth < 900)
+  useEffect(() => {
+    const onResize = () => setNarrow(window.innerWidth < 900)
+    window.addEventListener("resize", onResize)
+    return () => window.removeEventListener("resize", onResize)
+  }, [])
   // The intro covers the first paint, including the settings read.
   const [splash, setSplash] = useState(() => !splashPlayed())
   const [forcedOnboardingOpen, setForcedOnboardingOpen] = useState(false)
@@ -161,8 +178,23 @@ function DesktopApp() {
     [setSettingsData]
   )
 
-  const navigate = useCallback((next: View) => {
-    setView(next)
+  const navigate = useCallback(
+    (next: View) => {
+      setHistory((stack) => [...stack.slice(-49), view])
+      setView(next)
+      setPaletteOpen(false)
+      setShortcutsOpen(false)
+    },
+    [view]
+  )
+  const goBack = useCallback(() => {
+    setHistory((stack) => {
+      const previous = stack[stack.length - 1]
+      if (previous) {
+        setView(previous)
+      }
+      return stack.slice(0, -1)
+    })
     setPaletteOpen(false)
     setShortcutsOpen(false)
   }, [])
@@ -185,6 +217,29 @@ function DesktopApp() {
     },
     [recording]
   )
+  const quickRecord = useCallback(async () => {
+    const current = settings.data
+    if (!current?.consentSeen) {
+      navigate({ name: "record" })
+      return
+    }
+    const found = await api.detectMeeting().catch(() => null)
+    const started = await recording.start({
+      title: found?.window ?? null,
+      app: found?.app ?? null,
+      language: current.meetingLanguage ?? null,
+      mic: current.recordMic,
+      system: current.recordSystem,
+    })
+    if (!started) {
+      navigate({ name: "record" })
+      return
+    }
+    const status = await api.recordingStatus().catch(() => null)
+    if (status?.meetingId) {
+      setView({ name: "meeting", id: status.meetingId })
+    }
+  }, [navigate, recording, settings.data])
   useEffect(() => {
     if (recording.status.active) {
       return
@@ -427,6 +482,7 @@ function DesktopApp() {
     [
       navigate,
       newRecording,
+      quickRecord,
       recording.status.active,
       stopAndOpen,
       toggleSidebar,
@@ -488,11 +544,16 @@ function DesktopApp() {
         run: () => navigate({ name: "settings" }),
       },
       {
+        combo: "mod+4",
+        allowInInput: true,
+        run: () => navigate({ name: "notes" }),
+      },
+      {
         combo: "mod+5",
         allowInInput: true,
         run: () => navigate({ name: "chat" }),
       },
-      { combo: "mod+n", allowInInput: true, run: newRecording },
+      { combo: "mod+n", allowInInput: true, run: () => void quickRecord() },
       {
         combo: "mod+.",
         allowInInput: true,
@@ -532,12 +593,17 @@ function DesktopApp() {
       <AppShell
         view={view}
         onNavigate={navigate}
-        collapsed={collapsed}
+        collapsed={collapsed || narrow}
         onToggleSidebar={toggleSidebar}
         onPalette={() => setPaletteOpen(true)}
         material={false}
         recordingActive={recording.status.active}
         recordingMeetingId={recording.status.meetingId}
+        onQuickRecord={() => void quickRecord()}
+        backView={history[history.length - 1] ?? null}
+        canGoBack={history.length > 0}
+        onGoBack={goBack}
+        onOpenNotes={() => navigate({ name: "notes" })}
         selectedIds={selectedIds}
       >
         <div key={dataVersion} className="contents">
@@ -585,6 +651,8 @@ function DesktopApp() {
             />
           ) : null}
 
+          {settings.data && view.name === "notes" ? <NotesView /> : null}
+
           {settings.data && view.name === "meeting" ? (
             <Suspense
               fallback={
@@ -627,6 +695,7 @@ function DesktopApp() {
                   settings={settings.data}
                   onSettings={saveSettings}
                   onOpenSource={(id) => navigate({ name: "meeting", id })}
+                  onOpenNotes={() => navigate({ name: "notes" })}
                 />
               </div>
             </div>

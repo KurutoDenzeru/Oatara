@@ -451,7 +451,7 @@ html[data-window="panel"] #root {
 }
 
 html[data-window="panel"] {
-  background-color: transparent;
+  background-color: transparent !important;
   overflow: hidden;
 }
 
@@ -591,41 +591,53 @@ textarea,
 .rich-editor h1 {
   font-size: 1.6rem;
   font-weight: 600;
-  margin: 1.4rem 0 0.6rem;
+  margin: 1rem 0 0.35rem;
+  line-height: 1.3;
 }
 .rich-editor h2 {
   font-size: 1.3rem;
   font-weight: 600;
-  margin: 1.2rem 0 0.5rem;
+  margin: 0.9rem 0 0.3rem;
+  line-height: 1.3;
 }
 .rich-editor h3 {
   font-size: 1.1rem;
   font-weight: 600;
-  margin: 1rem 0 0.4rem;
+  margin: 0.8rem 0 0.25rem;
+  line-height: 1.35;
 }
 .rich-editor {
-  line-height: 1.6;
+  line-height: 1.45;
 }
 .rich-editor p {
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.25rem;
 }
 .rich-editor p:last-child {
   margin-bottom: 0;
 }
 .rich-editor div {
-  line-height: 1.6;
+  line-height: 1.45;
 }
 .rich-editor ul,
 .rich-editor ol {
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.25rem;
   padding-left: 1.35rem;
-  line-height: 1.6;
+  line-height: 1.45;
 }
 .rich-editor ul {
   list-style: disc;
 }
 .rich-editor ol {
   list-style: decimal;
+}
+.rich-editor li:has(> input[type="checkbox"]) {
+  list-style: none;
+  margin-left: -1.35rem;
+}
+.rich-editor li > input[type="checkbox"] {
+  margin-right: 0.4rem;
+  vertical-align: -2px;
+  accent-color: var(--primary);
 }
 .rich-editor blockquote {
   margin: 0 0 0.75rem;
@@ -655,6 +667,28 @@ textarea,
 .rich-editor:empty::before {
   content: attr(data-placeholder);
   color: var(--muted-foreground);
+}
+.rich-editor img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0.75rem 0;
+  border-radius: 0.5rem;
+}
+.rich-editor img.oatara-selected-image {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.rich-editor:focus,
+.rich-editor:focus-visible {
+  outline: none !important;
+}
+.note-body img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0.75rem 0;
+  border-radius: 0.5rem;
 }
 
 /* Mermaid diagrams carry their own palette, which does not know the app's

@@ -17,6 +17,7 @@ import type {
   KeyboardEvent,
   ReactNode,
 } from "react"
+import { Volume1, Volume2, VolumeX } from "lucide-react"
 
 import {
   VolumeControl,
@@ -603,7 +604,15 @@ export const AudioPlayerVolume = ({
     >
       {children ?? (
         <>
-          <VolumeControlMute />
+          <VolumeControlMute title={player.muted ? "Unmute" : "Mute"}>
+            {player.muted || player.volume === 0 ? (
+              <VolumeX className="size-4" strokeWidth={1.75} />
+            ) : player.volume < 0.5 ? (
+              <Volume1 className="size-4" strokeWidth={1.75} />
+            ) : (
+              <Volume2 className="size-4" strokeWidth={1.75} />
+            )}
+          </VolumeControlMute>
           <VolumeControlSlider />
         </>
       )}

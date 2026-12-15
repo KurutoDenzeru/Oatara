@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zalando/go-keyring"
 )
@@ -68,13 +69,82 @@ func TestStoreMeetingSetters(t *testing.T) {
 	}
 }
 
+func TestPurgeTrashAllAndRetention(t *testing.T) {
+	st, err := openStoreMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.CloseDB()
+	_ = st.DeleteFolder("00000000-0000-4000-8000-000000000001")
+	trash := func(id string) {
+		t.Helper()
+		m := NewMeeting{ID: id, Title: id, StartedAt: "2026-12-10T10:00:00Z", Language: "en", Dir: filepath.Join(t.TempDir(), id)}
+		if err := st.InsertMeeting(m); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.TrashMeeting(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	trash("old")
+	old := time.Now().Add(-40 * 24 * time.Hour).UTC().Format("2006-01-02T15:04:05Z")
+	if err := st.ExecForTest("UPDATE meetings SET deleted_at = ? WHERE id = ?", old, "old"); err != nil {
+		t.Fatal(err)
+	}
+	trash("fresh")
+	ids, err := st.PurgeTrashOlder(30 * 24 * time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 1 || ids[0] != "old" {
+		t.Fatalf("retention purge = %v", ids)
+	}
+	ids, err = st.PurgeTrashAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 1 || ids[0] != "fresh" {
+		t.Fatalf("empty purge = %v", ids)
+	}
+	items, _ := st.ListTrash("")
+	if len(items) != 0 {
+		t.Fatalf("trash after purge = %+v", items)
+	}
+}
+
+func TestFreshStoreSeedsDefaultSpace(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "oatara.db")
+	st, err := openStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	folders, _ := st.ListFolders()
+	if len(folders) != 1 || folders[0].ID != "00000000-0000-4000-8000-000000000001" || folders[0].Name != "Default" || folders[0].Icon != "emoji:🏠" {
+		t.Fatalf("seeded folders = %+v", folders)
+	}
+	if err := st.DeleteFolder("00000000-0000-4000-8000-000000000001"); err != nil {
+		t.Fatal(err)
+	}
+	st.CloseDB()
+	reopened, err := openStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.CloseDB()
+	folders, _ = reopened.ListFolders()
+	if len(folders) != 0 {
+		t.Fatalf("default space reseeded after delete: %+v", folders)
+	}
+}
+
 func TestStoreFolderOrderAndNesting(t *testing.T) {
 	st, err := openStoreMemory()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer st.CloseDB()
-	a, err := st.CreateFolder("Alpha", "#112233", nil)
+	_ = st.DeleteFolder("00000000-0000-4000-8000-000000000001")
+	a, err := st.CreateFolder("Alpha", "emoji:🎯", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,16 +189,22 @@ func TestStoreFolderOrderAndNesting(t *testing.T) {
 			t.Fatalf("child kept dangling parent: %+v", folder)
 		}
 	}
-	if err := st.SetFolderColor("ghost", "#112233"); err == nil {
-		t.Fatal("color on missing tag accepted")
+	if a.Icon != "emoji:🎯" {
+		t.Fatalf("created icon = %q", a.Icon)
 	}
-	if err := st.SetFolderColor(b.ID, "not-a-color"); err != nil {
+	if err := st.SetFolderIcon("ghost", "emoji:🏷️"); err == nil {
+		t.Fatal("icon on missing tag accepted")
+	}
+	if err := st.SetFolderIcon(b.ID, "bogus"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetFolderIcon(b.ID, "emoji:💼"); err != nil {
 		t.Fatal(err)
 	}
 	folders, _ = st.ListFolders()
 	for _, folder := range folders {
-		if folder.ID == b.ID && folder.Color != "" {
-			t.Fatalf("unsafe color stored: %q", folder.Color)
+		if folder.ID == b.ID && folder.Icon != "emoji:💼" {
+			t.Fatalf("stored icon = %q", folder.Icon)
 		}
 	}
 }
@@ -305,7 +381,7 @@ func TestAnalyticsTimeline(t *testing.T) {
 
 func TestRecipesResolve(t *testing.T) {
 	all := ListRecipes(nil, nil)
-	if len(all) != 24 || all[0].ID != "standard" || !all[0].Builtin {
+	if len(all) != 23 || all[0].ID != "standard" || !all[0].Builtin {
 		t.Fatalf("builtins = %+v", all)
 	}
 	if !strings.HasPrefix(all[0].Name, "📝") {
@@ -333,9 +409,6 @@ func TestRecipesResolve(t *testing.T) {
 	all = ListRecipes(custom, nil)
 	if all[len(all)-1].ID != "abc" || all[len(all)-1].Builtin {
 		t.Fatalf("custom last = %+v", all[len(all)-1])
-	}
-	if text, ok := RecipeInstructions("followup", nil); !ok || !strings.Contains(text, "email") {
-		t.Fatalf("followup = %q %v", text, ok)
 	}
 	if text, ok := RecipeInstructions("customer_interview", nil); !ok || !strings.Contains(text, "direct quotes") {
 		t.Fatalf("customer interview = %q %v", text, ok)
@@ -456,9 +529,6 @@ func TestFlowsGuardRails(t *testing.T) {
 	_ = st.InsertMeeting(meeting)
 	if _, err := state.SummarizeCmd("m1", nil); err == nil || !strings.Contains(err.Error(), "Transcribe") {
 		t.Fatalf("summarize err = %v", err)
-	}
-	if _, err := state.DraftEmailCmd("m1"); err == nil || !strings.Contains(err.Error(), "Write the notes") {
-		t.Fatalf("draft err = %v", err)
 	}
 	if _, err := state.resolveEngine("en", nil); err == nil {
 		t.Fatal("resolve without models succeeded")

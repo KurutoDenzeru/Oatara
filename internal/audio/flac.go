@@ -8,8 +8,10 @@ package audio
 import (
 	"bytes"
 	"crypto/md5"
+	"encoding/binary"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 
@@ -297,4 +299,88 @@ func decodeFlacReader(r io.Reader) (uint32, []float32, error) {
 		}
 	}
 	return rate, out, nil
+}
+
+// TranscodeFlacToWav streams a FLAC file to a PCM16 mono WAV file.
+// Memory stays frame-sized regardless of meeting length.
+func TranscodeFlacToWav(srcPath, dstPath string) error {
+	src, err := os.Open(srcPath)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	stream, err := flac.New(src)
+	if err != nil {
+		return err
+	}
+	rate := stream.Info.SampleRate
+	dst, err := os.Create(dstPath)
+	if err != nil {
+		return err
+	}
+	defer dst.Close()
+	scale := float64(int64(1) << (stream.Info.BitsPerSample - 1))
+	var written int64
+	writeFrame := func(f *frame.Frame) error {
+		if len(f.Subframes) == 0 {
+			return nil
+		}
+		n := f.Subframes[0].NSamples
+		ch := float64(len(f.Subframes))
+		buf := make([]byte, 0, n*2)
+		var scratch [2]byte
+		for i := range n {
+			var acc float64
+			for _, sub := range f.Subframes {
+				if i < len(sub.Samples) {
+					acc += float64(sub.Samples[i]) / scale
+				}
+			}
+			v := int16(math.Round((acc / ch) * 32767))
+			binary.LittleEndian.PutUint16(scratch[:], uint16(v))
+			buf = append(buf, scratch[:]...)
+		}
+		if _, err := dst.Write(buf); err != nil {
+			return err
+		}
+		written += int64(len(buf))
+		return nil
+	}
+	// Placeholder header; sizes are rewritten after streaming.
+	if _, err := dst.Write(make([]byte, 44)); err != nil {
+		return err
+	}
+	for {
+		f, err := stream.ParseNext()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		if err := writeFrame(f); err != nil {
+			return err
+		}
+	}
+	header := make([]byte, 44)
+	copy(header[0:4], "RIFF")
+	binary.LittleEndian.PutUint32(header[4:8], uint32(36+written))
+	copy(header[8:12], "WAVE")
+	copy(header[12:16], "fmt ")
+	binary.LittleEndian.PutUint32(header[16:20], 16)
+	binary.LittleEndian.PutUint16(header[20:22], 1)
+	binary.LittleEndian.PutUint16(header[22:24], 1)
+	binary.LittleEndian.PutUint32(header[24:28], rate)
+	binary.LittleEndian.PutUint32(header[28:32], rate*2)
+	binary.LittleEndian.PutUint16(header[32:34], 2)
+	binary.LittleEndian.PutUint16(header[34:36], 16)
+	copy(header[36:40], "data")
+	binary.LittleEndian.PutUint32(header[40:44], uint32(written))
+	if _, err := dst.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
+	if _, err := dst.Write(header); err != nil {
+		return err
+	}
+	return dst.Close()
 }

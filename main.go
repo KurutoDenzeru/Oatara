@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"com.oatara.app/internal/app"
+	"com.oatara.app/internal/audio"
 	"com.oatara.app/internal/osintegrate"
 	storepkg "com.oatara.app/internal/store"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -47,10 +48,37 @@ func meetingAudioMiddleware(meetingsRoot string) application.Middleware {
 				next.ServeHTTP(w, r)
 				return
 			}
-			target := filepath.Join(meetingsRoot, id, "mixed.wav")
-			if _, err := os.Stat(target); err != nil {
+			dir := filepath.Join(meetingsRoot, id)
+			target := audio.SourcePath(dir, "mixed")
+			srcInfo, err := os.Stat(target)
+			if err != nil {
 				http.NotFound(w, r)
 				return
+			}
+			// WKWebView cannot decode FLAC in the player. Serve a cached
+			// WAV transcode instead; the FLAC archive stays untouched.
+			if filepath.Ext(target) == ".flac" {
+				cache := filepath.Join(dir, "mixed.playback.wav")
+				stale := true
+				if cacheInfo, err := os.Stat(cache); err == nil && !cacheInfo.ModTime().Before(srcInfo.ModTime()) {
+					stale = false
+				}
+				if stale {
+					tmp := cache + ".tmp"
+					if err := audio.TranscodeFlacToWav(target, tmp); err == nil {
+						_ = os.Rename(tmp, cache)
+					} else {
+						_ = os.Remove(tmp)
+					}
+				}
+				if _, err := os.Stat(cache); err == nil {
+					target = cache
+				}
+			}
+			if filepath.Ext(target) == ".flac" {
+				w.Header().Set("Content-Type", "audio/flac")
+			} else {
+				w.Header().Set("Content-Type", "audio/wav")
 			}
 			http.ServeFile(w, r, target)
 		})
@@ -142,6 +170,7 @@ func main() {
 	appState.StartBackgroundIndex()
 	appState.StartScheduledBackup()
 	appState.PurgeTrashNow()
+	go app.ConvertLibraryAudio(filepath.Join(dataDir, "meetings"))
 	appState.ImportSystemCrashReports()
 
 	// Create a new Wails application by providing the necessary options.
@@ -197,6 +226,259 @@ func main() {
 		})
 	}
 
+	// Floating recording pill: brand icon only, visible while recording
+	// runs and the main window lacks focus. Near the top or bottom edge
+	// it rotates horizontal; elsewhere it stays vertical.
+	pillWindow := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            "Oatara recording",
+		Name:             "pill",
+		Width:            48,
+		Height:           136,
+		Frameless:        true,
+		AlwaysOnTop:      true,
+		DisableResize:    true,
+		URL:              "/?pill=1",
+		BackgroundColour: application.NewRGBA(0, 0, 0, 0),
+		Mac: application.MacWindow{
+			Backdrop:      application.MacBackdropTransparent,
+			DisableShadow: true,
+			CornerRadius:  24,
+			WindowClass:   application.MacWindowClassPanel,
+			PanelPreferences: application.MacPanelPreferences{
+				FloatingPanel:          true,
+				NonActivating:          true,
+				BecomesKeyOnlyIfNeeded: true,
+			},
+			CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces | application.MacWindowCollectionBehaviorStationary | application.MacWindowCollectionBehaviorFullScreenAuxiliary | application.MacWindowCollectionBehaviorIgnoresCycle,
+		},
+	})
+	pillWindow.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		event.Cancel()
+		pillWindow.Hide()
+	})
+	pillWindow.Hide()
+
+	// Snapshot panel: a separate floating overlay beside the pill. The
+	// pill window never resizes, so no plate shows behind the panel.
+	panelWindow := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            "Oatara snapshots",
+		Name:             "snapshot-panel",
+		Width:            320,
+		Height:           340,
+		Frameless:        true,
+		AlwaysOnTop:      true,
+		DisableResize:    true,
+		URL:              "/?panel=1",
+		BackgroundColour: application.NewRGBA(0, 0, 0, 0),
+		Mac: application.MacWindow{
+			Backdrop:      application.MacBackdropTransparent,
+			DisableShadow: true,
+			CornerRadius:  16,
+			WindowClass:   application.MacWindowClassPanel,
+			PanelPreferences: application.MacPanelPreferences{
+				FloatingPanel:          true,
+				NonActivating:          true,
+				BecomesKeyOnlyIfNeeded: true,
+			},
+			CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces | application.MacWindowCollectionBehaviorStationary | application.MacWindowCollectionBehaviorFullScreenAuxiliary | application.MacWindowCollectionBehaviorIgnoresCycle,
+		},
+	})
+	panelWindow.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		event.Cancel()
+		panelWindow.Hide()
+	})
+	panelWindow.Hide()
+	recording := false
+	mainFocused := true
+	pillW, pillH := 48, 136
+	pillCX, pillCY, havePillPos := 0, 0, false
+	edge := "side"
+	expectX, expectY, expectSet := 0, 0, false
+	lastPlace := time.Time{}
+	placePill := func(width, height int) {
+		x, y := 0, 0
+		placed := false
+		if havePillPos {
+			x, y = pillCX-width/2, pillCY-height/2
+			placed = true
+		} else if screen := wailsApp.Screen.GetPrimary(); screen != nil {
+			area := screen.WorkArea
+			x = area.X + area.Width - width - 16
+			y = area.Y + (area.Height-height)/2
+			placed = true
+		}
+		if placed {
+			if screen := wailsApp.Screen.GetPrimary(); screen != nil {
+				area := screen.WorkArea
+				if x < area.X {
+					x = area.X
+				}
+				if y < area.Y {
+					y = area.Y
+				}
+				if x+width > area.X+area.Width {
+					x = area.X + area.Width - width
+				}
+				if y+height > area.Y+area.Height {
+					y = area.Y + area.Height - height
+				}
+			}
+			expectX, expectY, expectSet = x, y, true
+			lastPlace = time.Now()
+			pillWindow.SetPosition(x, y)
+		}
+	}
+	emitPillOrientation := func() {
+		orientation := "vertical"
+		if pillW > pillH {
+			orientation = "horizontal"
+		}
+		wailsApp.Event.Emit("pill:orientation", map[string]any{"orientation": orientation, "edge": edge})
+	}
+	panelOpen := false
+	panelH := 340
+	emitPanelState := func() {
+		wailsApp.Event.Emit("pill:panel", map[string]any{"open": panelOpen})
+	}
+	syncPill := func() {
+		if recording && !mainFocused {
+			pillWindow.SetSize(pillW, pillH)
+			placePill(pillW, pillH)
+			pillWindow.Show()
+			emitPillOrientation()
+		} else {
+			pillWindow.Hide()
+			if panelOpen {
+				panelOpen = false
+				panelWindow.Hide()
+				emitPanelState()
+			}
+		}
+	}
+	placePanel := func() {
+		screen := wailsApp.Screen.GetPrimary()
+		if screen == nil {
+			return
+		}
+		area := screen.WorkArea
+		x, y := pillWindow.Position()
+		w, h := pillWindow.Size()
+		px, py := x-320-12, y+h/2-panelH/2
+		if pillW > pillH {
+			px = x + w/2 - 160
+			if edge == "bottom" {
+				py = y - panelH - 12
+			} else {
+				py = y + h + 12
+			}
+		}
+		if px < area.X {
+			px = area.X
+		}
+		if py < area.Y {
+			py = area.Y
+		}
+		if px+320 > area.X+area.Width {
+			px = area.X + area.Width - 320
+		}
+		if py+panelH > area.Y+area.Height {
+			py = area.Y + area.Height - panelH
+		}
+		panelWindow.SetPosition(px, py)
+	}
+	// A double-click on the drag region zooms the window. Both overlay
+	// windows keep fixed sizes, so any other size snaps back at once.
+	pillWindow.RegisterHook(events.Common.WindowDidResize, func(*application.WindowEvent) {
+		w, h := pillWindow.Size()
+		if w != pillW || h != pillH {
+			pillWindow.SetSize(pillW, pillH)
+			placePill(pillW, pillH)
+		}
+	})
+	panelWindow.RegisterHook(events.Common.WindowDidResize, func(*application.WindowEvent) {
+		w, h := panelWindow.Size()
+		if w != 320 || h != panelH {
+			panelWindow.SetSize(320, panelH)
+			if panelOpen {
+				placePanel()
+			}
+		}
+	})
+	var orientTimer *time.Timer
+	near := func(a, b int) bool {
+		d := a - b
+		if d < 0 {
+			d = -d
+		}
+		return d <= 2
+	}
+	pillWindow.RegisterHook(events.Common.WindowDidMove, func(*application.WindowEvent) {
+		// Programmatic placements also fire DidMove. Trust only a settled
+		// position away from the expected spot as a user drag. Zoom and
+		// snap-back events settle back at the expected spot and no-op.
+		x, y := pillWindow.Position()
+		if expectSet && near(x, expectX) && near(y, expectY) {
+			expectSet = false
+			return
+		}
+		if time.Since(lastPlace) < 300*time.Millisecond {
+			return
+		}
+		if orientTimer != nil {
+			orientTimer.Stop()
+		}
+		orientTimer = time.AfterFunc(250*time.Millisecond, func() {
+			x, y := pillWindow.Position()
+			if expectSet && near(x, expectX) && near(y, expectY) {
+				return
+			}
+			screen := wailsApp.Screen.GetPrimary()
+			if screen == nil {
+				return
+			}
+			area := screen.WorkArea
+			cw, ch := pillWindow.Size()
+			if cw != pillW || ch != pillH {
+				return
+			}
+			pillCX, pillCY, havePillPos = x+cw/2, y+ch/2, true
+			newEdge := "side"
+			if y <= area.Y+24 {
+				newEdge = "top"
+			} else if y+ch >= area.Y+area.Height-24 {
+				newEdge = "bottom"
+			}
+			edge = newEdge
+			horizontal := cw > ch
+			if (newEdge != "side") == horizontal {
+				emitPillOrientation()
+				if panelOpen {
+					placePanel()
+				}
+				return
+			}
+			if newEdge != "side" {
+				pillW, pillH = 136, 48
+			} else {
+				pillW, pillH = 48, 136
+			}
+			pillWindow.SetSize(pillW, pillH)
+			placePill(pillW, pillH)
+			emitPillOrientation()
+			if panelOpen {
+				placePanel()
+			}
+		})
+	})
+	mainWindow.RegisterHook(events.Common.WindowLostFocus, func(*application.WindowEvent) {
+		mainFocused = false
+		syncPill()
+	})
+	mainWindow.RegisterHook(events.Common.WindowFocus, func(*application.WindowEvent) {
+		mainFocused = true
+		syncPill()
+	})
+
 	onMenuCommand := func(id string) {
 		if id == "tray-quit" {
 			wailsApp.Quit()
@@ -233,9 +515,34 @@ func main() {
 		mainWindow.Show()
 		mainWindow.Focus()
 	}
-	appState.TrayRefresh = func(recording bool) {
+	appState.PillExpand = func(open bool) {
+		panelOpen = open
+		emitPanelState()
+		if open {
+			placePanel()
+			panelWindow.Show()
+		} else {
+			panelWindow.Hide()
+		}
+	}
+	appState.PillPanelHeight = func(height int) {
+		if height < 140 {
+			height = 140
+		}
+		if height > 400 {
+			height = 400
+		}
+		panelH = height
+		panelWindow.SetSize(320, panelH)
+		if panelOpen {
+			placePanel()
+		}
+	}
+	appState.TrayRefresh = func(active bool) {
+		recording = active
+		syncPill()
 		if tray != nil {
-			app.RefreshTrayMenu(tray, recording, onMenuCommand)
+			app.RefreshTrayMenu(tray, active, onMenuCommand)
 		}
 	}
 	go app.RecoverUnfinished(appState)

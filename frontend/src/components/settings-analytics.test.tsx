@@ -72,7 +72,9 @@ describe("AnalyticsTab", () => {
       </TooltipProvider>
     )
 
-    expect(await screen.findByText("Analytics")).toBeInTheDocument()
+    expect(
+      await screen.findByText("Your meetings, Crunched.")
+    ).toBeInTheDocument()
     expect(screen.getByText("Words transcribed")).toBeInTheDocument()
     expect(screen.getByText("12,345")).toBeInTheDocument()
     expect(screen.getByText("Action items")).toBeInTheDocument()

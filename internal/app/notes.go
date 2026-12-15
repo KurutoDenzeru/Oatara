@@ -26,7 +26,6 @@ func effectiveRecipe(explicit *string, detail MeetingDetail, settings Settings) 
 	}
 	return "standard"
 }
-
 func (s *AppState) runSummary(id string, recipeID *string) (MeetingDetail, error) {
 	var detail MeetingDetail
 	err := s.withStore(func(st *Store) error {
@@ -144,7 +143,8 @@ func (s *AppState) enhanceFor(id string, recipeID *string) (MeetingDetail, error
 	return detail, nil
 }
 
-// SummarizeCmd writes the first note, then enhances it best-effort.
+// SummarizeCmd writes the note, then rewrites Enhanced to match. One
+// action keeps both variants on the same facts and template.
 func (s *AppState) SummarizeCmd(id string, recipeID *string) (MeetingDetail, error) {
 	detail, err := s.runSummary(id, recipeID)
 	if err != nil {
@@ -152,17 +152,14 @@ func (s *AppState) SummarizeCmd(id string, recipeID *string) (MeetingDetail, err
 		s.emit("summary:done", map[string]any{"meetingId": id})
 		return detail, err
 	}
-	if detail.EnhancedSummary == nil || strings.TrimSpace(*detail.EnhancedSummary) == "" {
-		_, _ = s.enhanceFor(id, nil)
-		var refreshed MeetingDetail
-		_ = s.withStore(func(st *Store) error {
-			loaded, err := st.Detail(id)
-			refreshed = loaded
-			return err
-		})
-		return refreshed, nil
-	}
-	return detail, nil
+	_, _ = s.enhanceFor(id, recipeID)
+	var refreshed MeetingDetail
+	_ = s.withStore(func(st *Store) error {
+		loaded, err := st.Detail(id)
+		refreshed = loaded
+		return err
+	})
+	return refreshed, nil
 }
 
 // EnhanceNotesCmd writes the Enhanced variant only.
@@ -433,25 +430,4 @@ func (s *AppState) DictateCmd(data []byte) (string, error) {
 		}
 	}
 	return strings.Join(parts, " "), nil
-}
-
-// DraftEmailCmd drafts a follow-up email from a finished note.
-func (s *AppState) DraftEmailCmd(meetingID string) (string, error) {
-	var detail MeetingDetail
-	err := s.withStore(func(st *Store) error {
-		loaded, err := st.Detail(meetingID)
-		detail = loaded
-		return err
-	})
-	if err != nil {
-		return "", err
-	}
-	if detail.Summary == nil || strings.TrimSpace(*detail.Summary) == "" {
-		return "", fmt.Errorf("Write the notes first")
-	}
-	items := []string{}
-	for _, item := range detail.Items {
-		items = append(items, fmt.Sprintf("%s: %s", item.Kind, item.Text))
-	}
-	return DraftEmail(s.currentSettings(), detail.Language, detail.Title, *detail.Summary, items)
 }

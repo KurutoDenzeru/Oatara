@@ -209,8 +209,7 @@ export function ChatHistoryDialog({
                                   aria-hidden
                                   className="size-1.5 rounded-full"
                                   style={{
-                                    background:
-                                      folder.color || "var(--muted-foreground)",
+                                    background: "var(--muted-foreground)",
                                   }}
                                 />
                                 {folder.name}
@@ -406,7 +405,7 @@ function FolderChoice({
       <span
         aria-hidden
         className="size-1.5 rounded-full"
-        style={{ background: folder.color || "var(--muted-foreground)" }}
+        style={{ background: "var(--muted-foreground)" }}
       />
       <span className="flex-1">{folder.name}</span>
       {active ? <Check className="size-3.5" strokeWidth={2} /> : null}

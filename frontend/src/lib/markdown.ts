@@ -228,6 +228,32 @@ export function inlineToHtml(value: string): string {
     (_match, label: string, url: string) =>
       `<a href="${url.replace(/"/g, "&quot;")}">${label}</a>`
   )
+  // Bare URLs become links, outside existing tags and code spans.
+  const parts = out.split(/(<[^>]+>)/g)
+  let inCode = false
+  out = parts
+    .map((part) => {
+      if (part.startsWith("<code")) {
+        inCode = true
+        return part
+      }
+      if (part.startsWith("</code")) {
+        inCode = false
+        return part
+      }
+      if (inCode || part.startsWith("<")) {
+        return part
+      }
+      return part.replace(
+        /(^|[\s(])(https?:\/\/[^\s<>()[\]"']+)/g,
+        (_match, pre: string, url: string) => {
+          const clean = url.replace(/[.,;:!?]+$/, "")
+          const tail = url.slice(clean.length)
+          return `${pre}<a href="${clean.replace(/"/g, "&quot;")}">${clean}</a>${tail}`
+        }
+      )
+    })
+    .join("")
   return out
 }
 

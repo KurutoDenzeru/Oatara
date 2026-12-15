@@ -1,5 +1,14 @@
 import { useEffect, useState } from "react"
-import { ChevronDown, Copy, Download, Images, Share2, X } from "lucide-react"
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Copy,
+  Download,
+  Images,
+  Share2,
+  X,
+} from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
@@ -57,6 +66,36 @@ export function MeetingImages({ meetingId, recording }: MeetingImagesProps) {
 
   const captureEnabled = settings.data?.captureSharedScreens === true
   const list = images.data ?? []
+  const openIndex = open ? list.findIndex((image) => image.id === open.id) : -1
+  const stepImage = (direction: 1 | -1) => {
+    if (openIndex < 0 || list.length < 2) {
+      return
+    }
+    setOpen(list[(openIndex + direction + list.length) % list.length])
+  }
+
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(null)
+        return
+      }
+      const target = event.target as HTMLElement | null
+      if (target?.closest("input, textarea, [contenteditable='true']")) {
+        return
+      }
+      if (event.key === "ArrowLeft") {
+        stepImage(-1)
+      } else if (event.key === "ArrowRight") {
+        stepImage(1)
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [open, openIndex, list.length])
   if (list.length === 0 && !(recording && captureEnabled)) {
     return null
   }
@@ -246,11 +285,40 @@ export function MeetingImages({ meetingId, recording }: MeetingImagesProps) {
           <DialogTitle className="sr-only">{t("meeting.images")}</DialogTitle>
           {open ? (
             <>
-              <img
-                src={`/note-assets/${open.file}`}
-                alt=""
-                className="max-h-[76svh] w-full rounded-md object-contain"
-              />
+              <div className="relative">
+                <img
+                  src={`/note-assets/${open.file}`}
+                  alt=""
+                  className="max-h-[76svh] w-full rounded-md object-contain"
+                />
+                {list.length > 1 ? (
+                  <>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      className="absolute top-1/2 left-2 -translate-y-1/2 rounded-full bg-background/80 backdrop-blur"
+                      aria-label={t("panel.previous")}
+                      onClick={() => stepImage(-1)}
+                    >
+                      <ChevronLeft className="size-4" strokeWidth={1.75} />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full bg-background/80 backdrop-blur"
+                      aria-label={t("panel.next")}
+                      onClick={() => stepImage(1)}
+                    >
+                      <ChevronRight className="size-4" strokeWidth={1.75} />
+                    </Button>
+                    <span className="absolute bottom-2 left-2 rounded-full bg-background/80 px-2 py-0.5 font-mono text-xs tabular-nums backdrop-blur">
+                      {openIndex + 1} / {list.length}
+                    </span>
+                  </>
+                ) : null}
+              </div>
               <DialogFooter className="gap-2 sm:justify-end">
                 <Tooltip>
                   <TooltipTrigger asChild>

@@ -187,10 +187,9 @@ export function SettingsView({
   onSave,
   onRestartSetup,
 }: SettingsViewProps) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const { theme, setTheme } = useTheme()
   const models = useQuery(api.models, [])
-  const crashReports = useQuery(api.listCrashReports, [])
   const enrolled = useQuery(api.enrolledSpeakers, [])
   const calendar = useQuery(api.calendarStatus, [])
   const calendarList = useQuery(api.calendarCalendars, [])
@@ -206,7 +205,6 @@ export function SettingsView({
       .map((status) => [status.id, status.error])
   )
   const [draft, setDraft] = useState<Settings>(settings)
-  const [jargonDraft, setJargonDraft] = useState("")
   // The payload of the last successful write. Comparing it to the draft is how
   // the autosave knows whether anything still needs to go out.
   const lastSaved = useRef(JSON.stringify(settings))
@@ -706,65 +704,187 @@ export function SettingsView({
                       </Field>
 
                       <Field>
-                        <FieldLabel htmlFor="jargon">
-                          {t("settings.jargon")}
-                        </FieldLabel>
+                        <FieldLabel>{t("settings.dictionary")}</FieldLabel>
                         <FieldDescription>
-                          {t("settings.jargonHint")}
+                          {t("settings.dictionaryHint")}
                         </FieldDescription>
-                        <div className="flex flex-wrap gap-1.5">
-                          {(draft.jargon ?? []).map((term) => (
-                            <span
-                              key={term}
-                              className="flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 py-1 ps-3 pe-1.5 text-xs"
+                        <div className="space-y-2">
+                          {(draft.jargon ?? []).map((entry, index) => {
+                            const cut = entry.indexOf("=")
+                            const wrong = cut >= 0 ? entry.slice(0, cut) : ""
+                            const right =
+                              cut >= 0 ? entry.slice(cut + 1) : entry
+                            const setEntry = (next: string) =>
+                              setDraft({
+                                ...draft,
+                                jargon: (draft.jargon ?? []).map((item, i) =>
+                                  i === index ? next : item
+                                ),
+                              })
+                            return (
+                              <div
+                                key={index}
+                                className="flex items-center gap-2"
+                              >
+                                <Input
+                                  aria-label={t("settings.heard")}
+                                  placeholder={t("settings.heard")}
+                                  value={wrong}
+                                  onChange={(event) =>
+                                    setEntry(
+                                      event.target.value
+                                        ? `${event.target.value}=${right}`
+                                        : right
+                                    )
+                                  }
+                                  className="flex-1"
+                                />
+                                <span
+                                  aria-hidden
+                                  className="text-muted-foreground"
+                                >
+                                  →
+                                </span>
+                                <Input
+                                  aria-label={t("settings.display")}
+                                  placeholder={t("settings.display")}
+                                  value={right}
+                                  onChange={(event) =>
+                                    setEntry(
+                                      wrong
+                                        ? `${wrong}=${event.target.value}`
+                                        : event.target.value
+                                    )
+                                  }
+                                  className="flex-1"
+                                />
+                                <button
+                                  type="button"
+                                  aria-label={t("common.clear")}
+                                  onClick={() =>
+                                    setDraft({
+                                      ...draft,
+                                      jargon: (draft.jargon ?? []).filter(
+                                        (_, i) => i !== index
+                                      ),
+                                    })
+                                  }
+                                  className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                                >
+                                  <X className="size-3.5" strokeWidth={2} />
+                                </button>
+                              </div>
+                            )
+                          })}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="-ms-2"
+                            onClick={() =>
+                              setDraft({
+                                ...draft,
+                                jargon: [...(draft.jargon ?? []), ""],
+                              })
+                            }
+                          >
+                            <Plus className="size-3.5" strokeWidth={1.75} />
+                            {t("settings.addTerm")}
+                          </Button>
+                        </div>
+                      </Field>
+                      <Field>
+                        <FieldLabel>{t("settings.introductions")}</FieldLabel>
+                        <FieldDescription>
+                          {t("settings.introductionsHint")}
+                        </FieldDescription>
+                        <div className="space-y-2">
+                          {(draft.introductions ?? []).map((intro, index) => (
+                            <div
+                              key={index}
+                              className="flex items-center gap-2"
                             >
-                              {term}
+                              <Input
+                                aria-label={t("settings.introPhrase")}
+                                placeholder={t("settings.introPhrase")}
+                                value={intro.phrase}
+                                onChange={(event) =>
+                                  setDraft({
+                                    ...draft,
+                                    introductions: (
+                                      draft.introductions ?? []
+                                    ).map((item, i) =>
+                                      i === index
+                                        ? {
+                                            ...item,
+                                            phrase: event.target.value,
+                                          }
+                                        : item
+                                    ),
+                                  })
+                                }
+                                className="flex-1"
+                              />
+                              <span
+                                aria-hidden
+                                className="text-muted-foreground"
+                              >
+                                →
+                              </span>
+                              <Input
+                                aria-label={t("settings.introName")}
+                                placeholder={t("settings.introName")}
+                                value={intro.name}
+                                onChange={(event) =>
+                                  setDraft({
+                                    ...draft,
+                                    introductions: (
+                                      draft.introductions ?? []
+                                    ).map((item, i) =>
+                                      i === index
+                                        ? { ...item, name: event.target.value }
+                                        : item
+                                    ),
+                                  })
+                                }
+                                className="flex-1"
+                              />
                               <button
                                 type="button"
                                 aria-label={t("common.clear")}
                                 onClick={() =>
                                   setDraft({
                                     ...draft,
-                                    jargon: (draft.jargon ?? []).filter(
-                                      (entry) => entry !== term
-                                    ),
+                                    introductions: (
+                                      draft.introductions ?? []
+                                    ).filter((_, i) => i !== index),
                                   })
                                 }
-                                className="flex size-4 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                                className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                               >
-                                <X className="size-3" strokeWidth={2} />
+                                <X className="size-3.5" strokeWidth={2} />
                               </button>
-                            </span>
+                            </div>
                           ))}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="-ms-2"
+                            onClick={() =>
+                              setDraft({
+                                ...draft,
+                                introductions: [
+                                  ...(draft.introductions ?? []),
+                                  { phrase: "", name: "" },
+                                ],
+                              })
+                            }
+                          >
+                            <Plus className="size-3.5" strokeWidth={1.75} />
+                            {t("settings.addIntroduction")}
+                          </Button>
                         </div>
-                        <Input
-                          id="jargon"
-                          value={jargonDraft}
-                          onChange={(event) =>
-                            setJargonDraft(event.target.value)
-                          }
-                          onKeyDown={(event) => {
-                            if (event.key !== "Enter") {
-                              return
-                            }
-                            event.preventDefault()
-                            const term = jargonDraft.trim()
-                            const current = draft.jargon ?? []
-                            if (
-                              !term ||
-                              current.length >= 30 ||
-                              current.some(
-                                (entry) =>
-                                  entry.toLowerCase() === term.toLowerCase()
-                              )
-                            ) {
-                              return
-                            }
-                            setDraft({ ...draft, jargon: [...current, term] })
-                            setJargonDraft("")
-                          }}
-                          placeholder={t("settings.jargonPlaceholder")}
-                        />
                       </Field>
                     </div>
                   </Group>
@@ -1576,6 +1696,7 @@ export function SettingsView({
                   onRecipes={(all) => recipeList.setData(all)}
                 />
               ) : null}
+
               {tab === "speakers" ? (
                 <div className="flex w-full flex-col gap-4">
                   <Group
@@ -2019,6 +2140,41 @@ export function SettingsView({
                         {t("settings.backupScheduleHint")}
                       </FieldDescription>
                     </Field>
+                    <Field>
+                      <FieldLabel htmlFor="trash-retention">
+                        {t("settings.trashRetention")}
+                      </FieldLabel>
+                      <Select
+                        value={String(draft.trashRetentionDays ?? 30)}
+                        onValueChange={(value) =>
+                          setDraft({
+                            ...draft,
+                            trashRetentionDays: Number(value),
+                          })
+                        }
+                      >
+                        <SelectTrigger id="trash-retention" className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="0">
+                            {t("settings.trashRetentionNever")}
+                          </SelectItem>
+                          <SelectItem value="7">
+                            {t("settings.trashRetention7")}
+                          </SelectItem>
+                          <SelectItem value="30">
+                            {t("settings.trashRetention30")}
+                          </SelectItem>
+                          <SelectItem value="90">
+                            {t("settings.trashRetention90")}
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FieldDescription>
+                        {t("settings.trashRetentionHint")}
+                      </FieldDescription>
+                    </Field>
                     <div className="flex flex-wrap items-center gap-3">
                       <Button
                         size="sm"
@@ -2166,32 +2322,6 @@ export function SettingsView({
                         {t("settings.importAll")}
                       </Button>
                     </div>
-                  </Group>
-                  <Group
-                    title={t("settings.crashReports")}
-                    description={t("settings.crashReportsHint")}
-                  >
-                    {crashReports.data && crashReports.data.length > 0 ? (
-                      <ul className="space-y-1.5">
-                        {crashReports.data.slice(0, 5).map((report) => (
-                          <li
-                            key={report.name}
-                            className="flex items-center gap-3 rounded-lg bg-muted/30 px-3 py-2 text-xs"
-                          >
-                            <span className="min-w-0 flex-1 truncate font-mono">
-                              {report.name}
-                            </span>
-                            <span className="shrink-0 text-muted-foreground tabular-nums">
-                              {formatDate(report.at, i18n.language)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="text-sm text-muted-foreground">
-                        {t("settings.crashReportsEmpty")}
-                      </p>
-                    )}
                   </Group>
                 </div>
               ) : null}
@@ -2401,19 +2531,6 @@ export function SettingsView({
               {tab === "about" ? (
                 <div className="flex w-full flex-col gap-4">
                   <Group
-                    title={t("settings.setup")}
-                    description={t("settings.setupHint")}
-                  >
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={onRestartSetup}
-                    >
-                      <RotateCcw className="size-3.5" strokeWidth={1.75} />
-                      {t("settings.runSetup")}
-                    </Button>
-                  </Group>
-                  <Group
                     title={t("settings.about")}
                     description={t("settings.aboutHint")}
                   >
@@ -2485,8 +2602,9 @@ export function SettingsView({
                             key={link.label}
                             asChild
                             variant="outline"
-                            size="sm"
-                            className="gap-2"
+                            size="icon"
+                            aria-label={link.label}
+                            title={link.label}
                           >
                             <a
                               href={link.href}
@@ -2500,19 +2618,31 @@ export function SettingsView({
                               {link.path ? (
                                 <svg
                                   viewBox="0 0 24 24"
-                                  className="size-3.5"
+                                  className="size-4"
                                   fill="currentColor"
                                   aria-hidden="true"
                                 >
                                   <path d={link.path} />
                                 </svg>
                               ) : null}
-                              {link.label}
                             </a>
                           </Button>
                         ))}
                       </div>
                     </div>
+                  </Group>
+                  <Group
+                    title={t("settings.setup")}
+                    description={t("settings.setupHint")}
+                  >
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={onRestartSetup}
+                    >
+                      <RotateCcw className="size-3.5" strokeWidth={1.75} />
+                      {t("settings.runSetup")}
+                    </Button>
                   </Group>
                 </div>
               ) : null}

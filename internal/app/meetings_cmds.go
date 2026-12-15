@@ -30,18 +30,18 @@ func (s *AppState) ListFoldersCmd() ([]Folder, error) {
 	return out, err
 }
 
-func (s *AppState) CreateFolderCmd(name, color string, parent *string) (Folder, error) {
+func (s *AppState) CreateFolderCmd(name, icon string, parent *string) (Folder, error) {
 	var folder Folder
 	err := s.withStore(func(st *Store) error {
-		created, err := st.CreateFolder(name, color, parent)
+		created, err := st.CreateFolder(name, icon, parent)
 		folder = created
 		return err
 	})
 	return folder, err
 }
 
-func (s *AppState) SetFolderColorCmd(id, color string) error {
-	return s.withStore(func(st *Store) error { return st.SetFolderColor(id, color) })
+func (s *AppState) SetFolderIconCmd(id, icon string) error {
+	return s.withStore(func(st *Store) error { return st.SetFolderIcon(id, icon) })
 }
 
 func (s *AppState) MoveFolderCmd(id string, up bool) error {
@@ -76,14 +76,6 @@ func (s *AppState) DeleteFolderCmd(id string) error {
 	return err
 }
 
-// SetFolderShareCmd marks a folder shared or private.
-func (s *AppState) SetFolderShareCmd(id string, shared bool, mode string) error {
-	err := s.withStore(func(st *Store) error { return st.SetFolderShare(id, shared, mode) })
-	if err == nil {
-		s.emit("meetings:changed", nil)
-	}
-	return err
-}
 func (s *AppState) SetMeetingFolderCmd(id string, folder *string) (MeetingDetail, error) {
 	var detail MeetingDetail
 	err := s.withStore(func(st *Store) error {
@@ -243,17 +235,62 @@ func (s *AppState) ListTrashCmd(query string) ([]TrashedItem, error) {
 	return out, err
 }
 
-// PurgeTrashNow removes trash past the retention window.
+// PurgeTrashNow removes trash past the configured retention window.
+// Zero or negative retention disables automatic cleanup.
 func (s *AppState) PurgeTrashNow() {
+	days := s.currentSettings().TrashRetentionDays
+	if days <= 0 {
+		return
+	}
 	var ids []string
 	err := s.withStore(func(st *Store) error {
-		found, err := st.PurgeTrashOlder(30 * 24 * time.Hour)
+		found, err := st.PurgeTrashOlder(time.Duration(days) * 24 * time.Hour)
 		ids = found
 		return err
 	})
 	if err != nil {
 		return
 	}
+	s.removePurgedDirs(ids)
+}
+
+// EmptyTrashCmd permanently deletes every trashed item.
+func (s *AppState) EmptyTrashCmd() error {
+	var ids []string
+	err := s.withStore(func(st *Store) error {
+		found, err := st.PurgeTrashAll()
+		ids = found
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	s.removePurgedDirs(ids)
+	return nil
+}
+
+// FocusMainWindowCmd brings the main window forward from the pill.
+func (s *AppState) FocusMainWindowCmd() {
+	if s.MainWindow != nil {
+		s.MainWindow()
+	}
+}
+
+// ExpandPillCmd shows or hides the snapshot panel beside the pill.
+func (s *AppState) ExpandPillCmd(expanded bool) {
+	if s.PillExpand != nil {
+		s.PillExpand(expanded)
+	}
+}
+
+// SetPanelHeightCmd fits the snapshot panel window to its content height.
+func (s *AppState) SetPanelHeightCmd(height int) {
+	if s.PillPanelHeight != nil {
+		s.PillPanelHeight(height)
+	}
+}
+
+func (s *AppState) removePurgedDirs(ids []string) {
 	for _, id := range ids {
 		dir := filepath.Join(s.MeetingsRoot, id)
 		_, _ = removeMeetingDir(s.MeetingsRoot, dir)

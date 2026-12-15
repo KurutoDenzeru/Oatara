@@ -18,14 +18,16 @@ import {
   SourcesPopover,
   VoiceButton,
   AttachmentChips,
-  ChatRecipeMenu,
   appendAttachments,
   readTextFiles,
-  slashQuery,
-  useChatRecipes,
   type ChatAttachment,
 } from "@/components/chat-extras"
-import { RecipeDialog } from "@/components/recipe-dialog"
+import {
+  applyAnswerToNotes,
+  createStandaloneNote,
+  executeChatAction,
+  parseChatAction,
+} from "@/lib/chat-actions"
 import { ThinkingBlock, type ThinkingStep } from "@/components/thinking-block"
 import { NoteBody } from "@/components/note-body"
 import { Button } from "@/components/ui/button"
@@ -61,25 +63,25 @@ export function AskDock({
   selectedIds,
   onOpenChat,
   onOpenSource,
+  onApplied,
+  onOpenNotes,
 }: {
   meetingId?: string | null
   folderId?: string | null
   selectedIds?: string[]
   onOpenChat?: () => void
   onOpenSource?: (meetingId: string, startMs: number | null) => void
+  onApplied?: () => void
+  onOpenNotes?: () => void
 }) {
   const { t } = useTranslation()
   const [input, setInput] = useState("")
   const [busy, setBusy] = useState(false)
+  const [applying, setApplying] = useState<string | null>(null)
   const [attachments, setAttachments] = useState<ChatAttachment[]>([])
-  const { recipes: chatRecipes, reload: reloadChatRecipes } = useChatRecipes(
-    meetingId ? "single" : "multiple"
-  )
-  const slash = slashQuery(input)
   const streamToken = useRef("")
   const [open, setOpen] = useState(false)
   const [answer, setAnswer] = useState<Answer | null>(null)
-  const [recipeOpen, setRecipeOpen] = useState(false)
   const [trace, setTrace] = useState<ThinkingStep[]>([])
   const [traceStartedAt, setTraceStartedAt] = useState<number | null>(null)
   const lastThreadKey = useRef("")
@@ -150,6 +152,38 @@ export function AskDock({
         : appendAttachments(question, attachments)
       if (!question || busy) {
         return
+      }
+      if (raw === undefined) {
+        const action = parseChatAction(question)
+        if (action) {
+          const pending = attachments
+          const prevSources = answer?.sources ?? []
+          setAttachments([])
+          setInput("")
+          setBusy(true)
+          setError(null)
+          setOpen(true)
+          setAnswer({ question, answer: "", sources: [] })
+          const sourceIds = [...new Set(prevSources.map((s) => s.meetingId))]
+          try {
+            const reply = await executeChatAction(action, {
+              meetingId:
+                meetingId ?? (sourceIds.length === 1 ? sourceIds[0] : null),
+              attachments: pending,
+              t: (key, options) => String(t(key, options ?? {})),
+              onImported: (id) => onOpenSource?.(id, null),
+              lastAnswer: answer?.answer,
+              onNoteCreated: () => onOpenNotes?.(),
+              onChanged: () => onApplied?.(),
+            })
+            setAnswer({ question, answer: reply, sources: [] })
+          } catch (failure) {
+            setError(String(failure))
+          } finally {
+            setBusy(false)
+          }
+          return
+        }
       }
       setBusy(true)
       const token = crypto.randomUUID()
@@ -244,6 +278,28 @@ export function AskDock({
     },
     [activeScope, attachments, busy, folderId, input, meetingId, selectedIds]
   )
+  const applyDock = async (kind: "summary" | "enhanced" | "notes") => {
+    if (!answer) {
+      return
+    }
+    const sourceIds = [...new Set(answer.sources.map((s) => s.meetingId))]
+    const target = meetingId ?? (sourceIds.length === 1 ? sourceIds[0] : null)
+    if (!target) {
+      return
+    }
+    setApplying(kind)
+    setError(null)
+    try {
+      await applyAnswerToNotes(kind, target, answer.question, answer.answer)
+      toast.success(t("chat.applied"))
+      onApplied?.()
+    } catch (failure) {
+      setError(String(failure))
+    } finally {
+      setApplying(null)
+    }
+  }
+
   const loadConversation = async (id: string) => {
     try {
       const history = await api.chatHistory(id)
@@ -418,6 +474,53 @@ export function AskDock({
                     />
                   ) : null}
                   {answer.answer && !busy ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          ["summary", "chat.applySummary"],
+                          ["enhanced", "chat.applyEnhanced"],
+                          ["notes", "chat.applyNotes"],
+                        ] as const
+                      ).map(([kind, labelKey]) => (
+                        <Button
+                          key={kind}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 rounded-full px-2.5 text-xs"
+                          disabled={applying !== null}
+                          onClick={() => void applyDock(kind)}
+                        >
+                          {t(labelKey)}
+                        </Button>
+                      ))}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 rounded-full px-2.5 text-xs"
+                        disabled={applying !== null}
+                        onClick={() => {
+                          setApplying("note")
+                          setError(null)
+                          void createStandaloneNote(answer.answer)
+                            .then((note) => {
+                              toast.success(
+                                t("chat.noteCreated", { title: note.title })
+                              )
+                              onOpenNotes?.()
+                            })
+                            .catch((failure: unknown) =>
+                              setError(String(failure))
+                            )
+                            .finally(() => setApplying(null))
+                        }}
+                      >
+                        {t("chat.saveAsNote")}
+                      </Button>
+                    </div>
+                  ) : null}
+                  {answer.answer && !busy ? (
                     <div className="flex items-center gap-0.5">
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -470,35 +573,10 @@ export function AskDock({
         <form
           onSubmit={(event) => {
             event.preventDefault()
-            if (slash !== null) {
-              const first = chatRecipes.find(
-                (recipe) =>
-                  recipe.name.toLowerCase().includes(slash.toLowerCase()) ||
-                  recipe.prompt.toLowerCase().includes(slash.toLowerCase())
-              )
-              if (first) {
-                setInput(first.prompt)
-                return
-              }
-            }
             void ask()
           }}
           className={`relative flex items-center gap-2 rounded-full border border-border p-1.5 pl-4 ${panelOpen ? "bg-card/70" : "bg-card shadow-xl"}`}
         >
-          {slash !== null ? (
-            <ChatRecipeMenu
-              recipes={chatRecipes}
-              query={slash}
-              onPick={(recipe) => setInput(recipe.prompt)}
-              onCreate={() => setRecipeOpen(true)}
-              onBrowse={() => setRecipeOpen(true)}
-              onDelete={(id) => {
-                if (window.confirm(t("chat.deleteRecipeConfirm"))) {
-                  void api.deleteChatRecipe(id).then(() => reloadChatRecipes())
-                }
-              }}
-            />
-          ) : null}
           <AttachButton
             onFiles={async (files) => {
               const read = await readTextFiles(files)
@@ -647,21 +725,6 @@ export function AskDock({
           )}
         </form>
       </div>
-      <RecipeDialog
-        open={recipeOpen}
-        onOpenChange={setRecipeOpen}
-        onSave={async (recipe) => {
-          await api.saveChatRecipe({
-            ...recipe,
-            id: "",
-            scopeMode: meetingId ? "single" : "multiple",
-            createdAt: "",
-          })
-          reloadChatRecipes()
-          setInput("")
-          toast.success(t("chat.newRecipe"))
-        }}
-      />
     </div>
   )
 }

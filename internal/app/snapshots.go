@@ -237,6 +237,23 @@ func (s *AppState) RestoreMeetingImageCmd(id string) error {
 	return nil
 }
 
+// SetCaptureScreensCmd toggles automatic shared-screen snapshots and
+// starts or stops the capture loop for the running recording.
+func (s *AppState) SetCaptureScreensCmd(on bool) {
+	s.mutSettings(func(st *Settings) { st.CaptureSharedScreens = on })
+	s.emit("settings:changed", masked(s.currentSettings()))
+	if on {
+		s.recorderMu.Lock()
+		id := s.activeID
+		s.recorderMu.Unlock()
+		if id != nil && *id != "" {
+			s.startSnapshotCapture(*id)
+		}
+	} else {
+		s.stopSnapshotCapture()
+	}
+}
+
 // DeleteMeetingImageForeverCmd permanently removes one snapshot and its file.
 func (s *AppState) DeleteMeetingImageForeverCmd(id string) error {
 	var file string

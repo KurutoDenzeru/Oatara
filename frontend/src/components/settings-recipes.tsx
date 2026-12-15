@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 import { Group } from "@/components/settings-group"
-import { RecipeDialog } from "@/components/recipe-dialog"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -25,7 +24,6 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { useQuery } from "@/hooks/use-query"
 import { api } from "@/lib/api"
 import { favoriteFirst } from "@/lib/suggest-recipe"
 import type { Recipe, Settings } from "@/lib/types"
@@ -82,11 +80,6 @@ export function SettingsRecipesTab({
     builtin: false,
   })
   const [recipeBusy, setRecipeBusy] = useState(false)
-  const [chatRecipeOpen, setChatRecipeOpen] = useState(false)
-  const [chatRecipeView, setChatRecipeView] = useState<"edit" | "browse">(
-    "edit"
-  )
-  const chatRecipesQuery = useQuery(api.listChatRecipes, [])
   const builtinRecipes = recipes.filter((entry) => entry.builtin)
 
   const saveRecipe = useCallback(async () => {
@@ -328,83 +321,6 @@ export function SettingsRecipesTab({
             </div>
           ) : null}
         </Group>
-        <Group
-          title={t("settings.chatRecipes")}
-          description={t("settings.chatRecipesHint")}
-          action={
-            <span className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setChatRecipeView("browse")
-                  setChatRecipeOpen(true)
-                }}
-              >
-                {t("chat.recipeBrowse")}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  setChatRecipeView("edit")
-                  setChatRecipeOpen(true)
-                }}
-              >
-                <Plus className="size-3.5" strokeWidth={1.75} />
-                {t("settings.recipeAdd")}
-              </Button>
-            </span>
-          }
-        >
-          {(chatRecipesQuery.data ?? []).length === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              {t("settings.chatRecipeEmpty")}
-            </p>
-          ) : (
-            <ScrollArea className="max-h-[560px] w-full pr-3 [&_[data-slot=scroll-area-viewport]]:max-h-[560px]">
-              <ul className="divide-y divide-border/60">
-                {(chatRecipesQuery.data ?? []).map((recipe) => (
-                  <li key={recipe.id} className="flex items-start gap-3 py-3">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium">
-                        {recipe.name}
-                      </p>
-                      <p className="line-clamp-2 text-xs text-muted-foreground">
-                        {recipe.prompt}
-                      </p>
-                    </div>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t("settings.recipeDelete")}
-                      onClick={() =>
-                        void api
-                          .deleteChatRecipe(recipe.id)
-                          .then(() => chatRecipesQuery.reload())
-                          .catch(() => {})
-                      }
-                    >
-                      <Trash2 className="size-3.5" strokeWidth={1.75} />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </ScrollArea>
-          )}
-        </Group>
-        <RecipeDialog
-          key={`${chatRecipeOpen}-${chatRecipeView}`}
-          open={chatRecipeOpen}
-          onOpenChange={setChatRecipeOpen}
-          initialView={chatRecipeView}
-          onSave={(recipe) =>
-            api
-              .saveChatRecipe({ id: "", createdAt: "", ...recipe })
-              .then((all) => chatRecipesQuery.setData(all))
-              .catch(() => {})
-          }
-        />
       </div>
       <Dialog open={recipeOpen} onOpenChange={setRecipeOpen}>
         <DialogContent className="sm:max-w-md">

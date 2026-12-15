@@ -24,7 +24,7 @@ func TestSplitSegmentsAtTurns(t *testing.T) {
 	if out[0].Index != 0 || out[1].Index != 1 {
 		t.Fatalf("indexes not sequential: %+v", out)
 	}
-	labeled := AssignSpeakerLabels(out, mic, nil)
+	labeled := AssignSpeakerLabels(out, mic, nil, nil)
 	if labeled[0].Speaker == labeled[1].Speaker {
 		t.Fatalf("pieces share a label: %+v", labeled)
 	}
@@ -91,5 +91,33 @@ func TestBestSourceSlice(t *testing.T) {
 	}
 	if sliceEnergy(slice) < 0.4 {
 		t.Fatalf("slice energy = %v, want the loud system slice", sliceEnergy(slice))
+	}
+}
+
+func TestApplyJargonPairs(t *testing.T) {
+	got := ApplyJargon("Tekto launches Blokk today", []string{"tekto=Tekto", "blokk=Blokk", "SoloTerm"})
+	want := "Tekto launches Blokk today"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	got = ApplyJargon("we ship blokk next", []string{"blokk=Blokk"})
+	if got != "we ship Blokk next" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestCustomIntroducedName(t *testing.T) {
+	segments := []TranscriptSegment{
+		{Speaker: "Speaker 1", Text: "legal here, sarah from legal joins"},
+		{Speaker: "Speaker 1", Text: "next point stands"},
+		{Speaker: "Speaker 2", Text: "I'm Alex"},
+	}
+	custom := []Introduction{{Phrase: "sarah from legal", Name: "Sarah Chen"}}
+	ApplyIntroducedNames(segments, custom)
+	if segments[0].Speaker != "Sarah Chen" || segments[1].Speaker != "Sarah Chen" {
+		t.Fatalf("custom name not applied: %+v", segments)
+	}
+	if segments[2].Speaker != "Alex" {
+		t.Fatalf("spoken intro lost: %+v", segments[2])
 	}
 }

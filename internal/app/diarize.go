@@ -305,7 +305,7 @@ func turnBoundaries(segment TranscriptSegment, turns []SpeakerTurn) []Transcript
 // AssignSpeakerLabels relabels transcript segments from diarization turns.
 // Label order follows first appearance; the source label stays when a
 // source has no turns. Introduced names then replace cluster labels.
-func AssignSpeakerLabels(segments []TranscriptSegment, mic, system []SpeakerTurn) []TranscriptSegment {
+func AssignSpeakerLabels(segments []TranscriptSegment, mic, system []SpeakerTurn, custom []Introduction) []TranscriptSegment {
 	names := map[clusterKey]string{}
 	next := 1
 	for i := range segments {
@@ -330,7 +330,7 @@ func AssignSpeakerLabels(segments []TranscriptSegment, mic, system []SpeakerTurn
 		}
 		segments[i].Speaker = label
 	}
-	ApplyIntroducedNames(segments)
+	ApplyIntroducedNames(segments, custom)
 	return segments
 }
 
@@ -388,15 +388,18 @@ func isCapitalized(word string) bool {
 	return false
 }
 
-// ApplyIntroducedNames maps cluster labels to introduced names. First
+// ApplyIntroducedNames maps cluster labels to introduced names. Custom
+// phrases from settings win; spoken introductions fill the rest. First
 // mention wins.
-func ApplyIntroducedNames(segments []TranscriptSegment) {
+func ApplyIntroducedNames(segments []TranscriptSegment, custom []Introduction) {
 	names := map[string]string{}
 	for _, segment := range segments {
 		if _, done := names[segment.Speaker]; done {
 			continue
 		}
-		if name := IntroducedName(segment.Text); name != "" {
+		if name := customIntroducedName(segment.Text, custom); name != "" {
+			names[segment.Speaker] = name
+		} else if name := IntroducedName(segment.Text); name != "" {
 			names[segment.Speaker] = name
 		}
 	}
@@ -408,4 +411,16 @@ func ApplyIntroducedNames(segments []TranscriptSegment) {
 			segments[i].Speaker = name
 		}
 	}
+}
+
+func customIntroducedName(text string, custom []Introduction) string {
+	lower := strings.ToLower(text)
+	for _, intro := range custom {
+		phrase := strings.ToLower(strings.TrimSpace(intro.Phrase))
+		name := strings.TrimSpace(intro.Name)
+		if phrase != "" && name != "" && strings.Contains(lower, phrase) {
+			return name
+		}
+	}
+	return ""
 }

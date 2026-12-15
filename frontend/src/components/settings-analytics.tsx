@@ -1,9 +1,25 @@
 import { useEffect, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
-import { Copy, Download, Share2 } from "lucide-react"
+import {
+  CalendarDays,
+  Clock3,
+  Copy,
+  Download,
+  Flame,
+  Gauge,
+  ListChecks,
+  Scale,
+  Share2,
+  ShieldCheck,
+  Timer,
+  Type,
+  Video,
+  type LucideIcon,
+} from "lucide-react"
 import { toast } from "sonner"
 import { useTranslation } from "react-i18next"
 
+import { OataraMark } from "@/components/oatara-mark"
 import { MeetingAppMark } from "@/components/brand-icon"
 import { Group } from "@/components/settings-group"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -178,47 +194,75 @@ export function AnalyticsTab() {
 
   return (
     <div className="flex w-full flex-col gap-4">
-      <Group
-        title={t("settings.tabAnalytics")}
-        description={t("settings.analyticsHint")}
-        action={
-          <div className="flex items-center rounded-full border border-border/70 p-0.5">
-            {PERIODS.map((days) => (
-              <button
-                key={days}
-                type="button"
-                aria-pressed={period === days}
-                onClick={() => setPeriod(days)}
-                className={cn(
-                  "rounded-full px-2.5 py-1 font-mono text-2xs tabular-nums transition-colors",
-                  period === days
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {days}d
-              </button>
-            ))}
+      <div className="relative overflow-hidden rounded-3xl border border-border/70 bg-primary/[0.07] px-5 py-6 sm:px-7">
+        <OataraMark className="pointer-events-none absolute -right-8 -bottom-10 size-44 rotate-12 text-primary/15" />
+        <div className="relative">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex -rotate-2 items-center gap-1.5 rounded-full bg-[#eec25a] px-2.5 py-1 text-2xs font-bold tracking-[0.14em] text-[#241a05] uppercase">
+              <ShieldCheck className="size-3.5" strokeWidth={2} />
+              {t("settings.analyticsBadge")}
+            </span>
+            <span className="font-mono text-2xs tracking-[0.2em] text-muted-foreground uppercase">
+              {periodLabel}
+            </span>
+            <span className="flex-1" />
+            <div className="flex items-center rounded-full border border-border/70 bg-background/60 p-0.5">
+              {PERIODS.map((days) => (
+                <button
+                  key={days}
+                  type="button"
+                  aria-pressed={period === days}
+                  onClick={() => setPeriod(days)}
+                  className={cn(
+                    "rounded-full px-2.5 py-1 font-mono text-2xs tabular-nums transition-colors",
+                    period === days
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {days}d
+                </button>
+              ))}
+            </div>
           </div>
-        }
-      >
-        <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-border/70 bg-card/50 lg:grid-cols-4">
+          <h2 className="mt-4 font-serif text-4xl leading-[1.05] sm:text-5xl">
+            {t("settings.analyticsHeroTitle")}
+          </h2>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {t("settings.analyticsHeroSub")}
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {t("settings.analyticsHint")}
+          </p>
+        </div>
+      </div>
+
+      <div>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard
+            icon={Video}
+            tilt="-rotate-1"
             label={t("settings.analyticsMeetings")}
             value={number(derived.periodCount)}
             caption={periodLabel}
           />
           <StatCard
+            icon={Clock3}
+            tilt="rotate-1"
             label={t("settings.analyticsRecorded")}
             value={formatLongDuration(derived.periodMs)}
             caption={periodLabel}
           />
           <StatCard
+            icon={Type}
+            tilt="rotate-[0.5deg]"
             label={t("settings.analyticsWords")}
             value={number(totals?.words ?? 0)}
             caption={t("settings.analyticsAllTime")}
           />
           <StatCard
+            icon={ListChecks}
+            tilt="-rotate-[0.5deg]"
             label={t("settings.analyticsActions")}
             value={number(totals?.actions ?? 0)}
             caption={`${number(totals?.decisions ?? 0)} ${t("settings.analyticsDecisions")}`}
@@ -244,17 +288,19 @@ export function AnalyticsTab() {
             </span>
           </span>
         </div>
-      </Group>
+      </div>
 
       <Group title={t("settings.analyticsShareTitle")}>
         <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
           <HighlightStat
+            icon={CalendarDays}
             label={t("settings.analyticsWeekdays")}
             value={busiestWeekday ?? "—"}
             caption={periodLabel}
           />
           <HighlightStat
             label={t("settings.analyticsPlatforms")}
+            icon={Video}
             value={derived.platforms[0]?.app ?? "—"}
             caption={
               derived.platforms[0]
@@ -264,22 +310,26 @@ export function AnalyticsTab() {
           />
           <HighlightStat
             label={t("settings.analyticsLongest")}
+            icon={Timer}
             value={formatLongDuration(derived.longestMs)}
             caption={derived.longestMeeting?.title ?? periodLabel}
           />
           <HighlightStat
             label={t("settings.analyticsStreak")}
             value={String(derived.streakWeeks)}
+            icon={Flame}
             caption={t("settings.analyticsAllTime")}
           />
           <HighlightStat
             label={t("settings.analyticsAverage")}
             value={formatLongDuration(derived.averageMs)}
+            icon={Gauge}
             caption={periodLabel}
           />
           <HighlightStat
             label={t("settings.analyticsDecisions")}
             value={number(totals?.decisions ?? 0)}
+            icon={Scale}
             caption={t("settings.analyticsAllTime")}
           />
         </div>
@@ -380,13 +430,15 @@ export function AnalyticsTab() {
       <Dialog open={shareOpen} onOpenChange={setShareOpen}>
         <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader className="text-left">
-            <DialogTitle>{t("settings.analyticsShareTitle")}</DialogTitle>
+            <DialogTitle className="font-serif text-3xl">
+              {t("settings.analyticsShareTitle")}
+            </DialogTitle>
             <DialogDescription>{periodLabel}</DialogDescription>
           </DialogHeader>
           <img
             src={previewUrl}
             alt={t("settings.analyticsShareTitle")}
-            className="w-full rounded-2xl border border-border/70"
+            className="w-full -rotate-[0.5deg] rounded-3xl border-2 border-border shadow-xl"
           />
           <DialogFooter className="gap-2 sm:justify-end">
             <Tooltip>
@@ -425,8 +477,7 @@ export function AnalyticsTab() {
               <TooltipTrigger asChild>
                 <Button
                   size="icon"
-                  className="rounded-full"
-                  aria-label={t("share.action")}
+                  className="rounded-full bg-[#eec25a] text-[#241a05] hover:bg-[#eec25a]/85"
                   onClick={() => void shareVia()}
                 >
                   <Share2 className="size-4" strokeWidth={1.75} />
@@ -442,44 +493,63 @@ export function AnalyticsTab() {
 }
 
 function StatCard({
+  icon: Icon,
+  tilt,
   label,
   value,
   caption,
 }: {
+  icon: LucideIcon
+  tilt: string
   label: string
   value: string
   caption: string
 }) {
   return (
-    <div className="border-border/70 px-4 py-3.5 odd:border-r lg:border-r lg:last:border-r-0 max-lg:[&:nth-child(-n+2)]:border-b">
-      <p className="text-2xs font-medium tracking-[0.14em] text-muted-foreground uppercase">
-        {label}
-      </p>
-      <p className="mt-1.5 truncate font-serif text-3xl leading-none tabular-nums">
+    <div
+      className={cn(
+        "rounded-2xl border-2 border-border/70 bg-card px-4 py-4 shadow-[3px_3px_0_0_var(--border)]",
+        tilt
+      )}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-2xs font-medium tracking-[0.14em] text-muted-foreground uppercase">
+          {label}
+        </p>
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#eec25a]/20 text-[#8a6d1f] dark:text-[#eec25a]">
+          <Icon className="size-4" strokeWidth={1.75} />
+        </span>
+      </div>
+      <p className="mt-2 truncate font-serif text-4xl leading-none tabular-nums sm:text-5xl">
         {value}
       </p>
-      <p className="mt-1.5 text-2xs text-muted-foreground">{caption}</p>
+      <p className="mt-2 text-2xs text-muted-foreground">{caption}</p>
     </div>
   )
 }
 
 function HighlightStat({
+  icon: Icon,
   label,
   value,
   caption,
 }: {
+  icon: LucideIcon
   label: string
   value: string
   caption: string
 }) {
   return (
-    <div className="border-t-2 border-primary/60 pt-3">
-      <p className="text-2xs font-medium tracking-[0.14em] text-muted-foreground uppercase">
-        {label}
-      </p>
-      <p className="mt-1.5 truncate font-serif text-2xl leading-tight">
-        {value}
-      </p>
+    <div className="rounded-2xl border border-border/70 bg-card/60 px-4 py-3.5">
+      <div className="flex items-center gap-2">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+          <Icon className="size-3.5" strokeWidth={1.75} />
+        </span>
+        <p className="text-2xs font-medium tracking-[0.14em] text-muted-foreground uppercase">
+          {label}
+        </p>
+      </div>
+      <p className="mt-2 truncate font-serif text-2xl leading-tight">{value}</p>
       <p className="mt-1 truncate text-xs text-muted-foreground">{caption}</p>
     </div>
   )
@@ -506,7 +576,12 @@ function BarChart({
               {bar.value > 0 ? bar.value : ""}
             </span>
             <div
-              className="w-full rounded-t-md bg-primary/85 transition-all hover:bg-primary"
+              className={cn(
+                "w-full rounded-t-md transition-all",
+                bar.value === max && bar.value > 0
+                  ? "bg-[#eec25a] hover:bg-[#eec25a]/85"
+                  : "bg-primary/85 hover:bg-primary"
+              )}
               style={{
                 height: `${Math.max(3, (bar.value / max) * 100)}%`,
                 minHeight: "3px",
@@ -678,7 +753,7 @@ function buildShareSvg(stats: {
       .join("")
     return (
       `<line x1="${x - 32}" y1="432" x2="${x + 32}" y2="432" stroke="#eec25a" stroke-width="3"/>` +
-      `<text x="${x}" y="498" text-anchor="middle" fill="#f5efe0" font-family="Georgia, 'Times New Roman', serif" font-size="68">${escapeXml(value)}</text>` +
+      `<text x="${x}" y="505" text-anchor="middle" fill="#f5efe0" font-family="Georgia, 'Times New Roman', serif" font-size="84">${escapeXml(value)}</text>` +
       labelSvg
     )
   }
@@ -696,6 +771,10 @@ function buildShareSvg(stats: {
     stat(480, stats.recorded, stats.labels.recorded) +
     stat(750, stats.words, stats.labels.words) +
     stat(1020, stats.actions, stats.labels.actions) +
+    `<g transform="translate(1115 96) rotate(8)"><rect x="-108" y="-23" width="216" height="46" rx="8" fill="#eec25a"/><text y="9" text-anchor="middle" fill="#241a05" font-family="-apple-system, 'Helvetica Neue', sans-serif" font-size="24" font-weight="700" letter-spacing="4">CRUNCHED</text></g>` +
+    `<circle cx="1050" cy="300" r="190" fill="none" stroke="#eec25a" stroke-opacity="0.16" stroke-width="2"/>` +
+    `<circle cx="1050" cy="300" r="120" fill="none" stroke="#eec25a" stroke-opacity="0.12" stroke-width="2"/>` +
+    `<text x="600" y="588" text-anchor="middle" fill="#a9bfa8" font-family="-apple-system, 'Helvetica Neue', sans-serif" font-size="20" letter-spacing="6">OATARA · PRIVATE, ON-DEVICE</text>` +
     `</svg>`
   )
 }

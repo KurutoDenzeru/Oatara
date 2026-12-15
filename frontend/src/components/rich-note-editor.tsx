@@ -16,6 +16,8 @@ import { useTranslation } from "react-i18next"
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import {
   Tooltip,
   TooltipContent,
@@ -40,6 +42,7 @@ export function RichNoteEditor({
   className,
   slashTemplates,
   onSlashTemplate,
+  showToolbar = true,
 }: {
   value: string
   onChange: (markdown: string) => void
@@ -48,6 +51,7 @@ export function RichNoteEditor({
   className?: string
   slashTemplates?: { id: string; name: string }[]
   onSlashTemplate?: (recipeId: string) => void
+  showToolbar?: boolean
 }) {
   const { t } = useTranslation()
   const editor = useRef<HTMLDivElement | null>(null)
@@ -57,7 +61,41 @@ export function RichNoteEditor({
   const [slash, setSlash] = useState<{ query: string; index: number } | null>(
     null
   )
+  const [previewSrc, setPreviewSrc] = useState<string | null>(null)
+  const [linkHover, setLinkHover] = useState<{
+    href: string
+    x: number
+    y: number
+  } | null>(null)
+  const [linkMeta, setLinkMeta] = useState<{
+    href: string
+    title: string
+    description: string
+    image: string
+    favicon: string
+  } | null>(null)
+  const linkFetchRef = useRef("")
+  const [linkPinned, setLinkPinned] = useState(false)
 
+  useEffect(() => {
+    const href = linkHover?.href ?? ""
+    if (!href || linkFetchRef.current === href) {
+      return
+    }
+    linkFetchRef.current = href
+    let alive = true
+    api
+      .linkPreview(href)
+      .then((meta) => {
+        if (alive) {
+          setLinkMeta({ href, ...meta })
+        }
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [linkHover?.href])
   const refreshMarks = useCallback(() => {
     const node = window.getSelection()?.anchorNode
     const element = node instanceof Element ? node : node?.parentElement
@@ -151,11 +189,39 @@ export function RichNoteEditor({
   )
 
   const link = useCallback(() => {
-    const href = window.prompt(t("notes.linkPrompt"), "https://")
-    if (href) {
-      run("createLink", href)
+    const selection = window.getSelection()?.toString() ?? ""
+    const isBareUrl = /^https?:\/\/[^\s<>"']+$/i.test(selection.trim())
+    if (isBareUrl) {
+      run(
+        "insertHTML",
+        `<a href="${escapeHtml(selection.trim())}">${escapeHtml(selection)}</a>`
+      )
+      return
     }
+    const href = window.prompt(t("notes.linkPrompt"), "https://")?.trim()
+    if (!href) {
+      return
+    }
+    if (selection) {
+      run("createLink", href)
+      return
+    }
+    run("insertHTML", `<a href="${escapeHtml(href)}">${escapeHtml(href)}</a>`)
   }, [run, t])
+
+  const toggleHeading = useCallback(() => {
+    const node = window.getSelection()?.anchorNode
+    let element: HTMLElement | null =
+      node instanceof HTMLElement ? node : (node?.parentElement ?? null)
+    while (element && element !== editor.current) {
+      if (/^H[1-6]$/.test(element.tagName)) {
+        run("formatBlock", "p")
+        return
+      }
+      element = element.parentElement
+    }
+    run("formatBlock", "h2")
+  }, [run])
 
   const slashItems = [
     { id: "heading", label: t("notes.heading") },
@@ -277,99 +343,126 @@ export function RichNoteEditor({
   )
 
   const handleInput = useCallback(() => {
+    editor.current
+      ?.querySelectorAll("img.oatara-selected-image")
+      .forEach((img) => img.classList.remove("oatara-selected-image"))
     emit()
     detectSlash()
   }, [detectSlash, emit])
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <TooltipProvider delayDuration={300}>
-        <div
-          role="toolbar"
-          aria-label={t("notes.formatting")}
-          className="flex flex-wrap items-center gap-0.5 border-b border-border/60 px-2 py-1.5"
-        >
-          <ToggleGroup
-            type="multiple"
-            value={marks}
-            onValueChange={changeMarks}
-            size="sm"
-            variant="default"
-            spacing={0}
+      {showToolbar ? (
+        <TooltipProvider delayDuration={300}>
+          <div
+            role="toolbar"
             aria-label={t("notes.formatting")}
+            className="flex flex-wrap items-center gap-0.5 border-b border-border/60 px-2 py-1.5"
           >
-            <ToolToggle value="bold" label={t("notes.bold")}>
-              <Bold className="size-3.5" />
-            </ToolToggle>
-            <ToolToggle value="italic" label={t("notes.italic")}>
-              <Italic className="size-3.5" />
-            </ToolToggle>
-            <ToolToggle value="strike" label={t("notes.strike")}>
-              <Strikethrough className="size-3.5" />
-            </ToolToggle>
-            <ToolToggle value="code" label={t("notes.code")}>
-              <Code2 className="size-3.5" />
-            </ToolToggle>
-          </ToggleGroup>
-          <span aria-hidden className="mx-1 h-4 w-px bg-border" />
-          <Tool
-            label={t("notes.heading")}
-            onRun={() => run("formatBlock", "h2")}
-          >
-            <Heading2 className="size-3.5" />
-          </Tool>
-          <Tool
-            label={t("notes.bullets")}
-            onRun={() => run("insertUnorderedList")}
-          >
-            <List className="size-3.5" />
-          </Tool>
-          <Tool
-            label={t("notes.numbers")}
-            onRun={() => run("insertOrderedList")}
-          >
-            <ListOrdered className="size-3.5" />
-          </Tool>
-          <Tool
-            label={t("notes.quote")}
-            onRun={() => run("formatBlock", "blockquote")}
-          >
-            <Quote className="size-3.5" />
-          </Tool>
-          <Tool label={t("notes.link")} onRun={link}>
-            <Link2 className="size-3.5" />
-          </Tool>
-          <Tool
-            label={t("notes.tasks")}
-            onRun={() =>
-              run("insertHTML", `<ul><li><input type="checkbox"> </li></ul>`)
-            }
-          >
-            <ListChecks className="size-3.5" />
-          </Tool>
-          <Tool
-            label={t("notes.image")}
-            onRun={() => fileInput.current?.click()}
-          >
-            <ImagePlus className="size-3.5" />
-          </Tool>
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp"
-            multiple
-            className="hidden"
-            aria-hidden="true"
-            tabIndex={-1}
-            onChange={(event) => {
-              insertFiles(event.target.files)
-              event.target.value = ""
-            }}
-          />
-        </div>
-      </TooltipProvider>
+            <ToggleGroup
+              type="multiple"
+              value={marks}
+              onValueChange={changeMarks}
+              size="sm"
+              variant="default"
+              spacing={0}
+              aria-label={t("notes.formatting")}
+            >
+              <ToolToggle value="bold" label={t("notes.bold")}>
+                <Bold className="size-3.5" />
+              </ToolToggle>
+              <ToolToggle value="italic" label={t("notes.italic")}>
+                <Italic className="size-3.5" />
+              </ToolToggle>
+              <ToolToggle value="strike" label={t("notes.strike")}>
+                <Strikethrough className="size-3.5" />
+              </ToolToggle>
+              <ToolToggle value="code" label={t("notes.code")}>
+                <Code2 className="size-3.5" />
+              </ToolToggle>
+            </ToggleGroup>
+            <span aria-hidden className="mx-1 h-4 w-px bg-border" />
+            <Tool label={t("notes.heading")} onRun={toggleHeading}>
+              <Heading2 className="size-3.5" />
+            </Tool>
+            <Tool
+              label={t("notes.bullets")}
+              onRun={() => run("insertUnorderedList")}
+            >
+              <List className="size-3.5" />
+            </Tool>
+            <Tool
+              label={t("notes.numbers")}
+              onRun={() => run("insertOrderedList")}
+            >
+              <ListOrdered className="size-3.5" />
+            </Tool>
+            <Tool
+              label={t("notes.quote")}
+              onRun={() => run("formatBlock", "blockquote")}
+            >
+              <Quote className="size-3.5" />
+            </Tool>
+            <Tool label={t("notes.link")} onRun={link}>
+              <Link2 className="size-3.5" />
+            </Tool>
+            <Tool
+              label={t("notes.tasks")}
+              onRun={() =>
+                run("insertHTML", `<ul><li><input type="checkbox"> </li></ul>`)
+              }
+            >
+              <ListChecks className="size-3.5" />
+            </Tool>
+            <Tool
+              label={t("notes.image")}
+              onRun={() => fileInput.current?.click()}
+            >
+              <ImagePlus className="size-3.5" />
+            </Tool>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/png,image/jpeg,image/gif,image/webp"
+              multiple
+              className="hidden"
+              aria-hidden="true"
+              tabIndex={-1}
+              onChange={(event) => {
+                insertFiles(event.target.files)
+                event.target.value = ""
+              }}
+            />
+          </div>
+        </TooltipProvider>
+      ) : null}
 
       <div
+        onMouseOver={(event) => {
+          const anchor = (event.target as HTMLElement).closest("a[href]")
+          if (anchor) {
+            const rect = anchor.getBoundingClientRect()
+            setLinkHover({
+              href: anchor.getAttribute("href") ?? "",
+              x: rect.left + rect.width / 2,
+              y: rect.bottom,
+            })
+          }
+        }}
+        onMouseMove={(event) => {
+          if (!linkHover || linkPinned) {
+            return
+          }
+          const anchor = (event.target as HTMLElement).closest("a[href]")
+          if (!anchor) {
+            setLinkHover(null)
+          }
+        }}
+        onMouseLeave={() => {
+          if (!linkPinned) {
+            setLinkHover(null)
+          }
+        }}
         ref={editor}
         role="textbox"
         aria-multiline="true"
@@ -385,6 +478,28 @@ export function RichNoteEditor({
             insertFiles(event.clipboardData.files)
           }
         }}
+        onClick={(event) => {
+          const target = event.target as HTMLElement
+          const editorNode = editor.current
+          if (!editorNode) {
+            return
+          }
+          const wasSelected =
+            target.tagName === "IMG" &&
+            target.classList.contains("oatara-selected-image")
+          editorNode
+            .querySelectorAll("img.oatara-selected-image")
+            .forEach((img) => img.classList.remove("oatara-selected-image"))
+          if (target.tagName === "IMG" && !wasSelected) {
+            target.classList.add("oatara-selected-image")
+          }
+        }}
+        onDoubleClick={(event) => {
+          const target = event.target as HTMLElement
+          if (target.tagName === "IMG") {
+            setPreviewSrc(target.getAttribute("src"))
+          }
+        }}
         onDrop={(event) => {
           if (event.dataTransfer.files.length > 0) {
             event.preventDefault()
@@ -397,6 +512,26 @@ export function RichNoteEditor({
           onBlur?.()
         }}
         onKeyDown={(event) => {
+          if (
+            event.key === "Enter" &&
+            !event.shiftKey &&
+            !event.altKey &&
+            !event.metaKey &&
+            !event.ctrlKey
+          ) {
+            const node = window.getSelection()?.anchorNode
+            let element: HTMLElement | null =
+              node instanceof HTMLElement ? node : (node?.parentElement ?? null)
+            while (element && element !== editor.current) {
+              if (/^H[1-6]$/.test(element.tagName) && !slash) {
+                event.preventDefault()
+                run("formatBlock", "p")
+                run("insertParagraph")
+                return
+              }
+              element = element.parentElement
+            }
+          }
           if (slash && filteredSlash.length > 0) {
             if (event.key === "ArrowDown") {
               event.preventDefault()
@@ -473,8 +608,89 @@ export function RichNoteEditor({
           ))}
         </div>
       ) : null}
+      {linkHover ? (
+        <Popover open>
+          <PopoverAnchor asChild>
+            <span
+              aria-hidden
+              className="pointer-events-none fixed z-40"
+              style={{ left: linkHover.x, top: linkHover.y }}
+            />
+          </PopoverAnchor>
+          <PopoverContent
+            side="bottom"
+            align="center"
+            className="w-72 p-3"
+            onPointerEnter={() => setLinkPinned(true)}
+            onPointerLeave={() => {
+              setLinkPinned(false)
+              setLinkHover(null)
+            }}
+          >
+            {linkMeta?.image ? (
+              <img
+                src={linkMeta.image}
+                alt=""
+                className="mb-2 h-28 w-full rounded-lg object-cover"
+              />
+            ) : null}
+            <div className="flex items-center gap-2">
+              {linkMeta?.favicon ? (
+                <img
+                  src={linkMeta.favicon}
+                  alt=""
+                  className="size-4 shrink-0 rounded-sm"
+                  onError={(event) => {
+                    event.currentTarget.remove()
+                  }}
+                />
+              ) : null}
+              <p className="truncate text-xs font-medium">
+                {linkMeta?.title || linkHost(linkHover.href)}
+              </p>
+            </div>
+            <p className="mt-1 truncate text-xs text-muted-foreground">
+              {linkHost(linkHover.href)}
+            </p>
+            {linkMeta?.description ? (
+              <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-muted-foreground">
+                {linkMeta.description}
+              </p>
+            ) : null}
+          </PopoverContent>
+        </Popover>
+      ) : null}
+      <Dialog
+        open={previewSrc !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPreviewSrc(null)
+          }
+        }}
+      >
+        <DialogContent className="max-h-[90vh] max-w-5xl overflow-hidden p-2">
+          <DialogTitle className="sr-only">
+            {t("notes.imagePreview")}
+          </DialogTitle>
+          {previewSrc ? (
+            <img
+              src={previewSrc}
+              alt=""
+              className="max-h-[85vh] w-full rounded-lg object-contain"
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   )
+}
+
+function linkHost(href: string): string {
+  try {
+    return new URL(href).host
+  } catch {
+    return href
+  }
 }
 
 function escapeHtml(value: string): string {

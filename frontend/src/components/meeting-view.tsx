@@ -9,11 +9,11 @@ import {
 import { createPortal } from "react-dom"
 import {
   ArrowLeft,
+  ArrowUp,
   Check,
   ChevronDown,
   Download,
   FileText,
-  Mail,
   Loader2,
   Languages,
   MoreHorizontal,
@@ -68,7 +68,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
-import { Skeleton } from "@/components/ui/skeleton"
 import { Combobox } from "@/components/ui/combobox"
 import {
   DropdownMenu,
@@ -89,7 +88,6 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
 import { Progress } from "@/components/ui/progress"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/components/ui/trace"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -195,7 +193,7 @@ export function MeetingView({
   }, [searchOpen])
   const [language, setLanguage] = useState<string | null>(null)
   const [pending, setPending] = useState<
-    "transcribe" | "summarize" | "enhance" | "export" | null
+    "transcribe" | "summarize" | "export" | null
   >(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [exported, setExported] = useState<string | null>(null)
@@ -204,23 +202,6 @@ export function MeetingView({
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [speakersOpen, setSpeakersOpen] = useState(false)
   const [diarizeBusy, setDiarizeBusy] = useState(false)
-  const [emailOpen, setEmailOpen] = useState(false)
-  const [emailText, setEmailText] = useState("")
-  const [emailBusy, setEmailBusy] = useState(false)
-  const openEmailDraft = useCallback(async () => {
-    setEmailOpen(true)
-    setEmailBusy(true)
-    try {
-      setEmailText(await api.draftEmail(meetingId))
-    } catch (error) {
-      setEmailOpen(false)
-      toast.error(t("meeting.draftEmailFailed"), {
-        description: String(error),
-      })
-    } finally {
-      setEmailBusy(false)
-    }
-  }, [meetingId, t])
   const headerRef = useRef<HTMLElement>(null)
   const [stuck, setStuck] = useState(false)
   const [titlebarEnd, setTitlebarEnd] = useState<HTMLElement | null>(null)
@@ -235,9 +216,6 @@ export function MeetingView({
   const [liveEnhanced, setLiveEnhanced] = useState("")
   const liveEnhancedMeeting = useRef<string | null>(null)
   const [reviseText, setReviseText] = useState("")
-  const [lastRecipeId, setLastRecipeId] = useState<string | undefined>(
-    undefined
-  )
   const [revising, setRevising] = useState(false)
   const [summaryReviseText, setSummaryReviseText] = useState("")
   const [lastEdit, setLastEdit] = useState<{
@@ -687,18 +665,14 @@ export function MeetingView({
 
   const run = useCallback(
     async (
-      kind: "transcribe" | "summarize" | "enhance",
+      kind: "transcribe" | "summarize",
       recipeId?: string,
       family?: Family | null
     ) => {
       setPending(kind)
-      if (recipeId) {
-        setLastRecipeId(recipeId)
-      }
       setActionError(null)
-      if (kind === "enhance") {
-        setVariant("enhanced")
-        liveEnhancedMeeting.current = meetingId
+      if (kind === "summarize") {
+        liveEnhancedMeeting.current = null
         setLiveEnhanced("")
       }
       setProgress(null)
@@ -722,12 +696,13 @@ export function MeetingView({
                 language ?? undefined,
                 family ?? null
               )
-            : kind === "enhance"
-              ? await api.enhanceNotes(meetingId, recipeId)
-              : await api.summarize(meetingId, recipeId)
+            : await api.summarize(meetingId, recipeId)
         setMeetingData(updated)
         processingToast.current = false
-        toast.success(t("meeting.notesWritten"), { id: toastId })
+        toast.success(t("meeting.notesWritten"), {
+          id: toastId,
+          duration: 4000,
+        })
       } catch (error) {
         toast.dismiss(toastId)
         setActionError(String(error))
@@ -952,16 +927,6 @@ export function MeetingView({
         </>
       ) : (
         <div className="mt-4 space-y-3" aria-busy={detailLive}>
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="flex gap-3">
-              <Skeleton className="h-3 w-8 shrink-0" />
-              <div className="flex-1 space-y-1.5">
-                <Skeleton className="h-3 w-20" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-2/3" />
-              </div>
-            </div>
-          ))}
           <p className="text-2xs text-muted-foreground">
             {detailLive
               ? t("meeting.transcriptListening")
@@ -1025,13 +990,6 @@ export function MeetingView({
           </DropdownMenuTrigger>
         </Tip>
         <DropdownMenuContent align="end" className="min-w-52">
-          <DropdownMenuItem
-            disabled={!detail.summary}
-            onSelect={() => void openEmailDraft()}
-          >
-            <Mail className="size-3.5" strokeWidth={1.75} />
-            {t("meeting.draftEmail")}
-          </DropdownMenuItem>
           {detail.segments.length > 0 ? (
             <DropdownMenuItem
               disabled={busy}
@@ -1135,125 +1093,6 @@ export function MeetingView({
             </div>
           </div>
 
-          {detail.status !== "recording" ? (
-            <div className="flex flex-wrap items-center gap-2">
-              {detail.segments.length === 0 ? (
-                <ButtonGroup>
-                  <Button
-                    size="sm"
-                    disabled={busy || pending === "export" || transcribing}
-                    onClick={() => void run("transcribe")}
-                  >
-                    <Wand2 className="size-3.5" strokeWidth={1.75} />
-                    {pending === "transcribe"
-                      ? progress
-                        ? t("meeting.transcribing", {
-                            done: progress.done,
-                            total: progress.total,
-                          })
-                        : t("common.loading")
-                      : t("meeting.transcribe")}
-                  </Button>
-                  <DropdownMenu>
-                    <Tip label={t("meeting.transcribeModel")}>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          size="sm"
-                          className="px-1.5"
-                          disabled={
-                            busy || pending === "export" || transcribing
-                          }
-                          aria-label={t("meeting.transcribeModel")}
-                        >
-                          <ChevronDown className="size-3.5" strokeWidth={2} />
-                        </Button>
-                      </DropdownMenuTrigger>
-                    </Tip>
-                    <DropdownMenuContent align="end" className="min-w-56">
-                      <DropdownMenuItem
-                        disabled={busy || transcribing}
-                        onSelect={() => void run("transcribe")}
-                      >
-                        {t("record.asrAuto")}
-                      </DropdownMenuItem>
-                      {installedFamilies.map((model) => (
-                        <DropdownMenuItem
-                          key={model.family}
-                          disabled={busy || transcribing}
-                          onSelect={() =>
-                            void run("transcribe", undefined, model.family)
-                          }
-                        >
-                          {model.label}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </ButtonGroup>
-              ) : (
-                <ButtonGroup>
-                  <Button
-                    title={
-                      detail.summary ? t("meeting.writeNotesAgain") : undefined
-                    }
-                    size="sm"
-                    variant={detail.summary ? "outline" : "default"}
-                    disabled={busy || pending === "enhance" || summarizing}
-                    onClick={() => void run("summarize")}
-                  >
-                    <Sparkles className="size-3.5" strokeWidth={1.75} />
-                    {pending === "summarize"
-                      ? t("meeting.summarizing")
-                      : t("meeting.writeNotes")}
-                  </Button>
-                  <DropdownMenu>
-                    <Tip label={t("meeting.chooseTemplate")}>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="px-1.5"
-                          disabled={
-                            busy || pending === "enhance" || summarizing
-                          }
-                          aria-label={t("meeting.chooseTemplate")}
-                        >
-                          <ChevronDown className="size-3.5" strokeWidth={2} />
-                        </Button>
-                      </DropdownMenuTrigger>
-                    </Tip>
-                    <DropdownMenuContent align="end" className="min-w-56">
-                      {suggestedRecipe ? (
-                        <>
-                          <DropdownMenuItem
-                            disabled={busy}
-                            onSelect={() =>
-                              void run("summarize", suggestedRecipe.id)
-                            }
-                          >
-                            <Sparkles className="size-3.5" strokeWidth={1.75} />
-                            {t("meeting.suggestedTemplate", {
-                              name: suggestedRecipe.name,
-                            })}
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
-                        </>
-                      ) : null}
-                      {sortedRecipes.map((recipe) => (
-                        <DropdownMenuItem
-                          key={recipe.id}
-                          disabled={busy}
-                          onSelect={() => void run("summarize", recipe.id)}
-                        >
-                          {recipe.name}
-                        </DropdownMenuItem>
-                      ))}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </ButtonGroup>
-              )}
-            </div>
-          ) : null}
           {titlebarEnd
             ? createPortal(titlebarCluster, titlebarEnd)
             : titlebarCluster}
@@ -1333,19 +1172,64 @@ export function MeetingView({
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-1">
-                {detail.enhancedSummary ? (
-                  <Tip label={t("meeting.regenerate")}>
-                    <Button
-                      size="icon-sm"
-                      variant="outline"
-                      className="size-9 rounded-full border-border/60 bg-muted/60"
-                      aria-label={t("meeting.regenerate")}
-                      disabled={pending === "enhance"}
-                      onClick={() => void run("enhance", lastRecipeId)}
-                    >
-                      <RefreshCw className="size-3.5" strokeWidth={1.75} />
-                    </Button>
-                  </Tip>
+                {detail.status !== "recording" && detail.segments.length > 0 ? (
+                  <ButtonGroup>
+                    <Tip label={t("meeting.writeNotes")}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={t("meeting.writeNotes")}
+                        disabled={busy || summarizing}
+                        onClick={() => void run("summarize")}
+                      >
+                        <RefreshCw className="size-3.5" strokeWidth={1.75} />
+                      </Button>
+                    </Tip>
+                    <DropdownMenu>
+                      <Tip label={t("meeting.chooseTemplate")}>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="outline"
+                            size="icon-sm"
+                            disabled={busy || summarizing}
+                            aria-label={t("meeting.chooseTemplate")}
+                          >
+                            <ChevronDown className="size-3.5" strokeWidth={2} />
+                          </Button>
+                        </DropdownMenuTrigger>
+                      </Tip>
+                      <DropdownMenuContent align="end" className="min-w-56">
+                        {suggestedRecipe ? (
+                          <>
+                            <DropdownMenuItem
+                              disabled={busy}
+                              onSelect={() =>
+                                void run("summarize", suggestedRecipe.id)
+                              }
+                            >
+                              <Sparkles
+                                className="size-3.5"
+                                strokeWidth={1.75}
+                              />
+                              {t("meeting.suggestedTemplate", {
+                                name: suggestedRecipe.name,
+                              })}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                          </>
+                        ) : null}
+                        {sortedRecipes.map((recipe) => (
+                          <DropdownMenuItem
+                            key={recipe.id}
+                            disabled={busy}
+                            onSelect={() => void run("summarize", recipe.id)}
+                          >
+                            {recipe.name}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </ButtonGroup>
                 ) : null}
                 <Tabs
                   value={variant}
@@ -1490,6 +1374,61 @@ export function MeetingView({
                     </Button>
                   </Tip>
                 </span>
+              ) : null}
+              {detail.status !== "recording" && detail.segments.length === 0 ? (
+                <ButtonGroup>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy || pending === "export" || transcribing}
+                    onClick={() => void run("transcribe")}
+                  >
+                    <Wand2 className="size-3.5" strokeWidth={1.75} />
+                    {pending === "transcribe"
+                      ? progress
+                        ? t("meeting.transcribing", {
+                            done: progress.done,
+                            total: progress.total,
+                          })
+                        : t("common.loading")
+                      : t("meeting.transcribe")}
+                  </Button>
+                  <DropdownMenu>
+                    <Tip label={t("meeting.transcribeModel")}>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          disabled={
+                            busy || pending === "export" || transcribing
+                          }
+                          aria-label={t("meeting.transcribeModel")}
+                        >
+                          <ChevronDown className="size-3.5" strokeWidth={2} />
+                        </Button>
+                      </DropdownMenuTrigger>
+                    </Tip>
+                    <DropdownMenuContent align="end" className="min-w-56">
+                      <DropdownMenuItem
+                        disabled={busy || transcribing}
+                        onSelect={() => void run("transcribe")}
+                      >
+                        {t("record.asrAuto")}
+                      </DropdownMenuItem>
+                      {installedFamilies.map((model) => (
+                        <DropdownMenuItem
+                          key={model.family}
+                          disabled={busy || transcribing}
+                          onSelect={() =>
+                            void run("transcribe", undefined, model.family)
+                          }
+                        >
+                          {model.label}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </ButtonGroup>
               ) : null}
               {detail.status === "recording" && onStopRecording ? (
                 <div className="group/micpill flex items-center gap-2.5 rounded-full border border-border/70 bg-muted/40 py-1 ps-1.5 pe-1">
@@ -1653,7 +1592,7 @@ export function MeetingView({
                                 onJump={jumpToSegment}
                               />
                               <form
-                                className="mt-4 flex gap-2"
+                                className="mt-4 flex items-center gap-2 rounded-full border border-border bg-card/60 p-1.5 pl-4"
                                 onSubmit={async (event) => {
                                   event.preventDefault()
                                   const instruction = reviseText.trim()
@@ -1664,26 +1603,41 @@ export function MeetingView({
                                   setReviseText("")
                                 }}
                               >
-                                <Input
+                                <Wand2
+                                  className="size-4 shrink-0 text-muted-foreground"
+                                  strokeWidth={1.75}
+                                />
+                                <input
                                   value={reviseText}
                                   onChange={(event) =>
                                     setReviseText(event.target.value)
                                   }
                                   placeholder={t("meeting.revisePlaceholder")}
+                                  aria-label={t("meeting.revisePlaceholder")}
                                   disabled={revising}
+                                  className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50"
                                 />
-                                <Button
-                                  type="submit"
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={revising || !reviseText.trim()}
-                                >
-                                  <Wand2
-                                    className="size-3.5"
-                                    strokeWidth={1.75}
-                                  />
-                                  {t("meeting.reviseButton")}
-                                </Button>
+                                <Tip label={t("meeting.reviseButton")}>
+                                  <Button
+                                    type="submit"
+                                    size="icon-sm"
+                                    className="rounded-full"
+                                    disabled={revising || !reviseText.trim()}
+                                    aria-label={t("meeting.reviseButton")}
+                                  >
+                                    {revising ? (
+                                      <Loader2
+                                        className="size-3.5 animate-spin"
+                                        strokeWidth={2}
+                                      />
+                                    ) : (
+                                      <ArrowUp
+                                        className="size-3.5"
+                                        strokeWidth={2}
+                                      />
+                                    )}
+                                  </Button>
+                                </Tip>
                               </form>
                             </div>
                           ) : detail.summary ? (
@@ -1699,21 +1653,20 @@ export function MeetingView({
                         ) : detail.summary ? (
                           <div onMouseUp={capturePassage("summary")}>
                             {detail.status !== "recording" ? (
-                              <div className="rounded-xl border border-border/70 bg-card/30">
-                                <RichNoteEditor
-                                  value={combinedSummary}
-                                  onChange={saveSummaryEdit}
-                                  onBlur={() => void flushSummaryEdit()}
-                                  placeholder={t("meeting.noSummary")}
-                                  slashTemplates={sortedRecipes}
-                                  onSlashTemplate={(recipeId) => {
-                                    void api
-                                      .setMeetingRecipe(meetingId, recipeId)
-                                      .catch(() => {})
-                                  }}
-                                  className="rich-editor min-h-24 px-4 py-3 text-sm outline-none"
-                                />
-                              </div>
+                              <RichNoteEditor
+                                value={combinedSummary}
+                                onChange={saveSummaryEdit}
+                                onBlur={() => void flushSummaryEdit()}
+                                placeholder={t("meeting.noSummary")}
+                                showToolbar={false}
+                                slashTemplates={sortedRecipes}
+                                onSlashTemplate={(recipeId) => {
+                                  void api
+                                    .setMeetingRecipe(meetingId, recipeId)
+                                    .catch(() => {})
+                                }}
+                                className="rich-editor min-h-24 text-sm outline-none"
+                              />
                             ) : (
                               <StreamedText
                                 key={meetingId}
@@ -1721,7 +1674,7 @@ export function MeetingView({
                               />
                             )}
                             <form
-                              className="mt-4 flex gap-2"
+                              className="mt-4 flex items-center gap-2 rounded-full border border-border bg-card/60 p-1.5 pl-4"
                               onSubmit={async (event) => {
                                 event.preventDefault()
                                 const instruction = summaryReviseText.trim()
@@ -1732,26 +1685,43 @@ export function MeetingView({
                                 setSummaryReviseText("")
                               }}
                             >
-                              <Input
+                              <Wand2
+                                className="size-4 shrink-0 text-muted-foreground"
+                                strokeWidth={1.75}
+                              />
+                              <input
                                 value={summaryReviseText}
                                 onChange={(event) =>
                                   setSummaryReviseText(event.target.value)
                                 }
                                 placeholder={t("meeting.revisePlaceholder")}
+                                aria-label={t("meeting.revisePlaceholder")}
                                 disabled={revising}
+                                className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground disabled:opacity-50"
                               />
-                              <Button
-                                type="submit"
-                                size="sm"
-                                variant="outline"
-                                disabled={revising || !summaryReviseText.trim()}
-                              >
-                                <Wand2
-                                  className="size-3.5"
-                                  strokeWidth={1.75}
-                                />
-                                {t("meeting.reviseButton")}
-                              </Button>
+                              <Tip label={t("meeting.reviseButton")}>
+                                <Button
+                                  type="submit"
+                                  size="icon-sm"
+                                  className="rounded-full"
+                                  disabled={
+                                    revising || !summaryReviseText.trim()
+                                  }
+                                  aria-label={t("meeting.reviseButton")}
+                                >
+                                  {revising ? (
+                                    <Loader2
+                                      className="size-3.5 animate-spin"
+                                      strokeWidth={2}
+                                    />
+                                  ) : (
+                                    <ArrowUp
+                                      className="size-3.5"
+                                      strokeWidth={2}
+                                    />
+                                  )}
+                                </Button>
+                              </Tip>
                             </form>
                           </div>
                         ) : (
@@ -1948,73 +1918,11 @@ export function MeetingView({
         labels={speakerLabels(detail.segments)}
         names={detail.speakers}
         onSave={saveSpeakers}
+        platformNames={detail.platformSpeakers}
         onRemember={async (_label, name) => {
           await api.enrollSpeaker(meetingId, name, true)
         }}
       />
-
-      <Dialog open={emailOpen} onOpenChange={setEmailOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{t("meeting.draftEmailTitle")}</DialogTitle>
-            <DialogDescription>{t("meeting.draftEmail")}</DialogDescription>
-          </DialogHeader>
-          {emailBusy ? (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" strokeWidth={1.75} />
-              {t("common.loading")}
-            </p>
-          ) : (
-            <Textarea
-              value={emailText}
-              onChange={(event) => setEmailText(event.currentTarget.value)}
-              rows={12}
-              aria-label={t("meeting.draftEmailTitle")}
-            />
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEmailOpen(false)}>
-              {t("common.close")}
-            </Button>
-            <Button
-              variant="outline"
-              disabled={emailBusy}
-              onClick={() => void openEmailDraft()}
-            >
-              {t("meeting.draftEmailAgain")}
-            </Button>
-            <Button
-              disabled={emailBusy || !emailText}
-              onClick={() => {
-                const [first, ...rest] = emailText.split("\n")
-                const subject = first.startsWith("Subject:")
-                  ? first.slice("Subject:".length).trim()
-                  : t("meeting.draftEmailTitle")
-                const body = first.startsWith("Subject:")
-                  ? rest.join("\n").replace(/^\s*\n/, "")
-                  : emailText
-                const href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-                window.location.assign(href)
-              }}
-            >
-              {t("settings.draftEmailOpen")}
-            </Button>
-            <Button
-              disabled={emailBusy || !emailText}
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(emailText)
-                  toast.success(t("share.copied"))
-                } catch {
-                  toast.error(t("share.copyFailed"))
-                }
-              }}
-            >
-              {t("share.copyNote")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>
@@ -2077,6 +1985,7 @@ function SpeakersDialog({
   names,
   onSave,
   onRemember,
+  platformNames,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -2084,6 +1993,7 @@ function SpeakersDialog({
   names: Record<string, string>
   onSave: (names: Record<string, string>) => Promise<void>
   onRemember?: (label: string, name: string) => Promise<void>
+  platformNames?: string[]
 }) {
   const { t } = useTranslation()
   const [draft, setDraft] = useState<Record<string, string>>(names)
@@ -2118,6 +2028,22 @@ function SpeakersDialog({
                   setDraft({ ...draft, [label]: event.target.value })
                 }
               />
+              {platformNames && platformNames.length > 0 ? (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {platformNames
+                    .filter((name) => !Object.values(draft).includes(name))
+                    .map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        onClick={() => setDraft({ ...draft, [label]: name })}
+                        className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-1 text-xs transition-colors hover:bg-accent"
+                      >
+                        {name}
+                      </button>
+                    ))}
+                </div>
+              ) : null}
               {onRemember ? (
                 confirmLabel === label ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2">

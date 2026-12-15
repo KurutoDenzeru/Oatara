@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AudioPlayer } from "@/components/audio-player"
+import { TooltipProvider } from "@/components/ui/tooltip"
 
 const mocks = vi.hoisted(() => ({ meetingAudio: vi.fn() }))
 
@@ -16,7 +17,9 @@ describe("AudioPlayer", () => {
   it("stays hidden when a meeting has no recording", async () => {
     mocks.meetingAudio.mockResolvedValue(null)
     const { container } = render(
-      <AudioPlayer meetingId="m1" seekMs={0} seekKey={0} />
+      <TooltipProvider>
+        <AudioPlayer meetingId="m1" seekMs={0} seekKey={0} />
+      </TooltipProvider>
     )
     await waitFor(() => expect(mocks.meetingAudio).toHaveBeenCalledWith("m1"))
     expect(container.querySelector("audio")).toBeNull()
@@ -24,11 +27,18 @@ describe("AudioPlayer", () => {
 
   it("loads the recording and exposes transport controls", async () => {
     mocks.meetingAudio.mockResolvedValue("/meeting-audio/m1")
-    render(<AudioPlayer meetingId="m1" seekMs={0} seekKey={0} />)
+    render(
+      <TooltipProvider>
+        <AudioPlayer meetingId="m1" seekMs={0} seekKey={0} />
+      </TooltipProvider>
+    )
 
     const play = await screen.findByRole("button", { name: "Play recording" })
     expect(play).toBeInTheDocument()
     expect(screen.getByLabelText("Recording position")).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Download audio" })
+    ).toBeInTheDocument()
     await userEvent.click(play)
     expect(screen.getByLabelText("Recording position")).toBeInTheDocument()
   })

@@ -13,14 +13,13 @@ import {
   ChartColumn,
   Cog,
   GripVertical,
-  Tag as TagIcon,
   House,
   Library,
   MessageSquare,
+  NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
   MoreHorizontal,
-  Share2,
   Pencil,
   Search as SearchIcon,
   Trash2,
@@ -42,6 +41,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { FolderIconPicker, FolderIconView } from "@/components/folder-icon"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -86,6 +86,7 @@ export type View =
   | { name: "meetings"; folderId?: string }
   | { name: "meeting"; id: string; auto?: boolean }
   | { name: "chat" }
+  | { name: "notes" }
   | { name: "trash" }
   | { name: "settings" }
 
@@ -99,6 +100,11 @@ export interface AppShellProps {
   material: boolean
   recordingActive: boolean
   recordingMeetingId?: string | null
+  onQuickRecord?: () => void
+  onOpenNotes?: () => void
+  backView?: View | null
+  canGoBack?: boolean
+  onGoBack?: () => void
   selectedIds?: string[]
   children: ReactNode
 }
@@ -110,6 +116,12 @@ const NAV = [
     icon: Library,
     key: "nav.meetings",
     shortcut: "⌘2",
+  },
+  {
+    view: "notes" as const,
+    icon: NotebookPen,
+    key: "nav.notes",
+    shortcut: "⌘4",
   },
   {
     view: "chat" as const,
@@ -192,6 +204,11 @@ export function AppShell({
   material,
   recordingActive,
   recordingMeetingId,
+  onQuickRecord,
+  canGoBack,
+  onGoBack,
+  backView,
+  onOpenNotes,
   selectedIds,
   children,
 }: AppShellProps) {
@@ -219,6 +236,20 @@ export function AppShell({
     window.dispatchEvent(new CustomEvent(SETTINGS_TAB_KEY, { detail: id }))
   }
   const inSettings = view.name === "settings"
+  const backIcon =
+    backView?.name === "meetings" || backView?.name === "meeting" ? (
+      <Library className="size-4" strokeWidth={1.75} />
+    ) : backView?.name === "chat" ? (
+      <MessageSquare className="size-4" strokeWidth={1.75} />
+    ) : backView?.name === "notes" ? (
+      <NotebookPen className="size-4" strokeWidth={1.75} />
+    ) : backView?.name === "trash" ? (
+      <Trash2 className="size-4" strokeWidth={1.75} />
+    ) : backView?.name === "settings" ? (
+      <Cog className="size-4" strokeWidth={1.75} />
+    ) : (
+      <House className="size-4" strokeWidth={1.75} />
+    )
   type SidebarItem =
     | {
         kind: "app"
@@ -302,7 +333,7 @@ export function AppShell({
     mode: "create" | "rename"
     id?: string
     name: string
-    color: string
+    icon: string
     parentId?: string | null
   } | null>(null)
   const [folderDelete, setFolderDelete] = useState<Folder | null>(null)
@@ -415,7 +446,7 @@ export function AppShell({
     if (folderDialog.mode === "create") {
       const created = await api.createFolder(
         folderDialog.name.trim(),
-        folderDialog.color,
+        folderDialog.icon,
         folderDialog.parentId ?? null
       )
       if (folderDialog.parentId) {
@@ -424,7 +455,7 @@ export function AppShell({
       }
     } else if (folderDialog.id) {
       await api.renameFolder(folderDialog.id, folderDialog.name.trim())
-      await api.setFolderColor(folderDialog.id, folderDialog.color)
+      await api.setFolderIcon(folderDialog.id, folderDialog.icon)
       await api.setFolderParent(folderDialog.id, folderDialog.parentId ?? null)
     }
     folders.reload()
@@ -459,7 +490,7 @@ export function AppShell({
           data-wails-drag-region
           className="flex h-11 shrink-0 items-center gap-2 pr-3 pl-[84px]"
         />
-        {inSettings || view.name === "meeting" ? (
+        {view.name !== "record" ? (
           <div
             className="pointer-events-none -mt-11 flex h-11 shrink-0 items-center"
             style={{ paddingLeft: collapsed ? 100 : 268 }}
@@ -468,12 +499,13 @@ export function AppShell({
               variant="outline"
               size="sm"
               className="pointer-events-auto h-8 gap-1 rounded-full px-2.5"
-              aria-label={t("nav.home")}
-              disabled={recordingActive}
-              onClick={() => onNavigate({ name: "record" })}
+              aria-label={t("common.back")}
+              title={t("common.back")}
+              disabled={recordingActive || !canGoBack}
+              onClick={onGoBack}
             >
               <ChevronLeft className="size-4" strokeWidth={1.75} />
-              <House className="size-4" strokeWidth={1.75} />
+              {backIcon}
             </Button>
           </div>
         ) : null}
@@ -541,7 +573,11 @@ export function AppShell({
                 <RailTooltip label={t("nav.newRecording")}>
                   <Button
                     aria-label={t("nav.newRecording")}
-                    onClick={() => onNavigate({ name: "record" })}
+                    onClick={() =>
+                      onQuickRecord
+                        ? onQuickRecord()
+                        : onNavigate({ name: "record" })
+                    }
                     disabled={inSettings || recordingActive}
                     className="h-9 w-full rounded-lg px-0"
                   >
@@ -551,7 +587,11 @@ export function AppShell({
               ) : (
                 <Button
                   className="h-9 w-full justify-between rounded-lg"
-                  onClick={() => onNavigate({ name: "record" })}
+                  onClick={() =>
+                    onQuickRecord
+                      ? onQuickRecord()
+                      : onNavigate({ name: "record" })
+                  }
                   disabled={inSettings || recordingActive}
                 >
                   <span className="flex items-center gap-2">
@@ -734,7 +774,7 @@ export function AppShell({
                           setFolderDialog({
                             mode: "create",
                             name: "",
-                            color: "",
+                            icon: "",
                           })
                         }
                         className="flex h-9 w-full items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
@@ -752,7 +792,7 @@ export function AppShell({
                             setFolderDialog({
                               mode: "create",
                               name: "",
-                              color: "",
+                              icon: "",
                             })
                           }
                           className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
@@ -767,7 +807,6 @@ export function AppShell({
                   )}
                 </div>
                 {tagTree.map(({ folder, depth }, index) => {
-                  const tint = tagTint(folder.color)
                   const row = (
                     <ContextMenu key={folder.id}>
                       <ContextMenuTrigger asChild>
@@ -782,13 +821,11 @@ export function AppShell({
                             Boolean(dragged) &&
                               dropTarget === folder.id &&
                               dragged !== folder.id &&
-                              "ring-1 ring-foreground/40"
+                              "ring-1 ring-foreground/40",
+                            activeFolder === folder.id && "bg-sidebar-accent",
+                            activeFolder !== folder.id &&
+                              "hover:bg-sidebar-accent/60"
                           )}
-                          style={
-                            activeFolder === folder.id
-                              ? { backgroundColor: tint.active }
-                              : { backgroundColor: tint.idle }
-                          }
                         >
                           {collapsed ? null : (
                             <span
@@ -811,36 +848,34 @@ export function AppShell({
                               />
                             </span>
                           )}
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onNavigate({
-                                name: "meetings",
-                                folderId: folder.id,
-                              })
-                            }
-                            aria-label={folder.name}
-                            className={cn(
-                              "flex min-w-0 flex-1 items-center gap-2.5 text-sm font-medium",
-                              collapsed ? "justify-center" : "ps-0.5"
-                            )}
-                          >
-                            <TagIcon
-                              className="size-4 shrink-0"
-                              strokeWidth={1.75}
-                              style={{ color: folder.color || undefined }}
-                            />
-                            {collapsed ? null : (
-                              <>
-                                <span className="min-w-0 flex-1 truncate text-start">
-                                  {folder.name}
-                                </span>
-                                <span className="shrink-0 text-2xs tabular-nums opacity-60">
-                                  {folder.count}
-                                </span>
-                              </>
-                            )}
-                          </button>
+                          <RailTooltip label={folder.name}>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onNavigate({
+                                  name: "meetings",
+                                  folderId: folder.id,
+                                })
+                              }
+                              aria-label={folder.name}
+                              className={cn(
+                                "flex min-w-0 flex-1 items-center gap-2.5 text-sm font-medium",
+                                collapsed ? "justify-center" : "ps-0.5"
+                              )}
+                            >
+                              <FolderIconView icon={folder.icon} />
+                              {collapsed ? null : (
+                                <>
+                                  <span className="min-w-0 flex-1 truncate text-start">
+                                    {folder.name}
+                                  </span>
+                                  <span className="shrink-0 text-2xs tabular-nums opacity-60">
+                                    {folder.count}
+                                  </span>
+                                </>
+                              )}
+                            </button>
+                          </RailTooltip>
                           {collapsed ? null : (
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
@@ -868,7 +903,7 @@ export function AppShell({
                                       mode: "rename",
                                       id: folder.id,
                                       name: folder.name,
-                                      color: folder.color,
+                                      icon: folder.icon ?? "",
                                     })
                                   }
                                 >
@@ -884,7 +919,7 @@ export function AppShell({
                                     setFolderDialog({
                                       mode: "create",
                                       name: "",
-                                      color: "",
+                                      icon: "",
                                       parentId: folder.id,
                                     })
                                   }
@@ -921,41 +956,6 @@ export function AppShell({
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
                                   className="whitespace-nowrap"
-                                  onSelect={async () => {
-                                    if (!folder.shared) {
-                                      await api.setFolderShare(
-                                        folder.id,
-                                        true,
-                                        "edit"
-                                      )
-                                    } else if (folder.shareMode === "edit") {
-                                      await api.setFolderShare(
-                                        folder.id,
-                                        true,
-                                        "view"
-                                      )
-                                    } else {
-                                      await api.setFolderShare(
-                                        folder.id,
-                                        false,
-                                        ""
-                                      )
-                                    }
-                                    folders.reload()
-                                  }}
-                                >
-                                  <Share2
-                                    className="size-3.5"
-                                    strokeWidth={1.75}
-                                  />
-                                  {!folder.shared
-                                    ? t("folders.share")
-                                    : folder.shareMode === "edit"
-                                      ? t("folders.shareView")
-                                      : t("folders.unshare")}
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  className="whitespace-nowrap"
                                   variant="destructive"
                                   onSelect={() => setFolderDelete(folder)}
                                 >
@@ -977,7 +977,7 @@ export function AppShell({
                               mode: "rename",
                               id: folder.id,
                               name: folder.name,
-                              color: folder.color,
+                              icon: folder.icon ?? "",
                             })
                           }
                         >
@@ -1169,6 +1169,7 @@ export function AppShell({
                   onOpenChat={() => onNavigate({ name: "chat" })}
                   meetingId={view.name === "meeting" ? view.id : null}
                   onOpenSource={(id) => onNavigate({ name: "meeting", id })}
+                  onOpenNotes={onOpenNotes}
                   folderId={
                     view.name === "meetings" ? (view.folderId ?? null) : null
                   }
@@ -1187,7 +1188,7 @@ export function AppShell({
           }
         }}
       >
-        <DialogContent>
+        <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>
               {folderDialog?.mode === "rename"
@@ -1196,30 +1197,32 @@ export function AppShell({
             </DialogTitle>
             <DialogDescription>{t("folders.hint")}</DialogDescription>
           </DialogHeader>
-          <Input
-            autoFocus
-            value={folderDialog?.name ?? ""}
-            placeholder={t("folders.name")}
-            aria-label={t("folders.name")}
-            onChange={(event) =>
-              setFolderDialog((current) =>
-                current ? { ...current, name: event.target.value } : current
-              )
-            }
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                void saveFolder()
+          <div className="flex items-center gap-2">
+            <FolderIconPicker
+              value={folderDialog?.icon ?? ""}
+              onChange={(icon) =>
+                setFolderDialog((current) =>
+                  current ? { ...current, icon } : current
+                )
               }
-            }}
-          />
-          <TagColors
-            value={folderDialog?.color ?? ""}
-            onChange={(color) =>
-              setFolderDialog((current) =>
-                current ? { ...current, color } : current
-              )
-            }
-          />
+            />
+            <Input
+              autoFocus
+              value={folderDialog?.name ?? ""}
+              placeholder={t("folders.name")}
+              aria-label={t("folders.name")}
+              onChange={(event) =>
+                setFolderDialog((current) =>
+                  current ? { ...current, name: event.target.value } : current
+                )
+              }
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  void saveFolder()
+                }
+              }}
+            />
+          </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setFolderDialog(null)}>
               {t("common.cancel")}
@@ -1255,67 +1258,6 @@ export function AppShell({
         </AlertDialogContent>
       </AlertDialog>
     </TooltipProvider>
-  )
-}
-
-/** Swatches for tags. Empty means the theme's default ink. */
-const TAG_COLORS = [
-  "",
-  "#8aa891",
-  "#7d97b8",
-  "#c0a06a",
-  "#b58aa6",
-  "#a08bb5",
-  "#b8807a",
-] as const
-
-/**
- * Soft button tints for a tag. The swatch is an authored hex, so a translucent
- * overlay keeps the row readable in both themes without a second palette.
- */
-function tagTint(color: string) {
-  if (!color) {
-    return { idle: undefined, active: undefined }
-  }
-  return { idle: `${color}1f`, active: `${color}3d` }
-}
-
-function TagColors({
-  value,
-  onChange,
-}: {
-  value: string
-  onChange: (color: string) => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <div className="space-y-1.5">
-      <p className="text-xs text-muted-foreground">{t("folders.color")}</p>
-      <div className="flex items-center gap-1.5">
-        {TAG_COLORS.map((color) => (
-          <button
-            key={color || "default"}
-            type="button"
-            aria-label={
-              color ? t("folders.colorValue", { color }) : t("folders.default")
-            }
-            aria-pressed={value === color}
-            onClick={() => onChange(color)}
-            className={cn(
-              "flex size-6 items-center justify-center rounded-full border transition-colors",
-              value === color
-                ? "border-foreground"
-                : "border-border/70 hover:border-foreground/50"
-            )}
-          >
-            <span
-              className="size-3.5 rounded-full"
-              style={{ background: color || "currentColor" }}
-            />
-          </button>
-        ))}
-      </div>
-    </div>
   )
 }
 

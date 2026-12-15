@@ -79,6 +79,7 @@ const SETTINGS: Settings = {
   lmStudioUrl: "http://127.0.0.1:1234/v1",
   aiAcpCommand: "omp acp",
   thinkingEffort: "medium",
+  recipes: [],
   recordMic: true,
   recordSystem: true,
   micDevice: null,
@@ -117,7 +118,6 @@ const SETTINGS: Settings = {
     lastBackupDetail: null,
     schedule: "manual",
   },
-  recipes: [],
   calendarEnabled: true,
   calendarIds: null,
 }

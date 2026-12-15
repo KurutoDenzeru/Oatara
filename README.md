@@ -37,24 +37,20 @@ source ./scripts/build-whisper.sh
 wails3 build
 ```
 
-The release app uses ad-hoc signing. macOS may refuse the first launch.
-Right-click the app in Finder, choose Open, then confirm. Or remove the
-quarantine flag from a terminal:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/Oatara.app
-```
+Downloads use a self-signed build. macOS may refuse the first launch.
+Open System Settings, go to Privacy & Security, and click Open Anyway
+beside Oatara. macOS remembers approval for that build.
 
 Signing and notarization need an Apple Developer account.
 
 ### Requirements
 
 - End users need only a supported OS.
-- Builders also need Go 1.26 and Bun 1.2.
-- **macOS 13.0+** — 65 MB
-- **Windows 10 (1809)+** — 53 MB
-- **Linux GTK 4.14+, x86_64** — 62 MB
-- Speech models download on first use. Budget 250 MB to 1.5 GB per model.
+- Builders also need Go 1.26 and Bun 1.2+.
+- **macOS 13.0+** — about 24 MB installer.
+- **Windows 10 or later** — the installer sets up the WebView2 runtime.
+- **Linux x86_64** — GTK 4 and WebKitGTK 6.0 runtime libraries.
+- FFmpeg is not bundled. M4A, AAC, OGG, Opus, and WebM import needs FFmpeg on PATH.
 
 Wails dev mode starts its own Vite server through the taskfile. Do not run
 `bun run dev` at the same time, or the second server fails with `EADDRINUSE`.
@@ -101,53 +97,6 @@ same SQLite database as the app. Pass `--db <path>` to read another one; the
 default is `~/Library/Application Support/com.oatara.app/oatara.db`.
 
 The server only reads. It does not record, transcribe, or change meetings.
-
-## 🗂️ Files
-
-| What               | Path                                                         |
-| ------------------ | ------------------------------------------------------------ |
-| Database           | `~/Library/Application Support/com.oatara.app/oatara.db`     |
-| Scratchpad notes   | `notes` table in the same database                           |
-| Chat threads       | `chat_conversations` and `chat_turns` in the same database   |
-| Settings           | `~/Library/Application Support/com.oatara.app/settings.json` |
-| Meetings and audio | `~/Library/Application Support/com.oatara.app/meetings/`     |
-| Speech models      | `~/Library/Application Support/com.oatara.app/models/`       |
-
-An older install under `com.meetscribe.app` is moved into place on first launch.
-
-## 📁 Layout
-
-| Path                                         | Role                                           |
-| -------------------------------------------- | ---------------------------------------------- |
-| `main.go`, `Taskfile.yml`                    | Wails v3 shell: window, menus, tray, settings  |
-| `build/`                                     | Packaging tasks, Info.plist, tray icons, NSIS  |
-| `scripts/build-whisper.sh`                   | Builds whisper.cpp static libraries            |
-| `frontend/src/components/record-view.tsx`    | Home recording, live transcript, calendar      |
-| `frontend/src/components/meetings-view.tsx`  | Library list, search, filters, paging          |
-| `frontend/src/components/meeting-view.tsx`   | One meeting: notes, summary, transcript        |
-| `frontend/src/components/notes-view.tsx`     | Scratchpad notes                               |
-| `frontend/src/components/chat-panel.tsx`     | Chat across the library                        |
-| `frontend/src/components/settings-view.tsx`  | Settings tabs and model popout                 |
-| `frontend/src/components/app-shell.tsx`      | Sidebar, tags, navigation shell                |
-| `frontend/src/components/panel.tsx`          | Tray popover: status, sources, recents         |
-| `frontend/src/components/onboarding.tsx`     | First-run setup                                |
-| `frontend/src/components/ui/`                | shadcn primitives                              |
-| `frontend/src/hooks/`                        | Recording, player, query, hotkeys              |
-| `frontend/src/lib/api.ts`                    | Typed desktop command wrappers                 |
-| `frontend/src/lib/audio/`                    | Frame sources and waveform helpers             |
-| `frontend/src/i18n/locales/`                 | 22 UI languages                                |
-| `internal/app/`                              | Commands, flows, providers, summary, chat      |
-| `internal/app/engine.go, ggml.go, market.go` | ASR engines and model market                   |
-| `internal/app/diarize.go, voiceid.go`        | Speaker clusters and enrolled voices           |
-| `internal/app/semantic.go, embedder.go`      | Local embeddings and search index              |
-| `internal/app/acp.go, providers.go`          | Agent client and HTTP model clients            |
-| `internal/app/menu.go, panel_geometry.go`    | App menu, tray, panel placement                |
-| `internal/audio/`                            | Mic and system capture per OS, WAV, mix        |
-| `internal/store/`                            | SQLite schema, meetings, folders, comments     |
-| `internal/osintegrate/`                      | Calendar, notifications, permissions, detect   |
-| `internal/backup/`                           | Encrypted backup and restore                   |
-| `third_party/whisper.cpp/`                   | Vendored whisper.cpp, GGML models only         |
-| `docs/`                                      | Scorecard, signing notes, locale review, stash |
 
 ## 🤝 Contributing
 

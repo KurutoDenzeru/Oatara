@@ -88,6 +88,10 @@ type AppState struct {
 	TrayRefresh func(recording bool)
 	// MainWindow shows the main window; set from main.
 	MainWindow func()
+	// PillExpand grows or shrinks the recording pill window; set from main.
+	PillExpand func(expanded bool)
+	// PillPanelHeight resizes the snapshot panel window to fit content.
+	PillPanelHeight func(height int)
 	// OnOnboarded closes onboarding, shows the main window, and enables
 	// the tray and app menu. Set from main.
 	OnOnboarded func()

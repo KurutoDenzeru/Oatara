@@ -66,12 +66,22 @@ describe("AppShell", () => {
   })
 
   it("swaps the app nav for settings tabs in settings", () => {
-    render(<AppShell {...props({ view: { name: "settings" } })} />)
+    render(
+      <AppShell
+        {...props({
+          view: { name: "settings" },
+          backView: { name: "record" },
+          canGoBack: true,
+        })}
+      />
+    )
 
-    const homes = screen.getAllByRole("button", { name: "Home" })
-    const pill = homes.find((el) => !el.closest("aside"))
+    const pill = screen.getByRole("button", { name: "Back" })
     expect(pill).toBeDefined()
-    const sidebarHome = homes.find((el) => el.closest("aside"))
+    expect(pill.closest("aside")).toBeNull()
+    const sidebarHome = screen
+      .getAllByRole("button", { name: "Home" })
+      .find((el) => el.closest("aside"))
     expect(sidebarHome?.className).toContain("hidden")
     const newRecording = screen.getByRole("button", { name: /New recording/ })
     expect(newRecording.parentElement?.className).toContain("hidden")

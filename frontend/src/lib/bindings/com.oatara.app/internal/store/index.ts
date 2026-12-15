@@ -7,7 +7,6 @@ export {
 };
 
 export {
-    ChatRecipe,
     Conversation,
     DashboardStats,
     Folder,

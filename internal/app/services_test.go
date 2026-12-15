@@ -67,6 +67,7 @@ func TestStoreInsertListDetail(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.CloseDB()
+	_ = st.DeleteFolder("00000000-0000-4000-8000-000000000001")
 	m := NewMeeting{
 		ID:        "m1",
 		Title:     "Weekly sync",

@@ -6,6 +6,7 @@ package app
 
 import (
 	"com.oatara.app/internal/audio"
+	"com.oatara.app/internal/osintegrate"
 	"encoding/base64"
 	"fmt"
 	"os"
@@ -147,6 +148,18 @@ func (s *AppState) StartRecordingCmd(options StartOptions) (RecordingStatus, err
 		s.TrayRefresh(true)
 	}
 	s.startSnapshotCapture(id)
+	if options.App != nil && strings.TrimSpace(*options.App) != "" {
+		appName := *options.App
+		go func() {
+			names := osintegrate.ParticipantNames(appName)
+			if len(names) == 0 {
+				return
+			}
+			_ = s.withStore(func(st *Store) error {
+				return st.SetPlatformSpeakers(id, names)
+			})
+		}()
+	}
 	return RecordingStatus{Active: true, MeetingID: &id}, nil
 }
 

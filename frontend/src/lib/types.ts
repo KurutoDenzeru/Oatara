@@ -129,12 +129,12 @@ export interface TrashedItem {
   snippet: string
 }
 
-export interface ChatRecipe {
-  id: string
-  name: string
-  prompt: string
-  scopeMode: string
-  createdAt: string
+export interface LinkPreview {
+  url: string
+  title: string
+  description: string
+  image: string
+  favicon: string
 }
 
 export interface ChatSource {
@@ -187,15 +187,11 @@ export interface LiveSegment {
 export interface Folder {
   id: string
   name: string
-  /** Hex swatch, or empty for the default ink. */
-  color: string
   sortOrder: number
   count: number
   /** Parent tag for one level of nesting. */
   parentId: string | null
-  shared: boolean
-  shareMode: string
-  role: string
+  icon: string
 }
 export interface MeetingDetail {
   id: string
@@ -217,6 +213,7 @@ export interface MeetingDetail {
   audioPresent: boolean
   canRecover: boolean
   diarizationStatus: string
+  platformSpeakers?: string[]
   segments: TranscriptSegment[]
   items: MeetingItem[]
 }
@@ -334,11 +331,17 @@ export interface ICSFeedStatus {
   error: string
 }
 
+export interface Introduction {
+  phrase: string
+  name: string
+}
+
 export interface Settings {
   uiLanguage: string
   meetingLanguage: string
   summaryLanguage?: string
   jargon?: string[]
+  introductions?: Introduction[]
   forceFamily: Family | null
   icsCalendars?: ICSCalendar[]
   ollamaUrl: string
@@ -370,6 +373,9 @@ export interface Settings {
   transcriptQA?: boolean
   captureSharedScreens?: boolean
   capturePausedApps?: string[]
+  recipes: Recipe[]
+  defaultRecipe?: string
+  favoriteRecipes?: string[]
   windowStyle: WindowStyle
   accent: string
   fontSize: string
@@ -379,12 +385,10 @@ export interface Settings {
   highContrast: boolean
   reduceMotion: boolean
   backup: BackupSettings
-  recipes: Recipe[]
-  defaultRecipe?: string
-  favoriteRecipes?: string[]
   calendarEnabled: boolean
   calendarIds: string[] | null
   calendarReminderMinutes?: number
+  trashRetentionDays?: number
 }
 
 export interface BackupFolder {

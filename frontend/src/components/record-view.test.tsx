@@ -84,6 +84,7 @@ const SETTINGS: Settings = {
   aiModel: "gpt-4o-mini",
   lmStudioUrl: "http://127.0.0.1:1234/v1",
   aiAcpCommand: "omp acp",
+  recipes: [],
   thinkingEffort: "medium",
   recordMic: true,
   recordSystem: true,
@@ -123,7 +124,6 @@ const SETTINGS: Settings = {
     lastBackupDetail: null,
     schedule: "manual",
   },
-  recipes: [],
   calendarEnabled: true,
   calendarIds: null,
 }

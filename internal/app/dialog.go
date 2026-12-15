@@ -4,8 +4,12 @@ package app
 
 import (
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
 	"strings"
+
+	"com.oatara.app/internal/audio"
 )
 
 func (s *AppState) saveDialog(filename, filterName, pattern string) (string, error) {
@@ -56,6 +60,57 @@ func (s *AppState) ExportMeetingCmd(id string) (*string, error) {
 		return nil, nil
 	}
 	if err := os.WriteFile(target, []byte(MeetingMarkdown(detail)), 0o644); err != nil {
+		return nil, err
+	}
+	return &target, nil
+}
+
+// ExportMeetingAudioCmd copies the mixed audio file through a save dialog.
+func (s *AppState) ExportMeetingAudioCmd(id string) (*string, error) {
+	var dir, title string
+	err := s.withStore(func(st *Store) error {
+		found, err := st.MeetingDir(id)
+		if err != nil {
+			return err
+		}
+		if found == nil {
+			return fmt.Errorf("Meeting %s does not exist", id)
+		}
+		dir = *found
+		detail, err := st.Detail(id)
+		title = detail.Title
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	source := audio.SourcePath(dir, "mixed")
+	if !fileExists(source) {
+		return nil, fmt.Errorf("This meeting has no audio file")
+	}
+	ext := filepath.Ext(source)
+	label := "FLAC audio"
+	if ext == ".wav" {
+		label = "WAV audio"
+	}
+	target, err := s.saveDialog(slugify(title, "meeting")+"-audio"+ext, label, "*"+ext)
+	if err != nil {
+		return nil, err
+	}
+	if target == "" {
+		return nil, nil
+	}
+	in, err := os.Open(source)
+	if err != nil {
+		return nil, err
+	}
+	defer in.Close()
+	out, err := os.Create(target)
+	if err != nil {
+		return nil, err
+	}
+	defer out.Close()
+	if _, err := io.Copy(out, in); err != nil {
 		return nil, err
 	}
 	return &target, nil

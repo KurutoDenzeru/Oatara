@@ -36,9 +36,9 @@ type BackupItem struct {
 type BackupFolder struct {
 	ID        string  `json:"id"`
 	Name      string  `json:"name"`
-	Color     string  `json:"color"`
 	SortOrder int64   `json:"sortOrder"`
 	ParentID  *string `json:"parentId"`
+	Icon      string  `json:"icon,omitempty"`
 }
 
 // BackupMeeting is one meeting inside a backup.
@@ -120,17 +120,16 @@ type NewItem struct {
 	Quote *string
 }
 
-func safeColor(color string) string {
-	trimmed := strings.TrimSpace(color)
-	if len(trimmed) != 7 || !strings.HasPrefix(trimmed, "#") {
+// safeIcon keeps a stored folder icon reference short and single-token.
+func safeIcon(icon string) string {
+	trimmed := strings.TrimSpace(icon)
+	if trimmed == "" || len([]rune(trimmed)) > 32 || strings.ContainsAny(trimmed, " \t\r\n") {
 		return ""
 	}
-	for _, c := range trimmed[1:] {
-		if !isHexDigit(c) {
-			return ""
-		}
+	if strings.HasPrefix(trimmed, "emoji:") {
+		return trimmed
 	}
-	return trimmed
+	return ""
 }
 
 func isHexDigit(c rune) bool {
@@ -195,7 +194,8 @@ func (s *Store) ExportBackup() (BackupData, error) {
 			ID: detail.ID, FolderID: detail.FolderID, Title: detail.Title,
 			StartedAt: detail.StartedAt, EndedAt: detail.EndedAt, DurationMs: detail.DurationMs,
 			Language: detail.Language, Model: detail.Model, Status: detail.Status,
-			Summary: detail.Summary, EnhancedSummary: detail.EnhancedSummary, RecipeID: detail.RecipeID, Error: detail.Error, App: detail.App,
+			Summary: detail.Summary, EnhancedSummary: detail.EnhancedSummary, Error: detail.Error, App: detail.App,
+			RecipeID:  detail.RecipeID,
 			UserNotes: detail.UserNotes, Speakers: detail.Speakers,
 			DiarizationStatus: detail.DiarizationStatus,
 			Segments:          detail.Segments, Items: items,
@@ -208,8 +208,8 @@ func (s *Store) ExportBackup() (BackupData, error) {
 	backupFolders := make([]BackupFolder, len(folders))
 	for i, folder := range folders {
 		backupFolders[i] = BackupFolder{
-			ID: folder.ID, Name: folder.Name, Color: folder.Color,
-			SortOrder: folder.SortOrder, ParentID: folder.ParentID,
+			ID: folder.ID, Name: folder.Name,
+			SortOrder: folder.SortOrder, ParentID: folder.ParentID, Icon: folder.Icon,
 		}
 	}
 	if meetings == nil {
@@ -454,8 +454,8 @@ func (s *Store) ImportBackup(data BackupData, meetingsRoot string) (ImportOutcom
 			order = int64(position)
 		}
 		if _, err := tx.Exec(
-			"INSERT OR IGNORE INTO folders (id, name, color, sort_order, created_at, parent_id) VALUES (?, ?, ?, ?, ?, ?)",
-			folder.ID, folder.Name, safeColor(folder.Color), order, created, folder.ParentID,
+			"INSERT OR IGNORE INTO folders (id, name, icon, sort_order, created_at, parent_id) VALUES (?, ?, ?, ?, ?, ?)",
+			folder.ID, folder.Name, safeIcon(folder.Icon), order, created, folder.ParentID,
 		); err != nil {
 			return ImportOutcome{}, err
 		}
@@ -638,7 +638,7 @@ func (s *Store) SetSummary(id, summary string) error {
 const StatusReady = "ready"
 
 // CreateFolder adds a tag at the end of the list.
-func (s *Store) CreateFolder(name, color string, parent *string) (Folder, error) {
+func (s *Store) CreateFolder(name, icon string, parent *string) (Folder, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return Folder{}, fmt.Errorf("Give the tag a name")
@@ -660,12 +660,12 @@ func (s *Store) CreateFolder(name, color string, parent *string) (Folder, error)
 		}
 	}
 	if _, err := s.db.Exec(
-		"INSERT INTO folders (id, name, color, sort_order, created_at, parent_id) VALUES (?, ?, ?, ?, ?, ?)",
-		id, name, safeColor(color), next, created, parent,
+		"INSERT INTO folders (id, name, icon, sort_order, created_at, parent_id) VALUES (?, ?, ?, ?, ?, ?)",
+		id, name, safeIcon(icon), next, created, parent,
 	); err != nil {
 		return Folder{}, err
 	}
-	return Folder{ID: id, Name: name, Color: safeColor(color), SortOrder: next, Count: 0, ParentID: parent}, nil
+	return Folder{ID: id, Name: name, Icon: safeIcon(icon), SortOrder: next, Count: 0, ParentID: parent}, nil
 }
 
 // SetFolder files a meeting under a tag, or clears the tag.

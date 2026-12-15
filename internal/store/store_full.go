@@ -213,9 +213,9 @@ func (s *Store) MeetingDir(id string) (*string, error) {
 	return &dir, nil
 }
 
-// SetFolderColor stores a tag color.
-func (s *Store) SetFolderColor(id, color string) error {
-	res, err := s.db.Exec("UPDATE folders SET color = ? WHERE id = ?", safeColor(color), id)
+// SetFolderIcon stores a tag icon reference. Empty resets to the default.
+func (s *Store) SetFolderIcon(id, icon string) error {
+	res, err := s.db.Exec("UPDATE folders SET icon = ? WHERE id = ?", safeIcon(icon), id)
 	if err != nil {
 		return err
 	}

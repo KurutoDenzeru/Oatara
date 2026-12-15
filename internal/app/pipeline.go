@@ -278,7 +278,7 @@ func (s *AppState) runTranscription(id string, languageOverride *string, familyO
 		diarizationRan := micTurns != nil || systemTurns != nil
 		if diarizationRan {
 			segments = splitSegmentsAtTurns(segments, micTurns, systemTurns)
-			segments = AssignSpeakerLabels(segments, micTurns, systemTurns)
+			segments = AssignSpeakerLabels(segments, micTurns, systemTurns, settings.Introductions)
 			segments = mergeSimilarClusters(dir, segments, diarizeModels.Embedding)
 			segments = applyEnrolledVoices(dir, segments, diarizeModels.Embedding, s.ModelsRoot)
 			diarizationStatus = "ok"

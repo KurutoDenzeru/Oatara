@@ -42,13 +42,14 @@ func seedBackupStore(t *testing.T, meetingsRoot string) *Store {
 	if err := st.SetSummary(backupTestID, "We shipped."); err != nil {
 		t.Fatal(err)
 	}
-	folder, err := st.CreateFolder("Customers", "#8aa891", nil)
+	folder, err := st.CreateFolder("Customers", "emoji:💼", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := st.SetFolder(backupTestID, &folder.ID); err != nil {
 		t.Fatal(err)
 	}
+	_ = st.DeleteFolder("00000000-0000-4000-8000-000000000001")
 	return st
 }
 
@@ -96,7 +97,13 @@ func TestArchiveRestoresLibrary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(folders) != 1 || folders[0].Name != "Customers" {
+	foundCustomers := false
+	for _, folder := range folders {
+		if folder.Name == "Customers" {
+			foundCustomers = true
+		}
+	}
+	if !foundCustomers {
 		t.Fatalf("folders = %+v", folders)
 	}
 
@@ -168,7 +175,7 @@ func sampleBackupData() BackupData {
 	done := true
 	return BackupData{
 		Folders: []BackupFolder{{
-			ID: folderID, Name: "Customers", Color: "#8aa891", SortOrder: 0,
+			ID: folderID, Name: "Customers", SortOrder: 0,
 		}},
 		Meetings: []BackupMeeting{{
 			ID: "6f6a0b1e-0000-4000-8000-000000000002", FolderID: &folderID,
@@ -221,6 +228,7 @@ func TestRestoreRejectsUnsafeFolderID(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.CloseDB()
+	_ = st.DeleteFolder("00000000-0000-4000-8000-000000000001")
 	_, err = restoreArchive(st, filepath.Join(dir, "meetings"), dir, archivePath, nil)
 	if err == nil || !strings.Contains(err.Error(), "invalid folder id") {
 		t.Fatalf("err = %v", err)

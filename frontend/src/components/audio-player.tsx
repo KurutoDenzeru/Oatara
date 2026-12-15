@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { Pause, Play } from "lucide-react"
+import { Download, Pause, Play } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import {
@@ -18,6 +18,13 @@ import { useAudioPlayer } from "@/hooks/use-audio-player"
 import { useWaveformData } from "@/hooks/use-waveform-data"
 import { api } from "@/lib/api"
 import { formatTimestamp } from "@/lib/format"
+import { toast } from "sonner"
+import { Button } from "@/components/ui/button"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 
 /**
  * Replay the meeting recording. Granola deletes audio, so this stays a stated
@@ -42,6 +49,20 @@ export function AudioPlayer({
   const { t } = useTranslation()
   const [path, setPath] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [downloading, setDownloading] = useState(false)
+  const downloadAudio = async () => {
+    setDownloading(true)
+    try {
+      const saved = await api.exportMeetingAudio(meetingId)
+      if (saved) {
+        toast.success(t("meeting.audioSaved"), { description: saved })
+      }
+    } catch (failure) {
+      toast.error(String(failure))
+    } finally {
+      setDownloading(false)
+    }
+  }
 
   useEffect(() => {
     let alive = true
@@ -131,6 +152,22 @@ export function AudioPlayer({
       <AudioPlayerTime type="duration" format={format} />
       <AudioPlayerRate />
       <AudioPlayerVolume />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            className="shrink-0 text-muted-foreground"
+            aria-label={t("meeting.audioDownload")}
+            disabled={downloading}
+            onClick={() => void downloadAudio()}
+          >
+            <Download className="size-3.5" strokeWidth={1.75} />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>{t("meeting.audioDownload")}</TooltipContent>
+      </Tooltip>
     </PlayerRoot>
   )
 }

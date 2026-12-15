@@ -150,14 +150,15 @@ export function htmlToMarkdown(root: HTMLElement): string {
           }
           break
         }
-        case "BLOCKQUOTE":
-          lines.push(
-            ...inline(element)
-              .trim()
-              .split("\n")
-              .map((line) => `> ${line}`)
-          )
+        case "BLOCKQUOTE": {
+          const innerLines = inline(element)
+            .trim()
+            .split("\n")
+            .map((line) => line.trim())
+            .filter(Boolean)
+          lines.push(...innerLines.map((line) => `> ${line}`))
           break
+        }
         case "PRE": {
           const lang = element.getAttribute("data-lang") ?? ""
           const fence = "```"

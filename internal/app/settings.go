@@ -23,7 +23,6 @@ type Recipe struct {
 	Builtin      bool   `json:"builtin"`
 	Favorite     bool   `json:"favorite"`
 }
-
 type FavoriteModel struct {
 	Source string `json:"source"`
 	ID     string `json:"id"`
@@ -85,11 +84,18 @@ type ICSCalendar struct {
 	Name string `json:"name"`
 }
 
+// Introduction maps a spoken phrase to a speaker name the user confirmed.
+type Introduction struct {
+	Phrase string `json:"phrase"`
+	Name   string `json:"name"`
+}
+
 type Settings struct {
 	UILanguage              string           `json:"uiLanguage"`
 	MeetingLanguage         string           `json:"meetingLanguage"`
 	SummaryLanguage         string           `json:"summaryLanguage"`
 	Jargon                  []string         `json:"jargon"`
+	Introductions           []Introduction   `json:"introductions"`
 	ForceFamily             *string          `json:"forceFamily"`
 	ICSCalendars            []ICSCalendar    `json:"icsCalendars"`
 	OllamaURL               string           `json:"ollamaUrl"`
@@ -130,6 +136,7 @@ type Settings struct {
 	CalendarEnabled         bool             `json:"calendarEnabled"`
 	CalendarIDs             []string         `json:"calendarIds"`
 	CalendarReminderMinutes int64            `json:"calendarReminderMinutes"`
+	TrashRetentionDays      int              `json:"trashRetentionDays"`
 }
 
 func defaultSettings() Settings {
@@ -139,6 +146,7 @@ func defaultSettings() Settings {
 		MeetingLanguage: "en",
 		SummaryLanguage: "auto",
 		Jargon:          []string{},
+		Introductions:   []Introduction{},
 		OllamaURL:       "http://127.0.0.1:11434",
 		OllamaModel:     "llama3.2",
 		AIProvider:      "openai",
@@ -164,6 +172,7 @@ func defaultSettings() Settings {
 		CaptureSharedScreens:    false,
 		CapturePausedApps:       []string{},
 		Recipes:                 []Recipe{},
+		FavoriteRecipes:         []string{},
 		WindowStyle:             "glass",
 		Accent:                  "sage",
 		FontSize:                "default",
@@ -171,6 +180,7 @@ func defaultSettings() Settings {
 		Backup:                  defaultBackup(),
 		CalendarEnabled:         true,
 		CalendarReminderMinutes: 5,
+		TrashRetentionDays:      30,
 	}
 }
 
@@ -305,11 +315,20 @@ func LoadSettings(path string) Settings {
 	if s.SummaryLanguage == "" {
 		s.SummaryLanguage = "auto"
 	}
+	if s.Recipes == nil {
+		s.Recipes = []Recipe{}
+	}
+	if s.FavoriteRecipes == nil {
+		s.FavoriteRecipes = []string{}
+	}
 	if s.Backup.Schedule != "daily" && s.Backup.Schedule != "weekly" {
 		s.Backup.Schedule = "manual"
 	}
 	if _, ok := raw["transcriptQA"]; !ok {
 		s.TranscriptQA = true
+	}
+	if _, ok := raw["trashRetentionDays"]; !ok {
+		s.TrashRetentionDays = 30
 	}
 	if _, ok := raw["onboarded"]; !ok && s.ConsentSeen {
 		s.Onboarded = true

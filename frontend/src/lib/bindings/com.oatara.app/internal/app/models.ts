@@ -363,9 +363,6 @@ export class ChatAnswer {
     }
 }
 
-export const ChatRecipe = store$0.ChatRecipe;
-export type ChatRecipe = store$0.ChatRecipe;
-
 /**
  * ChatSource is one cited meeting line.
  */
@@ -710,6 +707,34 @@ export class ICSFeedStatus {
 export const ImportOutcome = store$0.ImportOutcome;
 export type ImportOutcome = store$0.ImportOutcome;
 
+/**
+ * Introduction maps a spoken phrase to a speaker name the user confirmed.
+ */
+export class Introduction {
+    "phrase": string;
+    "name": string;
+
+    /** Creates a new Introduction instance. */
+    constructor($$source: Partial<Introduction> = {}) {
+        if (!("phrase" in $$source)) {
+            this["phrase"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Introduction instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Introduction {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Introduction($$parsedSource as Partial<Introduction>);
+    }
+}
+
 export class Language {
     "code": string;
     "label": string;
@@ -744,6 +769,46 @@ export class Language {
     static createFrom($$source: any = {}): Language {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new Language($$parsedSource as Partial<Language>);
+    }
+}
+
+/**
+ * LinkPreview is the card data shown for one hovered link.
+ */
+export class LinkPreview {
+    "url": string;
+    "title": string;
+    "description": string;
+    "image": string;
+    "favicon": string;
+
+    /** Creates a new LinkPreview instance. */
+    constructor($$source: Partial<LinkPreview> = {}) {
+        if (!("url" in $$source)) {
+            this["url"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("description" in $$source)) {
+            this["description"] = "";
+        }
+        if (!("image" in $$source)) {
+            this["image"] = "";
+        }
+        if (!("favicon" in $$source)) {
+            this["favicon"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LinkPreview instance from a string or object.
+     */
+    static createFrom($$source: any = {}): LinkPreview {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LinkPreview($$parsedSource as Partial<LinkPreview>);
     }
 }
 
@@ -954,6 +1019,7 @@ export class Settings {
     "meetingLanguage": string;
     "summaryLanguage": string;
     "jargon": string[];
+    "introductions": Introduction[];
     "forceFamily": string | null;
     "icsCalendars": ICSCalendar[];
     "ollamaUrl": string;
@@ -994,6 +1060,7 @@ export class Settings {
     "calendarEnabled": boolean;
     "calendarIds": string[];
     "calendarReminderMinutes": number;
+    "trashRetentionDays": number;
 
     /** Creates a new Settings instance. */
     constructor($$source: Partial<Settings> = {}) {
@@ -1008,6 +1075,9 @@ export class Settings {
         }
         if (!("jargon" in $$source)) {
             this["jargon"] = [];
+        }
+        if (!("introductions" in $$source)) {
+            this["introductions"] = [];
         }
         if (!("forceFamily" in $$source)) {
             this["forceFamily"] = null;
@@ -1129,6 +1199,9 @@ export class Settings {
         if (!("calendarReminderMinutes" in $$source)) {
             this["calendarReminderMinutes"] = 0;
         }
+        if (!("trashRetentionDays" in $$source)) {
+            this["trashRetentionDays"] = 0;
+        }
 
         Object.assign(this, $$source);
     }
@@ -1138,45 +1211,49 @@ export class Settings {
      */
     static createFrom($$source: any = {}): Settings {
         const $$createField3_0 = $$createType2;
-        const $$createField5_0 = $$createType6;
-        const $$createField14_0 = $$createType8;
-        const $$createField16_0 = $$createType2;
-        const $$createField18_0 = $$createType10;
-        const $$createField29_0 = $$createType2;
-        const $$createField30_0 = $$createType12;
-        const $$createField32_0 = $$createType2;
-        const $$createField40_0 = $$createType13;
-        const $$createField42_0 = $$createType2;
+        const $$createField4_0 = $$createType6;
+        const $$createField6_0 = $$createType8;
+        const $$createField15_0 = $$createType10;
+        const $$createField17_0 = $$createType2;
+        const $$createField19_0 = $$createType12;
+        const $$createField30_0 = $$createType2;
+        const $$createField31_0 = $$createType14;
+        const $$createField33_0 = $$createType2;
+        const $$createField41_0 = $$createType15;
+        const $$createField43_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("jargon" in $$parsedSource) {
             $$parsedSource["jargon"] = $$createField3_0($$parsedSource["jargon"]);
         }
+        if ("introductions" in $$parsedSource) {
+            $$parsedSource["introductions"] = $$createField4_0($$parsedSource["introductions"]);
+        }
         if ("icsCalendars" in $$parsedSource) {
-            $$parsedSource["icsCalendars"] = $$createField5_0($$parsedSource["icsCalendars"]);
+            $$parsedSource["icsCalendars"] = $$createField6_0($$parsedSource["icsCalendars"]);
         }
         if ("customProviders" in $$parsedSource) {
-            $$parsedSource["customProviders"] = $$createField14_0($$parsedSource["customProviders"]);
+            $$parsedSource["customProviders"] = $$createField15_0($$parsedSource["customProviders"]);
         }
         if ("enabledAgents" in $$parsedSource) {
-            $$parsedSource["enabledAgents"] = $$createField16_0($$parsedSource["enabledAgents"]);
+            $$parsedSource["enabledAgents"] = $$createField17_0($$parsedSource["enabledAgents"]);
         }
         if ("favoriteModels" in $$parsedSource) {
-            $$parsedSource["favoriteModels"] = $$createField18_0($$parsedSource["favoriteModels"]);
+            $$parsedSource["favoriteModels"] = $$createField19_0($$parsedSource["favoriteModels"]);
         }
         if ("capturePausedApps" in $$parsedSource) {
-            $$parsedSource["capturePausedApps"] = $$createField29_0($$parsedSource["capturePausedApps"]);
+            $$parsedSource["capturePausedApps"] = $$createField30_0($$parsedSource["capturePausedApps"]);
         }
         if ("recipes" in $$parsedSource) {
-            $$parsedSource["recipes"] = $$createField30_0($$parsedSource["recipes"]);
+            $$parsedSource["recipes"] = $$createField31_0($$parsedSource["recipes"]);
         }
         if ("favoriteRecipes" in $$parsedSource) {
-            $$parsedSource["favoriteRecipes"] = $$createField32_0($$parsedSource["favoriteRecipes"]);
+            $$parsedSource["favoriteRecipes"] = $$createField33_0($$parsedSource["favoriteRecipes"]);
         }
         if ("backup" in $$parsedSource) {
-            $$parsedSource["backup"] = $$createField40_0($$parsedSource["backup"]);
+            $$parsedSource["backup"] = $$createField41_0($$parsedSource["backup"]);
         }
         if ("calendarIds" in $$parsedSource) {
-            $$parsedSource["calendarIds"] = $$createField42_0($$parsedSource["calendarIds"]);
+            $$parsedSource["calendarIds"] = $$createField43_0($$parsedSource["calendarIds"]);
         }
         return new Settings($$parsedSource as Partial<Settings>);
     }
@@ -1245,7 +1322,7 @@ export class StopResult {
      * Creates a new StopResult instance from a string or object.
      */
     static createFrom($$source: any = {}): StopResult {
-        const $$createField0_0 = $$createType14;
+        const $$createField0_0 = $$createType16;
         const $$createField1_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("meeting" in $$parsedSource) {
@@ -1309,13 +1386,15 @@ const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = $Create.Array($Create.Any);
 const $$createType3 = ChatSource.createFrom;
 const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = ICSCalendar.createFrom;
+const $$createType5 = Introduction.createFrom;
 const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = CustomProvider.createFrom;
+const $$createType7 = ICSCalendar.createFrom;
 const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = FavoriteModel.createFrom;
+const $$createType9 = CustomProvider.createFrom;
 const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = Recipe.createFrom;
+const $$createType11 = FavoriteModel.createFrom;
 const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = BackupSettings.createFrom;
-const $$createType14 = store$0.MeetingDetail.createFrom;
+const $$createType13 = Recipe.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = BackupSettings.createFrom;
+const $$createType16 = store$0.MeetingDetail.createFrom;

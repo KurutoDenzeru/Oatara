@@ -16,14 +16,16 @@ import {
   SourcesPopover,
   VoiceButton,
   AttachmentChips,
-  ChatRecipeMenu,
   appendAttachments,
   readTextFiles,
-  slashQuery,
-  useChatRecipes,
   type ChatAttachment,
 } from "@/components/chat-extras"
-import { RecipeDialog } from "@/components/recipe-dialog"
+import {
+  applyAnswerToNotes,
+  createStandaloneNote,
+  executeChatAction,
+  parseChatAction,
+} from "@/lib/chat-actions"
 import { ThinkingBlock } from "@/components/thinking-block"
 import { ChatHistoryDialog } from "@/components/chat-history-dialog"
 import { ModelPanel } from "@/components/model-panel"
@@ -91,6 +93,7 @@ interface ChatPanelProps {
   settings?: Settings
   onSettings?: (next: Settings) => Promise<unknown>
   onOpenSource?: (meetingId: string, startMs: number | null) => void
+  onOpenNotes?: () => void
 }
 
 /**
@@ -102,16 +105,13 @@ export function ChatPanel({
   settings,
   onSettings,
   onOpenSource,
+  onOpenNotes,
 }: ChatPanelProps) {
   const { t, i18n } = useTranslation()
   const [messages, setMessages] = useState<MessageRecord[]>([])
   const [input, setInput] = useState("")
   const [busy, setBusy] = useState(false)
   const [attachments, setAttachments] = useState<ChatAttachment[]>([])
-  const { recipes: chatRecipes, reload: reloadChatRecipes } =
-    useChatRecipes("multiple")
-  const slash = slashQuery(input)
-  const [recipeOpen, setRecipeOpen] = useState(false)
   const tokenRef = useRef("")
   const [error, setError] = useState<string | null>(null)
   const [conversation, setConversation] = useState<string | null>(null)
@@ -351,6 +351,46 @@ export function ChatPanel({
       if (!text || busy) {
         return
       }
+      const action = parseChatAction(text)
+      if (action) {
+        const pending = attachments
+        const base = thread
+        setAttachments([])
+        setInput("")
+        setError(null)
+        setMessages([...base, { role: "user", content: text }])
+        const lastAssistant = [...base]
+          .reverse()
+          .find((message) => message.role === "assistant")
+        const targetIds = [
+          ...new Set(
+            (lastAssistant?.sources ?? []).map((source) => source.meetingId)
+          ),
+        ]
+        setBusy(true)
+        void (async () => {
+          try {
+            const reply = await executeChatAction(action, {
+              meetingId: targetIds.length === 1 ? targetIds[0] : null,
+              attachments: pending,
+              lastAnswer: lastAssistant?.content,
+              onNoteCreated: () => onOpenNotes?.(),
+              t: (key, options) => String(t(key, options ?? {})),
+              onImported: (id) => onOpenSource?.(id, null),
+              onChanged: (id) => onOpenSource?.(id, null),
+            })
+            setMessages((prev) => [
+              ...prev,
+              { role: "assistant", content: reply },
+            ])
+          } catch (failure) {
+            setError(String(failure))
+          } finally {
+            setBusy(false)
+          }
+        })()
+        return
+      }
       const full = appendAttachments(text, attachments)
       setAttachments([])
       const base = thread
@@ -369,6 +409,60 @@ export function ChatPanel({
       .then(() => toast.success(t("chat.copied")))
       .catch((failure) => setError(String(failure)))
   }
+
+  const [applying, setApplying] = useState<string | null>(null)
+  const singleSourceId = (record: MessageRecord): string | null => {
+    const ids = [
+      ...new Set((record.sources ?? []).map((source) => source.meetingId)),
+    ]
+    return ids.length === 1 ? ids[0] : null
+  }
+  const applyToNotes = useCallback(
+    async (kind: "summary" | "enhanced" | "notes", index: number) => {
+      const record = thread[index]
+      const meetingId = record ? singleSourceId(record) : null
+      if (!record || !meetingId) {
+        return
+      }
+      const question =
+        [...thread]
+          .slice(0, index)
+          .reverse()
+          .find((message) => message.role === "user")?.content ?? record.content
+      setApplying(`${index}:${kind}`)
+      setError(null)
+      try {
+        await applyAnswerToNotes(kind, meetingId, question, record.content)
+        toast.success(t("chat.applied"))
+      } catch (failure) {
+        setError(String(failure))
+      } finally {
+        setApplying(null)
+      }
+    },
+    [t, thread]
+  )
+
+  const saveAsNote = useCallback(
+    async (index: number) => {
+      const record = thread[index]
+      if (!record) {
+        return
+      }
+      setApplying(`${index}:note`)
+      setError(null)
+      try {
+        const note = await createStandaloneNote(record.content)
+        toast.success(t("chat.noteCreated", { title: note.title }))
+        onOpenNotes?.()
+      } catch (failure) {
+        setError(String(failure))
+      } finally {
+        setApplying(null)
+      }
+    },
+    [onOpenNotes, t, thread]
+  )
 
   // Editing happens inside the bubble. Saving cuts the stored branch, then the
   // stream command stores the edited question once with its new answer.
@@ -757,6 +851,45 @@ export function ChatPanel({
                                   </Tooltip>
                                 </MessageFooter>
                               )}
+                              {!message.pending &&
+                              !isEditing &&
+                              message.role === "assistant" ? (
+                                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                                  {singleSourceId(message)
+                                    ? (
+                                        [
+                                          ["summary", "chat.applySummary"],
+                                          ["enhanced", "chat.applyEnhanced"],
+                                          ["notes", "chat.applyNotes"],
+                                        ] as const
+                                      ).map(([kind, labelKey]) => (
+                                        <Button
+                                          key={kind}
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          className="h-7 rounded-full px-2.5 text-xs"
+                                          disabled={applying !== null}
+                                          onClick={() =>
+                                            void applyToNotes(kind, index)
+                                          }
+                                        >
+                                          {t(labelKey)}
+                                        </Button>
+                                      ))
+                                    : null}
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-7 rounded-full px-2.5 text-xs"
+                                    disabled={applying !== null}
+                                    onClick={() => void saveAsNote(index)}
+                                  >
+                                    {t("chat.saveAsNote")}
+                                  </Button>
+                                </div>
+                              ) : null}
                             </MessageContent>
                           </Message>
                         </ContextMenuTrigger>
@@ -818,35 +951,10 @@ export function ChatPanel({
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          if (slash !== null) {
-            const first = chatRecipes.find(
-              (recipe) =>
-                recipe.name.toLowerCase().includes(slash.toLowerCase()) ||
-                recipe.prompt.toLowerCase().includes(slash.toLowerCase())
-            )
-            if (first) {
-              setInput(first.prompt)
-              return
-            }
-          }
           void ask(input)
         }}
         className="relative flex items-center gap-2 rounded-full border border-border/70 bg-popover p-1.5 pl-4 shadow-sm"
       >
-        {slash !== null ? (
-          <ChatRecipeMenu
-            recipes={chatRecipes}
-            query={slash}
-            onPick={(recipe) => setInput(recipe.prompt)}
-            onCreate={() => setRecipeOpen(true)}
-            onBrowse={() => setRecipeOpen(true)}
-            onDelete={(id) => {
-              if (window.confirm(t("chat.deleteRecipeConfirm"))) {
-                void api.deleteChatRecipe(id).then(() => reloadChatRecipes())
-              }
-            }}
-          />
-        ) : null}
         <AttachButton
           onFiles={async (files) => {
             const read = await readTextFiles(files)
@@ -944,20 +1052,6 @@ export function ChatPanel({
           if (id === active) {
             startConversation()
           }
-        }}
-      />
-      <RecipeDialog
-        open={recipeOpen}
-        onOpenChange={setRecipeOpen}
-        onSave={async (recipe) => {
-          await api.saveChatRecipe({
-            ...recipe,
-            id: "",
-            createdAt: "",
-          })
-          reloadChatRecipes()
-          setInput("")
-          toast.success(t("chat.newRecipe"))
         }}
       />
     </div>

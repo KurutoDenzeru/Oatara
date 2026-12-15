@@ -144,8 +144,8 @@ func (s *AppState) RestoreBackupCmd(path string, passphrase *string) (ImportOutc
 }
 
 // ExportAllCmd writes one zip with the library archive, the settings
-// file as stored (secrets stay in the keychain), chat recipes, and
-// note asset files. Audio follows the backup audio toggle setting.
+// file as stored (secrets stay in the keychain), and note asset files.
+// Audio follows the backup audio toggle setting.
 func (s *AppState) ExportAllCmd() (*string, error) {
 	s.recorderMu.Lock()
 	recording := s.recorder != nil
@@ -208,30 +208,6 @@ func (s *AppState) ExportAllCmd() (*string, error) {
 			return nil, err
 		}
 	}
-	var chatRecipes []ChatRecipe
-	err = s.withStore(func(st *Store) error {
-		recipes, err := st.ListChatRecipes()
-		chatRecipes = recipes
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-	if chatRecipes == nil {
-		chatRecipes = []ChatRecipe{}
-	}
-	recipesJSON, err := json.Marshal(chatRecipes)
-	if err != nil {
-		return nil, err
-	}
-	header := &zip.FileHeader{Name: "chat-recipes.json", Method: zip.Deflate}
-	writer, err := zw.CreateHeader(header)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := writer.Write(recipesJSON); err != nil {
-		return nil, err
-	}
 	assetsDir := filepath.Join(s.DataDir, "note-assets")
 	if entries, err := os.ReadDir(assetsDir); err == nil {
 		for _, entry := range entries {
@@ -250,7 +226,7 @@ func (s *AppState) ExportAllCmd() (*string, error) {
 }
 
 // ImportAllCmd restores a full export: library meetings additively,
-// chat recipes, note assets, and settings as stored on disk.
+// note assets, and settings as stored on disk.
 func (s *AppState) ImportAllCmd(path string, passphrase *string) (ImportOutcome, error) {
 	s.recorderMu.Lock()
 	recording := s.recorder != nil
@@ -287,10 +263,6 @@ func (s *AppState) ImportAllCmd(path string, passphrase *string) (ImportOutcome,
 	var settingsBytes []byte
 	if data, ok := readEntry("settings.json"); ok {
 		settingsBytes = data
-	}
-	var chatRecipes []ChatRecipe
-	if data, ok := readEntry("chat-recipes.json"); ok {
-		_ = json.Unmarshal(data, &chatRecipes)
 	}
 	type assetFile struct {
 		name string
@@ -355,19 +327,6 @@ func (s *AppState) ImportAllCmd(path string, passphrase *string) (ImportOutcome,
 			if err := os.WriteFile(filepath.Join(assetsDir, asset.name), asset.data, 0o644); err != nil {
 				return ImportOutcome{}, err
 			}
-		}
-	}
-	if len(chatRecipes) > 0 {
-		err := s.withStore(func(st *Store) error {
-			for _, recipe := range chatRecipes {
-				if err := st.UpsertChatRecipe(recipe); err != nil {
-					return err
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return ImportOutcome{}, err
 		}
 	}
 	if len(settingsBytes) > 0 {

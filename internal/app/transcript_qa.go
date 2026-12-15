@@ -137,7 +137,15 @@ func (s *AppState) qaFixSegments(settings Settings, segments []TranscriptSegment
 	var prompt strings.Builder
 	prompt.WriteString("These transcript segments look garbled. Fix ASR errors only: misheard words, wrong names, broken words. Keep wording, speaker, and meaning otherwise. Use the jargon list for name spelling.\n")
 	if len(settings.Jargon) > 0 {
-		prompt.WriteString("Jargon: " + strings.Join(settings.Jargon, ", ") + "\n")
+		rights := make([]string, 0, len(settings.Jargon))
+		for _, term := range settings.Jargon {
+			if right := JargonRight(term); right != "" {
+				rights = append(rights, right)
+			}
+		}
+		if len(rights) > 0 {
+			prompt.WriteString("Jargon: " + strings.Join(rights, ", ") + "\n")
+		}
 	}
 	prompt.WriteString("\nSegments (index | before | garbled | after):\n")
 	for _, pos := range flagged {

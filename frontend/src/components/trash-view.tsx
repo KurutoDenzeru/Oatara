@@ -51,6 +51,8 @@ export function TrashView() {
     return () => clearTimeout(timer)
   }, [query])
   const trash = useQuery(() => api.listTrash(debounced), [debounced])
+  const allTrash = useQuery(() => api.listTrash(""), [])
+  const totalCount = allTrash.data?.length ?? 0
   const items = trash.data ?? []
   const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE))
   const safePage = Math.min(page, pageCount)
@@ -61,6 +63,8 @@ export function TrashView() {
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const [bulkOpen, setBulkOpen] = useState(false)
   const [bulkBusy, setBulkBusy] = useState(false)
+  const [emptyOpen, setEmptyOpen] = useState(false)
+  const [emptyBusy, setEmptyBusy] = useState(false)
   const lastCheckedRef = useRef<string | null>(null)
   const keyOf = (item: TrashedItem) => `${item.kind}-${item.id}`
   const toggleChecked = (item: TrashedItem, shift: boolean) => {
@@ -143,6 +147,24 @@ export function TrashView() {
     }
   }
 
+  const runEmptyTrash = async () => {
+    setEmptyBusy(true)
+    try {
+      await api.emptyTrash()
+      setChecked(new Set())
+      setEmptyOpen(false)
+      trash.reload()
+      allTrash.reload()
+      toast.success(t("trash.emptied"))
+    } catch (error) {
+      toast.error(t("trash.emptiedFailed"), {
+        description: String(error),
+      })
+    } finally {
+      setEmptyBusy(false)
+    }
+  }
+
   const act = async (item: TrashedItem, action: "restore" | "delete") => {
     setBusyId(item.id)
     try {
@@ -214,29 +236,40 @@ export function TrashView() {
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="animate-rise mx-auto w-full max-w-3xl px-6 py-8">
-        <div className="flex items-center gap-3">
-          <h1 className="font-serif text-3xl">{t("trash.title")}</h1>
-          {items.length > 0 ? (
-            <span className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
-              {items.length}
-            </span>
-          ) : null}
-          <span className="flex-1" />
-          <ExpandableSearch
-            value={query}
-            onChange={(value) => {
-              setQuery(value)
-              setPage(1)
-            }}
-            placeholder={t("meetings.search")}
-            ariaLabel={t("meetings.search")}
-            className="max-w-56"
-          />
+      <div className="animate-rise mx-auto w-full max-w-3xl px-6 pb-8">
+        <div className="sticky top-0 z-20 -mx-6 bg-background/95 px-6 pt-8 pb-3 backdrop-blur">
+          <div className="flex items-center gap-3">
+            <h1 className="font-serif text-3xl">{t("trash.title")}</h1>
+            {items.length > 0 ? (
+              <span className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
+                {items.length}
+              </span>
+            ) : null}
+            <span className="flex-1" />
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={totalCount === 0 || emptyBusy}
+              onClick={() => setEmptyOpen(true)}
+            >
+              <Trash2 className="size-3.5" strokeWidth={1.75} />
+              {t("trash.emptyTrash")}
+            </Button>
+            <ExpandableSearch
+              value={query}
+              onChange={(value) => {
+                setQuery(value)
+                setPage(1)
+              }}
+              placeholder={t("meetings.search")}
+              ariaLabel={t("meetings.search")}
+              className="max-w-56"
+            />
+          </div>
+          <p className="mt-1 max-w-[60ch] text-sm text-muted-foreground">
+            {t("trash.hint")}
+          </p>
         </div>
-        <p className="mt-1 max-w-[60ch] text-sm text-muted-foreground">
-          {t("trash.hint")}
-        </p>
         {items.length === 0 ? (
           <div className="mt-8 flex flex-col items-center gap-3 rounded-3xl border border-dashed border-border/70 px-6 py-14 text-center">
             <span className="flex size-12 items-center justify-center rounded-full bg-muted/60 text-muted-foreground">
@@ -403,6 +436,25 @@ export function TrashView() {
               onClick={() => void runBulk("delete")}
             >
               {t("trash.deleteForever")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={emptyOpen} onOpenChange={setEmptyOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("trash.emptyTrash")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("trash.emptyTrashBody", { count: totalCount })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={emptyBusy}
+              onClick={() => void runEmptyTrash()}
+            >
+              {t("trash.emptyTrash")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -152,7 +152,7 @@ func (s *AppState) DiarizeMeetingCmd(id string) (MeetingDetail, error) {
 		return MeetingDetail{}, fmt.Errorf("No speaker turns found in this recording")
 	}
 	segments := splitSegmentsAtTurns(detail.Segments, micTurns, systemTurns)
-	segments = AssignSpeakerLabels(segments, micTurns, systemTurns)
+	segments = AssignSpeakerLabels(segments, micTurns, systemTurns, s.currentSettings().Introductions)
 	segments = mergeSimilarClusters(dir, segments, models.Embedding)
 	segments = applyEnrolledVoices(dir, segments, models.Embedding, s.ModelsRoot)
 	segments = qaCleanupSegments(segments)

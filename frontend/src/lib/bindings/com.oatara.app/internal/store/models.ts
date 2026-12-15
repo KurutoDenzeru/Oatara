@@ -6,46 +6,6 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
- * ChatRecipe is one saved chat prompt.
- */
-export class ChatRecipe {
-    "id": string;
-    "name": string;
-    "prompt": string;
-    "scopeMode": string;
-    "createdAt": string;
-
-    /** Creates a new ChatRecipe instance. */
-    constructor($$source: Partial<ChatRecipe> = {}) {
-        if (!("id" in $$source)) {
-            this["id"] = "";
-        }
-        if (!("name" in $$source)) {
-            this["name"] = "";
-        }
-        if (!("prompt" in $$source)) {
-            this["prompt"] = "";
-        }
-        if (!("scopeMode" in $$source)) {
-            this["scopeMode"] = "";
-        }
-        if (!("createdAt" in $$source)) {
-            this["createdAt"] = "";
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new ChatRecipe instance from a string or object.
-     */
-    static createFrom($$source: any = {}): ChatRecipe {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new ChatRecipe($$parsedSource as Partial<ChatRecipe>);
-    }
-}
-
-/**
  * Conversation is one saved chat conversation.
  */
 export class Conversation {
@@ -140,13 +100,10 @@ export class DashboardStats {
 export class Folder {
     "id": string;
     "name": string;
-    "color": string;
+    "icon": string;
     "sortOrder": number;
     "count": number;
     "parentId": string | null;
-    "shared": boolean;
-    "shareMode": string;
-    "role": string;
 
     /** Creates a new Folder instance. */
     constructor($$source: Partial<Folder> = {}) {
@@ -156,8 +113,8 @@ export class Folder {
         if (!("name" in $$source)) {
             this["name"] = "";
         }
-        if (!("color" in $$source)) {
-            this["color"] = "";
+        if (!("icon" in $$source)) {
+            this["icon"] = "";
         }
         if (!("sortOrder" in $$source)) {
             this["sortOrder"] = 0;
@@ -167,15 +124,6 @@ export class Folder {
         }
         if (!("parentId" in $$source)) {
             this["parentId"] = null;
-        }
-        if (!("shared" in $$source)) {
-            this["shared"] = false;
-        }
-        if (!("shareMode" in $$source)) {
-            this["shareMode"] = "";
-        }
-        if (!("role" in $$source)) {
-            this["role"] = "";
         }
 
         Object.assign(this, $$source);
@@ -246,6 +194,7 @@ export class MeetingDetail {
     "audioPresent": boolean;
     "canRecover": boolean;
     "diarizationStatus": string;
+    "platformSpeakers": string[];
     "segments": TranscriptSegment[];
     "items": MeetingItem[];
 
@@ -308,6 +257,9 @@ export class MeetingDetail {
         if (!("diarizationStatus" in $$source)) {
             this["diarizationStatus"] = "";
         }
+        if (!("platformSpeakers" in $$source)) {
+            this["platformSpeakers"] = [];
+        }
         if (!("segments" in $$source)) {
             this["segments"] = [];
         }
@@ -323,17 +275,21 @@ export class MeetingDetail {
      */
     static createFrom($$source: any = {}): MeetingDetail {
         const $$createField15_0 = $$createType1;
-        const $$createField19_0 = $$createType3;
-        const $$createField20_0 = $$createType5;
+        const $$createField19_0 = $$createType0;
+        const $$createField20_0 = $$createType3;
+        const $$createField21_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("speakers" in $$parsedSource) {
             $$parsedSource["speakers"] = $$createField15_0($$parsedSource["speakers"]);
         }
+        if ("platformSpeakers" in $$parsedSource) {
+            $$parsedSource["platformSpeakers"] = $$createField19_0($$parsedSource["platformSpeakers"]);
+        }
         if ("segments" in $$parsedSource) {
-            $$parsedSource["segments"] = $$createField19_0($$parsedSource["segments"]);
+            $$parsedSource["segments"] = $$createField20_0($$parsedSource["segments"]);
         }
         if ("items" in $$parsedSource) {
-            $$parsedSource["items"] = $$createField20_0($$parsedSource["items"]);
+            $$parsedSource["items"] = $$createField21_0($$parsedSource["items"]);
         }
         return new MeetingDetail($$parsedSource as Partial<MeetingDetail>);
     }

@@ -1,14 +1,4 @@
-import {
-  AlertCircle,
-  FileText,
-  LayoutGrid,
-  Mic,
-  Plus,
-  Sparkles,
-  Square,
-  Trash2,
-  X,
-} from "lucide-react"
+import { AlertCircle, FileText, Mic, Plus, Square, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -24,9 +14,8 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { formatTimestamp } from "@/lib/format"
-import { useQuery } from "@/hooks/use-query"
 import { api } from "@/lib/api"
-import type { ChatRecipe, ChatSource } from "@/lib/types"
+import type { ChatSource } from "@/lib/types"
 import { toast } from "sonner"
 
 /** One text attachment ready to fold into the next question. */
@@ -73,121 +62,6 @@ export async function readTextFiles(
     }
   }
   return out
-}
-
-// Saved prompts for one scope mode: single meeting or multi-meeting.
-export function useChatRecipes(mode: "single" | "multiple"): {
-  recipes: ChatRecipe[]
-  reload: () => void
-} {
-  const query = useQuery(api.listChatRecipes, [])
-  return {
-    recipes: (query.data ?? []).filter((recipe) => recipe.scopeMode === mode),
-    reload: query.reload,
-  }
-}
-
-/** Slash menu of saved prompts, rendered above the composer. */
-export function ChatRecipeMenu({
-  recipes,
-  query,
-  onPick,
-  onCreate,
-  onDelete,
-  onBrowse,
-}: {
-  recipes: ChatRecipe[]
-  query: string
-  onPick: (recipe: ChatRecipe) => void
-  onCreate: () => void
-  onDelete: (id: string) => void
-  onBrowse: () => void
-}) {
-  const { t } = useTranslation()
-  const needle = query.toLowerCase()
-  const filtered = recipes.filter(
-    (recipe) =>
-      recipe.name.toLowerCase().includes(needle) ||
-      recipe.prompt.toLowerCase().includes(needle)
-  )
-  return (
-    <div className="absolute bottom-full left-0 z-30 mb-2 w-[min(26rem,92vw)] overflow-hidden rounded-3xl border border-border bg-popover shadow-lg">
-      <div className="flex items-center gap-2 px-4 pt-3 pb-1">
-        <span className="text-sm font-medium">{t("chat.recipeTitle")}</span>
-        <span className="flex-1" />
-        <button
-          type="button"
-          className="flex items-center gap-1 rounded-full border border-border/70 px-2.5 py-1 text-xs transition-colors hover:bg-accent"
-          onMouseDown={(event) => {
-            event.preventDefault()
-            onCreate()
-          }}
-        >
-          <Plus className="size-3.5" strokeWidth={1.75} />
-          {t("chat.recipeCreate")}
-        </button>
-        <button
-          type="button"
-          className="flex items-center gap-1 rounded-full border border-border/70 px-2.5 py-1 text-xs transition-colors hover:bg-accent"
-          onMouseDown={(event) => {
-            event.preventDefault()
-            onBrowse()
-          }}
-        >
-          <LayoutGrid className="size-3.5" strokeWidth={1.75} />
-          {t("chat.recipeBrowse")}
-        </button>
-      </div>
-      <p className="px-4 pt-2 pb-1 text-2xs font-medium tracking-wide text-muted-foreground uppercase">
-        {t("chat.recipeAll")}
-      </p>
-      <div className="max-h-72 overflow-y-auto px-2 pb-2">
-        {filtered.map((recipe) => (
-          <div
-            key={recipe.id}
-            className="group flex items-center rounded-2xl transition-colors hover:bg-accent"
-          >
-            <button
-              type="button"
-              className="flex min-w-0 flex-1 items-center gap-3 px-2 py-2 text-left"
-              onMouseDown={(event) => {
-                event.preventDefault()
-                onPick(recipe)
-              }}
-            >
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted/40 text-muted-foreground">
-                <Sparkles className="size-3.5" strokeWidth={1.75} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-xs font-medium">
-                  {recipe.name}
-                </span>
-                <span className="block truncate text-[11px] text-muted-foreground">
-                  {recipe.prompt}
-                </span>
-              </span>
-            </button>
-            <button
-              type="button"
-              aria-label={t("chat.deleteRecipe")}
-              className="px-2 text-muted-foreground opacity-0 group-hover:opacity-100"
-              onMouseDown={(event) => {
-                event.preventDefault()
-                onDelete(recipe.id)
-              }}
-            >
-              <Trash2 className="size-3.5" strokeWidth={1.75} />
-            </button>
-          </div>
-        ))}
-        {filtered.length === 0 ? (
-          <p className="px-3 py-3 text-xs text-muted-foreground">
-            {t("chat.recipeEmpty")}
-          </p>
-        ) : null}
-      </div>
-    </div>
-  )
 }
 
 /** Plus button with its hidden text-file picker. */

@@ -290,7 +290,7 @@ function Inline({
             key={key++}
             src={src}
             alt={alt}
-            className="my-2 max-h-96 rounded-lg"
+            className="my-2 block h-auto max-h-96 w-auto max-w-full rounded-lg"
           />
         )
         continue

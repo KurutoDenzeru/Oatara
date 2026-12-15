@@ -57,9 +57,6 @@ vi.mock("@/lib/api", () => ({
     folders: vi.fn(async () => []),
     chatStream: mocks.chatStream,
     cancelChat: mocks.cancelChat,
-    listChatRecipes: vi.fn(async () => []),
-    saveChatRecipe: vi.fn(async () => []),
-    deleteChatRecipe: vi.fn(async () => []),
     chatSelectedStream: vi.fn(async () => ({
       answer: "",
       sources: [],
