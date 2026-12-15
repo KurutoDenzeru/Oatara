@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/zalando/go-keyring"
@@ -35,6 +36,12 @@ type CustomProvider struct {
 	BaseURL string `json:"baseUrl"`
 	APIKey  string `json:"apiKey"`
 	Shape   string `json:"shape"`
+}
+
+// DictationSnippet maps a spoken phrase to expanded text.
+type DictationSnippet struct {
+	Trigger   string `json:"trigger"`
+	Expansion string `json:"expansion"`
 }
 
 type BackupSettings struct {
@@ -91,52 +98,61 @@ type Introduction struct {
 }
 
 type Settings struct {
-	UILanguage              string           `json:"uiLanguage"`
-	MeetingLanguage         string           `json:"meetingLanguage"`
-	SummaryLanguage         string           `json:"summaryLanguage"`
-	Jargon                  []string         `json:"jargon"`
-	Introductions           []Introduction   `json:"introductions"`
-	ForceFamily             *string          `json:"forceFamily"`
-	ICSCalendars            []ICSCalendar    `json:"icsCalendars"`
-	OllamaURL               string           `json:"ollamaUrl"`
-	OllamaModel             string           `json:"ollamaModel"`
-	AIProvider              string           `json:"aiProvider"`
-	AIBaseURL               string           `json:"aiBaseUrl"`
-	LMStudioURL             string           `json:"lmStudioUrl"`
-	AIAPIKey                string           `json:"aiApiKey"`
-	AIModel                 string           `json:"aiModel"`
-	AIACPCommand            string           `json:"aiAcpCommand"`
-	CustomProviders         []CustomProvider `json:"customProviders"`
-	ActiveCustomProviderID  *string          `json:"activeCustomProviderId"`
-	EnabledAgents           []string         `json:"enabledAgents"`
-	AgentsConfigured        bool             `json:"agentsConfigured"`
-	FavoriteModels          []FavoriteModel  `json:"favoriteModels"`
-	ThinkingEffort          string           `json:"thinkingEffort"`
-	RecordMic               bool             `json:"recordMic"`
-	RecordSystem            bool             `json:"recordSystem"`
-	AutoRecord              bool             `json:"autoRecord"`
-	MicDevice               *string          `json:"micDevice"`
-	ConsentSeen             bool             `json:"consentSeen"`
-	Onboarded               bool             `json:"onboarded"`
-	LiveTranscript          bool             `json:"liveTranscript"`
-	TranscriptQA            bool             `json:"transcriptQA"`
-	CaptureSharedScreens    bool             `json:"captureSharedScreens"`
-	CapturePausedApps       []string         `json:"capturePausedApps"`
-	Templates               []Template       `json:"templates"`
-	DefaultTemplate         string           `json:"defaultTemplate"`
-	FavoriteTemplates       []string         `json:"favoriteTemplates"`
-	WindowStyle             string           `json:"windowStyle"`
-	Accent                  string           `json:"accent"`
-	FontSize                string           `json:"fontSize"`
-	ChatWidth               string           `json:"chatWidth"`
-	DyslexicFont            bool             `json:"dyslexicFont"`
-	HighContrast            bool             `json:"highContrast"`
-	ReduceMotion            bool             `json:"reduceMotion"`
-	Backup                  BackupSettings   `json:"backup"`
-	CalendarEnabled         bool             `json:"calendarEnabled"`
-	CalendarIDs             []string         `json:"calendarIds"`
-	CalendarReminderMinutes int64            `json:"calendarReminderMinutes"`
-	TrashRetentionDays      int              `json:"trashRetentionDays"`
+	UILanguage              string             `json:"uiLanguage"`
+	MeetingLanguage         string             `json:"meetingLanguage"`
+	SummaryLanguage         string             `json:"summaryLanguage"`
+	Jargon                  []string           `json:"jargon"`
+	Introductions           []Introduction     `json:"introductions"`
+	ForceFamily             *string            `json:"forceFamily"`
+	ICSCalendars            []ICSCalendar      `json:"icsCalendars"`
+	OllamaURL               string             `json:"ollamaUrl"`
+	OllamaModel             string             `json:"ollamaModel"`
+	AIProvider              string             `json:"aiProvider"`
+	AIBaseURL               string             `json:"aiBaseUrl"`
+	LMStudioURL             string             `json:"lmStudioUrl"`
+	AIAPIKey                string             `json:"aiApiKey"`
+	AIModel                 string             `json:"aiModel"`
+	AIACPCommand            string             `json:"aiAcpCommand"`
+	CustomProviders         []CustomProvider   `json:"customProviders"`
+	ActiveCustomProviderID  *string            `json:"activeCustomProviderId"`
+	EnabledAgents           []string           `json:"enabledAgents"`
+	AgentsConfigured        bool               `json:"agentsConfigured"`
+	FavoriteModels          []FavoriteModel    `json:"favoriteModels"`
+	ThinkingEffort          string             `json:"thinkingEffort"`
+	RecordMic               bool               `json:"recordMic"`
+	RecordSystem            bool               `json:"recordSystem"`
+	AutoRecord              bool               `json:"autoRecord"`
+	MicDevice               *string            `json:"micDevice"`
+	ConsentSeen             bool               `json:"consentSeen"`
+	Onboarded               bool               `json:"onboarded"`
+	LiveTranscript          bool               `json:"liveTranscript"`
+	TranscriptQA            bool               `json:"transcriptQA"`
+	CaptureSharedScreens    bool               `json:"captureSharedScreens"`
+	CapturePausedApps       []string           `json:"capturePausedApps"`
+	Templates               []Template         `json:"templates"`
+	DefaultTemplate         string             `json:"defaultTemplate"`
+	FavoriteTemplates       []string           `json:"favoriteTemplates"`
+	WindowStyle             string             `json:"windowStyle"`
+	Accent                  string             `json:"accent"`
+	FontSize                string             `json:"fontSize"`
+	ChatWidth               string             `json:"chatWidth"`
+	DyslexicFont            bool               `json:"dyslexicFont"`
+	HighContrast            bool               `json:"highContrast"`
+	ReduceMotion            bool               `json:"reduceMotion"`
+	Backup                  BackupSettings     `json:"backup"`
+	CalendarEnabled         bool               `json:"calendarEnabled"`
+	CalendarIDs             []string           `json:"calendarIds"`
+	CalendarReminderMinutes int64              `json:"calendarReminderMinutes"`
+	TrashRetentionDays      int                `json:"trashRetentionDays"`
+	DictationEnabled        bool               `json:"dictationEnabled"`
+	DictationSystem         bool               `json:"dictationSystem"`
+	DictationShortcut       string             `json:"dictationShortcut"`
+	DictationLanguage       string             `json:"dictationLanguage"`
+	DictationFamily         *string            `json:"dictationFamily"`
+	DictationHistory        bool               `json:"dictationHistory"`
+	DictationHistoryDays    int                `json:"dictationHistoryDays"`
+	DictationSnippets       []DictationSnippet `json:"dictationSnippets"`
+	DictationTone           string             `json:"dictationTone"`
 }
 
 func defaultSettings() Settings {
@@ -181,6 +197,12 @@ func defaultSettings() Settings {
 		CalendarEnabled:         true,
 		CalendarReminderMinutes: 5,
 		TrashRetentionDays:      30,
+		DictationEnabled:        true,
+		DictationSystem:         true,
+		DictationShortcut:       "CmdOrCtrl+Shift+Space",
+		DictationHistory:        true,
+		DictationHistoryDays:    30,
+		DictationSnippets:       []DictationSnippet{},
 	}
 }
 
@@ -343,6 +365,52 @@ func LoadSettings(path string) Settings {
 	}
 	if _, ok := raw["trashRetentionDays"]; !ok {
 		s.TrashRetentionDays = 30
+	}
+	if _, ok := raw["dictationEnabled"]; !ok {
+		s.DictationEnabled = true
+	}
+	if _, ok := raw["dictationSystem"]; !ok {
+		s.DictationSystem = true
+	}
+	if _, ok := raw["dictationHistory"]; !ok {
+		s.DictationHistory = true
+	}
+	if s.DictationShortcut == "" {
+		s.DictationShortcut = "CmdOrCtrl+Shift+Space"
+	}
+	if s.DictationFamily != nil {
+		name := strings.TrimSpace(*s.DictationFamily)
+		if _, ok := FamilyFromName(name); ok {
+			s.DictationFamily = &name
+		} else {
+			s.DictationFamily = nil
+		}
+	}
+	if s.DictationHistoryDays <= 0 {
+		s.DictationHistoryDays = 30
+	}
+	// Old dictation dictionaries move into the shared jargon list.
+	if legacy, ok := raw["dictationDictionary"].([]any); ok {
+		for _, item := range legacy {
+			term, ok := item.(string)
+			term = strings.TrimSpace(term)
+			if !ok || term == "" {
+				continue
+			}
+			found := false
+			for _, existing := range s.Jargon {
+				if strings.TrimSpace(existing) == term {
+					found = true
+					break
+				}
+			}
+			if !found {
+				s.Jargon = append(s.Jargon, term)
+			}
+		}
+	}
+	if s.DictationSnippets == nil {
+		s.DictationSnippets = []DictationSnippet{}
 	}
 	if _, ok := raw["onboarded"]; !ok && s.ConsentSeen {
 		s.Onboarded = true

@@ -532,10 +532,10 @@ func TestFlowsGuardRails(t *testing.T) {
 	}
 	if _, err := state.resolveEngine("en", nil); err == nil {
 		t.Fatal("resolve without models succeeded")
-	} else if !strings.Contains(err.Error(), "not installed") {
+	} else if !strings.Contains(err.Error(), "No speech model installed") {
 		t.Fatalf("resolve err = %v", err)
 	}
-	if _, err := state.TestAsrCmd(Settings{MeetingLanguage: "en"}, ""); err == nil || !strings.Contains(err.Error(), "not installed") {
+	if _, err := state.TestAsrCmd(Settings{MeetingLanguage: "en"}, ""); err == nil || !strings.Contains(err.Error(), "No speech model installed") {
 		t.Fatalf("test asr err = %v", err)
 	}
 	// Settings mask round trip through the state service.

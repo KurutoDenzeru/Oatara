@@ -95,6 +95,26 @@ vi.mock("@/lib/api", () => ({
     backupNow: mocks.backupNow,
     restoreBackup: mocks.restoreBackup,
     microphones: mocks.microphones,
+    dictationStatus: vi.fn(async () => ({
+      active: false,
+      ready: true,
+      modelFamily: "parakeet",
+      modelLabel: "NVIDIA Parakeet v3",
+      shortcut: "CmdOrCtrl+Shift+Space",
+      systemEnabled: true,
+      permissions: {
+        microphone: true,
+        microphoneDevice: true,
+        accessibility: true,
+        accessibilitySupported: true,
+        secureInput: false,
+      },
+    })),
+    dictationHistory: vi.fn(async () => []),
+    deleteDictationHistory: vi.fn(async () => {}),
+    clearDictationHistory: vi.fn(async () => {}),
+    requestAccessibilityAccess: vi.fn(async () => true),
+    openAccessibilitySettings: vi.fn(async () => {}),
     appVersion: vi.fn(async () => "0.1.0"),
   },
   events: {
@@ -296,6 +316,44 @@ describe("SettingsView", () => {
     expect(
       await screen.findByText(/MIT \(OpenAI Whisper\)/)
     ).toBeInTheDocument()
+  })
+
+  it("chooses a dictation model independently from the speech model", async () => {
+    mocks.models.mockResolvedValue(models(true))
+    const { onSave } = setup()
+    await openTab("Dictation")
+
+    await userEvent.click(
+      await screen.findByRole("combobox", { name: "Dictation model" })
+    )
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Whisper small" })
+    )
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ dictationFamily: "whisper" })
+      )
+    )
+  })
+
+  it("uses one dictionary for meetings and dictation", async () => {
+    const { onSave } = setup()
+    expect(await screen.findByText("Words")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Add term" }))
+    await userEvent.type(screen.getByLabelText("Heard"), "oatara")
+    await userEvent.type(screen.getByLabelText("Display"), "Oatara")
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ jargon: ["oatara=Oatara"] })
+      )
+    )
+
+    await openTab("Dictation")
+    expect(screen.queryByLabelText("Personal dictionary")).toBeNull()
+    expect(screen.queryByText("Permissions")).toBeNull()
+    expect(screen.queryByRole("button", { name: /refresh status/i })).toBeNull()
+    expect(await screen.findByText("Voice snippets")).toBeInTheDocument()
   })
 
   it("moves the semantic progress as events arrive", async () => {

@@ -369,7 +369,7 @@
     "live": "실시간 전사",
     "liveHint": "녹음 중에 전사합니다. CPU를 사용하며, 최종 패스는 계속 실행됩니다.",
     "transcriptQA": "Transcript cleanup",
-    "transcriptQAHint": "Fixes garbled words after transcription. Uses your chat model.",
+    "transcriptQAHint": "Fixes garbled words in meetings and dictation. Uses your chat model for meetings.",
     "templates": "노트 템플릿",
     "templatesHint": "템플릿은 노트의 초점을 바꿉니다. 기본 제공 템플릿은 항상 사용할 수 있습니다.",
     "templateEmpty": "아직 맞춤 템플릿이 없습니다.",
@@ -678,7 +678,7 @@
     "speakerForget": "Forget {{name}}",
     "speakerForgot": "Forgot {{name}}.",
     "dictionary": "Dictionary",
-    "dictionaryHint": "Fix misheard words in transcripts. Heard becomes Display.",
+    "dictionaryHint": "Fix misheard words in meetings and dictation. Heard becomes Display.",
     "heard": "Heard",
     "display": "Display",
     "addTerm": "Add term",
@@ -686,7 +686,8 @@
     "introductionsHint": "Match a spoken phrase to a speaker name.",
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
-    "addIntroduction": "Add introduction"
+    "addIntroduction": "Add introduction",
+    "words": "Words"
   },
   "common": {
     "cancel": "취소",

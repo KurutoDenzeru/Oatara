@@ -389,6 +389,78 @@ export interface Settings {
   calendarIds: string[] | null
   calendarReminderMinutes?: number
   trashRetentionDays?: number
+  dictationEnabled?: boolean
+  dictationSystem?: boolean
+  dictationShortcut?: string
+  dictationLanguage?: string
+  dictationFamily?: Family | null
+  dictationHistory?: boolean
+  dictationHistoryDays?: number
+  dictationSnippets?: DictationSnippet[]
+  dictationTone?: string
+}
+
+export interface DictationSnippet {
+  trigger: string
+  expansion: string
+}
+
+export interface DictationPermissions {
+  microphone: boolean
+  microphoneDevice: boolean
+  accessibility: boolean
+  accessibilitySupported: boolean
+  secureInput: boolean
+}
+
+export interface DictationStatus {
+  active: boolean
+  sessionId?: string
+  mode?: string
+  ready: boolean
+  modelFamily?: string
+  modelLabel?: string
+  modelError?: string
+  shortcut: string
+  shortcutError?: string
+  systemEnabled: boolean
+  permissions: DictationPermissions
+}
+
+export interface DictationResult {
+  text: string
+  mode: string
+  inserted: boolean
+  method?: string
+  clipboardOnly: boolean
+  error?: string
+}
+
+export interface DictationEvent {
+  sessionId?: string
+  mode?: string
+  state:
+    | "starting"
+    | "listening"
+    | "level"
+    | "partial"
+    | "final"
+    | "error"
+    | "stopped"
+    | "cancelled"
+  text?: string
+  error?: string
+  level?: number
+  inserted?: boolean
+  clipboardOnly?: boolean
+  method?: string
+}
+
+export interface DictationHistoryItem {
+  id: string
+  text: string
+  mode: string
+  createdAt: string
 }
 
 export interface BackupFolder {

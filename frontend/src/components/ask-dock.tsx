@@ -686,11 +686,7 @@ export function AskDock({
               }}
             />
           ) : null}
-          <VoiceButton
-            onText={(text) =>
-              setInput((prev) => (prev.trim() ? `${prev} ${text}` : text))
-            }
-          />
+          <VoiceButton />
           {busy ? (
             <Tooltip>
               <TooltipTrigger asChild>

@@ -30,6 +30,8 @@ type RecordingOptions struct {
 	// and the setting is on.
 	LiveDecode func([]float32) *string
 	OnLive     func(LiveSegment)
+	// LiveClose releases the live decoder after the preview goroutine exits.
+	LiveClose func()
 	// OnSystemLost fires when the system capture stream dies mid-session.
 	OnSystemLost func(string)
 }
@@ -164,6 +166,9 @@ func (r *Recorder) Stop() (Recording, error) {
 }
 
 func runRecorder(options RecordingOptions, r *Recorder) (Recording, error) {
+	if options.LiveClose != nil {
+		defer options.LiveClose()
+	}
 	micPathFull := filepath.Join(options.Dir, "mic.flac")
 	systemPathFull := filepath.Join(options.Dir, "system.flac")
 	mixedPath := filepath.Join(options.Dir, "mixed.flac")
@@ -237,6 +242,16 @@ func runRecorder(options RecordingOptions, r *Recorder) (Recording, error) {
 			liveDone <- RunLive(sink.mic.live, sink.system.live, decode, mixGain, liveStop, emit)
 		}()
 	}
+	liveStopped := false
+	stopLive := func() {
+		if !hasLive || liveStopped {
+			return
+		}
+		liveStopped = true
+		liveStop.Store(true)
+		<-liveDone
+	}
+	defer stopLive()
 
 	silence := func(chunk Chunk) Chunk {
 		if r.paused.Load() ||
@@ -275,7 +290,7 @@ func runRecorder(options RecordingOptions, r *Recorder) (Recording, error) {
 			}
 		case chunk := <-tx:
 			if err := sink.push(silence(chunk)); err != nil {
-				liveStop.Store(true)
+				stopLive()
 				stopCaptures(stopMic, stopSystem)
 				sink.finish()
 				return Recording{}, err
@@ -289,7 +304,7 @@ drain:
 		select {
 		case chunk := <-tx:
 			if err := sink.push(silence(chunk)); err != nil {
-				liveStop.Store(true)
+				stopLive()
 				stopCaptures(stopMic, stopSystem)
 				sink.finish()
 				return Recording{}, err
@@ -300,10 +315,7 @@ drain:
 	}
 
 	// Stop the preview before the writers flush their last block.
-	if hasLive {
-		liveStop.Store(true)
-		<-liveDone
-	}
+	stopLive()
 
 	stopCaptures(stopMic, stopSystem)
 	if err := sink.finish(); err != nil {

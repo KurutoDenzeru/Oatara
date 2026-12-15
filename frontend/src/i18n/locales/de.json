@@ -369,7 +369,7 @@
     "live": "Live-Transkript",
     "liveHint": "Transkribiert während der Aufnahme. Nutzt CPU; die finale Runde läuft weiter.",
     "transcriptQA": "Transcript cleanup",
-    "transcriptQAHint": "Fixes garbled words after transcription. Uses your chat model.",
+    "transcriptQAHint": "Fixes garbled words in meetings and dictation. Uses your chat model for meetings.",
     "templates": "Notizvorlagen",
     "templatesHint": "Eine Vorlage ändert den Fokus der Notizen. Eingebaute Vorlagen sind immer verfügbar.",
     "templateEmpty": "Noch keine eigenen Vorlagen.",
@@ -678,7 +678,7 @@
     "speakerForget": "Forget {{name}}",
     "speakerForgot": "Forgot {{name}}.",
     "dictionary": "Dictionary",
-    "dictionaryHint": "Fix misheard words in transcripts. Heard becomes Display.",
+    "dictionaryHint": "Fix misheard words in meetings and dictation. Heard becomes Display.",
     "heard": "Heard",
     "display": "Display",
     "addTerm": "Add term",
@@ -686,7 +686,8 @@
     "introductionsHint": "Match a spoken phrase to a speaker name.",
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
-    "addIntroduction": "Add introduction"
+    "addIntroduction": "Add introduction",
+    "words": "Words"
   },
   "common": {
     "cancel": "Abbrechen",

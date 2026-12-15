@@ -369,7 +369,7 @@
     "live": "Transkrip langsung",
     "liveHint": "Mentranskrip saat Anda merekam. Memakai CPU; lintasan akhir tetap berjalan.",
     "transcriptQA": "Transcript cleanup",
-    "transcriptQAHint": "Fixes garbled words after transcription. Uses your chat model.",
+    "transcriptQAHint": "Fixes garbled words in meetings and dictation. Uses your chat model for meetings.",
     "templates": "Templat catatan",
     "templatesHint": "Templat mengubah fokus catatan. Templat bawaan selalu tersedia.",
     "templateEmpty": "Belum ada templat kustom.",
@@ -678,7 +678,7 @@
     "speakerForget": "Forget {{name}}",
     "speakerForgot": "Forgot {{name}}.",
     "dictionary": "Dictionary",
-    "dictionaryHint": "Fix misheard words in transcripts. Heard becomes Display.",
+    "dictionaryHint": "Fix misheard words in meetings and dictation. Heard becomes Display.",
     "heard": "Heard",
     "display": "Display",
     "addTerm": "Add term",
@@ -686,7 +686,8 @@
     "introductionsHint": "Match a spoken phrase to a speaker name.",
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
-    "addIntroduction": "Add introduction"
+    "addIntroduction": "Add introduction",
+    "words": "Words"
   },
   "common": {
     "cancel": "Batal",

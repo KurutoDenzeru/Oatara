@@ -113,6 +113,20 @@ type AppState struct {
 	indexTimer    *time.Timer
 	backupRunning atomic.Bool
 	downloadDone  atomic.Int64
+
+	dictationMu       sync.Mutex
+	dictation         *dictationSession
+	dictationCfgMu    sync.Mutex
+	dictationShortcut string // registration error, empty when healthy
+	historyMu         sync.Mutex
+
+	// ClipboardSet and ClipboardGet are wired by the desktop shell.
+	ClipboardSet func(text string) bool
+	ClipboardGet func() (string, bool)
+	// OnDictationConfigChanged rebinds the global shortcut after settings save.
+	OnDictationConfigChanged func() error
+	// OnDictationActive drives the floating system overlay.
+	OnDictationActive func(active bool, mode string)
 }
 
 // NewAppState builds state from loaded settings and the store.
@@ -226,6 +240,14 @@ func (s *AppState) SaveSettings(next Settings) (Settings, error) {
 	s.settingsMu.Unlock()
 	out := masked(full)
 	s.emit("settings:changed", out)
+	if s.OnDictationConfigChanged != nil {
+		err := s.OnDictationConfigChanged()
+		message := ""
+		if err != nil {
+			message = err.Error()
+		}
+		s.SetDictationShortcutError(message)
+	}
 	return out, nil
 }
 

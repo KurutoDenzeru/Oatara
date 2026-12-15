@@ -369,7 +369,7 @@
     "live": "رونویسی زنده",
     "liveHint": "هنگام ضبط رونویسی می‌کند. از CPU استفاده می‌کند؛ گذر نهایی باز هم اجرا می‌شود.",
     "transcriptQA": "Transcript cleanup",
-    "transcriptQAHint": "Fixes garbled words after transcription. Uses your chat model.",
+    "transcriptQAHint": "Fixes garbled words in meetings and dictation. Uses your chat model for meetings.",
     "templates": "قالب‌های یادداشت",
     "templatesHint": "قالب تمرکز یادداشت‌ها را تغییر می‌دهد. قالب‌های داخلی همیشه در دسترس‌اند.",
     "templateEmpty": "هنوز قالب سفارشی نیست.",
@@ -678,7 +678,7 @@
     "speakerForget": "Forget {{name}}",
     "speakerForgot": "Forgot {{name}}.",
     "dictionary": "Dictionary",
-    "dictionaryHint": "Fix misheard words in transcripts. Heard becomes Display.",
+    "dictionaryHint": "Fix misheard words in meetings and dictation. Heard becomes Display.",
     "heard": "Heard",
     "display": "Display",
     "addTerm": "Add term",
@@ -686,7 +686,8 @@
     "introductionsHint": "Match a spoken phrase to a speaker name.",
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
-    "addIntroduction": "Add introduction"
+    "addIntroduction": "Add introduction",
+    "words": "Words"
   },
   "common": {
     "cancel": "لغو",

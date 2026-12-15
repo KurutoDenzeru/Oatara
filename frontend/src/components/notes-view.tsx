@@ -25,6 +25,10 @@ import {
 import { useQuery } from "@/hooks/use-query"
 
 import { api } from "@/lib/api"
+import {
+  DICTATION_COMMAND_EVENT,
+  type DictationCommand,
+} from "@/lib/dictation-commands"
 import { cn } from "@/lib/utils"
 import { formatDate } from "@/lib/format"
 import { favoriteFirst } from "@/lib/suggest-template"
@@ -44,7 +48,23 @@ function displayTitle(note: Note, untitled: string): string {
   return untitled
 }
 
-export function NotesView() {
+function sortNotes(list: Note[]): Note[] {
+  return list.toSorted((a, b) =>
+    a.pinned !== b.pinned
+      ? a.pinned
+        ? -1
+        : 1
+      : b.updatedAt.localeCompare(a.updatedAt)
+  )
+}
+
+export function NotesView({
+  initialNoteId,
+  onInitialNoteOpened,
+}: {
+  initialNoteId?: string | null
+  onInitialNoteOpened?: () => void
+} = {}) {
   const { t, i18n } = useTranslation()
   const [query, setQuery] = useState("")
   const [debounced, setDebounced] = useState("")
@@ -100,15 +120,11 @@ export function NotesView() {
         .then((saved) => {
           savedRef.current = payload
           notes.setData(
-            listRef.current
-              .map((note) => (note.id === saved.id ? saved : note))
-              .sort((a, b) =>
-                a.pinned !== b.pinned
-                  ? a.pinned
-                    ? -1
-                    : 1
-                  : b.updatedAt.localeCompare(a.updatedAt)
+            sortNotes(
+              listRef.current.map((note) =>
+                note.id === saved.id ? saved : note
               )
+            )
           )
         })
         .catch((failure: unknown) => {
@@ -120,25 +136,114 @@ export function NotesView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft])
 
-  const createNote = useCallback(async () => {
-    const now = new Date().toISOString()
-    const note: Note = {
-      id: crypto.randomUUID(),
-      title: "",
-      body: "",
-      createdAt: now,
-      updatedAt: now,
-      pinned: false,
-      folderId: null,
+  const createNote = useCallback(
+    async (content?: { title: string; body: string }) => {
+      const now = new Date().toISOString()
+      const note: Note = {
+        id: crypto.randomUUID(),
+        title: content?.title ?? "",
+        body: content?.body ?? "",
+        createdAt: now,
+        updatedAt: now,
+        pinned: false,
+        folderId: null,
+      }
+      try {
+        const saved = await api.saveNote(note)
+        notes.setData([saved, ...listRef.current])
+        select(saved)
+        if (content) {
+          toast.success(content.title ? "Created new note" : "Created note")
+        }
+      } catch (failure) {
+        toast.error(String(failure))
+      }
+    },
+    [notes, select]
+  )
+
+  const openedNoteRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!initialNoteId || openedNoteRef.current === initialNoteId) {
+      return
     }
-    try {
-      const saved = await api.saveNote(note)
-      notes.setData([saved, ...listRef.current])
-      select(saved)
-    } catch (failure) {
-      toast.error(String(failure))
+    const note = (notes.data ?? []).find((item) => item.id === initialNoteId)
+    if (!note) {
+      return
     }
-  }, [notes, select])
+    openedNoteRef.current = initialNoteId
+    const timer = window.setTimeout(() => {
+      select(note)
+      onInitialNoteOpened?.()
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [initialNoteId, notes.data, onInitialNoteOpened, select])
+
+  useEffect(() => {
+    const onCommand = (event: Event) => {
+      const command = (event as CustomEvent<DictationCommand>).detail
+      if (!command) {
+        return
+      }
+      if (command.kind === "new_note") {
+        void createNote({ title: command.title, body: command.body })
+        return
+      }
+      if (command.kind === "append_note") {
+        if (!draft) {
+          toast.error("Open a note first")
+          return
+        }
+        const body = draft.body.trimEnd()
+        setDraft({
+          ...draft,
+          body: body ? `${body}\n\n${command.text}` : command.text,
+        })
+        toast.success("Text appended to note")
+        return
+      }
+      if (command.kind === "save_note") {
+        if (!draft) {
+          toast.error("Open a note first")
+          return
+        }
+        const saving: Note = { ...draft, updatedAt: new Date().toISOString() }
+        const payload = JSON.stringify({
+          title: saving.title,
+          body: saving.body,
+          pinned: saving.pinned,
+        })
+        void api
+          .saveNote(saving)
+          .then((saved) => {
+            savedRef.current = payload
+            setDraft(saved)
+            notes.setData(
+              sortNotes(
+                listRef.current.map((note) =>
+                  note.id === saved.id ? saved : note
+                )
+              )
+            )
+            toast.success("Note saved")
+          })
+          .catch((failure: unknown) => toast.error(String(failure)))
+        return
+      }
+      if (command.kind === "discard_note") {
+        if (!draft) {
+          return
+        }
+        setDraft(null)
+        setSelectedId(null)
+        toast("Discarded unsaved note changes")
+      }
+    }
+    window.addEventListener(DICTATION_COMMAND_EVENT, onCommand)
+    return () => {
+      window.removeEventListener(DICTATION_COMMAND_EVENT, onCommand)
+    }
+  }, [createNote, draft, notes])
 
   const removeDraft = useCallback(async () => {
     if (!draft) {

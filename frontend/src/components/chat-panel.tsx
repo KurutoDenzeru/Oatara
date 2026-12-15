@@ -971,11 +971,7 @@ export function ChatPanel({
           aria-label={t("meeting.askPlaceholder")}
           className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
         />
-        <VoiceButton
-          onText={(text) =>
-            setInput((prev) => (prev.trim() ? `${prev} ${text}` : text))
-          }
-        />
+        <VoiceButton />
         {settings && onSettings ? (
           <ModelPanel
             iconOnly

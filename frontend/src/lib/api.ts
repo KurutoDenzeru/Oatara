@@ -21,6 +21,7 @@ import type {
   EventEdit,
   NewCalendarEvent,
   ChatAnswer,
+  DictationEvent,
   TrashedItem,
   ChatTurn,
   StoredTurn,
@@ -30,6 +31,9 @@ import type {
   CrashReportInfo,
   DetectedMeeting,
   AsrMarketModel,
+  DictationHistoryItem,
+  DictationResult,
+  DictationStatus,
   Family,
   FamilyStatus,
   Folder,
@@ -188,8 +192,24 @@ export const api = {
     AppState.ImportTranscriptCmd(title, text) as Promise<MeetingDetail>,
   importAudio: (path: string) =>
     AppState.ImportAudioCmd(path) as Promise<MeetingDetail>,
-  dictate: (wav: Uint8Array) =>
-    AppState.DictateCmd(bytesToBase64(wav)) as Promise<string>,
+  dictationStatus: () =>
+    AppState.DictationStatusCmd() as Promise<DictationStatus>,
+  startDictation: (mode: "in_app" | "system") =>
+    AppState.StartDictationCmd(mode) as Promise<DictationStatus>,
+  stopDictation: () => AppState.StopDictationCmd() as Promise<DictationResult>,
+  cancelDictation: () => AppState.CancelDictationCmd() as Promise<void>,
+  requestAccessibilityAccess: () =>
+    AppState.RequestAccessibilityAccessCmd() as Promise<boolean>,
+  openAccessibilitySettings: () =>
+    AppState.OpenAccessibilitySettingsCmd() as Promise<void>,
+  dictationHistory: () =>
+    AppState.ListDictationHistoryCmd() as Promise<DictationHistoryItem[]>,
+  deleteDictationHistory: (id: string) =>
+    AppState.DeleteDictationHistoryCmd(id) as Promise<void>,
+  clearDictationHistory: () =>
+    AppState.ClearDictationHistoryCmd() as Promise<void>,
+  transformText: (text: string, action: string, option = "") =>
+    AppState.TransformTextCmd(text, action, option) as Promise<string>,
   setMeetingTemplate: (id: string, templateId: string) =>
     AppState.SetMeetingTemplateCmd(id, templateId) as Promise<void>,
   setMeetingNotes: (id: string, notes: string) =>
@@ -463,4 +483,8 @@ export const events = {
     ),
   liveSegment: (handler: (payload: LiveSegment) => void) =>
     listen<LiveSegment>("live:segment", (event) => handler(event.payload)),
+  dictationEvent: (handler: (payload: DictationEvent) => void) =>
+    listen<DictationEvent>("dictation:event", (event) =>
+      handler(event.payload)
+    ),
 }

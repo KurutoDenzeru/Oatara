@@ -13,6 +13,7 @@ import { NotesView } from "@/components/notes-view"
 import { TrashView } from "@/components/trash-view"
 import { RecordingPill } from "@/components/recording-pill"
 import { SnapshotPanel } from "@/components/snapshot-panel"
+import { DictationPill } from "@/components/dictation-pill"
 import { Onboarding } from "@/components/onboarding"
 import { RecordView } from "@/components/record-view"
 import { SettingsView } from "@/components/settings-view"
@@ -23,9 +24,14 @@ import { Button } from "@/components/ui/button"
 import { useHotkeys } from "@/hooks/use-hotkeys"
 import { useQuery } from "@/hooks/use-query"
 import { useRecording } from "@/hooks/use-recording"
+import { useDictationController } from "@/hooks/use-dictation"
 import { useCalendarReminders } from "@/hooks/use-calendar-reminders"
 import { setUiLanguage } from "@/i18n"
 import { api } from "@/lib/api"
+import {
+  DICTATION_COMMAND_EVENT,
+  type DictationCommand,
+} from "@/lib/dictation-commands"
 import { suppressWebviewMenu } from "@/lib/native-menu"
 import { isDesktopShell } from "@/lib/runtime"
 import type { Settings } from "@/lib/types"
@@ -47,6 +53,9 @@ export function App() {
   }
   if (params.has("pill")) {
     return <RecordingPill />
+  }
+  if (params.has("dictation")) {
+    return <DictationPill />
   }
   if (!isDesktopShell()) {
     return <DesktopRequired />
@@ -94,6 +103,7 @@ function DesktopApp() {
   // every list remounts and shows the new state.
   const [dataVersion, setDataVersion] = useState(0)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [pendingNoteId, setPendingNoteId] = useState<string | null>(null)
   const [focusTitle, setFocusTitle] = useState(0)
   const [collapsed, setCollapsed] = useState(
     () => window.localStorage.getItem(SIDEBAR_KEY) === "collapsed"
@@ -142,6 +152,10 @@ function DesktopApp() {
   }, [settings.data])
 
   useCalendarReminders(settings.data, recording.status.active)
+  useDictationController(
+    settings.data ?? null,
+    os ?? (navigator.userAgent.includes("Mac") ? "darwin" : "other")
+  )
 
   useEffect(() => {
     window.localStorage.setItem(
@@ -187,6 +201,70 @@ function DesktopApp() {
     },
     [view]
   )
+  useEffect(() => {
+    const onCommand = (event: Event) => {
+      const command = (event as CustomEvent<DictationCommand>).detail
+      if (!command) {
+        return
+      }
+      if (command.kind === "new_note") {
+        if (view.name === "notes") {
+          return
+        }
+        const now = new Date().toISOString()
+        void api
+          .saveNote({
+            id: crypto.randomUUID(),
+            title: command.title,
+            body: command.body,
+            createdAt: now,
+            updatedAt: now,
+            pinned: false,
+            folderId: null,
+          })
+          .then((saved) => {
+            setPendingNoteId(saved.id)
+            navigate({ name: "notes" })
+            toast.success(command.title ? "Created new note" : "Created note")
+          })
+          .catch((failure: unknown) => toast.error(String(failure)))
+        return
+      }
+      if (command.kind === "new_meeting_note") {
+        navigate({ name: "record" })
+        toast("Start recording to create a meeting page")
+        return
+      }
+      if (command.kind === "create_template") {
+        void api
+          .saveTemplate({
+            id: crypto.randomUUID(),
+            name: command.name,
+            instructions: "",
+            builtin: false,
+            favorite: false,
+          })
+          .then(() => {
+            window.localStorage.setItem("oatara:settings-tab", "templates")
+            window.dispatchEvent(
+              new CustomEvent("oatara:settings-tab", { detail: "templates" })
+            )
+            navigate({ name: "settings" })
+            toast.success(`Created template "${command.name}"`)
+          })
+          .catch((failure: unknown) => toast.error(String(failure)))
+        return
+      }
+      if (view.name !== "notes") {
+        toast.error("Open a note first")
+      }
+    }
+    window.addEventListener(DICTATION_COMMAND_EVENT, onCommand)
+    return () => {
+      window.removeEventListener(DICTATION_COMMAND_EVENT, onCommand)
+    }
+  }, [navigate, view.name])
+
   const goBack = useCallback(() => {
     setHistory((stack) => {
       const previous = stack[stack.length - 1]
@@ -651,7 +729,12 @@ function DesktopApp() {
             />
           ) : null}
 
-          {settings.data && view.name === "notes" ? <NotesView /> : null}
+          {settings.data && view.name === "notes" ? (
+            <NotesView
+              initialNoteId={pendingNoteId}
+              onInitialNoteOpened={() => setPendingNoteId(null)}
+            />
+          ) : null}
 
           {settings.data && view.name === "meeting" ? (
             <Suspense

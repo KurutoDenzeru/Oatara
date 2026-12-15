@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"com.oatara.app/internal/app"
@@ -170,6 +172,7 @@ func main() {
 	appState.StartBackgroundIndex()
 	appState.StartScheduledBackup()
 	appState.PurgeTrashNow()
+	appState.RecoverDictation()
 	go app.ConvertLibraryAudio(filepath.Join(dataDir, "meetings"))
 	appState.ImportSystemCrashReports()
 
@@ -288,8 +291,41 @@ func main() {
 		panelWindow.Hide()
 	})
 	panelWindow.Hide()
+
+	// Floating dictation status: visible while system-wide dictation runs
+	// outside the main window.
+	const dictationW, dictationH = 360, 88
+	dictationWindow := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            "Oatara dictation",
+		Name:             "dictation",
+		Width:            dictationW,
+		Height:           dictationH,
+		Frameless:        true,
+		AlwaysOnTop:      true,
+		DisableResize:    true,
+		URL:              "/?dictation=1",
+		BackgroundColour: application.NewRGBA(0, 0, 0, 0),
+		Mac: application.MacWindow{
+			Backdrop:      application.MacBackdropTransparent,
+			DisableShadow: true,
+			CornerRadius:  22,
+			WindowClass:   application.MacWindowClassPanel,
+			PanelPreferences: application.MacPanelPreferences{
+				FloatingPanel:          true,
+				NonActivating:          true,
+				BecomesKeyOnlyIfNeeded: true,
+			},
+			CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces | application.MacWindowCollectionBehaviorStationary | application.MacWindowCollectionBehaviorFullScreenAuxiliary | application.MacWindowCollectionBehaviorIgnoresCycle,
+		},
+	})
+	dictationWindow.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
+		event.Cancel()
+		dictationWindow.Hide()
+	})
+	dictationWindow.Hide()
 	recording := false
-	mainFocused := true
+	var mainFocused atomic.Bool
+	mainFocused.Store(true)
 	pillW, pillH := 48, 136
 	pillCX, pillCY, havePillPos := 0, 0, false
 	edge := "side"
@@ -328,6 +364,16 @@ func main() {
 			pillWindow.SetPosition(x, y)
 		}
 	}
+	placeDictation := func() {
+		screen := wailsApp.Screen.GetPrimary()
+		if screen == nil {
+			return
+		}
+		area := screen.WorkArea
+		x := area.X + (area.Width-dictationW)/2
+		y := area.Y + 20
+		dictationWindow.SetPosition(x, y)
+	}
 	emitPillOrientation := func() {
 		orientation := "vertical"
 		if pillW > pillH {
@@ -340,8 +386,19 @@ func main() {
 	emitPanelState := func() {
 		wailsApp.Event.Emit("pill:panel", map[string]any{"open": panelOpen})
 	}
+	dictationActive := false
+	dictationMode := ""
+	var dictationHideTimer *time.Timer
+	syncDictationOverlay := func() {
+		if dictationActive && dictationMode == "system" && !mainFocused.Load() {
+			placeDictation()
+			dictationWindow.Show()
+		} else {
+			dictationWindow.Hide()
+		}
+	}
 	syncPill := func() {
-		if recording && !mainFocused {
+		if recording && !mainFocused.Load() {
 			pillWindow.SetSize(pillW, pillH)
 			placePill(pillW, pillH)
 			pillWindow.Show()
@@ -471,12 +528,14 @@ func main() {
 		})
 	})
 	mainWindow.RegisterHook(events.Common.WindowLostFocus, func(*application.WindowEvent) {
-		mainFocused = false
+		mainFocused.Store(false)
 		syncPill()
+		syncDictationOverlay()
 	})
 	mainWindow.RegisterHook(events.Common.WindowFocus, func(*application.WindowEvent) {
-		mainFocused = true
+		mainFocused.Store(true)
 		syncPill()
+		syncDictationOverlay()
 	})
 
 	onMenuCommand := func(id string) {
@@ -509,6 +568,33 @@ func main() {
 	appState.Dialog = wailsApp.Dialog
 	appState.Emit = func(event string, payload any) {
 		wailsApp.Event.Emit(event, payload)
+	}
+	appState.ClipboardSet = func(text string) bool { return wailsApp.Clipboard.SetText(text) }
+	appState.ClipboardGet = func() (string, bool) { return wailsApp.Clipboard.Text() }
+	appState.OnDictationActive = func(active bool, mode string) {
+		if dictationHideTimer != nil {
+			dictationHideTimer.Stop()
+			dictationHideTimer = nil
+		}
+		if active {
+			dictationActive = true
+			dictationMode = mode
+			syncDictationOverlay()
+			return
+		}
+		if dictationActive && dictationMode == "system" && !mainFocused.Load() {
+			// Keep the overlay briefly so the final text or clipboard fallback
+			// message is visible before the panel disappears.
+			dictationHideTimer = time.AfterFunc(2600*time.Millisecond, func() {
+				dictationActive = false
+				dictationMode = ""
+				dictationWindow.Hide()
+			})
+			return
+		}
+		dictationActive = false
+		dictationMode = ""
+		syncDictationOverlay()
 	}
 	appState.Quit = wailsApp.Quit
 	appState.MainWindow = func() {
@@ -544,6 +630,45 @@ func main() {
 		if tray != nil {
 			app.RefreshTrayMenu(tray, active, onMenuCommand)
 		}
+	}
+	var shortcutMu sync.Mutex
+	registeredShortcut := ""
+	syncDictationShortcut := func() error {
+		shortcutMu.Lock()
+		defer shortcutMu.Unlock()
+		settings := appState.GetSettings()
+		next := ""
+		if settings.DictationEnabled && settings.DictationSystem {
+			next = strings.TrimSpace(settings.DictationShortcut)
+		}
+		if next == registeredShortcut {
+			return nil
+		}
+		if registeredShortcut != "" && wailsApp.GlobalShortcut != nil {
+			_ = wailsApp.GlobalShortcut.Unregister(registeredShortcut)
+			registeredShortcut = ""
+		}
+		if next == "" {
+			return nil
+		}
+		if wailsApp.GlobalShortcut == nil {
+			return fmt.Errorf("Global shortcuts are not supported on this system")
+		}
+		err := wailsApp.GlobalShortcut.Register(next, func() {
+			if mainFocused.Load() {
+				return
+			}
+			appState.ToggleSystemDictation()
+		})
+		if err != nil {
+			return err
+		}
+		registeredShortcut = next
+		return nil
+	}
+	appState.OnDictationConfigChanged = syncDictationShortcut
+	if err := syncDictationShortcut(); err != nil {
+		appState.SetDictationShortcutError(err.Error())
 	}
 	go app.RecoverUnfinished(appState)
 

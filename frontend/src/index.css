@@ -446,11 +446,14 @@ label:has(> [data-slot="checkbox"]) > span:first-child {
 /* The tray panel draws its own rounded card. An opaque body would square the
    corners off, so that window keeps a transparent root. */
 html[data-window="panel"] body,
-html[data-window="panel"] #root {
+html[data-window="panel"] #root,
+html[data-window="dictation"] body,
+html[data-window="dictation"] #root {
   background-color: transparent !important;
 }
 
-html[data-window="panel"] {
+html[data-window="panel"],
+html[data-window="dictation"] {
   background-color: transparent !important;
   overflow: hidden;
 }

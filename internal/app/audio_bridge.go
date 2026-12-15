@@ -3,7 +3,13 @@ package app
 // Audio recorder and live-decoder types used by the app command layer.
 // The implementation lives in internal/audio.
 
-import "com.oatara.app/internal/audio"
+import (
+	"fmt"
+	"strings"
+	"sync"
+
+	"com.oatara.app/internal/audio"
+)
 
 type Recorder = audio.Recorder
 type Recording = audio.Recording
@@ -12,14 +18,94 @@ type LiveSegment = audio.LiveSegment
 
 const TargetRate = audio.TargetRateConst
 
-// liveDecode builds the decoder the recorder feeds while recording.
-// It opens one sherpa session and reuses it for every window.
-func newLiveDecode(files *ModelFiles, family Family, language string) (func([]float32) *string, func(), error) {
-	session, err := OpenLiveSession(*files, family, language)
-	if err != nil {
-		return nil, nil, err
+// liveDecoder is the engine-neutral speech decoder used by dictation and
+// live meeting preview. Each implementation owns one loaded model.
+type liveDecoder interface {
+	Decode(samples []float32) (string, error)
+	Close()
+}
+
+type sherpaLiveDecoder struct {
+	live *LiveSession
+}
+
+func (d *sherpaLiveDecoder) Decode(samples []float32) (string, error) {
+	text := d.live.Decode(samples)
+	if text == nil {
+		return "", nil
 	}
-	return session.Decode, session.Close, nil
+	return *text, nil
+}
+
+func (d *sherpaLiveDecoder) Close() {
+	if d.live != nil {
+		d.live.Close()
+	}
+}
+
+// openLiveDecoder resolves either sherpa ONNX or GGML Whisper through one
+// path. Dictation and live preview both use this factory.
+func openLiveDecoder(resolved resolvedEngine, language string) (liveDecoder, error) {
+	if resolved.ggml != "" {
+		decoder, err := openGgmlDictationDecoder(resolved.ggml, language)
+		if err != nil {
+			return nil, err
+		}
+		return decoder, nil
+	}
+	if resolved.files == nil {
+		return nil, fmt.Errorf("No speech model installed. Install one in Settings.")
+	}
+	live, err := OpenLiveSession(*resolved.files, resolved.family, language)
+	if err != nil {
+		return nil, err
+	}
+	return &sherpaLiveDecoder{live: live}, nil
+}
+
+// newLiveDecode builds an engine-neutral live decoder that prewarms in the
+// background. The model opens off the recording-start path and the live
+// goroutine reuses it.
+func newLiveDecode(resolved resolvedEngine, language string) (func([]float32) *string, func()) {
+	var mu sync.Mutex
+	var decoder liveDecoder
+	opened := false
+	get := func() liveDecoder {
+		mu.Lock()
+		defer mu.Unlock()
+		if !opened {
+			opened = true
+			decoder, _ = openLiveDecoder(resolved, language)
+		}
+		return decoder
+	}
+	go get()
+	decode := func(samples []float32) *string {
+		current := get()
+		if current == nil {
+			return nil
+		}
+		text, err := current.Decode(samples)
+		if err != nil {
+			return nil
+		}
+		text = strings.TrimSpace(text)
+		if text == "" {
+			return nil
+		}
+		return &text
+	}
+	closeFn := func() {
+		mu.Lock()
+		current := decoder
+		decoder = nil
+		opened = true
+		mu.Unlock()
+		if current != nil {
+			current.Close()
+		}
+	}
+	return decode, closeFn
 }
 
 // readMonoAudio reads a mono source at the target rate for the pipeline.

@@ -369,7 +369,7 @@
     "live": "Live transcript",
     "liveHint": "Transcribe while you record. Uses CPU; the final pass still runs.",
     "transcriptQA": "Transcript cleanup",
-    "transcriptQAHint": "Fixes garbled words after transcription. Uses your chat model.",
+    "transcriptQAHint": "Fixes garbled words in meetings and dictation. Uses your chat model for meetings.",
     "templates": "Note templates",
     "templatesHint": "A template changes what the notes focus on. Builtin templates are always available.",
     "templateEmpty": "No custom templates yet.",
@@ -678,7 +678,7 @@
     "meetingPromptBody": "{{app}} is running. Start a recording?",
     "meetingPromptAction": "Start recording",
     "dictionary": "Dictionary",
-    "dictionaryHint": "Fix misheard words in transcripts. Heard becomes Display.",
+    "dictionaryHint": "Fix misheard words in meetings and dictation. Heard becomes Display.",
     "heard": "Heard",
     "display": "Display",
     "addTerm": "Add term",
@@ -686,7 +686,8 @@
     "introductionsHint": "Match a spoken phrase to a speaker name.",
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
-    "addIntroduction": "Add introduction"
+    "addIntroduction": "Add introduction",
+    "words": "Words"
   },
   "common": {
     "cancel": "Cancel",

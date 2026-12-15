@@ -16,6 +16,7 @@ import {
   House,
   Library,
   MessageSquare,
+  Mic,
   NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
@@ -135,12 +136,20 @@ export const SETTINGS_NAV: {
   id: string
   icon: typeof SlidersHorizontal
   key: string
+  label?: string
   groupKey: string
 }[] = [
   {
     id: "general",
     icon: SlidersHorizontal,
     key: "settings.tabGeneral",
+    groupKey: "settings.groupWorkspace",
+  },
+  {
+    id: "dictation",
+    icon: Mic,
+    key: "settings.tabDictation",
+    label: "Dictation",
     groupKey: "settings.groupWorkspace",
   },
   {
@@ -264,6 +273,7 @@ export function AppShell({
         id: string
         icon: typeof SlidersHorizontal
         key: string
+        label?: string
         groupKey: string
         active: boolean
       }
@@ -273,6 +283,7 @@ export function AppShell({
         id: item.id,
         icon: item.icon,
         key: item.key,
+        label: item.label,
         groupKey: item.groupKey,
         active: settingsTab === item.id,
       }))
@@ -683,7 +694,10 @@ export function AppShell({
                           : onNavigate({ name: item.id } as View)
                     }
                     aria-label={
-                      isLiveHome ? t("status.recording") : t(item.key)
+                      isLiveHome
+                        ? t("status.recording")
+                        : (item.kind === "settings" && item.label) ||
+                          t(item.key)
                     }
                     className={cn(
                       "group relative flex h-9 w-full items-center rounded-lg text-sm font-medium transition-colors",
@@ -715,7 +729,11 @@ export function AppShell({
                     )}
                     {collapsed ? null : (
                       <>
-                        <span className="truncate">{t(item.key)}</span>
+                        <span className="truncate">
+                          {item.kind === "settings" && item.label
+                            ? item.label
+                            : t(item.key)}
+                        </span>
                         {shortcut ? (
                           <span className="ml-auto text-2xs text-muted-foreground/70 opacity-0 transition-opacity group-hover:opacity-100">
                             {shortcut}
@@ -732,7 +750,9 @@ export function AppShell({
                         ? t("status.recording")
                         : shortcut
                           ? `${t(item.key)} · ${shortcut}`
-                          : t(item.key)
+                          : item.kind === "settings" && item.label
+                            ? item.label
+                            : t(item.key)
                     }
                   >
                     {elem}

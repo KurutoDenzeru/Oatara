@@ -106,11 +106,10 @@ func (s *AppState) StartRecordingCmd(options StartOptions) (RecordingStatus, err
 	}
 
 	var liveDecode func([]float32) *string
+	var liveClose func()
 	if settings.LiveTranscript {
-		if resolved, err := s.resolveEngine(language, forceFamily); err == nil && resolved.files != nil {
-			liveDecodeFn, liveCloseFn, _ := newLiveDecode(resolved.files, resolved.family, language)
-			liveDecode = liveDecodeFn
-			defer func() { _ = liveCloseFn }()
+		if resolved, err := s.resolveEngine(language, forceFamily); err == nil {
+			liveDecode, liveClose = newLiveDecode(resolved, language)
 		}
 	}
 	meetingID := id
@@ -134,9 +133,12 @@ func (s *AppState) StartRecordingCmd(options StartOptions) (RecordingStatus, err
 	}
 	recorder, err := audio.StartRecorder(audio.RecordingOptions{
 		Dir: dir, Mic: mic, System: system, MicDevice: settings.MicDevice,
-		LiveDecode: liveDecode, OnLive: onLive, OnSystemLost: onSystemLost,
+		LiveDecode: liveDecode, LiveClose: liveClose, OnLive: onLive, OnSystemLost: onSystemLost,
 	})
 	if err != nil {
+		if liveClose != nil {
+			liveClose()
+		}
 		_ = s.withStore(func(st *Store) error { return st.DeleteMeeting(id) })
 		os.RemoveAll(dir)
 		return RecordingStatus{}, err

@@ -43,6 +43,7 @@ import { AnalyticsTab } from "@/components/settings-analytics"
 import { AsrModelsList } from "@/components/asr-market"
 import { Group } from "@/components/settings-group"
 import { SettingsTemplatesTab } from "@/components/settings-templates"
+import { SettingsDictationTab } from "@/components/settings-dictation"
 import { Button } from "@/components/ui/button"
 import {
   Tooltip,
@@ -167,6 +168,7 @@ const ABOUT_LINKS = [
 
 const SETTINGS_TABS = [
   "general",
+  "dictation",
   "models",
   "calendar",
   "templates",
@@ -702,7 +704,11 @@ export function SettingsView({
                           {t("settings.summaryLanguageHint")}
                         </FieldDescription>
                       </Field>
+                    </div>
+                  </Group>
 
+                  <Group title={t("settings.words")}>
+                    <div className="space-y-5">
                       <Field>
                         <FieldLabel>{t("settings.dictionary")}</FieldLabel>
                         <FieldDescription>
@@ -1105,6 +1111,16 @@ export function SettingsView({
                 </div>
               ) : null}
 
+              {tab === "dictation" ? (
+                <SettingsDictationTab
+                  draft={draft}
+                  onDraft={setDraft}
+                  languageOptions={languageOptions}
+                  models={models.data ?? []}
+                  onOpenModels={() => setTab("models")}
+                />
+              ) : null}
+
               {tab === "models" ? (
                 <div className="flex flex-col gap-4">
                   <Group
@@ -1118,11 +1134,6 @@ export function SettingsView({
                       onUninstall={(model) => setUninstall(model)}
                       uninstallingFamily={
                         uninstalling ? (uninstall?.family ?? null) : null
-                      }
-                      recommendedFamily={
-                        languages.find(
-                          (entry) => entry.code === draft.meetingLanguage
-                        )?.family ?? "whisper"
                       }
                     />
 

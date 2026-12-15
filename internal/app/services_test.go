@@ -119,6 +119,19 @@ func TestLoadOldCliProviderAsAcp(t *testing.T) {
 	}
 }
 
+func TestLoadMovesLegacyDictationDictionaryToJargon(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	data := `{"jargon":["Oatara"],"dictationDictionary":["Oatara"," GitHub ",""]}`
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := LoadSettings(path)
+	if len(s.Jargon) != 2 || s.Jargon[0] != "Oatara" || s.Jargon[1] != "GitHub" {
+		t.Fatalf("jargon = %q, want [Oatara GitHub]", s.Jargon)
+	}
+}
+
 func TestLoadSummaryLanguageDefaultsAuto(t *testing.T) {
 	dir := t.TempDir()
 	emptyPath := filepath.Join(dir, "empty.json")

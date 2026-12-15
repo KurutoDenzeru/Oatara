@@ -12,13 +12,13 @@ import (
 )
 
 const (
-	liveWindowSeconds  = 4
-	liveOverlapSeconds = 1
+	liveWindowSeconds  = 3
+	liveOverlapMs      = 600
 	liveMinTailSeconds = 1
 	// A slow model must not fall minutes behind the room. One window of
 	// slack keeps the preview near live; older audio is skipped and marked.
 	liveMaxBacklogWindows = 1
-	livePollInterval      = 250 * time.Millisecond
+	livePollInterval      = 100 * time.Millisecond
 )
 
 type LiveSegment struct {
@@ -31,11 +31,17 @@ type LiveSegment struct {
 // RunLive runs on its own goroutine. Emit receives finished windows in order.
 func RunLive(mic, system *liveBuffer, decode func([]float32) *string, gain float32, stop *atomic.Bool, emit func(LiveSegment)) error {
 	window := uint64(liveWindowSeconds * wavRate)
-	step := window - uint64(liveOverlapSeconds*wavRate)
+	overlap := uint64(liveOverlapMs * wavRate / 1000)
+	step := window - overlap
 	minimum := uint64(liveMinTailSeconds * wavRate)
 	var next uint64
 	previous := ""
 	var skippedMs uint64
+	micWindow := make([]float32, window)
+	systemWindow := make([]float32, window)
+	mixed := make([]float32, window)
+	ticker := time.NewTicker(livePollInterval)
+	defer ticker.Stop()
 
 	for {
 		micBase, micLen := mic.bounds()
@@ -68,17 +74,18 @@ func RunLive(mic, system *liveBuffer, decode func([]float32) *string, gain float
 			if take > window {
 				take = window
 			}
-			micWindow, ok := mic.window(next, int(take))
-			if !ok {
+			micFrame := micWindow[:take]
+			if !mic.windowInto(next, micFrame) {
 				continue
 			}
-			systemWindow, ok := system.window(next, int(take))
-			if !ok {
+			systemFrame := systemWindow[:take]
+			if !system.windowInto(next, systemFrame) {
 				continue
 			}
-			mixed := MixWindows(micWindow, systemWindow, gain)
+			mixedFrame := mixed[:take]
+			MixInto(mixedFrame, micFrame, systemFrame, gain)
 
-			if textPtr := decode(mixed); textPtr != nil {
+			if textPtr := decode(mixedFrame); textPtr != nil {
 				text := TrimLeadingOverlap(previous, *textPtr)
 				if strings.TrimSpace(text) != "" {
 					previous = text
@@ -110,7 +117,11 @@ func RunLive(mic, system *liveBuffer, decode func([]float32) *string, gain float
 		if stopping {
 			break
 		}
-		time.Sleep(livePollInterval)
+		select {
+		case <-mic.notify:
+		case <-system.notify:
+		case <-ticker.C:
+		}
 	}
 	return nil
 }
@@ -142,22 +153,35 @@ type liveBuffer struct {
 	base    uint64
 	total   uint64
 	keep    uint64
+	notify  chan struct{}
 }
 
 func newLiveBuffer() *liveBuffer {
-	return &liveBuffer{keep: uint64(liveWindowSeconds * 3 * wavRate)}
+	return &liveBuffer{
+		keep:   uint64(liveWindowSeconds * 3 * wavRate),
+		notify: make(chan struct{}, 1),
+	}
 }
 
 func (b *liveBuffer) append(samples []float32) {
+	if len(samples) == 0 {
+		return
+	}
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	b.samples = append(b.samples, samples...)
 	b.total += uint64(len(samples))
-	if uint64(len(b.samples)) > b.keep {
+	// Compact in batches instead of shifting the retained window on every
+	// chunk; the preview only needs the newest keep samples.
+	if uint64(len(b.samples)) > b.keep*2 {
 		drop := uint64(len(b.samples)) - b.keep
 		n := copy(b.samples, b.samples[drop:])
 		b.samples = b.samples[:n]
 		b.base += drop
+	}
+	b.mu.Unlock()
+	select {
+	case b.notify <- struct{}{}:
+	default:
 	}
 }
 
@@ -171,25 +195,28 @@ func (b *liveBuffer) bounds() (uint64, uint64) {
 // newest sample. ok is false when retention already dropped start.
 func (b *liveBuffer) window(start uint64, length int) ([]float32, bool) {
 	out := make([]float32, length)
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if start < b.base {
+	if !b.windowInto(start, out) {
 		return nil, false
 	}
-	if start >= b.total {
-		return out, true
-	}
-	copy(out, b.samples[start-b.base:])
 	return out, true
 }
 
-func MixWindows(first, second []float32, gain float32) []float32 {
-	length := len(first)
-	if len(second) > length {
-		length = len(second)
+// windowInto fills out from start, zero-padding past the newest sample.
+func (b *liveBuffer) windowInto(start uint64, out []float32) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if start < b.base {
+		return false
 	}
-	out := make([]float32, length)
-	for i := 0; i < length; i++ {
+	clear(out)
+	if start < b.total {
+		copy(out, b.samples[start-b.base:])
+	}
+	return true
+}
+
+func MixInto(out, first, second []float32, gain float32) {
+	for i := range out {
 		var a, b float32
 		if i < len(first) {
 			a = first[i] * gain
@@ -199,6 +226,15 @@ func MixWindows(first, second []float32, gain float32) []float32 {
 		}
 		out[i] = clampSample(a + b)
 	}
+}
+
+func MixWindows(first, second []float32, gain float32) []float32 {
+	length := len(first)
+	if len(second) > length {
+		length = len(second)
+	}
+	out := make([]float32, length)
+	MixInto(out, first, second, gain)
 	return out
 }
 
