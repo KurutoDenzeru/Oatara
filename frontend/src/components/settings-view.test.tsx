@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { SettingsView } from "@/components/settings-view"
+import { expectNoA11yViolations } from "@/test/a11y"
 import { ThemeProvider } from "@/components/theme-provider"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import type {
@@ -95,6 +96,26 @@ vi.mock("@/lib/api", () => ({
     backupNow: mocks.backupNow,
     restoreBackup: mocks.restoreBackup,
     microphones: mocks.microphones,
+    dictationStatus: vi.fn(async () => ({
+      active: false,
+      ready: true,
+      modelFamily: "parakeet",
+      modelLabel: "NVIDIA Parakeet v3",
+      shortcut: "CmdOrCtrl+Shift+Space",
+      systemEnabled: true,
+      permissions: {
+        microphone: true,
+        microphoneDevice: true,
+        accessibility: true,
+        accessibilitySupported: true,
+        secureInput: false,
+      },
+    })),
+    dictationHistory: vi.fn(async () => []),
+    deleteDictationHistory: vi.fn(async () => {}),
+    clearDictationHistory: vi.fn(async () => {}),
+    requestAccessibilityAccess: vi.fn(async () => true),
+    openAccessibilitySettings: vi.fn(async () => {}),
     appVersion: vi.fn(async () => "0.1.0"),
   },
   events: {
@@ -126,14 +147,18 @@ const SETTINGS: Settings = {
   uiLanguage: "en",
   meetingLanguage: "en",
   forceFamily: null,
-  ollamaUrl: "http://127.0.0.1:11434",
-  ollamaModel: "llama3.2",
-  aiProvider: "openai",
-  aiBaseUrl: "https://api.openai.com/v1",
-  aiApiKey: "",
   aiModel: "gpt-4o-mini",
-  lmStudioUrl: "http://127.0.0.1:1234/v1",
-  aiAcpCommand: "omp acp",
+  customProviders: [
+    {
+      id: "default",
+      name: "Custom provider",
+      baseUrl: "https://api.openai.com/v1",
+      apiKey: "",
+      shape: "openai",
+    },
+  ],
+  dictationMode: "system",
+  activeAgentId: "",
   thinkingEffort: "medium",
   recordMic: true,
   recordSystem: true,
@@ -142,7 +167,6 @@ const SETTINGS: Settings = {
   consentSeen: true,
   onboarded: true,
   liveTranscript: true,
-  windowStyle: "glass",
   accent: "ink",
   fontSize: "default",
   chatWidth: "narrow",
@@ -220,13 +244,15 @@ function setup() {
   render(
     <ThemeProvider>
       <TooltipProvider>
-        <SettingsView
-          settings={SETTINGS}
-          languages={LANGUAGES}
-          platform="macos"
-          onSave={onSave}
-          onRestartSetup={vi.fn()}
-        />
+        <main>
+          <SettingsView
+            settings={SETTINGS}
+            languages={LANGUAGES}
+            platform="macos"
+            onSave={onSave}
+            onRestartSetup={vi.fn()}
+          />
+        </main>
       </TooltipProvider>
     </ThemeProvider>
   )
@@ -296,6 +322,49 @@ describe("SettingsView", () => {
     expect(
       await screen.findByText(/MIT \(OpenAI Whisper\)/)
     ).toBeInTheDocument()
+  })
+
+  it("chooses a dictation model independently from the speech model", async () => {
+    mocks.models.mockResolvedValue(models(true))
+    const { onSave } = setup()
+    await openTab("Dictation")
+
+    await userEvent.click(
+      await screen.findByRole("switch", {
+        name: /Use a different model for dictation/,
+      })
+    )
+    await userEvent.click(
+      await screen.findByRole("combobox", { name: "Dictation model" })
+    )
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Whisper small" })
+    )
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ dictationFamily: "whisper" })
+      )
+    )
+  })
+
+  it("uses one dictionary for meetings and dictation", async () => {
+    const { onSave } = setup()
+    expect(await screen.findByText("Words")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Add term" }))
+    await userEvent.type(screen.getByLabelText("Heard"), "oatara")
+    await userEvent.type(screen.getByLabelText("Display"), "Oatara")
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ jargon: ["oatara=Oatara"] })
+      )
+    )
+
+    await openTab("Dictation")
+    expect(screen.queryByLabelText("Personal dictionary")).toBeNull()
+    expect(screen.queryByText("Permissions")).toBeNull()
+    expect(screen.queryByRole("button", { name: /refresh status/i })).toBeNull()
+    expect(await screen.findByText("Voice snippets")).toBeInTheDocument()
   })
 
   it("moves the semantic progress as events arrive", async () => {
@@ -511,7 +580,9 @@ describe("SettingsView", () => {
     await userEvent.click(screen.getByRole("button", { name: "Test" }))
 
     expect(mocks.testAi).toHaveBeenCalledWith(
-      expect.objectContaining({ aiProvider: "openai", aiApiKey: "sk-test" })
+      expect.objectContaining({
+        customProviders: [expect.objectContaining({ apiKey: "sk-test" })],
+      })
     )
     expect(await screen.findByText(/Answered: OK/)).toBeInTheDocument()
   })
@@ -570,7 +641,11 @@ describe("SettingsView", () => {
     // The field saves itself after the typing pause.
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith(
-        expect.objectContaining({ aiBaseUrl: "http://localhost:11434" })
+        expect.objectContaining({
+          customProviders: [
+            expect.objectContaining({ baseUrl: "http://localhost:11434" }),
+          ],
+        })
       )
     )
   })
@@ -593,5 +668,17 @@ describe("SettingsView", () => {
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ aiModel: "qwen2.5:14b" })
     )
+  })
+
+  it("has no detectable accessibility violations on key tabs", async () => {
+    setup()
+    await screen.findByRole("tabpanel")
+    await expectNoA11yViolations()
+    await openTab("Dictation")
+    await screen.findByText("Voice snippets")
+    await expectNoA11yViolations()
+    await openTab("Appearance")
+    await screen.findByText("High contrast")
+    await expectNoA11yViolations()
   })
 })

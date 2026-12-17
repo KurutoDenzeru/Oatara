@@ -28,6 +28,7 @@ import {
 } from "@/lib/chat-actions"
 import { ThinkingBlock } from "@/components/thinking-block"
 import { ChatHistoryDialog } from "@/components/chat-history-dialog"
+import { ComposerTextarea } from "@/components/composer-textarea"
 import { ModelPanel } from "@/components/model-panel"
 import { OataraMark } from "@/components/oatara-mark"
 import { NoteBody } from "@/components/note-body"
@@ -70,7 +71,7 @@ import type {
   Settings,
   StoredTurn,
 } from "@/lib/types"
-import { applyProviderSelection } from "@/lib/ai"
+import { applyAgentSelection, applyProviderSelection } from "@/lib/ai"
 
 interface MessageRecord {
   role: "user" | "assistant"
@@ -113,6 +114,28 @@ export function ChatPanel({
   const [busy, setBusy] = useState(false)
   const [attachments, setAttachments] = useState<ChatAttachment[]>([])
   const tokenRef = useRef("")
+  const mountedRef = useRef(true)
+  const activeStopsRef = useRef<(() => void)[]>([])
+  const stopActiveListeners = useCallback(() => {
+    for (const stop of activeStopsRef.current) {
+      try {
+        stop()
+      } catch {
+        // Already unsubscribed.
+      }
+    }
+    activeStopsRef.current = []
+  }, [])
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (tokenRef.current) {
+        void api.cancelChat(tokenRef.current).catch(() => {})
+      }
+      stopActiveListeners()
+    }
+  }, [stopActiveListeners])
   const [error, setError] = useState<string | null>(null)
   const [conversation, setConversation] = useState<string | null>(null)
   const [showHistory, setShowHistory] = useState(false)
@@ -126,7 +149,7 @@ export function ChatPanel({
   const [titleDraft, setTitleDraft] = useState("")
   // A send always returns to the latest, even when the reader scrolled up.
   const [sends, setSends] = useState(0)
-  const composer = useRef<HTMLInputElement>(null)
+  const composer = useRef<HTMLTextAreaElement>(null)
 
   // Conversations are rows, so the history list has something to show and a
   // restart can reopen the last one.
@@ -236,6 +259,11 @@ export function ChatPanel({
           return [...prev.slice(0, -1), { ...last, content: streamed }]
         })
       })
+      if (!mountedRef.current) {
+        stopDelta()
+        return
+      }
+      activeStopsRef.current.push(stopDelta)
       const stopTrace = await listen<Record<string, unknown>>(
         "chat:trace",
         (event) => {
@@ -267,6 +295,12 @@ export function ChatPanel({
           })
         }
       )
+      if (!mountedRef.current) {
+        stopTrace()
+        stopActiveListeners()
+        return
+      }
+      activeStopsRef.current.push(stopTrace)
       try {
         const answer = await api.chatStream(
           null,
@@ -337,12 +371,14 @@ export function ChatPanel({
           )
         }
       } finally {
-        stopDelta()
-        stopTrace()
+        stopActiveListeners()
+        if (tokenRef.current === token) {
+          tokenRef.current = ""
+        }
         setBusy(false)
       }
     },
-    [active, busy, list]
+    [active, busy, list, stopActiveListeners]
   )
 
   const ask = useCallback(
@@ -953,7 +989,7 @@ export function ChatPanel({
           event.preventDefault()
           void ask(input)
         }}
-        className="relative flex items-center gap-2 rounded-full border border-border/70 bg-popover p-1.5 pl-4 shadow-sm"
+        className="relative flex items-end gap-2 rounded-3xl border border-border/70 bg-popover p-1.5 pl-4 shadow-sm"
       >
         <AttachButton
           onFiles={async (files) => {
@@ -963,33 +999,23 @@ export function ChatPanel({
             }
           }}
         />
-        <input
+        <ComposerTextarea
           ref={composer}
           value={input}
           onChange={(event) => setInput(event.target.value)}
           placeholder={t("meeting.askPlaceholder")}
           aria-label={t("meeting.askPlaceholder")}
-          className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          className="min-h-8 min-w-0 flex-1 bg-transparent py-1.5 text-sm leading-5 outline-none placeholder:text-muted-foreground"
         />
-        <VoiceButton
-          onText={(text) =>
-            setInput((prev) => (prev.trim() ? `${prev} ${text}` : text))
-          }
-        />
+        <VoiceButton />
         {settings && onSettings ? (
           <ModelPanel
             iconOnly
             settings={settings}
-            onSelect={async ({ provider, command, modelId }) => {
-              const next =
-                provider === "acp"
-                  ? {
-                      ...settings,
-                      aiProvider: "acp" as const,
-                      aiAcpCommand: command ?? settings.aiAcpCommand,
-                      aiModel: modelId,
-                    }
-                  : applyProviderSelection(settings, provider, modelId)
+            onSelect={async ({ agent, provider, modelId }) => {
+              const next = agent
+                ? applyAgentSelection(settings, agent, modelId)
+                : applyProviderSelection(settings, provider ?? "", modelId)
               await onSettings(next)
             }}
             onEffort={async (effort) => {

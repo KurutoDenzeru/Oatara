@@ -530,6 +530,198 @@ export type DashboardStats = store$0.DashboardStats;
 export const DetectedMeeting = osintegrate$0.DetectedMeeting;
 export type DetectedMeeting = osintegrate$0.DetectedMeeting;
 
+/**
+ * DictationHistoryItem is one retained transcript.
+ */
+export class DictationHistoryItem {
+    "id": string;
+    "text": string;
+    "mode": string;
+    "createdAt": string;
+
+    /** Creates a new DictationHistoryItem instance. */
+    constructor($$source: Partial<DictationHistoryItem> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+        if (!("mode" in $$source)) {
+            this["mode"] = "";
+        }
+        if (!("createdAt" in $$source)) {
+            this["createdAt"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DictationHistoryItem instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DictationHistoryItem {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DictationHistoryItem($$parsedSource as Partial<DictationHistoryItem>);
+    }
+}
+
+/**
+ * DictationPermissions is the OS state dictation needs before it starts.
+ */
+export class DictationPermissions {
+    "microphone": boolean;
+    "microphoneDevice": boolean;
+    "accessibility": boolean;
+    "accessibilitySupported": boolean;
+    "secureInput": boolean;
+
+    /** Creates a new DictationPermissions instance. */
+    constructor($$source: Partial<DictationPermissions> = {}) {
+        if (!("microphone" in $$source)) {
+            this["microphone"] = false;
+        }
+        if (!("microphoneDevice" in $$source)) {
+            this["microphoneDevice"] = false;
+        }
+        if (!("accessibility" in $$source)) {
+            this["accessibility"] = false;
+        }
+        if (!("accessibilitySupported" in $$source)) {
+            this["accessibilitySupported"] = false;
+        }
+        if (!("secureInput" in $$source)) {
+            this["secureInput"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DictationPermissions instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DictationPermissions {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DictationPermissions($$parsedSource as Partial<DictationPermissions>);
+    }
+}
+
+/**
+ * DictationResult is the outcome of stopping or cancelling a session.
+ */
+export class DictationResult {
+    "text": string;
+    "mode": string;
+    "inserted": boolean;
+    "method"?: string;
+    "clipboardOnly": boolean;
+    "error"?: string;
+
+    /** Creates a new DictationResult instance. */
+    constructor($$source: Partial<DictationResult> = {}) {
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+        if (!("mode" in $$source)) {
+            this["mode"] = "";
+        }
+        if (!("inserted" in $$source)) {
+            this["inserted"] = false;
+        }
+        if (!("clipboardOnly" in $$source)) {
+            this["clipboardOnly"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DictationResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DictationResult {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DictationResult($$parsedSource as Partial<DictationResult>);
+    }
+}
+
+/**
+ * DictationSnippet maps a spoken phrase to expanded text.
+ */
+export class DictationSnippet {
+    "trigger": string;
+    "expansion": string;
+
+    /** Creates a new DictationSnippet instance. */
+    constructor($$source: Partial<DictationSnippet> = {}) {
+        if (!("trigger" in $$source)) {
+            this["trigger"] = "";
+        }
+        if (!("expansion" in $$source)) {
+            this["expansion"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DictationSnippet instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DictationSnippet {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DictationSnippet($$parsedSource as Partial<DictationSnippet>);
+    }
+}
+
+/**
+ * DictationStatus is the current readiness and session state.
+ */
+export class DictationStatus {
+    "active": boolean;
+    "sessionId"?: string;
+    "mode"?: string;
+    "ready": boolean;
+    "modelFamily"?: string;
+    "modelLabel"?: string;
+    "modelError"?: string;
+    "shortcut": string;
+    "shortcutError"?: string;
+    "systemEnabled": boolean;
+    "permissions": DictationPermissions;
+
+    /** Creates a new DictationStatus instance. */
+    constructor($$source: Partial<DictationStatus> = {}) {
+        if (!("active" in $$source)) {
+            this["active"] = false;
+        }
+        if (!("ready" in $$source)) {
+            this["ready"] = false;
+        }
+        if (!("shortcut" in $$source)) {
+            this["shortcut"] = "";
+        }
+        if (!("systemEnabled" in $$source)) {
+            this["systemEnabled"] = false;
+        }
+        if (!("permissions" in $$source)) {
+            this["permissions"] = (new DictationPermissions());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DictationStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DictationStatus {
+        const $$createField10_0 = $$createType5;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("permissions" in $$parsedSource) {
+            $$parsedSource["permissions"] = $$createField10_0($$parsedSource["permissions"]);
+        }
+        return new DictationStatus($$parsedSource as Partial<DictationStatus>);
+    }
+}
+
 export enum Family {
     /**
      * The Go zero value for the underlying type of the enum.
@@ -985,16 +1177,10 @@ export class Settings {
     "introductions": Introduction[];
     "forceFamily": string | null;
     "icsCalendars": ICSCalendar[];
-    "ollamaUrl": string;
-    "ollamaModel": string;
-    "aiProvider": string;
-    "aiBaseUrl": string;
-    "lmStudioUrl": string;
-    "aiApiKey": string;
     "aiModel": string;
-    "aiAcpCommand": string;
     "customProviders": CustomProvider[];
     "activeCustomProviderId": string | null;
+    "activeAgentId": string;
     "enabledAgents": string[];
     "agentsConfigured": boolean;
     "favoriteModels": FavoriteModel[];
@@ -1012,7 +1198,6 @@ export class Settings {
     "templates": Template[];
     "defaultTemplate": string;
     "favoriteTemplates": string[];
-    "windowStyle": string;
     "accent": string;
     "fontSize": string;
     "chatWidth": string;
@@ -1024,6 +1209,14 @@ export class Settings {
     "calendarIds": string[];
     "calendarReminderMinutes": number;
     "trashRetentionDays": number;
+    "dictationMode": string;
+    "dictationShortcut": string;
+    "dictationLanguage": string;
+    "dictationFamily": string | null;
+    "dictationHistory": boolean;
+    "dictationHistoryDays": number;
+    "dictationSnippets": DictationSnippet[];
+    "dictationTone": string;
 
     /** Creates a new Settings instance. */
     constructor($$source: Partial<Settings> = {}) {
@@ -1048,35 +1241,17 @@ export class Settings {
         if (!("icsCalendars" in $$source)) {
             this["icsCalendars"] = [];
         }
-        if (!("ollamaUrl" in $$source)) {
-            this["ollamaUrl"] = "";
-        }
-        if (!("ollamaModel" in $$source)) {
-            this["ollamaModel"] = "";
-        }
-        if (!("aiProvider" in $$source)) {
-            this["aiProvider"] = "";
-        }
-        if (!("aiBaseUrl" in $$source)) {
-            this["aiBaseUrl"] = "";
-        }
-        if (!("lmStudioUrl" in $$source)) {
-            this["lmStudioUrl"] = "";
-        }
-        if (!("aiApiKey" in $$source)) {
-            this["aiApiKey"] = "";
-        }
         if (!("aiModel" in $$source)) {
             this["aiModel"] = "";
-        }
-        if (!("aiAcpCommand" in $$source)) {
-            this["aiAcpCommand"] = "";
         }
         if (!("customProviders" in $$source)) {
             this["customProviders"] = [];
         }
         if (!("activeCustomProviderId" in $$source)) {
             this["activeCustomProviderId"] = null;
+        }
+        if (!("activeAgentId" in $$source)) {
+            this["activeAgentId"] = "";
         }
         if (!("enabledAgents" in $$source)) {
             this["enabledAgents"] = [];
@@ -1129,9 +1304,6 @@ export class Settings {
         if (!("favoriteTemplates" in $$source)) {
             this["favoriteTemplates"] = [];
         }
-        if (!("windowStyle" in $$source)) {
-            this["windowStyle"] = "";
-        }
         if (!("accent" in $$source)) {
             this["accent"] = "";
         }
@@ -1165,6 +1337,30 @@ export class Settings {
         if (!("trashRetentionDays" in $$source)) {
             this["trashRetentionDays"] = 0;
         }
+        if (!("dictationMode" in $$source)) {
+            this["dictationMode"] = "";
+        }
+        if (!("dictationShortcut" in $$source)) {
+            this["dictationShortcut"] = "";
+        }
+        if (!("dictationLanguage" in $$source)) {
+            this["dictationLanguage"] = "";
+        }
+        if (!("dictationFamily" in $$source)) {
+            this["dictationFamily"] = null;
+        }
+        if (!("dictationHistory" in $$source)) {
+            this["dictationHistory"] = false;
+        }
+        if (!("dictationHistoryDays" in $$source)) {
+            this["dictationHistoryDays"] = 0;
+        }
+        if (!("dictationSnippets" in $$source)) {
+            this["dictationSnippets"] = [];
+        }
+        if (!("dictationTone" in $$source)) {
+            this["dictationTone"] = "";
+        }
 
         Object.assign(this, $$source);
     }
@@ -1174,16 +1370,17 @@ export class Settings {
      */
     static createFrom($$source: any = {}): Settings {
         const $$createField3_0 = $$createType2;
-        const $$createField4_0 = $$createType6;
-        const $$createField6_0 = $$createType8;
-        const $$createField15_0 = $$createType10;
-        const $$createField17_0 = $$createType2;
-        const $$createField19_0 = $$createType12;
-        const $$createField30_0 = $$createType2;
-        const $$createField31_0 = $$createType14;
-        const $$createField33_0 = $$createType2;
-        const $$createField41_0 = $$createType15;
-        const $$createField43_0 = $$createType2;
+        const $$createField4_0 = $$createType7;
+        const $$createField6_0 = $$createType9;
+        const $$createField8_0 = $$createType11;
+        const $$createField11_0 = $$createType2;
+        const $$createField13_0 = $$createType13;
+        const $$createField24_0 = $$createType2;
+        const $$createField25_0 = $$createType15;
+        const $$createField27_0 = $$createType2;
+        const $$createField34_0 = $$createType16;
+        const $$createField36_0 = $$createType2;
+        const $$createField45_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("jargon" in $$parsedSource) {
             $$parsedSource["jargon"] = $$createField3_0($$parsedSource["jargon"]);
@@ -1195,28 +1392,31 @@ export class Settings {
             $$parsedSource["icsCalendars"] = $$createField6_0($$parsedSource["icsCalendars"]);
         }
         if ("customProviders" in $$parsedSource) {
-            $$parsedSource["customProviders"] = $$createField15_0($$parsedSource["customProviders"]);
+            $$parsedSource["customProviders"] = $$createField8_0($$parsedSource["customProviders"]);
         }
         if ("enabledAgents" in $$parsedSource) {
-            $$parsedSource["enabledAgents"] = $$createField17_0($$parsedSource["enabledAgents"]);
+            $$parsedSource["enabledAgents"] = $$createField11_0($$parsedSource["enabledAgents"]);
         }
         if ("favoriteModels" in $$parsedSource) {
-            $$parsedSource["favoriteModels"] = $$createField19_0($$parsedSource["favoriteModels"]);
+            $$parsedSource["favoriteModels"] = $$createField13_0($$parsedSource["favoriteModels"]);
         }
         if ("capturePausedApps" in $$parsedSource) {
-            $$parsedSource["capturePausedApps"] = $$createField30_0($$parsedSource["capturePausedApps"]);
+            $$parsedSource["capturePausedApps"] = $$createField24_0($$parsedSource["capturePausedApps"]);
         }
         if ("templates" in $$parsedSource) {
-            $$parsedSource["templates"] = $$createField31_0($$parsedSource["templates"]);
+            $$parsedSource["templates"] = $$createField25_0($$parsedSource["templates"]);
         }
         if ("favoriteTemplates" in $$parsedSource) {
-            $$parsedSource["favoriteTemplates"] = $$createField33_0($$parsedSource["favoriteTemplates"]);
+            $$parsedSource["favoriteTemplates"] = $$createField27_0($$parsedSource["favoriteTemplates"]);
         }
         if ("backup" in $$parsedSource) {
-            $$parsedSource["backup"] = $$createField41_0($$parsedSource["backup"]);
+            $$parsedSource["backup"] = $$createField34_0($$parsedSource["backup"]);
         }
         if ("calendarIds" in $$parsedSource) {
-            $$parsedSource["calendarIds"] = $$createField43_0($$parsedSource["calendarIds"]);
+            $$parsedSource["calendarIds"] = $$createField36_0($$parsedSource["calendarIds"]);
+        }
+        if ("dictationSnippets" in $$parsedSource) {
+            $$parsedSource["dictationSnippets"] = $$createField45_0($$parsedSource["dictationSnippets"]);
         }
         return new Settings($$parsedSource as Partial<Settings>);
     }
@@ -1285,7 +1485,7 @@ export class StopResult {
      * Creates a new StopResult instance from a string or object.
      */
     static createFrom($$source: any = {}): StopResult {
-        const $$createField0_0 = $$createType16;
+        const $$createField0_0 = $$createType19;
         const $$createField1_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("meeting" in $$parsedSource) {
@@ -1309,7 +1509,11 @@ export class Template {
     "name": string;
     "instructions": string;
     "builtin": boolean;
-    "favorite": boolean;
+
+    /**
+     * response-only; storage uses FavoriteTemplates
+     */
+    "favorite"?: boolean;
 
     /** Creates a new Template instance. */
     constructor($$source: Partial<Template> = {}) {
@@ -1324,9 +1528,6 @@ export class Template {
         }
         if (!("builtin" in $$source)) {
             this["builtin"] = false;
-        }
-        if (!("favorite" in $$source)) {
-            this["favorite"] = false;
         }
 
         Object.assign(this, $$source);
@@ -1386,15 +1587,18 @@ const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = $Create.Array($Create.Any);
 const $$createType3 = ChatSource.createFrom;
 const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = Introduction.createFrom;
-const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = ICSCalendar.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = CustomProvider.createFrom;
-const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = FavoriteModel.createFrom;
-const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = Template.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = BackupSettings.createFrom;
-const $$createType16 = store$0.MeetingDetail.createFrom;
+const $$createType5 = DictationPermissions.createFrom;
+const $$createType6 = Introduction.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = ICSCalendar.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = CustomProvider.createFrom;
+const $$createType11 = $Create.Array($$createType10);
+const $$createType12 = FavoriteModel.createFrom;
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = Template.createFrom;
+const $$createType15 = $Create.Array($$createType14);
+const $$createType16 = BackupSettings.createFrom;
+const $$createType17 = DictationSnippet.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = store$0.MeetingDetail.createFrom;

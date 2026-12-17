@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Pin, PinOff, Plus, Search, Trash2 } from "lucide-react"
+import { Pencil, Pin, PinOff, Plus, Search, Trash2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 import { RichNoteEditor } from "@/components/rich-note-editor"
+import { useSelectionToast } from "@/components/selection-toast"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,6 +16,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu"
 import { Input } from "@/components/ui/input"
 import {
   Tooltip,
@@ -24,7 +33,12 @@ import {
 } from "@/components/ui/tooltip"
 import { useQuery } from "@/hooks/use-query"
 
+import { persistentToast } from "@/lib/action-toast"
 import { api } from "@/lib/api"
+import {
+  DICTATION_COMMAND_EVENT,
+  type DictationCommand,
+} from "@/lib/dictation-commands"
 import { cn } from "@/lib/utils"
 import { formatDate } from "@/lib/format"
 import { favoriteFirst } from "@/lib/suggest-template"
@@ -44,14 +58,38 @@ function displayTitle(note: Note, untitled: string): string {
   return untitled
 }
 
-export function NotesView() {
+function sortNotes(list: Note[]): Note[] {
+  return list.toSorted((a, b) =>
+    a.pinned !== b.pinned
+      ? a.pinned
+        ? -1
+        : 1
+      : b.updatedAt.localeCompare(a.updatedAt)
+  )
+}
+
+const EMPTY_NOTES: Note[] = []
+
+export function NotesView({
+  initialNoteId,
+  onInitialNoteOpened,
+}: {
+  initialNoteId?: string | null
+  onInitialNoteOpened?: () => void
+} = {}) {
   const { t, i18n } = useTranslation()
   const [query, setQuery] = useState("")
   const [debounced, setDebounced] = useState("")
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [draft, setDraft] = useState<Note | null>(null)
-  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [mainFocused, setMainFocused] = useState(false)
+  const titleRef = useRef<HTMLInputElement>(null)
+  const [deleteTargets, setDeleteTargets] = useState<Note[] | null>(null)
+  const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
+  const lastCheckedRef = useRef<string | null>(null)
   const savedRef = useRef("")
+  const draftRef = useRef<Note | null>(null)
+  const saveTimerRef = useRef<number | undefined>(undefined)
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(query.trim()), 250)
@@ -63,22 +101,190 @@ export function NotesView() {
     [debounced]
   )
   const templates = useQuery(api.templates, [])
+  const list = notes.data ?? EMPTY_NOTES
+  const { setData: setNotesData } = notes
   const listRef = useRef<Note[]>([])
   useEffect(() => {
-    listRef.current = notes.data ?? []
+    listRef.current = notes.data ?? EMPTY_NOTES
   }, [notes.data])
 
-  const select = useCallback((note: Note) => {
-    setSelectedId(note.id)
-    setDraft(note)
-    savedRef.current = JSON.stringify({
-      title: note.title,
-      body: note.body,
-      pinned: note.pinned,
+  const flushDraft = useCallback(() => {
+    if (saveTimerRef.current !== undefined) {
+      window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = undefined
+    }
+    const current = draftRef.current
+    if (!current) {
+      return
+    }
+    const payload = JSON.stringify({
+      title: current.title,
+      body: current.body,
+      pinned: current.pinned,
+    })
+    if (payload === savedRef.current) {
+      return
+    }
+    const saving: Note = { ...current, updatedAt: new Date().toISOString() }
+    savedRef.current = payload
+    api
+      .saveNote(saving)
+      .then((saved) => {
+        setNotesData(
+          sortNotes(
+            listRef.current.map((note) => (note.id === saved.id ? saved : note))
+          )
+        )
+      })
+      .catch((failure: unknown) => {
+        if (savedRef.current === payload) {
+          savedRef.current = ""
+        }
+        toast.error(String(failure))
+      })
+  }, [setNotesData])
+
+  const select = useCallback(
+    (note: Note) => {
+      flushDraft()
+      setSelectedId(note.id)
+      setDraft(note)
+      draftRef.current = note
+      savedRef.current = JSON.stringify({
+        title: note.title,
+        body: note.body,
+        pinned: note.pinned,
+      })
+    },
+    [flushDraft]
+  )
+
+  const toggleChecked = useCallback((id: string) => {
+    lastCheckedRef.current = id
+    setChecked((current) => {
+      const next = new Set(current)
+      if (next.has(id)) {
+        next.delete(id)
+      } else {
+        next.add(id)
+      }
+      return next
     })
   }, [])
 
+  const toggleCheckedRange = useCallback(
+    (id: string, shift: boolean) => {
+      const anchor = lastCheckedRef.current
+      if (!shift || !anchor || anchor === id) {
+        toggleChecked(id)
+        return
+      }
+      const from = list.findIndex((note) => note.id === anchor)
+      const to = list.findIndex((note) => note.id === id)
+      if (from < 0 || to < 0) {
+        toggleChecked(id)
+        return
+      }
+      const [lo, hi] = from <= to ? [from, to] : [to, from]
+      setChecked((current) => {
+        const adding = !current.has(id)
+        const next = new Set(current)
+        for (let index = lo; index <= hi; index += 1) {
+          if (adding) {
+            next.add(list[index].id)
+          } else {
+            next.delete(list[index].id)
+          }
+        }
+        return next
+      })
+      lastCheckedRef.current = id
+    },
+    [list, toggleChecked]
+  )
+
+  const clearChecked = useCallback(() => setChecked(new Set()), [])
+
+  const setPinned = useCallback(
+    async (targets: Note[], pinned: boolean) => {
+      if (targets.length === 0) {
+        return
+      }
+      try {
+        const saved = await Promise.all(
+          targets.map((note) => {
+            const source = draft?.id === note.id ? draft : note
+            return api.saveNote({ ...source, pinned })
+          })
+        )
+        const byId = new Map(saved.map((note) => [note.id, note]))
+        setNotesData(
+          sortNotes(listRef.current.map((note) => byId.get(note.id) ?? note))
+        )
+        if (draft && byId.has(draft.id)) {
+          const next = byId.get(draft.id) as Note
+          savedRef.current = JSON.stringify({
+            title: next.title,
+            body: next.body,
+            pinned: next.pinned,
+          })
+          setDraft(next)
+          draftRef.current = next
+        }
+      } catch (failure) {
+        toast.error(String(failure))
+      }
+    },
+    [draft, setNotesData]
+  )
+
+  const trashNotes = useCallback(
+    async (targets: Note[]) => {
+      if (targets.length === 0) {
+        return
+      }
+      const ids = new Set(targets.map((note) => note.id))
+      try {
+        await Promise.all(targets.map((note) => api.trashNote(note.id)))
+        setNotesData(listRef.current.filter((note) => !ids.has(note.id)))
+        if (draft && ids.has(draft.id)) {
+          if (saveTimerRef.current !== undefined) {
+            window.clearTimeout(saveTimerRef.current)
+            saveTimerRef.current = undefined
+          }
+          draftRef.current = null
+          setDraft(null)
+          setSelectedId(null)
+        }
+        setChecked((current) => {
+          const next = new Set(current)
+          for (const id of ids) {
+            next.delete(id)
+          }
+          return next
+        })
+        persistentToast({
+          message:
+            targets.length === 1
+              ? t("notes.deletedOne")
+              : t("notes.deletedMany", { count: targets.length }),
+          action: {
+            label: t("common.undo"),
+            onClick: async () => {
+              await Promise.all(targets.map((note) => api.restoreNote(note.id)))
+              notes.reload()
+            },
+          },
+        })
+      } catch (failure) {
+        toast.error(String(failure))
+      }
+    },
+    [draft, setNotesData, t]
+  )
+
   useEffect(() => {
+    draftRef.current = draft
     if (!draft) {
       return
     }
@@ -91,71 +297,171 @@ export function NotesView() {
       return
     }
     const timer = window.setTimeout(() => {
-      const saving: Note = {
-        ...draft,
-        updatedAt: new Date().toISOString(),
-      }
-      api
-        .saveNote(saving)
-        .then((saved) => {
-          savedRef.current = payload
-          notes.setData(
-            listRef.current
-              .map((note) => (note.id === saved.id ? saved : note))
-              .sort((a, b) =>
-                a.pinned !== b.pinned
-                  ? a.pinned
-                    ? -1
-                    : 1
-                  : b.updatedAt.localeCompare(a.updatedAt)
-              )
-          )
-        })
-        .catch((failure: unknown) => {
-          toast.error(String(failure))
-        })
+      saveTimerRef.current = undefined
+      flushDraft()
     }, 700)
-    return () => window.clearTimeout(timer)
-    // notes.setData stays stable across renders.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft])
-
-  const createNote = useCallback(async () => {
-    const now = new Date().toISOString()
-    const note: Note = {
-      id: crypto.randomUUID(),
-      title: "",
-      body: "",
-      createdAt: now,
-      updatedAt: now,
-      pinned: false,
-      folderId: null,
+    saveTimerRef.current = timer
+    return () => {
+      window.clearTimeout(timer)
+      if (saveTimerRef.current === timer) {
+        saveTimerRef.current = undefined
+      }
     }
-    try {
-      const saved = await api.saveNote(note)
-      notes.setData([saved, ...listRef.current])
-      select(saved)
-    } catch (failure) {
-      toast.error(String(failure))
-    }
-  }, [notes, select])
+  }, [draft, flushDraft])
 
-  const removeDraft = useCallback(async () => {
-    if (!draft) {
+  useEffect(
+    () => () => {
+      flushDraft()
+    },
+    [flushDraft]
+  )
+
+  const createNote = useCallback(
+    async (content?: { title: string; body: string }) => {
+      flushDraft()
+      const now = new Date().toISOString()
+      const note: Note = {
+        id: crypto.randomUUID(),
+        title: content?.title ?? "",
+        body: content?.body ?? "",
+        createdAt: now,
+        updatedAt: now,
+        pinned: false,
+        folderId: null,
+      }
+      try {
+        const saved = await api.saveNote(note)
+        setNotesData([saved, ...listRef.current])
+        select(saved)
+        if (content) {
+          toast.success(content.title ? "Created new note" : "Created note")
+        }
+      } catch (failure) {
+        toast.error(String(failure))
+      }
+    },
+    [flushDraft, select, setNotesData]
+  )
+
+  const openedNoteRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!initialNoteId || openedNoteRef.current === initialNoteId) {
       return
     }
-    try {
-      await api.trashNote(draft.id)
-      notes.setData(listRef.current.filter((note) => note.id !== draft.id))
-      setDraft(null)
-      setSelectedId(null)
-      setDeleteOpen(false)
-    } catch (failure) {
-      toast.error(String(failure))
+    const note = (notes.data ?? []).find((item) => item.id === initialNoteId)
+    if (!note) {
+      return
     }
-  }, [draft, notes])
+    openedNoteRef.current = initialNoteId
+    const timer = window.setTimeout(() => {
+      select(note)
+      onInitialNoteOpened?.()
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [initialNoteId, notes.data, onInitialNoteOpened, select])
 
-  const list = notes.data ?? []
+  useEffect(() => {
+    const onCommand = (event: Event) => {
+      const command = (event as CustomEvent<DictationCommand>).detail
+      if (!command) {
+        return
+      }
+      if (command.kind === "new_note") {
+        void createNote({ title: command.title, body: command.body })
+        return
+      }
+      if (command.kind === "append_note") {
+        if (!draft) {
+          toast.error("Open a note first")
+          return
+        }
+        const body = draft.body.trimEnd()
+        setDraft({
+          ...draft,
+          body: body ? `${body}\n\n${command.text}` : command.text,
+        })
+        toast.success("Text appended to note")
+        return
+      }
+      if (command.kind === "save_note") {
+        if (!draft) {
+          toast.error("Open a note first")
+          return
+        }
+        const saving: Note = { ...draft, updatedAt: new Date().toISOString() }
+        const payload = JSON.stringify({
+          title: saving.title,
+          body: saving.body,
+          pinned: saving.pinned,
+        })
+        void api
+          .saveNote(saving)
+          .then((saved) => {
+            savedRef.current = payload
+            setDraft(saved)
+            notes.setData(
+              sortNotes(
+                listRef.current.map((note) =>
+                  note.id === saved.id ? saved : note
+                )
+              )
+            )
+            toast.success("Note saved")
+          })
+          .catch((failure: unknown) => toast.error(String(failure)))
+        return
+      }
+      if (command.kind === "discard_note") {
+        if (!draft) {
+          return
+        }
+        setDraft(null)
+        setSelectedId(null)
+        toast("Discarded unsaved note changes")
+      }
+    }
+    window.addEventListener(DICTATION_COMMAND_EVENT, onCommand)
+    return () => {
+      window.removeEventListener(DICTATION_COMMAND_EVENT, onCommand)
+    }
+  }, [createNote, draft, notes])
+
+  const selectedNotes = list.filter((note) => checked.has(note.id))
+  const allPinned =
+    selectedNotes.length > 0 && selectedNotes.every((note) => note.pinned)
+
+  useSelectionToast({
+    id: "selection-notes",
+    message:
+      checked.size > 0 ? t("notes.selected", { count: checked.size }) : "",
+    cancelLabel: t("common.cancel"),
+    selectAll: {
+      label: t("common.selectAll"),
+      onClick: () => setChecked(new Set(list.map((note) => note.id))),
+      disabled: list.length === 0 || checked.size >= list.length,
+    },
+    actions:
+      checked.size > 0
+        ? [
+            {
+              label: t(allPinned ? "notes.unpin" : "notes.pin"),
+              icon: allPinned ? (
+                <PinOff className="size-3.5" strokeWidth={1.75} />
+              ) : (
+                <Pin className="size-3.5" strokeWidth={1.75} />
+              ),
+              onClick: () => void setPinned(selectedNotes, !allPinned),
+            },
+            {
+              label: t("common.delete"),
+              variant: "destructive" as const,
+              icon: <Trash2 className="size-3.5" strokeWidth={1.75} />,
+              onClick: () => setDeleteTargets(selectedNotes),
+            },
+          ]
+        : [],
+    onCancel: clearChecked,
+  })
 
   return (
     <div className="animate-rise flex h-full min-h-0">
@@ -175,7 +481,10 @@ export function NotesView() {
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  setQuery(event.target.value)
+                  clearChecked()
+                }}
                 placeholder={t("notes.search")}
                 aria-label={t("notes.search")}
                 className="rounded-full ps-9"
@@ -206,47 +515,125 @@ export function NotesView() {
             </p>
           ) : list.length === 0 ? null : (
             list.map((note) => (
-              <button
-                key={note.id}
-                type="button"
-                onClick={() => select(note)}
-                className={cn(
-                  "flex w-full items-start justify-between gap-2 rounded-lg px-3 py-2.5 text-left transition-colors",
-                  note.id === selectedId
-                    ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                    : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
-                )}
-              >
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium text-foreground">
-                    {displayTitle(note, t("notes.untitled"))}
-                  </span>
-                  <span className="mt-0.5 block text-2xs">
-                    {formatDate(note.updatedAt, i18n.language)}
-                  </span>
-                </span>
-                {note.pinned ? (
-                  <Pin className="mt-0.5 size-3.5 shrink-0 text-primary" />
-                ) : null}
-              </button>
+              <ContextMenu key={note.id}>
+                <ContextMenuTrigger asChild>
+                  <div
+                    className={cn(
+                      "group flex w-full items-center gap-2 rounded-lg px-3 py-2.5 transition-colors",
+                      note.id === selectedId && !mainFocused
+                        ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                        : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+                    )}
+                  >
+                    <span
+                      onClickCapture={(event) => {
+                        if (event.shiftKey) {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          toggleCheckedRange(note.id, true)
+                        }
+                      }}
+                    >
+                      <Checkbox
+                        checked={checked.has(note.id)}
+                        onCheckedChange={() => toggleChecked(note.id)}
+                        aria-label={displayTitle(note, t("notes.untitled"))}
+                      />
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => select(note)}
+                      className="flex min-w-0 flex-1 items-start justify-between gap-2 text-left"
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium text-foreground">
+                          {displayTitle(note, t("notes.untitled"))}
+                        </span>
+                        <span className="mt-0.5 block text-2xs">
+                          {formatDate(note.updatedAt, i18n.language)}
+                        </span>
+                      </span>
+                      {note.pinned ? (
+                        <Pin className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                      ) : null}
+                    </button>
+                  </div>
+                </ContextMenuTrigger>
+                <ContextMenuContent>
+                  <ContextMenuItem onSelect={() => select(note)}>
+                    {t("notes.open")}
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    onSelect={() => void setPinned([note], !note.pinned)}
+                  >
+                    {note.pinned ? (
+                      <PinOff className="size-3.5" strokeWidth={1.75} />
+                    ) : (
+                      <Pin className="size-3.5" strokeWidth={1.75} />
+                    )}
+                    {t(note.pinned ? "notes.unpin" : "notes.pin")}
+                  </ContextMenuItem>
+                  <ContextMenuSeparator />
+                  <ContextMenuItem
+                    variant="destructive"
+                    onSelect={() => setDeleteTargets([note])}
+                  >
+                    <Trash2 className="size-3.5" strokeWidth={1.75} />
+                    {t("notes.delete")}
+                  </ContextMenuItem>
+                </ContextMenuContent>
+              </ContextMenu>
             ))
           )}
         </div>
       </aside>
 
-      <section className="flex min-w-0 flex-1 flex-col">
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- tracks focus in the note editor, not a control */}
+      <section
+        aria-label={t("notes.title")}
+        className="flex min-w-0 flex-1 flex-col"
+        onFocus={() => setMainFocused(true)}
+        onBlur={(event) => {
+          if (
+            !event.currentTarget.contains(event.relatedTarget as Node | null)
+          ) {
+            setMainFocused(false)
+          }
+        }}
+      >
         {draft ? (
           <>
             <div className="flex items-center gap-2 px-6 pt-5">
-              <Input
-                value={draft.title}
-                onChange={(event) =>
-                  setDraft({ ...draft, title: event.target.value })
-                }
-                placeholder={t("notes.titlePlaceholder")}
-                aria-label={t("notes.titlePlaceholder")}
-                className="max-w-md border-0 bg-transparent font-serif text-xl shadow-none focus-visible:ring-0"
-              />
+              <div className="relative w-full max-w-md">
+                <Input
+                  ref={titleRef}
+                  value={draft.title}
+                  onChange={(event) =>
+                    setDraft({ ...draft, title: event.target.value })
+                  }
+                  placeholder={t("notes.titlePlaceholder")}
+                  aria-label={t("notes.titlePlaceholder")}
+                  className="h-9 border-0 bg-transparent px-0 pe-8 font-serif text-xl shadow-none focus-visible:ring-0 dark:bg-transparent"
+                />
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={t("notes.rename")}
+                        onClick={() => {
+                          titleRef.current?.focus()
+                          titleRef.current?.select()
+                        }}
+                        className="absolute end-0 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground"
+                      >
+                        <Pencil className="size-3.5" strokeWidth={1.75} />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>{t("notes.rename")}</TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </div>
               <span className="flex-1" />
               <Button
                 variant="ghost"
@@ -266,7 +653,7 @@ export function NotesView() {
                 size="icon"
                 aria-label={t("notes.delete")}
                 title={t("notes.delete")}
-                onClick={() => setDeleteOpen(true)}
+                onClick={() => setDeleteTargets(draft ? [draft] : [])}
               >
                 <Trash2 className="size-4" />
               </Button>
@@ -299,7 +686,14 @@ export function NotesView() {
         )}
       </section>
 
-      <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+      <AlertDialog
+        open={deleteTargets !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteTargets(null)
+          }
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("notes.deleteTitle")}</AlertDialogTitle>
@@ -309,7 +703,13 @@ export function NotesView() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void removeDraft()}>
+            <AlertDialogAction
+              onClick={() => {
+                const targets = deleteTargets ?? []
+                setDeleteTargets(null)
+                void trashNotes(targets)
+              }}
+            >
               {t("notes.delete")}
             </AlertDialogAction>
           </AlertDialogFooter>

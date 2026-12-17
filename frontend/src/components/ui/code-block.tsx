@@ -143,6 +143,7 @@ function CodeBlockContent({
 }) {
   return (
     <pre
+      role="region"
       data-slot="code-block-content"
       data-wrap={wrap || undefined}
       data-numbered={lineNumbers || undefined}

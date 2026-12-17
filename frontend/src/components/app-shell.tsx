@@ -16,6 +16,7 @@ import {
   House,
   Library,
   MessageSquare,
+  Mic,
   NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
@@ -30,6 +31,7 @@ import {
 import { listen } from "@/lib/events"
 import { useEffect } from "react"
 import { useTranslation } from "react-i18next"
+import { displayShortcut } from "@/lib/shortcut"
 
 import {
   AlertDialog,
@@ -110,24 +112,29 @@ export interface AppShellProps {
 }
 
 const NAV = [
-  { view: "record" as const, icon: House, key: "nav.home", shortcut: "⌘1" },
+  {
+    view: "record" as const,
+    icon: House,
+    key: "nav.home",
+    shortcut: displayShortcut("1"),
+  },
   {
     view: "meetings" as const,
     icon: Library,
     key: "nav.meetings",
-    shortcut: "⌘2",
+    shortcut: displayShortcut("2"),
   },
   {
     view: "notes" as const,
     icon: NotebookPen,
     key: "nav.notes",
-    shortcut: "⌘4",
+    shortcut: displayShortcut("4"),
   },
   {
     view: "chat" as const,
     icon: MessageSquare,
     key: "nav.chat",
-    shortcut: "⌘5",
+    shortcut: displayShortcut("5"),
   },
 ]
 
@@ -135,12 +142,20 @@ export const SETTINGS_NAV: {
   id: string
   icon: typeof SlidersHorizontal
   key: string
+  label?: string
   groupKey: string
 }[] = [
   {
     id: "general",
     icon: SlidersHorizontal,
     key: "settings.tabGeneral",
+    groupKey: "settings.groupWorkspace",
+  },
+  {
+    id: "dictation",
+    icon: Mic,
+    key: "settings.tabDictation",
+    label: "Dictation",
     groupKey: "settings.groupWorkspace",
   },
   {
@@ -213,6 +228,21 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const { t } = useTranslation()
+  const mainRef = useRef<HTMLElement>(null)
+  const firstView = useRef(true)
+  const viewKey =
+    view.name === "meeting"
+      ? `meeting:${view.id}`
+      : view.name === "meetings"
+        ? `meetings:${view.folderId ?? ""}`
+        : view.name
+  useEffect(() => {
+    if (firstView.current) {
+      firstView.current = false
+      return
+    }
+    mainRef.current?.focus({ preventScroll: true })
+  }, [viewKey])
   const active = view.name === "meeting" ? "meetings" : view.name
   const trash = useQuery(api.listTrash, [])
   const trashCount = trash.data?.length ?? 0
@@ -264,6 +294,7 @@ export function AppShell({
         id: string
         icon: typeof SlidersHorizontal
         key: string
+        label?: string
         groupKey: string
         active: boolean
       }
@@ -273,6 +304,7 @@ export function AppShell({
         id: item.id,
         icon: item.icon,
         key: item.key,
+        label: item.label,
         groupKey: item.groupKey,
         active: settingsTab === item.id,
       }))
@@ -485,6 +517,16 @@ export function AppShell({
           material ? "bg-background/80" : "bg-background"
         )}
       >
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-background focus:px-3 focus:py-1.5 focus:text-sm focus:text-foreground focus:shadow-lg"
+          onClick={(event) => {
+            event.preventDefault()
+            mainRef.current?.focus({ preventScroll: true })
+          }}
+        >
+          {t("common.skipToContent", { defaultValue: "Skip to main content" })}
+        </a>
         {/* One window bar across the app. The left inset holds the traffic lights. */}
         <header
           data-wails-drag-region
@@ -492,8 +534,10 @@ export function AppShell({
         />
         {view.name !== "record" ? (
           <div
-            className="pointer-events-none -mt-11 flex h-11 shrink-0 items-center"
-            style={{ paddingLeft: collapsed ? 100 : 268 }}
+            className={cn(
+              "pointer-events-none -mt-11 flex h-11 shrink-0 items-center",
+              collapsed ? "ps-[6.25rem]" : "ps-[16.75rem]"
+            )}
           >
             <Button
               variant="outline"
@@ -599,7 +643,7 @@ export function AppShell({
                     {t("nav.newRecording")}
                   </span>
                   <Kbd className="border-primary-foreground/25 bg-primary-foreground/15 text-primary-foreground">
-                    ⌘N
+                    {displayShortcut("N")}
                   </Kbd>
                 </Button>
               )}
@@ -607,7 +651,9 @@ export function AppShell({
 
             <div className="px-2 pt-1 pb-3">
               {collapsed ? (
-                <RailTooltip label={`${t("palette.open")} · ⌘K`}>
+                <RailTooltip
+                  label={`${t("palette.open")} · ${displayShortcut("K")}`}
+                >
                   <button
                     type="button"
                     onClick={onPalette}
@@ -630,7 +676,7 @@ export function AppShell({
                   />
                   <span className="truncate">{t("palette.open")}</span>
                   <Kbd className="ml-auto h-4 border-0 bg-transparent px-1 text-2xs">
-                    ⌘K
+                    {displayShortcut("K")}
                   </Kbd>
                 </button>
               )}
@@ -683,8 +729,12 @@ export function AppShell({
                           : onNavigate({ name: item.id } as View)
                     }
                     aria-label={
-                      isLiveHome ? t("status.recording") : t(item.key)
+                      isLiveHome
+                        ? t("status.recording")
+                        : (item.kind === "settings" && item.label) ||
+                          t(item.key)
                     }
+                    aria-current={item.active ? "page" : undefined}
                     className={cn(
                       "group relative flex h-9 w-full items-center rounded-lg text-sm font-medium transition-colors",
                       collapsed ? "justify-center" : "gap-2.5 px-2.5",
@@ -715,7 +765,11 @@ export function AppShell({
                     )}
                     {collapsed ? null : (
                       <>
-                        <span className="truncate">{t(item.key)}</span>
+                        <span className="truncate">
+                          {item.kind === "settings" && item.label
+                            ? item.label
+                            : t(item.key)}
+                        </span>
                         {shortcut ? (
                           <span className="ml-auto text-2xs text-muted-foreground/70 opacity-0 transition-opacity group-hover:opacity-100">
                             {shortcut}
@@ -732,7 +786,9 @@ export function AppShell({
                         ? t("status.recording")
                         : shortcut
                           ? `${t(item.key)} · ${shortcut}`
-                          : t(item.key)
+                          : item.kind === "settings" && item.label
+                            ? item.label
+                            : t(item.key)
                     }
                   >
                     {elem}
@@ -829,11 +885,7 @@ export function AppShell({
                         >
                           {collapsed ? null : (
                             <span
-                              role="button"
-                              tabIndex={-1}
-                              aria-label={t("folders.drag", {
-                                name: folder.name,
-                              })}
+                              aria-hidden
                               onPointerDown={(event) =>
                                 startDrag(event, folder.id)
                               }
@@ -1069,7 +1121,9 @@ export function AppShell({
                 <div className={cn("relative", inSettings && "hidden")}>
                   <RailTooltip
                     label={
-                      inSettings ? t("nav.home") : `${t("nav.settings")} · ⌘3`
+                      inSettings
+                        ? t("nav.home")
+                        : `${t("nav.settings")} · ${displayShortcut("3")}`
                     }
                   >
                     <button
@@ -1151,7 +1205,13 @@ export function AppShell({
             </div>
           </aside>
 
-          <main className="flex min-w-0 flex-1 flex-col">
+          <main
+            ref={mainRef}
+            id="main-content"
+            tabIndex={-1}
+            aria-label={t("nav.label")}
+            className="flex min-w-0 flex-1 flex-col"
+          >
             {/* The page inset starts below the title bar and to the right of
                 the rail, so both read as window chrome, not as content. */}
             <div className="relative flex min-h-0 flex-1 flex-col">

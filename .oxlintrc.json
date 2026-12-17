@@ -1,6 +1,13 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "react-hooks", "typescript", "unicorn", "oxc"],
+  "plugins": [
+    "react",
+    "react-hooks",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "jsx-a11y"
+  ],
   "categories": {
     "correctness": "error",
     "suspicious": "warn"
@@ -9,13 +16,22 @@
     "react-hooks/exhaustive-deps": "warn",
     "react/react-in-jsx-scope": "off",
     "react/immutability": "off",
-    "unicorn/no-thenable": "off"
+    "unicorn/no-thenable": "off",
+    "jsx-a11y/no-autofocus": "off",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/label-has-associated-control": "off"
   },
   "overrides": [
     {
       "files": ["**/*.test.ts", "**/*.test.tsx"],
       "rules": {
         "no-underscore-dangle": "off"
+      }
+    },
+    {
+      "files": ["frontend/src/components/ui/code-block.tsx"],
+      "rules": {
+        "jsx-a11y/no-noninteractive-tabindex": "off"
       }
     }
   ],
@@ -24,7 +40,6 @@
     "third_party/**",
     "frontend/src/lib/bindings/**",
     "node_modules",
-    "frontend/src/components/ui/**",
     "frontend/src/hooks/use-mobile.ts"
   ]
 }

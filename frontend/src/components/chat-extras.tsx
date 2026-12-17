@@ -1,8 +1,9 @@
 import { AlertCircle, FileText, Mic, Plus, Square, X } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
+import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import {
   Tooltip,
   TooltipContent,
@@ -13,8 +14,11 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import { useDictationState } from "@/hooks/use-dictation"
+import { isEditableTarget } from "@/lib/dictation"
 import { formatTimestamp } from "@/lib/format"
 import { api } from "@/lib/api"
+import { shortcutKeys } from "@/lib/shortcut"
 import type { ChatSource } from "@/lib/types"
 import { toast } from "sonner"
 
@@ -138,195 +142,79 @@ export function AttachmentChips({
   )
 }
 
-/** Encode mono samples as a 16-bit PCM WAV at 16 kHz. */
-function encodeWav(samples: Float32Array): Uint8Array {
-  const buffer = new ArrayBuffer(44 + samples.length * 2)
-  const view = new DataView(buffer)
-  const writeText = (offset: number, text: string) => {
-    for (let i = 0; i < text.length; i++) {
-      view.setUint8(offset + i, text.charCodeAt(i))
+/**
+ * Focus the editable field owned by the same composer or editor as the mic
+ * trigger. Another focused editable elsewhere (for example a note body) must
+ * not capture the dictation.
+ */
+function ensureEditableTarget(origin: HTMLElement) {
+  const active = document.activeElement
+  const selector =
+    'textarea, input:not([type="file"]):not([type="hidden"]), [contenteditable="true"]'
+  let scope: HTMLElement | null = origin.parentElement
+  while (scope) {
+    if (
+      active instanceof HTMLElement &&
+      isEditableTarget(active) &&
+      scope.contains(active)
+    ) {
+      return
     }
+    const candidate = scope.querySelector<HTMLElement>(selector)
+    if (candidate && isEditableTarget(candidate)) {
+      candidate.focus()
+      return
+    }
+    scope = scope.parentElement
   }
-  writeText(0, "RIFF")
-  view.setUint32(4, 36 + samples.length * 2, true)
-  writeText(8, "WAVE")
-  writeText(12, "fmt ")
-  view.setUint32(16, 16, true)
-  view.setUint16(20, 1, true)
-  view.setUint16(22, 1, true)
-  view.setUint32(24, 16000, true)
-  view.setUint32(28, 32000, true)
-  view.setUint16(32, 2, true)
-  view.setUint16(34, 16, true)
-  writeText(36, "data")
-  view.setUint32(40, samples.length * 2, true)
-  for (let i = 0; i < samples.length; i++) {
-    const clamped = Math.max(-1, Math.min(1, samples[i]))
-    view.setInt16(44 + i * 2, clamped * 0x7fff, true)
-  }
-  return new Uint8Array(buffer)
-}
-
-async function decodeToWav16k(blob: Blob): Promise<Uint8Array> {
-  const context = new AudioContext({ sampleRate: 16000 })
-  try {
-    const decoded = await context.decodeAudioData(await blob.arrayBuffer())
-    const channel = decoded.getChannelData(0)
-    if (decoded.numberOfChannels === 1) {
-      return encodeWav(channel)
-    }
-    const mixed = new Float32Array(channel.length)
-    for (let ch = 1; ch < decoded.numberOfChannels; ch++) {
-      const data = decoded.getChannelData(ch)
-      for (let i = 0; i < channel.length; i++) {
-        mixed[i] += data[i]
-      }
-    }
-    for (let i = 0; i < channel.length; i++) {
-      mixed[i] =
-        channel[i] / decoded.numberOfChannels +
-        mixed[i] / decoded.numberOfChannels
-    }
-    return encodeWav(mixed)
-  } finally {
-    void context.close()
+  if (active instanceof HTMLElement && isEditableTarget(active)) {
+    return
   }
 }
 
 /**
- * Mic button: records a short clip, transcribes it with the local
- * STT engine, and hands the text back through onText.
+ * Mic button: toggles the shared local dictation session. The app-level
+ * controller inserts the finished transcript into the focused field.
  */
-export function VoiceButton({ onText }: { onText: (text: string) => void }) {
+/** Tracks which mounted mic button owns the active in-app session. */
+let activeVoiceOwner: symbol | null = null
+
+export function VoiceButton() {
   const { t } = useTranslation()
-  const [recording, setRecording] = useState(false)
-  const recorderRef = useRef<MediaRecorder | null>(null)
-  const streamRef = useRef<MediaStream | null>(null)
+  const dictation = useDictationState()
+  const [owner] = useState(() => Symbol("voice-button"))
+  const activeInApp = dictation.active && dictation.mode === "in_app"
+  // Only the button that started the session shows the stop control; other
+  // composers keep their idle mic while a recording is in progress elsewhere.
+  const recording = activeInApp && activeVoiceOwner === owner
+  const busyElsewhere = activeInApp && !recording
 
-  const stopStream = useCallback(() => {
-    streamRef.current?.getTracks().forEach((track) => track.stop())
-    streamRef.current = null
-  }, [])
-
-  useEffect(
-    () => () => {
-      stopStream()
-    },
-    [stopStream]
-  )
-
-  const chunksRef = useRef<Blob[]>([])
-  const emittedWordsRef = useRef<string[]>([])
-  const busyRef = useRef(false)
-  const pendingRef = useRef(false)
-  const recordingRef = useRef(false)
-
-  const emitDelta = useCallback(
-    (text: string) => {
-      const words = text.split(/\s+/).filter(Boolean)
-      const prev = emittedWordsRef.current
-      let common = 0
-      while (
-        common < prev.length &&
-        common < words.length &&
-        prev[common] === words[common]
-      ) {
-        common += 1
-      }
-      const delta = words.slice(common).join(" ")
-      if (delta) {
-        onText(delta)
-      }
-      emittedWordsRef.current = words
-    },
-    [onText]
-  )
-
-  const streamPartial = useCallback(async () => {
-    if (busyRef.current) {
-      pendingRef.current = true
-      return
-    }
-    busyRef.current = true
-    try {
-      do {
-        pendingRef.current = false
-        const blob = new Blob(chunksRef.current, {
-          type: recorderRef.current?.mimeType ?? "",
-        })
-        if (blob.size === 0) {
-          break
-        }
-        const wav = await decodeToWav16k(blob)
-        const text = await api.dictate(wav)
-        if (text.trim()) {
-          emitDelta(text.trim())
-        }
-      } while (pendingRef.current && recordingRef.current)
-    } catch {
-      // Partial failures stay quiet. The final pass reports real errors.
-    } finally {
-      busyRef.current = false
-    }
-  }, [emitDelta])
-
-  const toggle = useCallback(async () => {
+  const toggle = (origin: HTMLElement) => {
     if (recording) {
-      recorderRef.current?.stop()
-      return
-    }
-    if (!navigator.mediaDevices?.getUserMedia) {
-      toast.error(t("chat.voiceUnavailable"))
-      return
-    }
-    let stream: MediaStream
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-    } catch {
-      toast.error(t("chat.voiceUnavailable"))
-      return
-    }
-    streamRef.current = stream
-    const recorder = new MediaRecorder(stream)
-    chunksRef.current = []
-    emittedWordsRef.current = []
-    busyRef.current = false
-    pendingRef.current = false
-    recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) {
-        chunksRef.current.push(event.data)
-        if (recordingRef.current) {
-          void streamPartial()
+      void dictation.stop().then(
+        () => {
+          if (activeVoiceOwner === owner) {
+            activeVoiceOwner = null
+          }
+        },
+        (failure: unknown) => {
+          toast.error(String(failure).replace(/^RuntimeError:\s*/, ""))
         }
+      )
+      return
+    }
+    if (busyElsewhere) {
+      return
+    }
+    ensureEditableTarget(origin)
+    activeVoiceOwner = owner
+    void dictation.start("in_app").catch((failure: unknown) => {
+      if (activeVoiceOwner === owner) {
+        activeVoiceOwner = null
       }
-    }
-    recorder.onstop = async () => {
-      recordingRef.current = false
-      stopStream()
-      setRecording(false)
-      try {
-        const blob = new Blob(chunksRef.current, {
-          type: recorder.mimeType,
-        })
-        const wav = await decodeToWav16k(blob)
-        const text = await api.dictate(wav)
-        if (text.trim()) {
-          emitDelta(text.trim())
-        }
-      } catch {
-        if (emittedWordsRef.current.length === 0) {
-          toast.error(t("chat.voiceFailed"))
-        }
-      } finally {
-        chunksRef.current = []
-        emittedWordsRef.current = []
-      }
-    }
-    recorderRef.current = recorder
-    recorder.start(1200)
-    recordingRef.current = true
-    setRecording(true)
-  }, [emitDelta, recording, stopStream, streamPartial, t])
+      toast.error(String(failure).replace(/^RuntimeError:\s*/, ""))
+    })
+  }
 
   return (
     <Tooltip>
@@ -335,13 +223,19 @@ export function VoiceButton({ onText }: { onText: (text: string) => void }) {
           type="button"
           size="icon-sm"
           variant="ghost"
-          aria-label={t("chat.voiceInput")}
+          aria-label={
+            recording
+              ? t("chat.stopDictation", { defaultValue: "Stop dictation" })
+              : t("chat.voiceInput")
+          }
+          disabled={busyElsewhere}
           className={
             recording
               ? "text-destructive-foreground animate-pulse rounded-full bg-destructive"
-              : "rounded-full bg-muted text-muted-foreground"
+              : `rounded-full bg-muted text-muted-foreground${busyElsewhere ? " opacity-40" : ""}`
           }
-          onClick={() => void toggle()}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => toggle(event.currentTarget)}
         >
           {recording ? (
             <Square className="size-3.5" strokeWidth={1.75} />
@@ -350,7 +244,22 @@ export function VoiceButton({ onText }: { onText: (text: string) => void }) {
           )}
         </Button>
       </TooltipTrigger>
-      <TooltipContent>{t("chat.voiceInput")}</TooltipContent>
+      <TooltipContent>
+        {recording ? (
+          "Stop and save"
+        ) : (
+          <span className="inline-flex items-center gap-1.5">
+            {t("chat.voiceInput")}
+            <KbdGroup>
+              {shortcutKeys(dictation.status?.shortcut ?? "").map(
+                (key, index) => (
+                  <Kbd key={`${key}-${index}`}>{key}</Kbd>
+                )
+              )}
+            </KbdGroup>
+          </span>
+        )}
+      </TooltipContent>
     </Tooltip>
   )
 }

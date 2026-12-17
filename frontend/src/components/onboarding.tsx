@@ -31,7 +31,12 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useQuery } from "@/hooks/use-query"
-import { ACP_AGENTS, TOP_AGENT_IDS, applyProviderSelection } from "@/lib/ai"
+import {
+  ACP_AGENTS,
+  TOP_AGENT_IDS,
+  applyAgentSelection,
+  applyProviderSelection,
+} from "@/lib/ai"
 import { api, events } from "@/lib/api"
 import { UI_LANGUAGES } from "@/i18n"
 import { cn } from "@/lib/utils"
@@ -146,14 +151,11 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
           ).map((agent) => agent.id)
           const enabled =
             installedIds.length > 0 ? installedIds : [...TOP_AGENT_IDS]
-          const command = ACP_AGENTS.find((agent) =>
-            enabled.includes(agent.id)
-          )?.command
           return {
             ...current,
             enabledAgents: enabled,
             agentsConfigured: false,
-            aiAcpCommand: command ?? current.aiAcpCommand,
+            activeAgentId: current.activeAgentId || enabled[0],
           }
         })
       },
@@ -553,17 +555,12 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
                   label={t("settings.aiActiveModel")}
                   settings={draft}
                   triggerClassName="h-8 gap-1.5 rounded-full border border-input bg-transparent px-3.5 text-xs hover:bg-accent/60"
-                  onSelect={async ({ provider, command, modelId }) => {
+                  onSelect={async ({ agent, provider, modelId }) => {
                     setAiTest(null)
                     setDraft(
-                      provider === "acp"
-                        ? {
-                            ...draft,
-                            aiProvider: "acp" as const,
-                            aiAcpCommand: command ?? draft.aiAcpCommand,
-                            aiModel: modelId,
-                          }
-                        : applyProviderSelection(draft, provider, modelId)
+                      agent
+                        ? applyAgentSelection(draft, agent, modelId)
+                        : applyProviderSelection(draft, provider ?? "", modelId)
                     )
                   }}
                   onEffort={async (effort) =>

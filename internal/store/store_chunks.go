@@ -29,6 +29,7 @@ func (s *Store) MeetingsNeedingChunks() ([]string, error) {
 	rows, err := s.db.Query(`
 		SELECT m.id FROM meetings m
 		WHERE m.status != ?
+		  AND m.deleted_at IS NULL
 		  AND (m.summary IS NOT NULL
 		       OR m.user_notes != ''
 		       OR EXISTS (SELECT 1 FROM segments s WHERE s.meeting_id = m.id))
@@ -146,6 +147,7 @@ func (s *Store) ChunkRows(ids []int64, folder *string) ([]ChunkRow, error) {
 		SELECT c.id, c.meeting_id, m.title, c.start_ms, c.text
 		FROM chunks c JOIN meetings m ON m.id = c.meeting_id
 		WHERE c.id IN (%s)
+		  AND m.deleted_at IS NULL
 		  AND (?%d IS NULL OR m.folder_id = ?%d)`,
 		strings.Join(placeholders, ", "), folderIndex, folderIndex)
 	args = append(args, folder)

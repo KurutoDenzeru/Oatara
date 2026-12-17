@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/zalando/go-keyring"
@@ -21,7 +22,7 @@ type Template struct {
 	Name         string `json:"name"`
 	Instructions string `json:"instructions"`
 	Builtin      bool   `json:"builtin"`
-	Favorite     bool   `json:"favorite"`
+	Favorite     bool   `json:"favorite,omitempty"` // response-only; storage uses FavoriteTemplates
 }
 type FavoriteModel struct {
 	Source string `json:"source"`
@@ -35,6 +36,12 @@ type CustomProvider struct {
 	BaseURL string `json:"baseUrl"`
 	APIKey  string `json:"apiKey"`
 	Shape   string `json:"shape"`
+}
+
+// DictationSnippet maps a spoken phrase to expanded text.
+type DictationSnippet struct {
+	Trigger   string `json:"trigger"`
+	Expansion string `json:"expansion"`
 }
 
 type BackupSettings struct {
@@ -91,52 +98,53 @@ type Introduction struct {
 }
 
 type Settings struct {
-	UILanguage              string           `json:"uiLanguage"`
-	MeetingLanguage         string           `json:"meetingLanguage"`
-	SummaryLanguage         string           `json:"summaryLanguage"`
-	Jargon                  []string         `json:"jargon"`
-	Introductions           []Introduction   `json:"introductions"`
-	ForceFamily             *string          `json:"forceFamily"`
-	ICSCalendars            []ICSCalendar    `json:"icsCalendars"`
-	OllamaURL               string           `json:"ollamaUrl"`
-	OllamaModel             string           `json:"ollamaModel"`
-	AIProvider              string           `json:"aiProvider"`
-	AIBaseURL               string           `json:"aiBaseUrl"`
-	LMStudioURL             string           `json:"lmStudioUrl"`
-	AIAPIKey                string           `json:"aiApiKey"`
-	AIModel                 string           `json:"aiModel"`
-	AIACPCommand            string           `json:"aiAcpCommand"`
-	CustomProviders         []CustomProvider `json:"customProviders"`
-	ActiveCustomProviderID  *string          `json:"activeCustomProviderId"`
-	EnabledAgents           []string         `json:"enabledAgents"`
-	AgentsConfigured        bool             `json:"agentsConfigured"`
-	FavoriteModels          []FavoriteModel  `json:"favoriteModels"`
-	ThinkingEffort          string           `json:"thinkingEffort"`
-	RecordMic               bool             `json:"recordMic"`
-	RecordSystem            bool             `json:"recordSystem"`
-	AutoRecord              bool             `json:"autoRecord"`
-	MicDevice               *string          `json:"micDevice"`
-	ConsentSeen             bool             `json:"consentSeen"`
-	Onboarded               bool             `json:"onboarded"`
-	LiveTranscript          bool             `json:"liveTranscript"`
-	TranscriptQA            bool             `json:"transcriptQA"`
-	CaptureSharedScreens    bool             `json:"captureSharedScreens"`
-	CapturePausedApps       []string         `json:"capturePausedApps"`
-	Templates               []Template       `json:"templates"`
-	DefaultTemplate         string           `json:"defaultTemplate"`
-	FavoriteTemplates       []string         `json:"favoriteTemplates"`
-	WindowStyle             string           `json:"windowStyle"`
-	Accent                  string           `json:"accent"`
-	FontSize                string           `json:"fontSize"`
-	ChatWidth               string           `json:"chatWidth"`
-	DyslexicFont            bool             `json:"dyslexicFont"`
-	HighContrast            bool             `json:"highContrast"`
-	ReduceMotion            bool             `json:"reduceMotion"`
-	Backup                  BackupSettings   `json:"backup"`
-	CalendarEnabled         bool             `json:"calendarEnabled"`
-	CalendarIDs             []string         `json:"calendarIds"`
-	CalendarReminderMinutes int64            `json:"calendarReminderMinutes"`
-	TrashRetentionDays      int              `json:"trashRetentionDays"`
+	UILanguage              string             `json:"uiLanguage"`
+	MeetingLanguage         string             `json:"meetingLanguage"`
+	SummaryLanguage         string             `json:"summaryLanguage"`
+	Jargon                  []string           `json:"jargon"`
+	Introductions           []Introduction     `json:"introductions"`
+	ForceFamily             *string            `json:"forceFamily"`
+	ICSCalendars            []ICSCalendar      `json:"icsCalendars"`
+	AIModel                 string             `json:"aiModel"`
+	CustomProviders         []CustomProvider   `json:"customProviders"`
+	ActiveCustomProviderID  *string            `json:"activeCustomProviderId"`
+	ActiveAgentID           string             `json:"activeAgentId"`
+	EnabledAgents           []string           `json:"enabledAgents"`
+	AgentsConfigured        bool               `json:"agentsConfigured"`
+	FavoriteModels          []FavoriteModel    `json:"favoriteModels"`
+	ThinkingEffort          string             `json:"thinkingEffort"`
+	RecordMic               bool               `json:"recordMic"`
+	RecordSystem            bool               `json:"recordSystem"`
+	AutoRecord              bool               `json:"autoRecord"`
+	MicDevice               *string            `json:"micDevice"`
+	ConsentSeen             bool               `json:"consentSeen"`
+	Onboarded               bool               `json:"onboarded"`
+	LiveTranscript          bool               `json:"liveTranscript"`
+	TranscriptQA            bool               `json:"transcriptQA"`
+	CaptureSharedScreens    bool               `json:"captureSharedScreens"`
+	CapturePausedApps       []string           `json:"capturePausedApps"`
+	Templates               []Template         `json:"templates"`
+	DefaultTemplate         string             `json:"defaultTemplate"`
+	FavoriteTemplates       []string           `json:"favoriteTemplates"`
+	Accent                  string             `json:"accent"`
+	FontSize                string             `json:"fontSize"`
+	ChatWidth               string             `json:"chatWidth"`
+	DyslexicFont            bool               `json:"dyslexicFont"`
+	HighContrast            bool               `json:"highContrast"`
+	ReduceMotion            bool               `json:"reduceMotion"`
+	Backup                  BackupSettings     `json:"backup"`
+	CalendarEnabled         bool               `json:"calendarEnabled"`
+	CalendarIDs             []string           `json:"calendarIds"`
+	CalendarReminderMinutes int64              `json:"calendarReminderMinutes"`
+	TrashRetentionDays      int                `json:"trashRetentionDays"`
+	DictationMode           string             `json:"dictationMode"`
+	DictationShortcut       string             `json:"dictationShortcut"`
+	DictationLanguage       string             `json:"dictationLanguage"`
+	DictationFamily         *string            `json:"dictationFamily"`
+	DictationHistory        bool               `json:"dictationHistory"`
+	DictationHistoryDays    int                `json:"dictationHistoryDays"`
+	DictationSnippets       []DictationSnippet `json:"dictationSnippets"`
+	DictationTone           string             `json:"dictationTone"`
 }
 
 func defaultSettings() Settings {
@@ -147,13 +155,7 @@ func defaultSettings() Settings {
 		SummaryLanguage: "auto",
 		Jargon:          []string{},
 		Introductions:   []Introduction{},
-		OllamaURL:       "http://127.0.0.1:11434",
-		OllamaModel:     "llama3.2",
-		AIProvider:      "openai",
-		AIBaseURL:       "https://api.openai.com/v1",
 		AIModel:         "gpt-4o-mini",
-		LMStudioURL:     "http://127.0.0.1:1234/v1",
-		AIACPCommand:    "npx -y @agentclientprotocol/claude-agent-acp",
 		CustomProviders: []CustomProvider{{
 			ID:      "default",
 			Name:    "Custom provider",
@@ -173,7 +175,6 @@ func defaultSettings() Settings {
 		CapturePausedApps:       []string{},
 		Templates:               []Template{},
 		FavoriteTemplates:       []string{},
-		WindowStyle:             "glass",
 		Accent:                  "sage",
 		FontSize:                "default",
 		ChatWidth:               "narrow",
@@ -181,6 +182,11 @@ func defaultSettings() Settings {
 		CalendarEnabled:         true,
 		CalendarReminderMinutes: 5,
 		TrashRetentionDays:      30,
+		DictationMode:           "system",
+		DictationShortcut:       "CmdOrCtrl+Shift+Space",
+		DictationHistory:        true,
+		DictationHistoryDays:    30,
+		DictationSnippets:       []DictationSnippet{},
 	}
 }
 
@@ -208,7 +214,6 @@ func extractSecrets(s Settings) Settings {
 			_ = keychainSet(account, value)
 		}
 	}
-	store("ai-api-key", s.AIAPIKey)
 	store("backup-webdav-password", s.Backup.WebDAVPassword)
 	store("backup-s3-access-key", s.Backup.S3AccessKey)
 	store("backup-s3-secret", s.Backup.S3Secret)
@@ -217,8 +222,8 @@ func extractSecrets(s Settings) Settings {
 	for _, p := range s.CustomProviders {
 		store("custom-provider-"+p.ID, p.APIKey)
 	}
+	_ = keyring.Delete(keyringService, "ai-api-key")
 	out := s
-	out.AIAPIKey = ""
 	out.Backup.WebDAVPassword = ""
 	out.Backup.S3AccessKey = ""
 	out.Backup.S3Secret = ""
@@ -236,7 +241,6 @@ func HydrateSecrets(s *Settings) {
 			*slot = keychainGet(account)
 		}
 	}
-	fill(&s.AIAPIKey, "ai-api-key")
 	fill(&s.Backup.WebDAVPassword, "backup-webdav-password")
 	fill(&s.Backup.S3AccessKey, "backup-s3-access-key")
 	fill(&s.Backup.S3Secret, "backup-s3-secret")
@@ -244,6 +248,15 @@ func HydrateSecrets(s *Settings) {
 	fill(&s.Backup.Passphrase, "backup-passphrase")
 	for i := range s.CustomProviders {
 		fill(&s.CustomProviders[i].APIKey, "custom-provider-"+s.CustomProviders[i].ID)
+	}
+	// Older builds stored one flat key. Move it to the stock provider on
+	// first load; the next save deletes the legacy account.
+	if legacy := keychainGet("ai-api-key"); legacy != "" {
+		for i := range s.CustomProviders {
+			if s.CustomProviders[i].ID == "default" && s.CustomProviders[i].APIKey == "" {
+				s.CustomProviders[i].APIKey = legacy
+			}
+		}
 	}
 }
 
@@ -255,7 +268,6 @@ func masked(s Settings) Settings {
 			*slot = secretPreserve
 		}
 	}
-	mark(&out.AIAPIKey)
 	mark(&out.Backup.WebDAVPassword)
 	mark(&out.Backup.S3AccessKey)
 	mark(&out.Backup.S3Secret)
@@ -281,6 +293,9 @@ func saveSettingsFile(path string, s Settings) error {
 	}
 	restrictDir(filepath.Dir(path))
 	stored := extractSecrets(s)
+	for i := range stored.Templates {
+		stored.Templates[i].Favorite = false
+	}
 	data, err := json.MarshalIndent(stored, "", "  ")
 	if err != nil {
 		return err
@@ -335,6 +350,19 @@ func LoadSettings(path string) Settings {
 	if s.FavoriteTemplates == nil {
 		s.FavoriteTemplates = []string{}
 	}
+	// Older files stored favorites on each template. Move them to the
+	// favorite id list and keep that list as the only source.
+	seenFavorite := map[string]bool{}
+	for _, id := range s.FavoriteTemplates {
+		seenFavorite[id] = true
+	}
+	for i := range s.Templates {
+		if s.Templates[i].Favorite && !seenFavorite[s.Templates[i].ID] {
+			s.FavoriteTemplates = append(s.FavoriteTemplates, s.Templates[i].ID)
+			seenFavorite[s.Templates[i].ID] = true
+		}
+		s.Templates[i].Favorite = false
+	}
 	if s.Backup.Schedule != "daily" && s.Backup.Schedule != "weekly" {
 		s.Backup.Schedule = "manual"
 	}
@@ -344,25 +372,160 @@ func LoadSettings(path string) Settings {
 	if _, ok := raw["trashRetentionDays"]; !ok {
 		s.TrashRetentionDays = 30
 	}
+	switch s.DictationMode {
+	case "off", "in_app", "system":
+	default:
+		enabled := true
+		if value, ok := raw["dictationEnabled"].(bool); ok {
+			enabled = value
+		}
+		system := true
+		if value, ok := raw["dictationSystem"].(bool); ok {
+			system = value
+		}
+		switch {
+		case !enabled:
+			s.DictationMode = "off"
+		case system:
+			s.DictationMode = "system"
+		default:
+			s.DictationMode = "in_app"
+		}
+	}
+	if _, ok := raw["dictationHistory"]; !ok {
+		s.DictationHistory = true
+	}
+	if s.DictationShortcut == "" {
+		s.DictationShortcut = "CmdOrCtrl+Shift+Space"
+	}
+	if s.DictationFamily != nil {
+		name := strings.TrimSpace(*s.DictationFamily)
+		if _, ok := FamilyFromName(name); ok {
+			s.DictationFamily = &name
+		} else {
+			s.DictationFamily = nil
+		}
+	}
+	if s.DictationHistoryDays <= 0 {
+		s.DictationHistoryDays = 30
+	}
+	// Old dictation dictionaries move into the shared jargon list.
+	if legacy, ok := raw["dictationDictionary"].([]any); ok {
+		for _, item := range legacy {
+			term, ok := item.(string)
+			term = strings.TrimSpace(term)
+			if !ok || term == "" {
+				continue
+			}
+			found := false
+			for _, existing := range s.Jargon {
+				if strings.TrimSpace(existing) == term {
+					found = true
+					break
+				}
+			}
+			if !found {
+				s.Jargon = append(s.Jargon, term)
+			}
+		}
+	}
+	if s.DictationSnippets == nil {
+		s.DictationSnippets = []DictationSnippet{}
+	}
 	if _, ok := raw["onboarded"]; !ok && s.ConsentSeen {
 		s.Onboarded = true
 	}
-	normalizeProviders(&s)
+	normalizeProviders(&s, raw)
 	return s
 }
 
-func normalizeProviders(s *Settings) {
+func rawString(raw map[string]any, key string) string {
+	value, _ := raw[key].(string)
+	return strings.TrimSpace(value)
+}
+
+func defaultProviderBaseURL(shape string) string {
+	switch shape {
+	case "ollama":
+		return "http://127.0.0.1:11434"
+	case "anthropic":
+		return "https://api.anthropic.com"
+	case "gemini":
+		return "https://generativelanguage.googleapis.com/v1beta"
+	case "lmStudio":
+		return "http://127.0.0.1:1234/v1"
+	default:
+		return "https://api.openai.com/v1"
+	}
+}
+
+func normalizeProviders(s *Settings, raw map[string]any) {
+	legacyProvider := rawString(raw, "aiProvider")
+	if legacyProvider == "cli" {
+		legacyProvider = "acp"
+	}
+	legacyACP := rawString(raw, "aiAcpCommand")
+	if legacyACP == "" {
+		legacyACP = rawString(raw, "aiCliCommand")
+	}
+	if s.ActiveAgentID == "" && legacyProvider == "acp" {
+		id := acpAgentIDForCommand(legacyACP)
+		if id == "" {
+			id = "claude"
+		}
+		s.ActiveAgentID = id
+	}
+	if s.ActiveAgentID != "" && acpAgentCommand(s.ActiveAgentID) == "" {
+		s.ActiveAgentID = ""
+	}
 	if len(s.CustomProviders) == 0 {
+		shape := legacyProvider
+		base := rawString(raw, "aiBaseUrl")
+		switch shape {
+		case "lmStudio":
+			shape = "openai"
+			base = rawString(raw, "lmStudioUrl")
+		case "ollama":
+			base = rawString(raw, "ollamaUrl")
+		}
+		if shape == "" || shape == "acp" {
+			shape = "openai"
+		}
+		if base == "" {
+			base = defaultProviderBaseURL(shape)
+		}
 		id := "default"
 		s.CustomProviders = []CustomProvider{{
 			ID:      id,
 			Name:    "Custom provider",
-			BaseURL: s.AIBaseURL,
-			APIKey:  s.AIAPIKey,
-			Shape:   s.AIProvider,
+			BaseURL: base,
+			APIKey:  rawString(raw, "aiApiKey"),
+			Shape:   shape,
 		}}
 		s.ActiveCustomProviderID = &id
-		return
+		if legacyProvider == "ollama" {
+			if model := rawString(raw, "ollamaModel"); model != "" && (s.AIModel == "" || s.AIModel == "gpt-4o-mini") {
+				s.AIModel = model
+			}
+		}
+	}
+	for i := range s.CustomProviders {
+		provider := &s.CustomProviders[i]
+		if provider.Shape == "lmStudio" {
+			if provider.BaseURL == "" {
+				provider.BaseURL = rawString(raw, "lmStudioUrl")
+			}
+			provider.Shape = "openai"
+		}
+		if provider.Shape == "" || provider.Shape == "acp" {
+			provider.Shape = "openai"
+		}
+		if provider.BaseURL == "" {
+			provider.BaseURL = defaultProviderBaseURL(provider.Shape)
+		}
+		if provider.Name == "" {
+			provider.Name = "Custom provider"
+		}
 	}
 	found := false
 	if s.ActiveCustomProviderID != nil {
@@ -376,6 +539,9 @@ func normalizeProviders(s *Settings) {
 	if !found {
 		first := s.CustomProviders[0].ID
 		s.ActiveCustomProviderID = &first
+	}
+	if s.AIModel == "" {
+		s.AIModel = "gpt-4o-mini"
 	}
 	for i := range s.FavoriteModels {
 		if s.FavoriteModels[i].Source == "p:lmStudio" {

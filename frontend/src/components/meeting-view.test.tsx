@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { MeetingView } from "@/components/meeting-view"
+import { expectNoA11yViolations } from "@/test/a11y"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Toaster } from "sonner"
 import type { FamilyStatus, Language, MeetingDetail } from "@/lib/types"
@@ -166,7 +167,9 @@ function setup(meeting = detail(), models: FamilyStatus[] = []) {
   })
   render(
     <TooltipProvider>
-      <MeetingView meetingId="m1" languages={LANGUAGES} onBack={vi.fn()} />
+      <main>
+        <MeetingView meetingId="m1" languages={LANGUAGES} onBack={vi.fn()} />
+      </main>
       <Toaster />
     </TooltipProvider>
   )
@@ -183,6 +186,15 @@ describe("MeetingView", () => {
     mocks.listMeetingImages.mockResolvedValue([])
     mocks.deleteMeetingImage.mockResolvedValue(undefined)
     mocks.getSettings.mockResolvedValue({ captureSharedScreens: false })
+  })
+
+  it("shows a skeleton before the enhanced notes", async () => {
+    setup(detail({ enhancedSummary: "## Key points\n- Shipped the beta." }))
+    await screen.findByText("Zoom")
+    expect(
+      await screen.findByRole("status", { name: "Loading" })
+    ).toBeInTheDocument()
+    expect(await screen.findByText("Shipped the beta.")).toBeInTheDocument()
   })
 
   it("shows the transcript line behind an action item", async () => {
@@ -316,7 +328,7 @@ describe("MeetingView", () => {
   it("renames speakers from the transcript", async () => {
     setup()
     await screen.findByText("Zoom")
-    await userEvent.click(screen.getByRole("tab", { name: /transcript/i }))
+    await userEvent.click(screen.getByRole("button", { name: /transcript/i }))
     await userEvent.click(screen.getByRole("button", { name: "Speakers" }))
 
     const input = await screen.findByRole("textbox", { name: "Speaker 1" })
@@ -351,7 +363,7 @@ describe("MeetingView", () => {
   it("searches the transcript", async () => {
     setup()
     await screen.findByText("Zoom")
-    await userEvent.click(screen.getByRole("tab", { name: /transcript/i }))
+    await userEvent.click(screen.getByRole("button", { name: /transcript/i }))
     await userEvent.click(
       screen.getByRole("button", { name: "Search transcript" })
     )
@@ -393,7 +405,7 @@ describe("MeetingView", () => {
       return () => {}
     })
     setup(detail({ status: "recording", segments: [] }))
-    await screen.findByText(/Listening for speech/)
+    await screen.findAllByText(/Listening for speech/)
 
     act(() =>
       handler?.({
@@ -405,5 +417,11 @@ describe("MeetingView", () => {
     )
 
     expect(await screen.findByText("room")).toBeInTheDocument()
+  })
+
+  it("has no detectable accessibility violations", async () => {
+    setup()
+    await screen.findByText("Zoom")
+    await expectNoA11yViolations()
   })
 })

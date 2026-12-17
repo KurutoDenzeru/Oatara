@@ -116,7 +116,7 @@ func TranscribeGgml(wav, model string, language string, progress func(done, tota
 			return nil, fmt.Errorf("whisper.cpp failed: %v", err)
 		}
 	}
-	ctx.SetThreads(4)
+	ctx.SetThreads(uint(recognitionThreads(4)))
 	ctx.SetBeamSize(5)
 
 	var segments []RawSegment
@@ -142,6 +142,61 @@ func TranscribeGgml(wav, model string, language string, progress func(done, tota
 		progress(100, 100)
 	}
 	return segments, nil
+}
+
+type ggmlDictationDecoder struct {
+	model whisper.Model
+	ctx   whisper.Context
+}
+
+func openGgmlDictationDecoder(path, language string) (*ggmlDictationDecoder, error) {
+	model, err := whisper.New(path)
+	if err != nil {
+		return nil, fmt.Errorf("whisper.cpp could not load the ggml model: %v", err)
+	}
+	ctx, err := model.NewContext()
+	if err != nil {
+		model.Close()
+		return nil, fmt.Errorf("whisper.cpp could not load the ggml model: %v", err)
+	}
+	if model.IsMultilingual() {
+		lang := WhisperLanguage(language)
+		if lang == "" {
+			lang = "auto"
+		}
+		if err := ctx.SetLanguage(lang); err != nil {
+			model.Close()
+			return nil, fmt.Errorf("whisper.cpp failed: %v", err)
+		}
+	}
+	ctx.SetThreads(uint(recognitionThreads(2)))
+	// Dictation favors low latency and CPU headroom over beam search.
+	ctx.SetBeamSize(1)
+	return &ggmlDictationDecoder{model: model, ctx: ctx}, nil
+}
+
+func (d *ggmlDictationDecoder) Decode(samples []float32) (string, error) {
+	if len(samples) == 0 {
+		return "", nil
+	}
+	var parts []string
+	err := d.ctx.Process(samples, nil, func(segment whisper.Segment) {
+		text := strings.TrimSpace(segment.Text)
+		if text != "" {
+			parts = append(parts, text)
+		}
+	}, nil)
+	if err != nil {
+		return "", fmt.Errorf("whisper.cpp failed: %v", err)
+	}
+	return strings.Join(parts, " "), nil
+}
+
+func (d *ggmlDictationDecoder) Close() {
+	if d.model != nil {
+		d.model.Close()
+		d.model = nil
+	}
 }
 
 func maxI64(v, floor int64) int64 {

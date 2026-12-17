@@ -88,6 +88,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-link: var(--link);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -150,9 +151,10 @@
   --accent: oklch(0.925 0.018 85);
   --accent-foreground: oklch(0.28 0.014 85);
   --destructive: oklch(0.55 0.17 27);
+  --link: oklch(0.48 0.16 255);
   --border: oklch(0.9 0.012 88);
-  --input: oklch(0.88 0.014 88);
-  --ring: oklch(0.42 0.075 145 / 35%);
+  --input: oklch(0.6 0.012 88);
+  --ring: oklch(0.42 0.075 145);
 
   --recording: oklch(0.57 0.19 27);
   --recording-foreground: oklch(0.99 0 0);
@@ -220,9 +222,10 @@
   --accent: oklch(0.27 0.012 85);
   --accent-foreground: oklch(0.93 0.008 92);
   --destructive: oklch(0.66 0.18 25);
+  --link: oklch(0.78 0.12 250);
   --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: oklch(0.74 0.09 145 / 45%);
+  --input: oklch(1 0 0 / 40%);
+  --ring: oklch(0.74 0.09 145);
 
   --recording: oklch(0.68 0.18 25);
   --recording-foreground: oklch(0.99 0 0);
@@ -261,42 +264,42 @@
 html[data-accent="ink"] {
   --primary: oklch(0.26 0.012 85);
   --primary-foreground: oklch(0.975 0.008 92);
-  --ring: oklch(0.26 0.012 85 / 30%);
+  --ring: oklch(0.26 0.012 85);
 }
 html.dark[data-accent="ink"] {
   --primary: oklch(0.92 0.01 92);
   --primary-foreground: oklch(0.2 0.008 85);
-  --ring: oklch(0.92 0.01 92 / 40%);
+  --ring: oklch(0.92 0.01 92);
 }
 html[data-accent="ocean"] {
   --primary: oklch(0.44 0.11 245);
   --primary-foreground: oklch(0.98 0.008 245);
-  --ring: oklch(0.44 0.11 245 / 35%);
+  --ring: oklch(0.44 0.11 245);
 }
 html.dark[data-accent="ocean"] {
   --primary: oklch(0.73 0.1 245);
   --primary-foreground: oklch(0.15 0.02 245);
-  --ring: oklch(0.73 0.1 245 / 45%);
+  --ring: oklch(0.73 0.1 245);
 }
 html[data-accent="amber"] {
   --primary: oklch(0.48 0.12 65);
   --primary-foreground: oklch(0.99 0.008 92);
-  --ring: oklch(0.48 0.12 65 / 35%);
+  --ring: oklch(0.48 0.12 65);
 }
 html.dark[data-accent="amber"] {
   --primary: oklch(0.78 0.12 72);
   --primary-foreground: oklch(0.18 0.02 72);
-  --ring: oklch(0.78 0.12 72 / 45%);
+  --ring: oklch(0.78 0.12 72);
 }
 html[data-accent="plum"] {
   --primary: oklch(0.43 0.1 330);
   --primary-foreground: oklch(0.98 0.008 330);
-  --ring: oklch(0.43 0.1 330 / 35%);
+  --ring: oklch(0.43 0.1 330);
 }
 html.dark[data-accent="plum"] {
   --primary: oklch(0.74 0.09 330);
   --primary-foreground: oklch(0.16 0.02 330);
-  --ring: oklch(0.74 0.09 330 / 45%);
+  --ring: oklch(0.74 0.09 330);
 }
 
 /* High contrast wins over accents and removes native translucency. */
@@ -315,9 +318,9 @@ html[data-contrast="high"] {
   --muted-foreground: oklch(0.28 0 0);
   --accent: oklch(0.9 0 0);
   --accent-foreground: oklch(0.11 0 0);
-  --border: oklch(0 0 0 / 32%);
-  --input: oklch(0 0 0 / 42%);
-  --ring: oklch(0 0 0 / 65%);
+  --border: oklch(0 0 0 / 55%);
+  --input: oklch(0 0 0 / 65%);
+  --ring: oklch(0 0 0);
   --sidebar: oklch(1 0 0);
   --sidebar-foreground: oklch(0.11 0 0);
   --sidebar-accent: oklch(0.9 0 0);
@@ -340,9 +343,9 @@ html.dark[data-contrast="high"] {
   --muted-foreground: oklch(0.84 0 0);
   --accent: oklch(0.22 0 0);
   --accent-foreground: oklch(1 0 0);
-  --border: oklch(1 0 0 / 45%);
-  --input: oklch(1 0 0 / 55%);
-  --ring: oklch(1 0 0 / 75%);
+  --border: oklch(1 0 0 / 55%);
+  --input: oklch(1 0 0 / 65%);
+  --ring: oklch(1 0 0);
   --sidebar: oklch(0.04 0 0);
   --sidebar-foreground: oklch(1 0 0);
   --sidebar-accent: oklch(0.22 0 0);
@@ -421,6 +424,18 @@ html[data-motion="reduce"] *::after {
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
+  :where(
+    a,
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [tabindex]
+  ):focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
   ::selection {
     background: color-mix(in oklch, var(--primary) 18%, transparent);
   }
@@ -437,6 +452,35 @@ body,
   height: 100%;
 }
 
+/* Keyboard focus stays visible even over utility classes such as outline-none. */
+:where(a, button, input, select, textarea, summary, [tabindex]):not(
+    .ask-composer
+  ):not(.rich-editor):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  :where(
+    a,
+    button,
+    input,
+    select,
+    textarea,
+    summary,
+    [tabindex]
+  ):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  [aria-current="page"],
+  [aria-pressed="true"],
+  [aria-selected="true"],
+  [data-state="open"] {
+    outline: 2px solid Highlight;
+  }
+}
+
 /* Toggle rows: the label wraps, the control keeps its size at any text scale. */
 label:has(> [data-slot="switch"]) > span:first-child,
 label:has(> [data-slot="checkbox"]) > span:first-child {
@@ -446,11 +490,14 @@ label:has(> [data-slot="checkbox"]) > span:first-child {
 /* The tray panel draws its own rounded card. An opaque body would square the
    corners off, so that window keeps a transparent root. */
 html[data-window="panel"] body,
-html[data-window="panel"] #root {
+html[data-window="panel"] #root,
+html[data-window="dictation"] body,
+html[data-window="dictation"] #root {
   background-color: transparent !important;
 }
 
-html[data-window="panel"] {
+html[data-window="panel"],
+html[data-window="dictation"] {
   background-color: transparent !important;
   overflow: hidden;
 }
@@ -506,7 +553,7 @@ textarea,
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -519,7 +566,7 @@ textarea,
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -545,7 +592,7 @@ textarea,
 
 @layer utilities {
   .animate-rise {
-    animation: rise-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: rise-in 380ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   /* Applied to each block as it first appears while streaming. */
   .animate-stream {
@@ -661,8 +708,12 @@ textarea,
   font-size: 0.85em;
 }
 .rich-editor a {
+  color: var(--link);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+.link-modifier-active a[href] {
+  cursor: pointer;
 }
 .rich-editor:empty::before {
   content: attr(data-placeholder);
@@ -678,10 +729,6 @@ textarea,
 .rich-editor img.oatara-selected-image {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
-}
-.rich-editor:focus,
-.rich-editor:focus-visible {
-  outline: none !important;
 }
 .note-body img {
   display: block;

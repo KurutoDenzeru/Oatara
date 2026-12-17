@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"com.oatara.app/internal/agentnoise"
 )
 
 // SummaryRow is one meeting summary for library-wide questions.
@@ -158,6 +160,7 @@ func (s *Store) SetLanguage(id, language string) error {
 
 // SetEnhancedSummary stores the Enhanced note variant.
 func (s *Store) SetEnhancedSummary(id, summary string) error {
+	summary = agentnoise.Enhanced(summary)
 	_, err := s.db.Exec("UPDATE meetings SET enhanced_summary = ? WHERE id = ?", summary, id)
 	return err
 }
@@ -507,6 +510,7 @@ func (s *Store) RecentSummaries(limit int, folder *string) ([]SummaryRow, error)
 	rows, err := s.db.Query(`
 		SELECT id, title, summary FROM meetings
 		WHERE summary IS NOT NULL AND TRIM(summary) <> ''
+		  AND deleted_at IS NULL
 		  AND (?2 IS NULL OR folder_id = ?2)
 		ORDER BY started_at DESC LIMIT ?1`, limit, folder)
 	if err != nil {
@@ -569,6 +573,7 @@ func (s *Store) segmentMatchesIndexed(expression string, limit int, folder *stri
 		JOIN meetings m ON m.id = f.meeting_id
 		JOIN segments s ON s.meeting_id = f.meeting_id AND s.idx = f.idx
 		WHERE segments_fts MATCH ?
+		  AND m.deleted_at IS NULL
 		  AND (?3 IS NULL OR m.folder_id = ?3)
 		ORDER BY rank
 		LIMIT ?2`, expression, limit, folder)
@@ -598,6 +603,7 @@ func (s *Store) segmentMatchesScan(words []string, limit int, folder *string) ([
 			SELECT s.meeting_id, m.title, s.start_ms, s.text
 			FROM segments s JOIN meetings m ON m.id = s.meeting_id
 			WHERE s.text LIKE ?
+			  AND m.deleted_at IS NULL
 			  AND (?3 IS NULL OR m.folder_id = ?3)
 			ORDER BY m.started_at DESC, s.idx
 			LIMIT ?2`, needle, limit, folder)

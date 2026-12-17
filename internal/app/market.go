@@ -454,6 +454,21 @@ func siblingSize(sibling hubSibling, sizes map[string]uint64) (uint64, bool) {
 	return 0, false
 }
 
+// safeRepoPath rejects paths that could escape a repository directory on
+// any platform. Hub filenames use forward slashes, never backslashes.
+func safeRepoPath(name string) bool {
+	if name == "" || strings.Contains(name, "\\") {
+		return false
+	}
+	for _, part := range strings.Split(name, "/") {
+		if part == "" || part == "." || part == ".." {
+			return false
+		}
+	}
+	cleaned := filepath.FromSlash(name)
+	return !filepath.IsAbs(cleaned) && filepath.VolumeName(cleaned) == ""
+}
+
 // DownloadMarketRepo downloads every repo file (except test wavs) into
 // the market folder, with pause support and byte progress.
 func DownloadMarketRepo(root, id string, onProgress func(done, total uint64)) error {
@@ -481,14 +496,7 @@ func DownloadMarketRepo(root, id string, onProgress func(done, total uint64)) er
 		if sibling.Rfilename == "" || strings.HasPrefix(sibling.Rfilename, "test_wavs/") || sibling.Rfilename == ".gitattributes" {
 			continue
 		}
-		unsafe := false
-		for _, part := range strings.Split(sibling.Rfilename, "/") {
-			if part == ".." {
-				unsafe = true
-				break
-			}
-		}
-		if !unsafe {
+		if safeRepoPath(sibling.Rfilename) {
 			files = append(files, sibling)
 		}
 	}

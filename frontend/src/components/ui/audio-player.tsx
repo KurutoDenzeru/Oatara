@@ -17,6 +17,7 @@ import type {
   KeyboardEvent,
   ReactNode,
 } from "react"
+import { useTranslation } from "react-i18next"
 import { Volume1, Volume2, VolumeX } from "lucide-react"
 
 import {
@@ -186,6 +187,7 @@ const PlayerRoot = ({
 
   return (
     <AudioPlayerContext.Provider value={contextValue}>
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- shortcuts apply to the controls inside */}
       <div
         className={cn(
           "group/audio-player flex flex-wrap items-center gap-x-3 gap-y-2 outline-none",
@@ -349,6 +351,7 @@ export const AudioPlayerPlay = ({
   className,
   ...props
 }: AudioPlayerPlayProps) => {
+  const { t } = useTranslation()
   const { player } = useAudioPlayerPart("AudioPlayerPlay")
   const loading = player.status === "loading"
   const content =
@@ -357,7 +360,7 @@ export const AudioPlayerPlay = ({
       : children
   return usePlayerButton(
     "audio-player-play",
-    player.playing ? "Pause" : "Play",
+    player.playing ? t("meeting.pause") : t("meeting.play"),
     () => {
       player.toggle()
     },
@@ -449,6 +452,7 @@ export const AudioPlayerSeek = ({
   className,
   ...props
 }: AudioPlayerSeekProps) => {
+  const { t } = useTranslation()
   const { player } = useAudioPlayerPart("AudioPlayerSeek")
   const [time, setTime] = useState(player.currentTime)
   const [dragValue, setDragValue] = useState<number | null>(null)
@@ -500,7 +504,7 @@ export const AudioPlayerSeek = ({
             data-slot="audio-player-seek-range"
           />
           <SliderPrimitive.Thumb
-            aria-label="Seek"
+            aria-label={t("meeting.seek")}
             className="block size-3 shrink-0 rounded-full bg-background shadow-sm ring-1 ring-foreground/15 outline-hidden transition-[box-shadow] hover:ring-4 hover:ring-ring/30 focus-visible:ring-4 focus-visible:ring-ring/40"
             data-slot="audio-player-seek-thumb"
             getAriaValueText={() =>
@@ -591,6 +595,7 @@ export const AudioPlayerVolume = ({
   className,
   ...props
 }: AudioPlayerVolumeProps) => {
+  const { t } = useTranslation()
   const { player } = useAudioPlayerPart("AudioPlayerVolume")
   return (
     <VolumeControl
@@ -604,7 +609,13 @@ export const AudioPlayerVolume = ({
     >
       {children ?? (
         <>
-          <VolumeControlMute title={player.muted ? "Unmute" : "Mute"}>
+          <VolumeControlMute
+            title={
+              player.muted
+                ? t("common.unmute", { defaultValue: "Unmute" })
+                : t("common.mute", { defaultValue: "Mute" })
+            }
+          >
             {player.muted || player.volume === 0 ? (
               <VolumeX className="size-4" strokeWidth={1.75} />
             ) : player.volume < 0.5 ? (
@@ -629,12 +640,16 @@ export const AudioPlayerRate = ({
   children,
   ...props
 }: AudioPlayerRateProps) => {
+  const { t } = useTranslation()
   const { player } = useAudioPlayerPart("AudioPlayerRate")
   const index = rates.indexOf(player.playbackRate)
   const next = rates[(index + 1) % rates.length] ?? 1
   return usePlayerButton(
     "audio-player-rate",
-    `Playback speed ${player.playbackRate}×`,
+    t("meeting.playbackSpeed", {
+      speed: player.playbackRate,
+      defaultValue: "Playback speed {{speed}}×",
+    }),
     () => player.setPlaybackRate(next),
     {
       children: children ?? (
@@ -656,10 +671,13 @@ export const AudioPlayerRate = ({
 }
 
 export const AudioPlayerLoop = (props: PlayerButtonProps) => {
+  const { t } = useTranslation()
   const { player } = useAudioPlayerPart("AudioPlayerLoop")
   return usePlayerButton(
     "audio-player-loop",
-    player.loop ? "Loop on" : "Loop off",
+    player.loop
+      ? t("meeting.loopOn", { defaultValue: "Loop on" })
+      : t("meeting.loopOff", { defaultValue: "Loop off" }),
     () => player.setLoop(!player.loop),
     {
       "aria-pressed": player.loop,

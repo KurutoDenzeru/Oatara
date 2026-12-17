@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "Thất bại",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "Thời gian nói theo người",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "Không có mô hình ASR nào khớp bộ lọc.",
     "asrMarketEmpty": "Không có mô hình trọng số mở nào khớp bộ lọc.",
     "asrMarketError": "Không thể tải chợ ASR. Kiểm tra kết nối của bạn.",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} lượt tải",
     "asrLikes": "{{count}} lượt thích",
     "asrView": "Xem trên Hugging Face",
@@ -369,7 +377,7 @@
     "live": "Phiên âm trực tiếp",
     "liveHint": "Phiên âm trong khi ghi. Dùng CPU; lượt cuối vẫn chạy.",
     "transcriptQA": "Transcript cleanup",
-    "transcriptQAHint": "Fixes garbled words after transcription. Uses your chat model.",
+    "transcriptQAHint": "Fixes garbled words in meetings and dictation. Uses your chat model for meetings.",
     "templates": "Mẫu ghi chú",
     "templatesHint": "Mẫu thay đổi trọng tâm của ghi chú. Mẫu tích hợp luôn khả dụng.",
     "templateEmpty": "Chưa có mẫu tùy chỉnh nào.",
@@ -678,7 +686,7 @@
     "speakerForget": "Forget {{name}}",
     "speakerForgot": "Forgot {{name}}.",
     "dictionary": "Dictionary",
-    "dictionaryHint": "Fix misheard words in transcripts. Heard becomes Display.",
+    "dictionaryHint": "Fix misheard words in meetings and dictation. Heard becomes Display.",
     "heard": "Heard",
     "display": "Display",
     "addTerm": "Add term",
@@ -686,7 +694,8 @@
     "introductionsHint": "Match a spoken phrase to a speaker name.",
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
-    "addIntroduction": "Add introduction"
+    "addIntroduction": "Add introduction",
+    "words": "Words"
   },
   "common": {
     "cancel": "Hủy",
@@ -695,9 +704,11 @@
     "retry": "Thử lại",
     "close": "Đóng",
     "delete": "Xóa",
+    "selectAll": "Select all",
     "confirm": "Xác nhận",
     "dismiss": "Bỏ qua",
-    "back": "Quay lại"
+    "back": "Quay lại",
+    "undo": "Undo"
   },
   "browser": {
     "title": "Màn hình này cần ứng dụng máy tính",
@@ -878,7 +889,11 @@
     "unpin": "Bỏ ghim",
     "tag": "Thẻ",
     "noTag": "Không thẻ",
-    "historyDescription": "Mọi ghi chú, ghim trước."
+    "historyDescription": "Mọi ghi chú, ghim trước.",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "Hỏi bất cứ điều gì",
@@ -897,6 +912,7 @@
     "askScopeAll": "Tất cả cuộc họp",
     "askPlaceholderFolder": "Hỏi về thư mục này",
     "askScopeFolder": "Thư mục này",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "Nhà cung cấp tùy chỉnh",
     "providerAgents": "Tác nhân"
   },

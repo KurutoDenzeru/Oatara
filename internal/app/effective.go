@@ -1,6 +1,14 @@
 package app
 
-// Legacy fields synced from the active custom provider, for routing.
+// Active provider routing. ACP mode uses ActiveAgentID; API mode uses the
+// selected CustomProvider entry.
+
+type aiRoute struct {
+	shape        string
+	baseURL      string
+	apiKey       string
+	agentCommand string
+}
 
 func (s Settings) activeCustomProvider() *CustomProvider {
 	if s.ActiveCustomProviderID == nil {
@@ -14,21 +22,16 @@ func (s Settings) activeCustomProvider() *CustomProvider {
 	return nil
 }
 
-// Effective returns the settings copy with legacy AI fields synced from the
-// active custom provider. ACP routing never rewrites to an HTTP shape.
-func (s Settings) Effective() Settings {
-	effective := s
-	if s.AIProvider == "acp" {
-		return effective
+func (s Settings) aiRoute() aiRoute {
+	if id := s.ActiveAgentID; id != "" {
+		return aiRoute{shape: "acp", agentCommand: acpAgentCommand(id)}
 	}
 	if entry := s.activeCustomProvider(); entry != nil {
-		effective.AIProvider = entry.Shape
-		effective.AIBaseURL = entry.BaseURL
-		effective.AIAPIKey = entry.APIKey
-	} else if s.AIProvider == "lmStudio" {
-		effective.AIProvider = "openai"
-		effective.AIBaseURL = s.LMStudioURL
-		effective.AIAPIKey = ""
+		shape := entry.Shape
+		if shape == "" || shape == "lmStudio" {
+			shape = "openai"
+		}
+		return aiRoute{shape: shape, baseURL: entry.BaseURL, apiKey: entry.APIKey}
 	}
-	return effective
+	return aiRoute{shape: "openai", baseURL: "https://api.openai.com/v1"}
 }

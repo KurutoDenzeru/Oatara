@@ -54,25 +54,30 @@ func (s *AppState) ImportAudioCmd(path string) (MeetingDetail, error) {
 		Language: settings.MeetingLanguage,
 		Dir:      dir,
 	}
-	err = s.withStore(func(st *Store) error {
-		return st.InsertMeeting(meeting)
-	})
-	if err != nil {
-		return MeetingDetail{}, err
-	}
+	cleanupDir := func() { _ = os.RemoveAll(dir) }
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return MeetingDetail{}, err
 	}
 	for _, stem := range []string{"mic", "mixed"} {
 		if err := audio.WriteMonoFlac(filepath.Join(dir, stem+".flac"), TargetRate, samples); err != nil {
+			cleanupDir()
 			return MeetingDetail{}, err
 		}
+	}
+	err = s.withStore(func(st *Store) error {
+		return st.InsertMeeting(meeting)
+	})
+	if err != nil {
+		cleanupDir()
+		return MeetingDetail{}, err
 	}
 	durationMs := int64(len(samples)) * 1000 / int64(TargetRate)
 	err = s.withStore(func(st *Store) error {
 		return st.FinishRecording(id, nowRFC3339(), durationMs)
 	})
 	if err != nil {
+		_ = s.withStore(func(st *Store) error { return st.DeleteMeeting(id) })
+		cleanupDir()
 		return MeetingDetail{}, err
 	}
 	detail, err := s.loadDetail(id)
@@ -104,16 +109,22 @@ func decodeMP3(path string) (uint32, []float32, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	raw, err := io.ReadAll(dec)
-	if err != nil {
-		return 0, nil, err
-	}
-	frames := len(raw) / 4
-	samples := make([]float32, 0, frames)
-	for i := range frames {
-		left := int16(binary.LittleEndian.Uint16(raw[i*4:]))
-		right := int16(binary.LittleEndian.Uint16(raw[i*4+2:]))
-		samples = append(samples, float32(int32(left)+int32(right))/65536)
+	samples := make([]float32, 0, 1<<20)
+	raw := make([]byte, 64*1024)
+	for {
+		n, readErr := io.ReadFull(dec, raw)
+		frames := n / 4
+		for i := range frames {
+			left := int16(binary.LittleEndian.Uint16(raw[i*4:]))
+			right := int16(binary.LittleEndian.Uint16(raw[i*4+2:]))
+			samples = append(samples, float32(int32(left)+int32(right))/65536)
+		}
+		if readErr == io.EOF || readErr == io.ErrUnexpectedEOF {
+			break
+		}
+		if readErr != nil {
+			return 0, nil, readErr
+		}
 	}
 	return uint32(dec.SampleRate()), samples, nil
 }

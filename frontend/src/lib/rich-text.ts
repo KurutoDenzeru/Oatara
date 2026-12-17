@@ -92,7 +92,7 @@ export function htmlToMarkdown(root: HTMLElement): string {
         return `\`${inner}\``
       case "A": {
         const href = element.getAttribute("href") ?? ""
-        return href ? `[${inner}](${href})` : inner
+        return href ? `[${inner.trim() ? inner : href}](${href})` : inner
       }
       case "IMG": {
         const src = element.getAttribute("src") ?? ""

@@ -16,7 +16,6 @@ func TestSettingsRoundTripMasksSecrets(t *testing.T) {
 
 	next := defaultSettings()
 	next.UILanguage = "fr"
-	next.AIAPIKey = "sk-test-secret"
 	next.CustomProviders[0].APIKey = "key-custom"
 	got, err := svc.SaveSettings(next)
 	if err != nil {
@@ -24,9 +23,6 @@ func TestSettingsRoundTripMasksSecrets(t *testing.T) {
 	}
 	if got.UILanguage != "fr" {
 		t.Fatalf("language = %q, want fr", got.UILanguage)
-	}
-	if got.AIAPIKey != secretPreserve {
-		t.Fatalf("api key leaked to webview: %q", got.AIAPIKey)
 	}
 	if got.CustomProviders[0].APIKey != secretPreserve {
 		t.Fatalf("custom key leaked: %q", got.CustomProviders[0].APIKey)
@@ -42,9 +38,6 @@ func TestSettingsRoundTripMasksSecrets(t *testing.T) {
 	fresh.mu.Lock()
 	full := fresh.cur
 	fresh.mu.Unlock()
-	if full.AIAPIKey != "sk-test-secret" {
-		t.Fatalf("hydrated key = %q", full.AIAPIKey)
-	}
 	if full.CustomProviders[0].APIKey != "key-custom" {
 		t.Fatalf("hydrated custom key = %q", full.CustomProviders[0].APIKey)
 	}
@@ -111,11 +104,27 @@ func TestLoadOldCliProviderAsAcp(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := LoadSettings(path)
-	if s.AIProvider != "acp" {
-		t.Fatalf("provider = %q, want acp", s.AIProvider)
+	if s.ActiveAgentID != "claude" {
+		t.Fatalf("active agent = %q, want claude", s.ActiveAgentID)
+	}
+	if route := s.aiRoute(); route.shape != "acp" || route.agentCommand == "" {
+		t.Fatalf("route = %+v, want acp agent", route)
 	}
 	if s.MeetingLanguage != "es" {
 		t.Fatalf("language = %q, want es", s.MeetingLanguage)
+	}
+}
+
+func TestLoadMovesLegacyDictationDictionaryToJargon(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	data := `{"jargon":["Oatara"],"dictationDictionary":["Oatara"," GitHub ",""]}`
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := LoadSettings(path)
+	if len(s.Jargon) != 2 || s.Jargon[0] != "Oatara" || s.Jargon[1] != "GitHub" {
+		t.Fatalf("jargon = %q, want [Oatara GitHub]", s.Jargon)
 	}
 }
 

@@ -101,6 +101,13 @@ describe("htmlToMarkdown", () => {
     expect(markdown).toContain("`x`")
   })
 
+  it("keeps an empty anchor readable with the URL as its label", () => {
+    const markdown = htmlToMarkdown(
+      element('<p><a href="https://example.com"></a></p>')
+    )
+    expect(markdown).toBe("[https://example.com](https://example.com)")
+  })
+
   it("drops empty blocks rather than emitting blank lines", () => {
     expect(htmlToMarkdown(element("<p></p><p> </p>"))).toBe("")
   })

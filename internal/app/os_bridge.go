@@ -33,6 +33,12 @@ func calendarUpdate(id string, edit CalendarEventEdit) (CalendarEvent, error) {
 func calendarRemove(id string) error { return osintegrate.CalendarRemove(id) }
 
 func permissionStatus() Permissions { return osintegrate.PermissionStatus() }
+func accessibilitySupported() bool  { return osintegrate.AccessibilitySupported() }
+func accessibilityGranted() bool    { return osintegrate.AccessibilityGranted() }
+func requestAccessibility() bool    { return osintegrate.RequestAccessibility() }
+func openAccessibilitySettings()    { osintegrate.OpenAccessibilitySettings() }
+func secureInputEnabled() bool      { return osintegrate.SecureInputEnabled() }
+func pasteFocusedApp() error        { return osintegrate.PasteFocusedApp() }
 func requestMicrophone() bool       { return osintegrate.RequestMicrophone() }
 func hasInputDevice() bool          { return osintegrate.HasInputDevice() }
 func openScreenRecordingSettings() Permissions {

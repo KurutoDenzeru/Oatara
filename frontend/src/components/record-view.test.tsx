@@ -76,14 +76,18 @@ const SETTINGS: Settings = {
   uiLanguage: "en",
   meetingLanguage: "en",
   forceFamily: null,
-  ollamaUrl: "http://127.0.0.1:11434",
-  ollamaModel: "llama3.2",
-  aiProvider: "openai",
-  aiBaseUrl: "https://api.openai.com/v1",
-  aiApiKey: "",
   aiModel: "gpt-4o-mini",
-  lmStudioUrl: "http://127.0.0.1:1234/v1",
-  aiAcpCommand: "omp acp",
+  customProviders: [
+    {
+      id: "default",
+      name: "Custom provider",
+      baseUrl: "https://api.openai.com/v1",
+      apiKey: "",
+      shape: "openai",
+    },
+  ],
+  activeCustomProviderId: "default",
+  dictationMode: "system",
   templates: [],
   thinkingEffort: "medium",
   recordMic: true,
@@ -93,7 +97,6 @@ const SETTINGS: Settings = {
   consentSeen: false,
   onboarded: true,
   liveTranscript: true,
-  windowStyle: "glass",
   accent: "ink",
   fontSize: "default",
   chatWidth: "narrow",
@@ -285,7 +288,7 @@ describe("RecordView", () => {
 
   it("prompts AI setup when nothing is enabled", async () => {
     const { onOpenAi } = setup({
-      settings: { aiModel: "", enabledAgents: [], aiApiKey: "" },
+      settings: { aiModel: "", enabledAgents: [], customProviders: [] },
     })
     await userEvent.click(
       await screen.findByRole("button", { name: /Models/i })

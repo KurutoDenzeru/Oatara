@@ -251,7 +251,7 @@ export type AiProvider =
   | "openaiResponses"
   | "anthropic"
   | "gemini"
-  | "acp"
+  | "ollama"
 
 /** One user-added API endpoint. `shape` picks the wire format. */
 export interface CustomProvider {
@@ -318,8 +318,6 @@ export interface FavoriteModel {
   name: string
 }
 
-export type WindowStyle = "glass" | "classic"
-
 export interface ICSCalendar {
   id: string
   name: string
@@ -344,17 +342,12 @@ export interface Settings {
   introductions?: Introduction[]
   forceFamily: Family | null
   icsCalendars?: ICSCalendar[]
-  ollamaUrl: string
-  ollamaModel: string
-  aiProvider: AiProvider
-  aiBaseUrl: string
-  lmStudioUrl: string
-  aiApiKey: string
   aiModel: string
-  aiAcpCommand: string
   /** User-added API endpoints. */
   customProviders?: CustomProvider[]
   activeCustomProviderId?: string | null
+  /** Selected ACP agent. Empty means API provider mode. */
+  activeAgentId?: string
   /** Agent ids the model picker offers. */
   enabledAgents?: string[]
   /** True once the user touched the toggles, even to turn every agent off. */
@@ -376,7 +369,6 @@ export interface Settings {
   templates: Template[]
   defaultTemplate?: string
   favoriteTemplates?: string[]
-  windowStyle: WindowStyle
   accent: string
   fontSize: string
   /** Chat transcript width: narrow keeps lines readable, wide fills the page. */
@@ -389,6 +381,77 @@ export interface Settings {
   calendarIds: string[] | null
   calendarReminderMinutes?: number
   trashRetentionDays?: number
+  dictationMode: "off" | "in_app" | "system"
+  dictationShortcut?: string
+  dictationLanguage?: string
+  dictationFamily?: Family | null
+  dictationHistory?: boolean
+  dictationHistoryDays?: number
+  dictationSnippets?: DictationSnippet[]
+  dictationTone?: string
+}
+
+export interface DictationSnippet {
+  trigger: string
+  expansion: string
+}
+
+export interface DictationPermissions {
+  microphone: boolean
+  microphoneDevice: boolean
+  accessibility: boolean
+  accessibilitySupported: boolean
+  secureInput: boolean
+}
+
+export interface DictationStatus {
+  active: boolean
+  sessionId?: string
+  mode?: string
+  ready: boolean
+  modelFamily?: string
+  modelLabel?: string
+  modelError?: string
+  shortcut: string
+  shortcutError?: string
+  systemEnabled: boolean
+  permissions: DictationPermissions
+}
+
+export interface DictationResult {
+  text: string
+  mode: string
+  inserted: boolean
+  method?: string
+  clipboardOnly: boolean
+  error?: string
+}
+
+export interface DictationEvent {
+  sessionId?: string
+  mode?: string
+  state:
+    | "starting"
+    | "listening"
+    | "level"
+    | "partial"
+    | "final"
+    | "error"
+    | "stopped"
+    | "cancelled"
+  text?: string
+  error?: string
+  level?: number
+  inserted?: boolean
+  clipboardOnly?: boolean
+  method?: string
+}
+
+export interface DictationHistoryItem {
+  id: string
+  text: string
+  mode: string
+  createdAt: string
 }
 
 export interface BackupFolder {

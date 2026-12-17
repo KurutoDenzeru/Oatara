@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 )
 
 func vec384(index int) []float32 {
@@ -201,6 +202,39 @@ func TestEnsureQuantizedWithoutModelDownloadsNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "onnxruntime")); !os.IsNotExist(err) {
 		t.Fatalf("runtime dir created without a model, stat err = %v", err)
+	}
+}
+
+func TestEmbedderClosesAfterIdle(t *testing.T) {
+	previous := embedderIdleTimeout
+	embedderIdleTimeout = 10 * time.Millisecond
+	defer func() { embedderIdleTimeout = previous }()
+
+	semantic := NewSemantic(t.TempDir())
+	fake := &E5Embedder{}
+	semantic.embedder = fake
+	used := false
+	if err := semantic.withEmbedder(func(embedder *E5Embedder) error {
+		used = embedder == fake
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !used {
+		t.Fatal("withEmbedder did not use the cached embedder")
+	}
+	deadline := time.Now().Add(time.Second)
+	for {
+		semantic.mu.Lock()
+		embedder := semantic.embedder
+		semantic.mu.Unlock()
+		if embedder == nil {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("embedder stayed open after idle timeout")
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 

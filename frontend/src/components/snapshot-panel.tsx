@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 
 import { api } from "@/lib/api"
 import { listen } from "@/lib/events"
+import { formatDate } from "@/lib/format"
 import type { MeetingImage, RecordingStatus } from "@/lib/types"
 
 /**
@@ -12,7 +13,7 @@ import type { MeetingImage, RecordingStatus } from "@/lib/types"
  * holds the turn auto-capture on or off control.
  */
 export function SnapshotPanel() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const contentRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<RecordingStatus | null>(null)
   const [captureOn, setCaptureOn] = useState(false)
@@ -113,16 +114,15 @@ export function SnapshotPanel() {
   }
 
   return (
-    <div
-      className="flex h-screen w-screen flex-col bg-[#161615] p-3 text-white"
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          close()
-        }
-      }}
-      onDoubleClick={(event) => event.preventDefault()}
-    >
-      <div ref={contentRef} className="flex min-h-0 flex-col">
+    <div className="relative flex h-screen w-screen flex-col bg-[#161615] p-3 text-white">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={t("common.close")}
+        className="absolute inset-0 cursor-default"
+        onClick={close}
+      />
+      <div ref={contentRef} className="relative z-10 flex min-h-0 flex-col">
         <p className="text-xs font-medium">
           {captureOn ? t("pill.snapshotsTaking") : t("pill.snapshotsTitle")}
         </p>
@@ -132,7 +132,7 @@ export function SnapshotPanel() {
               <img
                 key={image.id}
                 src={`/note-assets/${image.file}`}
-                alt=""
+                alt={`${t("meeting.images")}: ${formatDate(image.capturedAt, i18n.language)}`}
                 className="h-28 w-full rounded-lg object-cover"
               />
             ))}

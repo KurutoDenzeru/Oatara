@@ -15,9 +15,9 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ACP_AGENTS, CUSTOM_PROVIDERS, customProvidersOf } from "@/lib/ai"
 import { api } from "@/lib/api"
+import { cn } from "@/lib/utils"
 import type { AiProvider, CustomProvider, Settings } from "@/lib/types"
 
 /**
@@ -47,8 +47,7 @@ export function AiProviderFields({
   const [installed, setInstalled] = useState<Record<string, boolean>>({})
 
   const id = (name: string) => `${idPrefix}-${name}`
-  const provider = draft.aiProvider
-  const group = provider === "acp" ? "agent" : "api"
+  const group = draft.activeAgentId ? "agent" : "api"
 
   const providers = customProvidersOf(draft)
   const active =
@@ -57,18 +56,16 @@ export function AiProviderFields({
 
   const chooseGroup = (next: string) => {
     if (next === "agent") {
-      onChange({ ...draft, aiProvider: "acp", aiModel: "" })
+      const enabled = draft.enabledAgents ?? []
+      const agent = enabled.find((agentId) => agentId) ?? "claude"
+      onChange({ ...draft, activeAgentId: agent, aiModel: "" })
       return
     }
-    if (active) {
-      onChange({
-        ...draft,
-        aiProvider: active.shape,
-        activeCustomProviderId: active.id,
-        aiBaseUrl: active.baseUrl,
-        aiApiKey: active.apiKey,
-      })
-    }
+    onChange({
+      ...draft,
+      activeAgentId: "",
+      activeCustomProviderId: active?.id ?? draft.activeCustomProviderId,
+    })
   }
 
   const patchProvider = (
@@ -79,27 +76,15 @@ export function AiProviderFields({
     const list = providers.map((candidate) =>
       candidate.id === entry.id ? updated : candidate
     )
-    onChange({
-      ...draft,
-      customProviders: list,
-      ...(active?.id === entry.id
-        ? {
-            aiProvider: updated.shape,
-            aiBaseUrl: updated.baseUrl,
-            aiApiKey: updated.apiKey,
-          }
-        : {}),
-    })
+    onChange({ ...draft, customProviders: list })
   }
 
   const selectProvider = (entry: CustomProvider) => {
     onChange({
       ...draft,
       customProviders: providers,
+      activeAgentId: "",
       activeCustomProviderId: entry.id,
-      aiProvider: entry.shape,
-      aiBaseUrl: entry.baseUrl,
-      aiApiKey: entry.apiKey,
       aiModel: "",
     })
   }
@@ -123,10 +108,8 @@ export function AiProviderFields({
     onChange({
       ...draft,
       customProviders: [...providers, entry],
+      activeAgentId: "",
       activeCustomProviderId: entry.id,
-      aiProvider: entry.shape,
-      aiBaseUrl: entry.baseUrl,
-      aiApiKey: entry.apiKey,
       aiModel: "",
     })
   }
@@ -138,10 +121,8 @@ export function AiProviderFields({
     onChange({
       ...draft,
       customProviders: list,
+      activeAgentId: "",
       activeCustomProviderId: next.id,
-      aiProvider: next.shape,
-      aiBaseUrl: next.baseUrl,
-      aiApiKey: next.apiKey,
       aiModel: "",
     })
   }
@@ -173,12 +154,40 @@ export function AiProviderFields({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={group} onValueChange={chooseGroup}>
-          <TabsList>
-            <TabsTrigger value="api">{t("settings.aiApi")}</TabsTrigger>
-            <TabsTrigger value="agent">{t("settings.aiAgent")}</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div
+          role="group"
+          aria-label={t("settings.aiProviders", {
+            defaultValue: "AI provider type",
+          })}
+          className="inline-flex h-9 w-fit items-center justify-center rounded-full border border-border/60 bg-muted/60 p-1 text-muted-foreground"
+        >
+          <button
+            type="button"
+            aria-pressed={group === "api"}
+            onClick={() => chooseGroup("api")}
+            className={cn(
+              "relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center rounded-full px-3 py-1 text-sm font-medium whitespace-nowrap transition-all",
+              group === "api"
+                ? "bg-primary text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {t("settings.aiApi")}
+          </button>
+          <button
+            type="button"
+            aria-pressed={group === "agent"}
+            onClick={() => chooseGroup("agent")}
+            className={cn(
+              "relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center rounded-full px-3 py-1 text-sm font-medium whitespace-nowrap transition-all",
+              group === "agent"
+                ? "bg-primary text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {t("settings.aiAgent")}
+          </button>
+        </div>
         {headerAccessory}
       </div>
 
@@ -297,13 +306,13 @@ export function AiProviderFields({
         </div>
       ) : null}
 
-      {provider === "acp" ? (
+      {group === "agent" ? (
         <Field>
           <FieldDescription>{t("settings.aiAcpHint")}</FieldDescription>
           <div className="divide-y divide-border/70 overflow-hidden rounded-xl border border-border/70">
             {ACP_AGENTS.map((preset) => {
               const enabledAgents = draft.enabledAgents ?? []
-              const activeAgent = draft.aiAcpCommand === preset.command
+              const activeAgent = draft.activeAgentId === preset.id
               return (
                 <div
                   key={preset.id}
@@ -314,7 +323,7 @@ export function AiProviderFields({
                     onClick={() =>
                       onChange({
                         ...draft,
-                        aiAcpCommand: preset.command,
+                        activeAgentId: preset.id,
                         aiModel: "",
                       })
                     }

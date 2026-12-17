@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "Échec",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "Temps de parole par intervenant",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "Aucun modèle ASR ne correspond au filtre.",
     "asrMarketEmpty": "Aucun modèle open weight ne correspond au filtre.",
     "asrMarketError": "Impossible de charger la marketplace ASR. Vérifiez votre connexion.",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} téléchargements",
     "asrLikes": "{{count}} mentions J’aime",
     "asrView": "Voir sur Hugging Face",
@@ -369,7 +377,7 @@
     "live": "Transcription en direct",
     "liveHint": "Transcrit pendant l’enregistrement. Utilise le processeur ; la passe finale tourne toujours.",
     "transcriptQA": "Transcript cleanup",
-    "transcriptQAHint": "Fixes garbled words after transcription. Uses your chat model.",
+    "transcriptQAHint": "Fixes garbled words in meetings and dictation. Uses your chat model for meetings.",
     "templates": "Modèles de notes",
     "templatesHint": "Un modèle change le focus des notes. Les modèles intégrés sont toujours disponibles.",
     "templateEmpty": "Aucun modèle personnalisé pour l’instant.",
@@ -678,7 +686,7 @@
     "speakerForget": "Forget {{name}}",
     "speakerForgot": "Forgot {{name}}.",
     "dictionary": "Dictionary",
-    "dictionaryHint": "Fix misheard words in transcripts. Heard becomes Display.",
+    "dictionaryHint": "Fix misheard words in meetings and dictation. Heard becomes Display.",
     "heard": "Heard",
     "display": "Display",
     "addTerm": "Add term",
@@ -686,7 +694,8 @@
     "introductionsHint": "Match a spoken phrase to a speaker name.",
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
-    "addIntroduction": "Add introduction"
+    "addIntroduction": "Add introduction",
+    "words": "Words"
   },
   "common": {
     "cancel": "Annuler",
@@ -695,9 +704,11 @@
     "retry": "Réessayer",
     "close": "Fermer",
     "delete": "Supprimer",
+    "selectAll": "Select all",
     "confirm": "Confirmer",
     "dismiss": "Ignorer",
-    "back": "Retour"
+    "back": "Retour",
+    "undo": "Undo"
   },
   "browser": {
     "title": "Cet écran requiert l’app de bureau",
@@ -878,7 +889,11 @@
     "unpin": "Désépingler",
     "tag": "Étiquette",
     "noTag": "Aucune étiquette",
-    "historyDescription": "Toutes les notes, épinglées d’abord."
+    "historyDescription": "Toutes les notes, épinglées d’abord.",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "Demandez tout",
@@ -897,6 +912,7 @@
     "askScopeAll": "Toutes les réunions",
     "askPlaceholderFolder": "Posez une question sur ce dossier",
     "askScopeFolder": "Ce dossier",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "Fournisseur personnalisé",
     "providerAgents": "Agents"
   },

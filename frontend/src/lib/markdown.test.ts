@@ -100,6 +100,17 @@ describe("inlineToHtml", () => {
     )
     expect(inlineToHtml("[bad](javascript:alert(1))")).not.toContain("<a ")
   })
+
+  it("renders an empty link label and duplicate URL as one readable link", () => {
+    expect(inlineToHtml("[](https://example.com)https://example.com")).toBe(
+      '<a href="https://example.com">https://example.com</a>'
+    )
+    expect(
+      inlineToHtml(
+        "[](https://example.com)[https://example.com](https://example.com)"
+      )
+    ).toBe('<a href="https://example.com">https://example.com</a>')
+  })
 })
 
 describe("noteHtml", () => {

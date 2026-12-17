@@ -54,8 +54,8 @@ func TemplateInstructions(id string, custom []Template) (string, bool) {
 }
 
 // ListTemplates returns builtins in UI shape, with saved overrides in
-// their place, then the custom ones. Favorite flags come from both
-// the stored template and the favorite id list.
+// their place, then the custom ones. Favorite flags come only from the
+// favorite id list.
 func ListTemplates(custom []Template, favorites []string) []Template {
 	favoriteSet := map[string]bool{}
 	for _, id := range favorites {
@@ -69,7 +69,7 @@ func ListTemplates(custom []Template, favorites []string) []Template {
 	for _, entry := range builtinTemplates {
 		if override, ok := overrides[entry.id]; ok {
 			override.Builtin = false
-			override.Favorite = override.Favorite || favoriteSet[entry.id]
+			override.Favorite = favoriteSet[entry.id]
 			out = append(out, override)
 			delete(overrides, entry.id)
 			continue
@@ -81,7 +81,7 @@ func ListTemplates(custom []Template, favorites []string) []Template {
 	}
 	for _, entry := range custom {
 		if _, remaining := overrides[entry.ID]; remaining {
-			entry.Favorite = entry.Favorite || favoriteSet[entry.ID]
+			entry.Favorite = favoriteSet[entry.ID]
 			out = append(out, entry)
 		}
 	}

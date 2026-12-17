@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "Fehlgeschlagen",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "Redezeit pro Sprecher",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "Keine ASR-Modelle passen zum Filter.",
     "asrMarketEmpty": "Keine Open-Weight-Modelle passen zum Filter.",
     "asrMarketError": "ASR-Marktplatz konnte nicht geladen werden. Prüfen Sie Ihre Verbindung.",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} Downloads",
     "asrLikes": "{{count}} Gefällt mir",
     "asrView": "Auf Hugging Face ansehen",
@@ -369,7 +377,7 @@
     "live": "Live-Transkript",
     "liveHint": "Transkribiert während der Aufnahme. Nutzt CPU; die finale Runde läuft weiter.",
     "transcriptQA": "Transcript cleanup",
-    "transcriptQAHint": "Fixes garbled words after transcription. Uses your chat model.",
+    "transcriptQAHint": "Fixes garbled words in meetings and dictation. Uses your chat model for meetings.",
     "templates": "Notizvorlagen",
     "templatesHint": "Eine Vorlage ändert den Fokus der Notizen. Eingebaute Vorlagen sind immer verfügbar.",
     "templateEmpty": "Noch keine eigenen Vorlagen.",
@@ -678,7 +686,7 @@
     "speakerForget": "Forget {{name}}",
     "speakerForgot": "Forgot {{name}}.",
     "dictionary": "Dictionary",
-    "dictionaryHint": "Fix misheard words in transcripts. Heard becomes Display.",
+    "dictionaryHint": "Fix misheard words in meetings and dictation. Heard becomes Display.",
     "heard": "Heard",
     "display": "Display",
     "addTerm": "Add term",
@@ -686,7 +694,8 @@
     "introductionsHint": "Match a spoken phrase to a speaker name.",
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
-    "addIntroduction": "Add introduction"
+    "addIntroduction": "Add introduction",
+    "words": "Words"
   },
   "common": {
     "cancel": "Abbrechen",
@@ -695,9 +704,11 @@
     "retry": "Erneut versuchen",
     "close": "Schließen",
     "delete": "Löschen",
+    "selectAll": "Select all",
     "confirm": "Bestätigen",
     "dismiss": "Schließen",
-    "back": "Zurück"
+    "back": "Zurück",
+    "undo": "Undo"
   },
   "browser": {
     "title": "Diese Ansicht braucht die Desktop-App",
@@ -878,7 +889,11 @@
     "unpin": "Lösen",
     "tag": "Tag",
     "noTag": "Kein Tag",
-    "historyDescription": "Jede Notiz, angeheftete zuerst."
+    "historyDescription": "Jede Notiz, angeheftete zuerst.",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "Fragen Sie alles",
@@ -897,6 +912,7 @@
     "askScopeAll": "Alle Besprechungen",
     "askPlaceholderFolder": "Fragen Sie zu diesem Ordner",
     "askScopeFolder": "Dieser Ordner",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "Eigener Anbieter",
     "providerAgents": "Agenten"
   },

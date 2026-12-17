@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 
 import { useAudioContext } from "@/hooks/use-audio-context"
-import { loadAudioBuffer } from "@/hooks/use-sound"
+import { decodeAudioBuffer } from "@/hooks/use-sound"
 
 export type WaveformDataStatus = "idle" | "loading" | "ready" | "error"
 
@@ -107,7 +107,7 @@ export const useWaveformData = (
     let cancelled = false
     const load = async () => {
       try {
-        const buffer = await loadAudioBuffer(context, src)
+        const buffer = await decodeAudioBuffer(context, src)
         if (!cancelled) {
           setResult({
             data: {

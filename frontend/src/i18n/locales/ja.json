@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "失敗",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "話者ごとの発話時間",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "フィルターに一致する ASR モデルがありません。",
     "asrMarketEmpty": "フィルターに一致するオープンウェイトモデルがありません。",
     "asrMarketError": "ASR マーケットを読み込めませんでした。接続を確認してください。",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} 件のダウンロード",
     "asrLikes": "{{count}} 件のいいね",
     "asrView": "Hugging Face で見る",
@@ -369,7 +377,7 @@
     "live": "ライブ文字起こし",
     "liveHint": "録音中に文字起こしします。CPU を使用します。最終処理も引き続き実行されます。",
     "transcriptQA": "Transcript cleanup",
-    "transcriptQAHint": "Fixes garbled words after transcription. Uses your chat model.",
+    "transcriptQAHint": "Fixes garbled words in meetings and dictation. Uses your chat model for meetings.",
     "templates": "ノートテンプレート",
     "templatesHint": "テンプレートでノートの焦点が変わります。組み込みテンプレートは常に利用できます。",
     "templateEmpty": "カスタムテンプレートはまだありません。",
@@ -678,7 +686,7 @@
     "speakerForget": "Forget {{name}}",
     "speakerForgot": "Forgot {{name}}.",
     "dictionary": "Dictionary",
-    "dictionaryHint": "Fix misheard words in transcripts. Heard becomes Display.",
+    "dictionaryHint": "Fix misheard words in meetings and dictation. Heard becomes Display.",
     "heard": "Heard",
     "display": "Display",
     "addTerm": "Add term",
@@ -686,7 +694,8 @@
     "introductionsHint": "Match a spoken phrase to a speaker name.",
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
-    "addIntroduction": "Add introduction"
+    "addIntroduction": "Add introduction",
+    "words": "Words"
   },
   "common": {
     "cancel": "キャンセル",
@@ -695,9 +704,11 @@
     "retry": "再試行",
     "close": "閉じる",
     "delete": "削除",
+    "selectAll": "Select all",
     "confirm": "確認",
     "dismiss": "閉じる",
-    "back": "戻る"
+    "back": "戻る",
+    "undo": "Undo"
   },
   "browser": {
     "title": "この画面にはデスクトップアプリが必要です",
@@ -878,7 +889,11 @@
     "unpin": "ピン留めを外す",
     "tag": "タグ",
     "noTag": "タグなし",
-    "historyDescription": "すべてのメモ（ピン留め優先）です。"
+    "historyDescription": "すべてのメモ（ピン留め優先）です。",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "何でも質問",
@@ -897,6 +912,7 @@
     "askScopeAll": "すべての会議",
     "askPlaceholderFolder": "このフォルダーについて質問",
     "askScopeFolder": "このフォルダー",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "カスタムプロバイダー",
     "providerAgents": "エージェント"
   },

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"unicode"
 
@@ -151,10 +152,24 @@ func ModelInstalled(dir string, family Family) bool {
 	return err == nil
 }
 
+// recognitionThreads leaves headroom on low-end machines so capture and UI
+// stay responsive; a two-core device gets one worker thread.
+func recognitionThreads(limit int) int {
+	n := runtime.NumCPU()
+	if n < 1 {
+		n = 1
+	}
+	n = (n + 1) / 2
+	if n > limit {
+		n = limit
+	}
+	return n
+}
+
 func buildRecognizerConfig(files ModelFiles, family Family, language string) sherpa_onnx.OfflineRecognizerConfig {
 	config := sherpa_onnx.OfflineRecognizerConfig{}
 	config.ModelConfig.Tokens = files.Tokens
-	config.ModelConfig.NumThreads = 2
+	config.ModelConfig.NumThreads = recognitionThreads(2)
 
 	// Market-detected engines override the family switch.
 	if files.Engine != "" {

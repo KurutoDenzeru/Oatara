@@ -252,6 +252,10 @@ export const useAudioPlayer = ({
     const audio = store.get()
     return () => {
       audio?.pause()
+      if (audio?.hasAttribute("src")) {
+        audio.removeAttribute("src")
+        audio.load()
+      }
     }
   }, [store])
 

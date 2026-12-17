@@ -367,6 +367,23 @@ func (c *acpConnection) readLoop(stdout ioReadCloser) {
 			}
 		}
 	}
+	if err := scanner.Err(); err != nil {
+		c.failWaiters(fmt.Errorf("ACP agent read failed: %w", err))
+	} else {
+		c.failWaiters(fmt.Errorf("ACP agent exited"))
+	}
+}
+
+func (c *acpConnection) failWaiters(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for id, ch := range c.wait {
+		delete(c.wait, id)
+		select {
+		case ch <- acpRPCResult{err: err}:
+		default:
+		}
+	}
 }
 
 type ioReadCloser interface {
@@ -418,6 +435,9 @@ func (c *acpConnection) request(ctx context.Context, method string, params any) 
 	c.mu.Unlock()
 	payload, err := json.Marshal(params)
 	if err != nil {
+		c.mu.Lock()
+		delete(c.wait, id)
+		c.mu.Unlock()
 		return nil, err
 	}
 	data, err := json.Marshal(map[string]any{
@@ -427,9 +447,15 @@ func (c *acpConnection) request(ctx context.Context, method string, params any) 
 		"params":  json.RawMessage(payload),
 	})
 	if err != nil {
+		c.mu.Lock()
+		delete(c.wait, id)
+		c.mu.Unlock()
 		return nil, err
 	}
 	if err := c.writeLine(data); err != nil {
+		c.mu.Lock()
+		delete(c.wait, id)
+		c.mu.Unlock()
 		return nil, err
 	}
 	select {

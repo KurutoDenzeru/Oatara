@@ -18,6 +18,7 @@ import type {
 } from "react"
 
 import { useFrameSource } from "@/hooks/use-frame-source"
+import { useTranslation } from "react-i18next"
 import { useVisibility } from "@/hooks/use-visibility"
 import { resampleLevels } from "@/lib/audio/bands"
 import { clamp } from "@/lib/audio/decibels"
@@ -359,6 +360,7 @@ export const WaveformRegion = ({
   style,
   ...props
 }: WaveformRegionProps) => {
+  const { t } = useTranslation()
   const { duration, timeToPosition } = useWaveform("WaveformRegion")
   const dragRef = useRef<RegionDrag | null>(null)
   const regionRef = useRef<HTMLDivElement>(null)
@@ -465,7 +467,9 @@ export const WaveformRegion = ({
       {resizable ? (
         <>
           <span
-            aria-label="Region start"
+            aria-label={t("common.regionStart", {
+              defaultValue: "Region start",
+            })}
             aria-valuemax={Math.round(end)}
             aria-valuemin={0}
             aria-valuenow={Math.round(start)}
@@ -478,7 +482,9 @@ export const WaveformRegion = ({
             tabIndex={0}
           />
           <span
-            aria-label="Region end"
+            aria-label={t("common.regionEnd", {
+              defaultValue: "Region end",
+            })}
             aria-valuemax={Math.round(duration)}
             aria-valuemin={Math.round(start)}
             aria-valuenow={Math.round(end)}

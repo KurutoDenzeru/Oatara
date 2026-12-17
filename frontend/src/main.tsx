@@ -9,26 +9,27 @@ import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { api } from "@/lib/api"
 
-function installCrashHandlers() {
-  const save = (source: string, error: unknown) => {
-    try {
-      const err = error instanceof Error ? error : null
-      void api
-        .saveCrashReport({
-          source,
-          message: err?.message ?? String(error),
-          stack: err?.stack ?? "",
-        })
-        .catch(() => {})
-    } catch {
-      // Reporting must never mask the original error.
-    }
+function saveCrashReport(source: string, error: unknown) {
+  try {
+    const err = error instanceof Error ? error : null
+    void api
+      .saveCrashReport({
+        source,
+        message: err?.message ?? String(error),
+        stack: err?.stack ?? "",
+      })
+      .catch(() => {})
+  } catch {
+    // Reporting must never mask the original error.
   }
+}
+
+function installCrashHandlers() {
   window.addEventListener("error", (event) =>
-    save("window.onerror", event.error ?? event.message)
+    saveCrashReport("window.onerror", event.error ?? event.message)
   )
   window.addEventListener("unhandledrejection", (event) =>
-    save("unhandledrejection", event.reason)
+    saveCrashReport("unhandledrejection", event.reason)
   )
 }
 
@@ -57,7 +58,15 @@ function boot() {
       <ThemeProvider>
         <TooltipProvider delayDuration={150}>
           <App />
-          <Toaster position="bottom-right" />
+          <Toaster
+            position="bottom-right"
+            offset={{
+              bottom: "calc(var(--ask-dock-height, 0px) + 1.5rem)",
+            }}
+            mobileOffset={{
+              bottom: "calc(var(--ask-dock-height, 0px) + 1.5rem)",
+            }}
+          />
         </TooltipProvider>
       </ThemeProvider>
     </StrictMode>

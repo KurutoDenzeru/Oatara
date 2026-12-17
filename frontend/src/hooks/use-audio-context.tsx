@@ -15,6 +15,17 @@ const ProvidedContext = createContext<AudioContext | null>(null)
 
 let sharedContext: AudioContext | null = null
 
+// A hidden/unloaded page should release the Web Audio graph instead of
+// keeping its hardware and decoded buffers alive.
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => {
+    if (sharedContext) {
+      void sharedContext.close()
+      sharedContext = null
+    }
+  })
+}
+
 /** The page-wide `AudioContext`, created on first use. Null on the server. */
 export const getSharedAudioContext = (): AudioContext | null => {
   if (typeof window === "undefined" || typeof AudioContext === "undefined") {

@@ -20,12 +20,14 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// clearProviders drops the default custom provider so legacy fields drive
-// routing in HTTP tests. Effective() would otherwise sync the real
-// api.openai.com entry over the test server URL.
-func clearProviders(s *Settings) {
-	s.CustomProviders = nil
-	s.ActiveCustomProviderID = nil
+func useProvider(s *Settings, shape, base, key, model string) {
+	id := "test"
+	s.CustomProviders = []CustomProvider{{
+		ID: id, Name: "Test", BaseURL: base, APIKey: key, Shape: shape,
+	}}
+	s.ActiveCustomProviderID = &id
+	s.ActiveAgentID = ""
+	s.AIModel = model
 }
 
 func readBody(t *testing.T, r *http.Request) map[string]any {
@@ -51,10 +53,7 @@ func TestOllamaSummarizeJSONMode(t *testing.T) {
 	defer srv.Close()
 
 	s := defaultSettings()
-	clearProviders(&s)
-	s.AIProvider = "ollama"
-	s.OllamaURL = srv.URL
-	s.OllamaModel = "llama3.2"
+	useProvider(&s, "ollama", srv.URL, "", "llama3.2")
 	summary, err := Summarize(s, "en", "Ana: We ship on Friday.", nil, "")
 	if err != nil {
 		t.Fatal(err)
@@ -88,10 +87,7 @@ func TestOpenAICompatibleSummarize(t *testing.T) {
 	defer srv.Close()
 
 	s := defaultSettings()
-	clearProviders(&s)
-	s.AIProvider = "openai"
-	s.AIBaseURL = srv.URL + "/v1"
-	s.AIAPIKey = "sk-test"
+	useProvider(&s, "openai", srv.URL+"/v1", "sk-test", "gpt-4o-mini")
 	summary, err := Summarize(s, "en", "Bo: Launch Friday.", nil, "")
 	if err != nil {
 		t.Fatal(err)
@@ -122,10 +118,7 @@ func TestAnthropicChatShape(t *testing.T) {
 	defer srv.Close()
 
 	s := defaultSettings()
-	clearProviders(&s)
-	s.AIProvider = "anthropic"
-	s.AIBaseURL = srv.URL
-	s.AIAPIKey = "sk-ant"
+	useProvider(&s, "anthropic", srv.URL, "sk-ant", "claude-3-5-sonnet")
 	answer, err := Ask(s, "Be brief.", nil, "Say hi")
 	if err != nil {
 		t.Fatal(err)
@@ -155,11 +148,7 @@ func TestGeminiChatShape(t *testing.T) {
 	defer srv.Close()
 
 	s := defaultSettings()
-	clearProviders(&s)
-	s.AIProvider = "gemini"
-	s.AIBaseURL = srv.URL
-	s.AIAPIKey = "g-key"
-	s.AIModel = "gemini-2.5-flash"
+	useProvider(&s, "gemini", srv.URL, "g-key", "gemini-2.5-flash")
 	answer, err := Ask(s, "Sys.", nil, "Hi")
 	if err != nil {
 		t.Fatal(err)
@@ -182,9 +171,7 @@ func TestResponsesChatShape(t *testing.T) {
 	defer srv.Close()
 
 	s := defaultSettings()
-	clearProviders(&s)
-	s.AIProvider = "openaiResponses"
-	s.AIBaseURL = srv.URL + "/v1"
+	useProvider(&s, "openaiResponses", srv.URL+"/v1", "", "gpt-4o-mini")
 	answer, err := Ask(s, "Sys.", nil, "Hi")
 	if err != nil {
 		t.Fatal(err)
@@ -205,9 +192,7 @@ func TestProviderErrorSurfaces(t *testing.T) {
 	defer srv.Close()
 
 	s := defaultSettings()
-	clearProviders(&s)
-	s.AIProvider = "openai"
-	s.AIBaseURL = srv.URL + "/v1"
+	useProvider(&s, "openai", srv.URL+"/v1", "", "gpt-4o-mini")
 	_, err := Ask(s, "Sys.", nil, "Hi")
 	if err == nil || !strings.Contains(err.Error(), "502") || !strings.Contains(err.Error(), "upstream down") {
 		t.Fatalf("err = %v", err)
@@ -225,9 +210,7 @@ func TestAskStreamOpenAIFragmentsInOrder(t *testing.T) {
 	defer srv.Close()
 
 	s := defaultSettings()
-	clearProviders(&s)
-	s.AIProvider = "openai"
-	s.AIBaseURL = srv.URL + "/v1"
+	useProvider(&s, "openai", srv.URL+"/v1", "", "gpt-4o-mini")
 	var seen strings.Builder
 	var fragments atomic.Int32
 	answer, err := AskStream(s, "Sys.", nil, "Say hello", func(text string) {
@@ -333,9 +316,7 @@ func TestTitleCleansAndCapsWords(t *testing.T) {
 	}))
 	defer srv.Close()
 	s := defaultSettings()
-	clearProviders(&s)
-	s.AIProvider = "openai"
-	s.AIBaseURL = srv.URL + "/v1"
+	useProvider(&s, "openai", srv.URL+"/v1", "", "gpt-4o-mini")
 	title, err := Title(s, "en", "A long summary.")
 	if err != nil {
 		t.Fatal(err)
@@ -345,38 +326,28 @@ func TestTitleCleansAndCapsWords(t *testing.T) {
 	}
 }
 
-func TestEffectiveSettingsSync(t *testing.T) {
+func TestAIRouteSelection(t *testing.T) {
 	s := defaultSettings()
-	s.AIProvider = "openai"
-	s.AIBaseURL = "https://old.example/v1"
+	defaultID := "default"
 	s.CustomProviders = []CustomProvider{
-		{ID: "default", Name: "Default", BaseURL: "https://api.example.com/v1", APIKey: "k1", Shape: "anthropic"},
+		{ID: defaultID, Name: "Default", BaseURL: "https://api.example.com/v1", APIKey: "k1", Shape: "anthropic"},
 		{ID: "alt", Name: "Alt", BaseURL: "https://alt.example/v1", APIKey: "k2", Shape: "openai"},
 	}
-	eff := s.Effective()
-	if eff.AIProvider != "anthropic" || eff.AIBaseURL != "https://api.example.com/v1" || eff.AIAPIKey != "k1" {
-		t.Fatalf("effective = %+v", eff)
+	s.ActiveCustomProviderID = &defaultID
+	route := s.aiRoute()
+	if route.shape != "anthropic" || route.baseURL != "https://api.example.com/v1" || route.apiKey != "k1" {
+		t.Fatalf("route = %+v", route)
 	}
 	altID := "alt"
 	s.ActiveCustomProviderID = &altID
-	eff = s.Effective()
-	if eff.AIProvider != "openai" || eff.AIAPIKey != "k2" {
-		t.Fatalf("alt effective = %+v", eff)
+	route = s.aiRoute()
+	if route.shape != "openai" || route.apiKey != "k2" {
+		t.Fatalf("alt route = %+v", route)
 	}
-	// ACP routing never rewrites to an HTTP shape.
-	s.AIProvider = "acp"
-	eff = s.Effective()
-	if eff.AIProvider != "acp" {
-		t.Fatalf("acp rewritten: %+v", eff)
-	}
-	// LM Studio fallback without an active entry.
-	s2 := defaultSettings()
-	s2.AIProvider = "lmStudio"
-	s2.ActiveCustomProviderID = nil
-	s2.CustomProviders = []CustomProvider{}
-	eff = s2.Effective()
-	if eff.AIProvider != "openai" || eff.AIBaseURL != s2.LMStudioURL || eff.AIAPIKey != "" {
-		t.Fatalf("lm effective = %+v", eff)
+	s.ActiveAgentID = "codex"
+	route = s.aiRoute()
+	if route.shape != "acp" || route.agentCommand != "npx -y @agentclientprotocol/codex-acp" {
+		t.Fatalf("agent route = %+v", route)
 	}
 }
 

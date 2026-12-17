@@ -400,7 +400,7 @@ func (s *AppState) resolveEngine(language string, force *Family) (resolvedEngine
 			return resolved, nil
 		}
 	}
-	return resolvedEngine{family: preferred}, fmt.Errorf("The %s model is not installed. Install it in Settings.", preferred.Label())
+	return resolvedEngine{family: preferred}, fmt.Errorf("No speech model installed. Install one in Settings.")
 }
 
 // --- Summary and enhance ---

@@ -5,7 +5,6 @@ package app
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -380,54 +379,4 @@ func (s *AppState) ImportTranscriptCmd(title string, text string) (MeetingDetail
 		detail = summarized
 	}
 	return detail, nil
-}
-
-// DictateCmd transcribes one short voice clip (WAV bytes from the
-// chat composer) with the configured local STT engine.
-func (s *AppState) DictateCmd(data []byte) (string, error) {
-	if len(data) == 0 {
-		return "", fmt.Errorf("That recording is empty")
-	}
-	if len(data) > 25<<20 {
-		return "", fmt.Errorf("That recording is too long")
-	}
-	settings := s.currentSettings()
-	resolved, err := s.resolveEngine(settings.MeetingLanguage, familyFromSettings(settings.ForceFamily))
-	if err != nil {
-		return "", err
-	}
-	dir := filepath.Join(s.DataDir, "dictation")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	tmp, err := os.CreateTemp(dir, "clip-*.wav")
-	if err != nil {
-		return "", err
-	}
-	path := tmp.Name()
-	defer os.Remove(path)
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return "", err
-	}
-	if err := tmp.Close(); err != nil {
-		return "", err
-	}
-	progress := func(done, total uint32) {}
-	var raw []RawSegment
-	if resolved.ggml != "" {
-		raw, err = TranscribeGgml(path, resolved.ggml, settings.MeetingLanguage, progress)
-	} else {
-		raw, err = Transcribe(path, *resolved.files, resolved.family, settings.MeetingLanguage, progress)
-	}
-	if err != nil {
-		return "", err
-	}
-	parts := []string{}
-	for _, segment := range raw {
-		if isSpeechLike(segment.Text) {
-			parts = append(parts, strings.TrimSpace(segment.Text))
-		}
-	}
-	return strings.Join(parts, " "), nil
 }

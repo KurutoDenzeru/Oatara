@@ -51,6 +51,7 @@ import {
 import { ModelPanel } from "@/components/model-panel"
 import {
   activeCustomProvider,
+  applyAgentSelection,
   applyProviderSelection,
   visibleAgents,
 } from "@/lib/ai"
@@ -68,6 +69,7 @@ import type { RecordingController } from "@/hooks/use-recording"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { dayBucket, formatClock, formatLongDuration } from "@/lib/format"
+import { displayShortcut } from "@/lib/shortcut"
 import type {
   CalendarEvent,
   DetectedMeeting,
@@ -135,8 +137,12 @@ export function RecordView({
       onOpenMeeting(meetingId)
     }
   }, [active, meetingId, onOpenMeeting])
-  // Read the clock once per mount; a render must not depend on the time.
-  const [now] = useState(() => new Date())
+  // Keep the greeting and calendar live state current while the view stays open.
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
   const hour = now.getHours()
   const greeting = t(
     hour < 12
@@ -301,8 +307,7 @@ export function RecordView({
   const aiEnabled =
     settings.aiModel.trim() !== "" ||
     visibleAgents(settings.enabledAgents).length > 0 ||
-    (activeCustomProvider(settings)?.apiKey.trim() ?? "") !== "" ||
-    settings.aiApiKey.trim() !== ""
+    (activeCustomProvider(settings)?.apiKey.trim() ?? "") !== ""
 
   return (
     <div
@@ -620,7 +625,7 @@ export function RecordView({
             <div className="flex items-baseline justify-between gap-4">
               <h2 className="text-sm font-medium">{t("record.capture")}</h2>
               <span className="font-mono text-2xs text-muted-foreground">
-                ⌘N
+                {displayShortcut("N")}
               </span>
             </div>
 
@@ -813,22 +818,20 @@ export function RecordView({
                               label={t("record.aiModel")}
                               triggerClassName="h-8 w-52 gap-1.5 rounded-full border border-input bg-transparent px-3.5 text-xs hover:bg-accent/60"
                               onSelect={async ({
+                                agent,
                                 provider,
-                                command,
                                 modelId,
                               }) => {
                                 await onSettings(
-                                  provider === "acp"
-                                    ? {
-                                        ...settings,
-                                        aiProvider: "acp" as const,
-                                        aiAcpCommand:
-                                          command ?? settings.aiAcpCommand,
-                                        aiModel: modelId,
-                                      }
+                                  agent
+                                    ? applyAgentSelection(
+                                        settings,
+                                        agent,
+                                        modelId
+                                      )
                                     : applyProviderSelection(
                                         settings,
-                                        provider,
+                                        provider ?? "",
                                         modelId
                                       )
                                 )
@@ -1042,6 +1045,7 @@ function SourceRow({
         </span>
       </div>
       <Switch
+        aria-label={label}
         checked={checked}
         onCheckedChange={onChange}
         disabled={disabled}

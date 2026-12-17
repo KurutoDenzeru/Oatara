@@ -28,12 +28,13 @@ import {
 import { Slider } from "@/components/ui/slider"
 import { ACP_AGENTS, customProvidersOf, visibleAgents } from "@/lib/ai"
 import { api } from "@/lib/api"
+import { displayShortcut } from "@/lib/shortcut"
 import { cn } from "@/lib/utils"
 import type { AiModel, FavoriteModel, Settings } from "@/lib/types"
 
 type Source =
   | { kind: "provider"; provider: string }
-  | { kind: "agent"; command: string }
+  | { kind: "agent"; agent: string }
 
 /** Fallback levels when the provider names no reasoning control. */
 const EFFORTS = ["low", "medium", "high"]
@@ -41,18 +42,22 @@ const EFFORTS = ["low", "medium", "high"]
 function sourceKey(source: Source): string {
   return source.kind === "provider"
     ? `provider:${source.provider}`
-    : `agent:${source.command}`
+    : `agent:${source.agent}`
 }
 
 function encodeSource(source: Source): string {
   return source.kind === "provider"
     ? `p:${source.provider}`
-    : `a:${source.command}`
+    : `a:${source.agent}`
 }
 
 function decodeSource(value: string): Source | null {
   if (value.startsWith("a:")) {
-    return { kind: "agent", command: value.slice(2) }
+    const raw = value.slice(2)
+    const agent = ACP_AGENTS.find(
+      (candidate) => candidate.id === raw || candidate.command === raw
+    )
+    return agent ? { kind: "agent", agent: agent.id } : null
   }
   if (!value.startsWith("p:")) {
     return null
@@ -107,8 +112,8 @@ export function ModelPanel({
 }: {
   settings: Settings
   onSelect: (next: {
-    provider: string
-    command?: string
+    provider?: string
+    agent?: string
     modelId: string
   }) => void | Promise<void>
   onEffort: (effort: Settings["thinkingEffort"]) => void | Promise<void>
@@ -134,16 +139,13 @@ export function ModelPanel({
     (entry) =>
       !(entry.id === "default" && !entry.name.trim() && !entry.apiKey.trim())
   )
-  const currentSource: Source =
-    settings.aiProvider === "acp"
-      ? { kind: "agent", command: settings.aiAcpCommand }
-      : {
-          kind: "provider",
-          provider:
-            settings.activeCustomProviderId ??
-            railProviders[0]?.id ??
-            settings.aiProvider,
-        }
+  const currentSource: Source = settings.activeAgentId
+    ? { kind: "agent", agent: settings.activeAgentId }
+    : {
+        kind: "provider",
+        provider:
+          settings.activeCustomProviderId ?? railProviders[0]?.id ?? "default",
+      }
   const [active, setActive] = useState<Source>(() => {
     const stored = storedSource()
     if (
@@ -155,7 +157,7 @@ export function ModelPanel({
     const agents = visibleAgents(settings.enabledAgents)
     if (
       stored?.kind === "agent" &&
-      agents.some((agent) => agent.command === stored.command)
+      agents.some((agent) => agent.id === stored.agent)
     ) {
       return stored
     }
@@ -167,7 +169,7 @@ export function ModelPanel({
         return { kind: "provider", provider: railProviders[0].id }
       }
       if (agents[0]) {
-        return { kind: "agent", command: agents[0].command }
+        return { kind: "agent", agent: agents[0].id }
       }
     }
     return currentSource
@@ -189,8 +191,8 @@ export function ModelPanel({
 
   const sourceLabel = (source: Source) =>
     source.kind === "agent"
-      ? (ACP_AGENTS.find((agent) => agent.command === source.command)?.label ??
-        source.command)
+      ? (ACP_AGENTS.find((agent) => agent.id === source.agent)?.label ??
+        source.agent)
       : (providers.find((entry) => entry.id === source.provider)?.name ??
         source.provider)
 
@@ -205,22 +207,19 @@ export function ModelPanel({
         source.kind === "agent"
           ? {
               ...settings,
-              aiProvider: "acp" as const,
-              aiAcpCommand: source.command,
+              activeAgentId: source.agent,
               aiModel: "",
             }
           : entry
             ? {
                 ...settings,
-                aiProvider: entry.shape,
+                activeAgentId: "",
                 activeCustomProviderId: entry.id,
-                aiBaseUrl: entry.baseUrl,
-                aiApiKey: entry.apiKey,
                 aiModel: "",
               }
             : {
                 ...settings,
-                aiProvider: source.provider as Settings["aiProvider"],
+                activeAgentId: "",
                 activeCustomProviderId: null,
                 aiModel: "",
               }
@@ -321,11 +320,7 @@ export function ModelPanel({
 
   const chooseFrom = async (source: Source, modelId: string) => {
     if (source.kind === "agent") {
-      await onSelect({
-        provider: "acp",
-        command: source.command,
-        modelId,
-      })
+      await onSelect({ agent: source.agent, modelId })
     } else {
       await onSelect({ provider: source.provider, modelId })
     }
@@ -502,7 +497,7 @@ export function ModelPanel({
             <span className="mx-1 h-6 w-px shrink-0 bg-border" />
             {enabledAgents.map((agent) =>
               railItem(
-                { kind: "agent", command: agent.command },
+                { kind: "agent", agent: agent.id },
                 agent.label,
                 <CliPresetMark
                   agent={agent.id}
@@ -635,7 +630,7 @@ export function ModelPanel({
                         </span>
                         {index < 5 ? (
                           <span className="mt-0.5 shrink-0 font-mono text-2xs text-muted-foreground/70">
-                            ⌘{index + 1}
+                            {displayShortcut(String(index + 1))}
                           </span>
                         ) : null}
                         {isCurrent(active, model.id) ? (

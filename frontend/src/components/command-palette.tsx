@@ -25,6 +25,7 @@ import {
 import { Highlight } from "@/components/highlight"
 import { api } from "@/lib/api"
 import { formatLongDuration } from "@/lib/format"
+import { displayShortcut } from "@/lib/shortcut"
 import type { MeetingListItem } from "@/lib/types"
 
 interface CommandPaletteProps {
@@ -118,7 +119,7 @@ export function CommandPalette({
             >
               <House className="size-3.5" strokeWidth={1.75} />
               <Highlight text={t("nav.home")} query={query} />
-              <CommandShortcut>⌘1</CommandShortcut>
+              <CommandShortcut>{displayShortcut("1")}</CommandShortcut>
             </CommandItem>
             <CommandItem
               value="meetings library"
@@ -126,7 +127,7 @@ export function CommandPalette({
             >
               <Library className="size-3.5" strokeWidth={1.75} />
               <Highlight text={t("nav.meetings")} query={query} />
-              <CommandShortcut>⌘2</CommandShortcut>
+              <CommandShortcut>{displayShortcut("2")}</CommandShortcut>
             </CommandItem>
             <CommandItem
               value="chat ask anything"
@@ -134,7 +135,7 @@ export function CommandPalette({
             >
               <MessageSquare className="size-3.5" strokeWidth={1.75} />
               <Highlight text={t("nav.chat")} query={query} />
-              <CommandShortcut>⌘5</CommandShortcut>
+              <CommandShortcut>{displayShortcut("5")}</CommandShortcut>
             </CommandItem>
             <CommandItem
               value="settings preferences"
@@ -142,7 +143,7 @@ export function CommandPalette({
             >
               <Settings2 className="size-3.5" strokeWidth={1.75} />
               <Highlight text={t("nav.settings")} query={query} />
-              <CommandShortcut>⌘3</CommandShortcut>
+              <CommandShortcut>{displayShortcut("3")}</CommandShortcut>
             </CommandItem>
           </CommandGroup>
 
@@ -175,24 +176,24 @@ export function CommandPalette({
             <CommandItem onSelect={() => run(() => go({ name: "record" }))}>
               <Wand2 className="size-3.5" strokeWidth={1.75} />
               {t("palette.newRecording")}
-              <CommandShortcut>⌘N</CommandShortcut>
+              <CommandShortcut>{displayShortcut("N")}</CommandShortcut>
             </CommandItem>
             {recordingActive ? (
               <CommandItem onSelect={() => run(onStopRecording)}>
                 <Square className="size-3.5" strokeWidth={2} />
                 {t("palette.stopRecording")}
-                <CommandShortcut>⌘.</CommandShortcut>
+                <CommandShortcut>{displayShortcut(".")}</CommandShortcut>
               </CommandItem>
             ) : null}
             <CommandItem onSelect={() => run(onToggleSidebar)}>
               <PanelLeft className="size-3.5" strokeWidth={1.75} />
               {t("palette.toggleSidebar")}
-              <CommandShortcut>⌘\</CommandShortcut>
+              <CommandShortcut>{displayShortcut("\\")}</CommandShortcut>
             </CommandItem>
             <CommandItem onSelect={() => run(onShortcuts)}>
               <Keyboard className="size-3.5" strokeWidth={1.75} />
               {t("palette.shortcuts")}
-              <CommandShortcut>⌘/</CommandShortcut>
+              <CommandShortcut>{displayShortcut("/")}</CommandShortcut>
             </CommandItem>
             <CommandItem onSelect={() => run(onSetup)}>
               <Wand2 className="size-3.5" strokeWidth={1.75} />

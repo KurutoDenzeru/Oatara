@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Check, ChevronDown, Share2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
@@ -33,6 +33,15 @@ export function ShareMenu({
   const [copied, setCopied] = useState<
     "markdown" | "text" | "html" | "enhanced" | "transcript" | null
   >(null)
+  const resetTimer = useRef<number | undefined>(undefined)
+  useEffect(
+    () => () => {
+      if (resetTimer.current !== undefined) {
+        window.clearTimeout(resetTimer.current)
+      }
+    },
+    []
+  )
 
   const copy = useCallback(
     async (mode: "markdown" | "text" | "html" | "enhanced" | "transcript") => {
@@ -60,7 +69,10 @@ export function ShareMenu({
         await navigator.clipboard.writeText(text)
       }
       setCopied(mode)
-      setTimeout(() => setCopied(null), 1800)
+      if (resetTimer.current !== undefined) {
+        window.clearTimeout(resetTimer.current)
+      }
+      resetTimer.current = window.setTimeout(() => setCopied(null), 1800)
     },
     [target]
   )

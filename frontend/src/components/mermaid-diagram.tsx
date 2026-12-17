@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { Download } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
@@ -30,6 +30,7 @@ export function MermaidDiagram({
 }) {
   const { t } = useTranslation()
   const host = useRef<HTMLDivElement>(null)
+  const descId = useId()
   const [error, setError] = useState<string | null>(null)
   const [drawing, setDrawing] = useState(true)
   const { theme } = useTheme()
@@ -139,8 +140,12 @@ export function MermaidDiagram({
             ref={host}
             role="img"
             aria-label={t("meeting.diagram")}
+            aria-describedby={descId}
             className="note-diagram [&_svg]:mx-auto [&_svg]:h-auto [&_svg]:max-w-full [&_svg]:!bg-transparent"
           />
+          <pre id={descId} className="sr-only">
+            {code}
+          </pre>
         </div>
       )}
     </figure>

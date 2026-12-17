@@ -8,11 +8,15 @@ import {
   List,
   ListChecks,
   ListOrdered,
+  Loader2,
   Quote,
+  Sparkles,
   Strikethrough,
+  X,
 } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Button } from "@/components/ui/button"
@@ -24,8 +28,32 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { Input } from "@/components/ui/input"
+import { Kbd } from "@/components/ui/kbd"
+import { VoiceButton } from "@/components/chat-extras"
 import { htmlToMarkdown, markdownToHtml } from "@/lib/rich-text"
+import { primaryModifier } from "@/lib/shortcut"
 import { api } from "@/lib/api"
+
+const AI_ACTIONS: { label: string; action: string }[] = [
+  { label: "Fix grammar", action: "fix_grammar" },
+  { label: "Rewrite", action: "rewrite" },
+  { label: "Shorten", action: "shorten" },
+  { label: "Expand", action: "expand" },
+  { label: "Bullets", action: "bullets" },
+  { label: "Email", action: "email" },
+]
+
+function ensureImageAlt(node: HTMLElement, fallback: string) {
+  node.querySelectorAll("img").forEach((image) => {
+    if (image.getAttribute("alt")?.trim()) {
+      return
+    }
+    const src = image.getAttribute("src") ?? ""
+    const name = decodeURIComponent(src.split("/").pop() ?? "")
+    image.setAttribute("alt", name || fallback)
+  })
+}
 
 /**
  * Rich text editor over Markdown storage.
@@ -43,6 +71,7 @@ export function RichNoteEditor({
   slashTemplates,
   onSlashTemplate,
   showToolbar = true,
+  enableAiActions = true,
 }: {
   value: string
   onChange: (markdown: string) => void
@@ -52,6 +81,8 @@ export function RichNoteEditor({
   slashTemplates?: { id: string; name: string }[]
   onSlashTemplate?: (templateId: string) => void
   showToolbar?: boolean
+  /** Capture selected text for the AI action menu. */
+  enableAiActions?: boolean
 }) {
   const { t } = useTranslation()
   const editor = useRef<HTMLDivElement | null>(null)
@@ -76,6 +107,37 @@ export function RichNoteEditor({
   } | null>(null)
   const linkFetchRef = useRef("")
   const [linkPinned, setLinkPinned] = useState(false)
+  const [aiMenu, setAiMenu] = useState<{
+    text: string
+    range: Range
+  } | null>(null)
+  const [aiBusy, setAiBusy] = useState(false)
+  const [aiError, setAiError] = useState<string | null>(null)
+  const [aiPreview, setAiPreview] = useState<{
+    label: string
+    result: string
+  } | null>(null)
+  const [aiPrompt, setAiPrompt] = useState<{
+    action: string
+    label: string
+    placeholder: string
+  } | null>(null)
+  const [aiInput, setAiInput] = useState("")
+  const [modifierDown, setModifierDown] = useState(false)
+
+  useEffect(() => {
+    const sync = (event: KeyboardEvent) =>
+      setModifierDown(event.metaKey || event.ctrlKey)
+    const reset = () => setModifierDown(false)
+    window.addEventListener("keydown", sync)
+    window.addEventListener("keyup", sync)
+    window.addEventListener("blur", reset)
+    return () => {
+      window.removeEventListener("keydown", sync)
+      window.removeEventListener("keyup", sync)
+      window.removeEventListener("blur", reset)
+    }
+  }, [])
 
   useEffect(() => {
     const href = linkHover?.href ?? ""
@@ -131,15 +193,17 @@ export function RichNoteEditor({
       return
     }
     node.innerHTML = markdownToHtml(value)
+    ensureImageAlt(node, t("notes.imagePreview"))
     lastEmitted.current = value
-  }, [value])
+  }, [value, t])
 
   useEffect(() => {
     const node = editor.current
     if (node && node.innerHTML === "") {
       node.innerHTML = markdownToHtml(value)
+      ensureImageAlt(node, t("notes.imagePreview"))
     }
-  }, [value])
+  }, [value, t])
 
   const emit = useCallback(() => {
     const node = editor.current
@@ -188,13 +252,49 @@ export function RichNoteEditor({
     [formatCode, marks, run]
   )
 
+  const openLinkWithModifier = useCallback(
+    (href: string, event: React.MouseEvent) => {
+      if (!event.metaKey && !event.ctrlKey) {
+        return false
+      }
+      if (!/^https?:\/\//i.test(href)) {
+        return false
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      void api.openUrl(href).catch(() => {})
+      return true
+    },
+    []
+  )
+
   const link = useCallback(() => {
-    const selection = window.getSelection()?.toString() ?? ""
-    const isBareUrl = /^https?:\/\/[^\s<>"']+$/i.test(selection.trim())
+    const selection = window.getSelection()
+    const selected = selection?.toString() ?? ""
+    const node = selection?.anchorNode
+    const anchor =
+      (node instanceof HTMLElement ? node : node?.parentElement)?.closest(
+        "a[href]"
+      ) ?? null
+    if (anchor) {
+      const href = window
+        .prompt(
+          t("notes.linkPrompt"),
+          anchor.getAttribute("href") ?? "https://"
+        )
+        ?.trim()
+      if (!href) {
+        return
+      }
+      anchor.setAttribute("href", href)
+      emit()
+      return
+    }
+    const isBareUrl = /^https?:\/\/[^\s<>"']+$/i.test(selected.trim())
     if (isBareUrl) {
       run(
         "insertHTML",
-        `<a href="${escapeHtml(selection.trim())}">${escapeHtml(selection)}</a>`
+        `<a href="${escapeHtml(selected.trim())}">${escapeHtml(selected.trim())}</a>`
       )
       return
     }
@@ -202,12 +302,12 @@ export function RichNoteEditor({
     if (!href) {
       return
     }
-    if (selection) {
+    if (selected) {
       run("createLink", href)
       return
     }
     run("insertHTML", `<a href="${escapeHtml(href)}">${escapeHtml(href)}</a>`)
-  }, [run, t])
+  }, [emit, run, t])
 
   const toggleHeading = useCallback(() => {
     const node = window.getSelection()?.anchorNode
@@ -320,7 +420,10 @@ export function RichNoteEditor({
           new Uint8Array(await file.arrayBuffer()),
           ext
         )
-        run("insertHTML", `<img src="${url}" alt="">`)
+        run(
+          "insertHTML",
+          `<img src="${url}" alt="${escapeHtml(file.name.replace(/\.[^.]+$/, ""))}">`
+        )
       } catch {
         // A failed image keeps the text-only note intact.
       }
@@ -349,6 +452,174 @@ export function RichNoteEditor({
     emit()
     detectSlash()
   }, [detectSlash, emit])
+
+  const captureSelection = useCallback(() => {
+    if (!enableAiActions) {
+      setAiMenu(null)
+      return
+    }
+    const node = editor.current
+    const selection = window.getSelection()
+    if (
+      !node ||
+      !selection ||
+      selection.rangeCount === 0 ||
+      selection.isCollapsed
+    ) {
+      setAiMenu(null)
+      return
+    }
+    const range = selection.getRangeAt(0)
+    if (!node.contains(range.commonAncestorContainer)) {
+      setAiMenu(null)
+      return
+    }
+    const text = range.toString().trim()
+    if (!text) {
+      setAiMenu(null)
+      return
+    }
+    setAiMenu({
+      text,
+      range: range.cloneRange(),
+    })
+    setAiError(null)
+    setAiPreview(null)
+    setAiPrompt(null)
+    setAiInput("")
+  }, [enableAiActions])
+
+  const requestAiAction = useCallback(
+    async (action: string, option = "", label = "") => {
+      if (!aiMenu || aiBusy) {
+        return
+      }
+      setAiBusy(true)
+      setAiError(null)
+      setAiPreview(null)
+      try {
+        const result = await api.transformText(aiMenu.text, action, option)
+        if (!result.trim()) {
+          throw new Error("The AI returned no text")
+        }
+        setAiPreview({ label: label || action, result })
+      } catch (failure) {
+        setAiError(String(failure).replace(/^RuntimeError:\s*/, ""))
+      } finally {
+        setAiBusy(false)
+      }
+    },
+    [aiBusy, aiMenu]
+  )
+
+  const undoAiInsert = useCallback(
+    (range: Range, before: string) => {
+      const node = editor.current
+      if (!node || !node.contains(range.commonAncestorContainer)) {
+        toast.error("The note changed. Press Cmd/Ctrl+Z to undo.")
+        return
+      }
+      range.deleteContents()
+      const textNode = document.createTextNode(before)
+      range.insertNode(textNode)
+      const caret = document.createRange()
+      caret.setStartAfter(textNode)
+      caret.collapse(true)
+      const selection = window.getSelection()
+      if (selection) {
+        selection.removeAllRanges()
+        selection.addRange(caret)
+      }
+      node.dispatchEvent(
+        new InputEvent("input", {
+          bubbles: true,
+          inputType: "insertText",
+          data: before,
+        })
+      )
+      emit()
+    },
+    [emit]
+  )
+
+  const applyAiPreview = useCallback(() => {
+    if (!aiPreview || !aiMenu) {
+      return
+    }
+    const node = editor.current
+    if (!node || !node.contains(aiMenu.range.commonAncestorContainer)) {
+      setAiError("The selected text moved. Select it again.")
+      return
+    }
+    node.focus()
+    const selection = window.getSelection()
+    if (!selection) {
+      setAiError("No active selection")
+      return
+    }
+    const before = aiMenu.text
+    const result = aiPreview.result
+    selection.removeAllRanges()
+    selection.addRange(aiMenu.range)
+    let insertedRange: Range | null = null
+    let replaced = false
+    try {
+      replaced = document.execCommand("insertText", false, result)
+    } catch {
+      // Fall back to direct Range replacement below.
+    }
+    if (replaced) {
+      const after = window.getSelection()
+      const caret = after && after.rangeCount > 0 ? after.getRangeAt(0) : null
+      if (
+        caret?.collapsed &&
+        caret.startContainer.nodeType === Node.TEXT_NODE &&
+        caret.startOffset >= result.length
+      ) {
+        insertedRange = document.createRange()
+        insertedRange.setStart(
+          caret.startContainer,
+          caret.startOffset - result.length
+        )
+        insertedRange.setEnd(caret.startContainer, caret.startOffset)
+      }
+    } else {
+      aiMenu.range.deleteContents()
+      const textNode = document.createTextNode(result)
+      aiMenu.range.insertNode(textNode)
+      insertedRange = document.createRange()
+      insertedRange.setStart(textNode, 0)
+      insertedRange.setEnd(textNode, textNode.data.length)
+      const caret = document.createRange()
+      caret.setStartAfter(textNode)
+      caret.collapse(true)
+      selection.removeAllRanges()
+      selection.addRange(caret)
+      node.dispatchEvent(
+        new InputEvent("input", {
+          bubbles: true,
+          inputType: "insertText",
+          data: result,
+        })
+      )
+    }
+    emit()
+    setAiPreview(null)
+    setAiMenu(null)
+    setAiPrompt(null)
+    setAiInput("")
+    if (insertedRange) {
+      const undoRange = insertedRange
+      toast("AI text applied", {
+        action: {
+          label: "Undo",
+          onClick: () => undoAiInsert(undoRange, before),
+        },
+      })
+    } else {
+      toast("AI text applied. Press Cmd/Ctrl+Z to undo.")
+    }
+  }, [aiMenu, aiPreview, emit, undoAiInsert])
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -420,6 +691,16 @@ export function RichNoteEditor({
             >
               <ImagePlus className="size-3.5" />
             </Tool>
+            {enableAiActions ? (
+              <Tool
+                label={t("notes.aiActions", { defaultValue: "AI actions" })}
+                onRun={captureSelection}
+              >
+                <Sparkles className="size-3.5" />
+              </Tool>
+            ) : null}
+            <span aria-hidden className="mx-1 h-4 w-px bg-border" />
+            <VoiceButton />
             <input
               ref={fileInput}
               type="file"
@@ -449,6 +730,17 @@ export function RichNoteEditor({
             })
           }
         }}
+        onFocus={(event) => {
+          const anchor = (event.target as HTMLElement).closest("a[href]")
+          if (anchor) {
+            const rect = anchor.getBoundingClientRect()
+            setLinkHover({
+              href: anchor.getAttribute("href") ?? "",
+              x: rect.left + rect.width / 2,
+              y: rect.bottom,
+            })
+          }
+        }}
         onMouseMove={(event) => {
           if (!linkHover || linkPinned) {
             return
@@ -465,6 +757,7 @@ export function RichNoteEditor({
         }}
         ref={editor}
         role="textbox"
+        tabIndex={0}
         aria-multiline="true"
         aria-label={placeholder ?? t("notes.bodyPlaceholder")}
         contentEditable
@@ -476,10 +769,41 @@ export function RichNoteEditor({
           if (event.clipboardData.files.length > 0) {
             event.preventDefault()
             insertFiles(event.clipboardData.files)
+            return
+          }
+          const text = event.clipboardData.getData("text/plain").trim()
+          const markdownLink =
+            /^\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)(?:\2)?$/i.exec(text)
+          if (markdownLink) {
+            event.preventDefault()
+            const href = markdownLink[2]
+            const label = markdownLink[1].trim() || href
+            run(
+              "insertHTML",
+              `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
+            )
+            return
+          }
+          if (/^https?:\/\/[^\s<>"']+$/i.test(text)) {
+            event.preventDefault()
+            run(
+              "insertHTML",
+              `<a href="${escapeHtml(text)}">${escapeHtml(text)}</a>`
+            )
           }
         }}
         onClick={(event) => {
           const target = event.target as HTMLElement
+          const anchor = target.closest("a[href]")
+          if (anchor) {
+            const href = anchor.getAttribute("href") ?? ""
+            if (openLinkWithModifier(href, event)) {
+              return
+            }
+            // A plain click keeps the caret in the note instead of navigating
+            // the webview away from the editor.
+            event.preventDefault()
+          }
           const editorNode = editor.current
           if (!editorNode) {
             return
@@ -508,6 +832,31 @@ export function RichNoteEditor({
           }
         }}
         onBlur={() => {
+          const node = editor.current
+          if (node) {
+            const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+            let raw = false
+            while (walker.nextNode()) {
+              const text = walker.currentNode.nodeValue ?? ""
+              if (walker.currentNode.parentElement?.closest("a[href]")) {
+                continue
+              }
+              if (
+                /\[[^\]]*\]\(https?:\/\/[^\s)]+\)/.test(text) ||
+                /(^|[\s(])https?:\/\/[^\s<>"']+/.test(text)
+              ) {
+                raw = true
+                break
+              }
+            }
+            if (raw) {
+              const markdown = htmlToMarkdown(node)
+              node.innerHTML = markdownToHtml(markdown)
+              ensureImageAlt(node, t("notes.imagePreview"))
+              lastEmitted.current = markdown
+              onChange(markdown)
+            }
+          }
           emit()
           onBlur?.()
         }}
@@ -582,11 +931,211 @@ export function RichNoteEditor({
             link()
           }
         }}
-        className={
+        className={`${
           className ??
           "rich-editor min-h-[300px] w-full flex-1 overflow-y-auto px-4 pt-3 pb-4 text-sm leading-relaxed outline-none"
-        }
+        }${modifierDown ? " link-modifier-active" : ""}`}
       />
+      {aiMenu ? (
+        <div
+          role="menu"
+          aria-label={t("notes.aiActions", { defaultValue: "AI actions" })}
+          className="fixed end-4 z-50 max-h-[70vh] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-border bg-popover p-2 shadow-xl"
+          style={{
+            bottom: "calc(var(--ask-dock-height, 0px) + 0.75rem)",
+          }}
+          tabIndex={-1}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setAiMenu(null)
+              setAiPreview(null)
+              setAiPrompt(null)
+              setAiInput("")
+            }
+          }}
+        >
+          <div className="flex items-center justify-between px-1 pb-1.5">
+            <span className="flex items-center gap-1.5 text-2xs font-medium text-muted-foreground">
+              <Sparkles className="size-3" strokeWidth={1.75} />
+              {t("notes.aiActions", { defaultValue: "AI actions" })}
+            </span>
+            <button
+              type="button"
+              aria-label={t("common.close")}
+              onClick={() => {
+                setAiMenu(null)
+                setAiPreview(null)
+                setAiPrompt(null)
+                setAiInput("")
+              }}
+              className="flex size-5 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <X className="size-3" strokeWidth={2} />
+            </button>
+          </div>
+          {aiPreview ? (
+            <div className="space-y-2 p-1">
+              <p className="text-2xs font-medium text-muted-foreground">
+                {aiPreview.label} preview
+              </p>
+              <div
+                className="max-h-36 overflow-auto rounded-md border border-border/70 bg-muted/40 p-2 text-xs whitespace-pre-wrap"
+                data-selectable
+              >
+                {aiPreview.result}
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-2xs text-muted-foreground">
+                  This will replace the selected text.
+                </span>
+                <div className="flex shrink-0 gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      setAiPreview(null)
+                      setAiPrompt(null)
+                      setAiInput("")
+                    }}
+                  >
+                    Discard
+                  </Button>
+                  <Button type="button" size="sm" onClick={applyAiPreview}>
+                    Apply
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : aiPrompt ? (
+            <div className="flex items-center gap-1.5 p-1">
+              <Input
+                autoFocus
+                value={aiInput}
+                placeholder={aiPrompt.placeholder}
+                aria-label={aiPrompt.placeholder}
+                onChange={(event) => setAiInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && aiInput.trim()) {
+                    event.preventDefault()
+                    void requestAiAction(
+                      aiPrompt.action,
+                      aiInput.trim(),
+                      aiPrompt.label
+                    )
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                size="sm"
+                disabled={aiBusy || !aiInput.trim()}
+                onClick={() =>
+                  void requestAiAction(
+                    aiPrompt.action,
+                    aiInput.trim(),
+                    aiPrompt.label
+                  )
+                }
+              >
+                {aiBusy ? (
+                  <Loader2
+                    className="size-3.5 animate-spin"
+                    strokeWidth={1.75}
+                  />
+                ) : (
+                  "Preview"
+                )}
+              </Button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-3 gap-1">
+              {AI_ACTIONS.map((action) => (
+                <Button
+                  key={action.action}
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={aiBusy}
+                  className="justify-start text-xs"
+                  onClick={() =>
+                    void requestAiAction(action.action, "", action.label)
+                  }
+                >
+                  {aiBusy ? (
+                    <Loader2
+                      className="size-3.5 animate-spin"
+                      strokeWidth={1.75}
+                    />
+                  ) : null}
+                  {action.label}
+                </Button>
+              ))}
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={aiBusy}
+                className="justify-start text-xs"
+                onClick={() => {
+                  setAiPrompt({
+                    action: "translate",
+                    label: "Translate",
+                    placeholder: "Translate into (default English)",
+                  })
+                  setAiInput("English")
+                }}
+              >
+                Translate
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={aiBusy}
+                className="justify-start text-xs"
+                onClick={() => {
+                  setAiPrompt({
+                    action: "tone",
+                    label: "Tone",
+                    placeholder: "Tone (professional, casual, friendly)",
+                  })
+                  setAiInput("professional")
+                }}
+              >
+                Tone
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={aiBusy}
+                className="justify-start text-xs"
+                onClick={() => {
+                  setAiPrompt({
+                    action: "revise",
+                    label: "Custom",
+                    placeholder: "Custom instruction",
+                  })
+                  setAiInput("")
+                }}
+              >
+                Custom
+              </Button>
+            </div>
+          )}
+          {aiBusy ? (
+            <p className="px-1 pt-1.5 text-2xs text-muted-foreground">
+              Transforming the selected text…
+            </p>
+          ) : null}
+          {aiError ? (
+            <p className="px-1 pt-1.5 text-xs text-destructive" role="alert">
+              {aiError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {slash && filteredSlash.length > 0 ? (
         <div className="absolute top-12 left-3 z-30 w-60 overflow-hidden rounded-lg border border-border bg-popover shadow-lg">
           {filteredSlash.map((item, i) => (
@@ -630,7 +1179,7 @@ export function RichNoteEditor({
             {linkMeta?.image ? (
               <img
                 src={linkMeta.image}
-                alt=""
+                alt={linkMeta.title || linkHost(linkHover.href)}
                 className="mb-2 h-28 w-full rounded-lg object-cover"
               />
             ) : null}
@@ -657,6 +1206,13 @@ export function RichNoteEditor({
                 {linkMeta.description}
               </p>
             ) : null}
+            <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2 text-2xs text-muted-foreground">
+              <span>{t("notes.linkOpen", { defaultValue: "Open link" })}</span>
+              <span className="flex items-center gap-1">
+                <Kbd>{primaryModifier()}</Kbd>
+                <span>+ click</span>
+              </span>
+            </div>
           </PopoverContent>
         </Popover>
       ) : null}
@@ -675,7 +1231,7 @@ export function RichNoteEditor({
           {previewSrc ? (
             <img
               src={previewSrc}
-              alt=""
+              alt={t("notes.imagePreview")}
               className="max-h-[85vh] w-full rounded-lg object-contain"
             />
           ) : null}

@@ -13,6 +13,8 @@ import (
 	"time"
 	"unicode"
 
+	"com.oatara.app/internal/agentnoise"
+
 	_ "modernc.org/sqlite"
 )
 
@@ -123,6 +125,11 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	// SQLite pragmas such as foreign_keys are connection-local. One shared
+	// connection also avoids SQLITE_BUSY between UI commands and background
+	// indexing.
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
 	s := &Store{db: db}
 	if err := s.migrate(); err != nil {
 		return nil, err
@@ -138,6 +145,7 @@ func (s *Store) migrate() error {
 	schema := `
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
+PRAGMA busy_timeout = 5000;
 CREATE TABLE IF NOT EXISTS meetings (
 	id          TEXT PRIMARY KEY,
 	title       TEXT NOT NULL,
@@ -494,7 +502,7 @@ func containsAllTermsFold(text string, terms []string) bool {
 func (s *Store) ListFolders() ([]Folder, error) {
 	rows, err := s.db.Query(`
 		SELECT f.id, f.name, f.icon, f.sort_order,
-		       (SELECT COUNT(*) FROM meetings m WHERE m.folder_id = f.id),
+		       (SELECT COUNT(*) FROM meetings m WHERE m.folder_id = f.id AND m.deleted_at IS NULL),
 		       f.parent_id
 		FROM folders f ORDER BY f.sort_order, f.name COLLATE NOCASE`)
 	if err != nil {
@@ -572,18 +580,30 @@ func declaredDataBytes(path string) (uint64, error) {
 	return uint64(binary.LittleEndian.Uint32(header[40:44])), nil
 }
 
+func audioPresent(dir string) bool {
+	mixedFlac := filepath.Join(dir, "mixed.flac")
+	if info, err := os.Stat(mixedFlac); err == nil && info.Size() > 0 {
+		return true
+	}
+	mixedWav := filepath.Join(dir, "mixed.wav")
+	if fileExists(mixedWav) {
+		if declared, err := declaredDataBytes(mixedWav); err == nil && declared > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func canRecover(dir, status string) bool {
 	if status != StatusFailed && status != StatusRecording {
 		return false
 	}
-	if fileExists(filepath.Join(dir, "mixed.flac")) {
-		return true
+	if audioPresent(dir) {
+		return false
 	}
-	if fileExists(filepath.Join(dir, "mixed.wav")) {
-		declared, err := declaredDataBytes(filepath.Join(dir, "mixed.wav"))
-		return err == nil && declared == 0
-	}
-	return fileExists(filepath.Join(dir, "mic.flac")) ||
+	return fileExists(filepath.Join(dir, "mixed.flac")) ||
+		fileExists(filepath.Join(dir, "mixed.wav")) ||
+		fileExists(filepath.Join(dir, "mic.flac")) ||
 		fileExists(filepath.Join(dir, "system.flac")) ||
 		fileExists(filepath.Join(dir, "mic.wav")) ||
 		fileExists(filepath.Join(dir, "system.wav"))
@@ -607,13 +627,13 @@ func (s *Store) Detail(id string) (MeetingDetail, error) {
 	}
 	d.EndedAt = sqlNullStr(endedAt)
 	d.Model = sqlNullStr(model)
-	d.Summary = sqlNullStr(summary)
-	d.EnhancedSummary = sqlNullStr(enhanced)
+	d.Summary = cleanOptional(sqlNullStr(summary), agentnoise.Summary)
+	d.EnhancedSummary = cleanOptional(sqlNullStr(enhanced), agentnoise.Enhanced)
 	d.Error = sqlNullStr(errText)
 	d.App = sqlNullStr(app)
 	d.Speakers = parseSpeakers(speakersRaw)
 	d.PlatformSpeakers = parseStringList(platformRaw)
-	d.AudioPresent = fileExists(filepath.Join(dir, "mixed.flac")) || fileExists(filepath.Join(dir, "mixed.wav"))
+	d.AudioPresent = audioPresent(dir)
 	d.CanRecover = canRecover(dir, d.Status)
 
 	var folderID sql.NullString
@@ -671,6 +691,15 @@ func (s *Store) SetDiarizationStatus(id, status string) error {
 func fileExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
+}
+
+// cleanOptional cleans stored agent text on read so older rows lose CLI noise.
+func cleanOptional(value *string, clean func(string) string) *string {
+	if value == nil {
+		return nil
+	}
+	cleaned := clean(*value)
+	return &cleaned
 }
 
 // StoreService exposes the spike commands to the webview.

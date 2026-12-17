@@ -1,8 +1,19 @@
-import { render, screen, waitFor } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+vi.mock("@/lib/api", () => ({
+  api: {
+    openUrl: vi.fn(async () => {}),
+  },
+}))
 
 import { NoteBody } from "@/components/note-body"
 import { ThemeProvider } from "@/components/theme-provider"
+import { api } from "@/lib/api"
+
+beforeEach(() => {
+  vi.mocked(api.openUrl).mockClear()
+})
 
 /** Shiki loads its grammar asynchronously, so every case waits for the block. */
 describe("NoteBody code fences", () => {
@@ -34,6 +45,14 @@ describe("NoteBody code fences", () => {
     render(<NoteBody source={"```\nplain text\n```"} />)
     expect(screen.getByText("Code")).toBeInTheDocument()
     expect(await screen.findByText(/plain text/)).toBeInTheDocument()
+  })
+
+  it("renders markdown links that open through the shell", () => {
+    render(<NoteBody source={"[Oatara](https://example.com)"} />)
+    const link = screen.getByRole("link", { name: "Oatara" })
+    expect(link).toHaveAttribute("href", "https://example.com")
+    fireEvent.click(link)
+    expect(api.openUrl).toHaveBeenCalledWith("https://example.com")
   })
 
   it("still draws a mermaid fence as a diagram", async () => {

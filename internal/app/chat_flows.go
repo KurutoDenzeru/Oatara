@@ -283,9 +283,19 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 	done := make(chan outcome, 1)
 	go func() {
 		if emit != nil {
-			sink := func(text string) { emit("chat:delta", text) }
+			sink := func(text string) {
+				if cancel != nil && cancel.Load() {
+					return
+				}
+				emit("chat:delta", text)
+			}
 			var trace *TraceSink
-			traceFn := TraceSink(func(event json.RawMessage) { emit("chat:trace", event) })
+			traceFn := TraceSink(func(event json.RawMessage) {
+				if cancel != nil && cancel.Load() {
+					return
+				}
+				emit("chat:trace", event)
+			})
 			trace = &traceFn
 			answer, err := AskStream(settings, system, history, question, sink, trace)
 			done <- outcome{answer, err}
@@ -315,13 +325,15 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 			}
 		}
 	} else {
+		timer := time.NewTimer(300 * time.Second)
+		defer timer.Stop()
 		select {
 		case res := <-done:
 			if res.err != nil {
 				return ChatAnswer{}, res.err
 			}
 			answer = res.answer
-		case <-time.After(300 * time.Second):
+		case <-timer.C:
 			return ChatAnswer{}, fmt.Errorf("The model did not answer in five minutes. Try another model or agent.")
 		}
 	}

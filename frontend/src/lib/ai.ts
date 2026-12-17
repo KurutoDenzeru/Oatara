@@ -5,22 +5,21 @@ export const CUSTOM_PROVIDERS = [
   { value: "openaiResponses", labelKey: "settings.aiResponses" },
   { value: "anthropic", labelKey: "settings.aiAnthropic" },
   { value: "gemini", labelKey: "settings.aiGemini" },
+  { value: "ollama", labelKey: "settings.aiOllama" },
 ] as const
 
-/** The user's custom endpoints, or the legacy single fields as one entry. */
+/** The user's custom endpoints, with a stock entry when none are saved. */
 export function customProvidersOf(settings: Settings): CustomProvider[] {
   if (settings.customProviders && settings.customProviders.length > 0) {
     return settings.customProviders
   }
-  const shape: AiProvider =
-    settings.aiProvider === "acp" ? "openai" : settings.aiProvider
   return [
     {
       id: "default",
       name: "Custom provider",
-      baseUrl: settings.aiBaseUrl,
-      apiKey: settings.aiApiKey,
-      shape,
+      baseUrl: "https://api.openai.com/v1",
+      apiKey: "",
+      shape: "openai" as AiProvider,
     },
   ]
 }
@@ -45,20 +44,24 @@ export function applyProviderSelection(
   const entry = customProvidersOf(settings).find(
     (candidate) => candidate.id === providerId
   )
-  if (entry) {
-    return {
-      ...settings,
-      aiProvider: entry.shape,
-      activeCustomProviderId: entry.id,
-      aiBaseUrl: entry.baseUrl,
-      aiApiKey: entry.apiKey,
-      aiModel: modelId,
-    }
-  }
   return {
     ...settings,
-    aiProvider: providerId as AiProvider,
-    activeCustomProviderId: null,
+    activeAgentId: "",
+    activeCustomProviderId:
+      entry?.id ?? settings.activeCustomProviderId ?? null,
+    aiModel: modelId,
+  }
+}
+
+/** Settings patch for choosing `modelId` on ACP agent `agentId`. */
+export function applyAgentSelection(
+  settings: Settings,
+  agentId: string,
+  modelId: string
+): Settings {
+  return {
+    ...settings,
+    activeAgentId: agentId,
     aiModel: modelId,
   }
 }

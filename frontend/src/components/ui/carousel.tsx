@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useTranslation } from "react-i18next"
 import { cn } from "cn"
 import useEmblaCarousel, {
   type UseEmblaCarouselType,
@@ -61,10 +62,10 @@ function Carousel({
   const [canScrollPrev, setCanScrollPrev] = React.useState(false)
   const [canScrollNext, setCanScrollNext] = React.useState(false)
 
-  const onSelect = React.useCallback((api: CarouselApi) => {
-    if (!api) return
-    setCanScrollPrev(api.canScrollPrev())
-    setCanScrollNext(api.canScrollNext())
+  const onSelect = React.useCallback((nextApi: CarouselApi) => {
+    if (!nextApi) return
+    setCanScrollPrev(nextApi.canScrollPrev())
+    setCanScrollNext(nextApi.canScrollNext())
   }, [])
 
   const scrollPrev = React.useCallback(() => {
@@ -90,11 +91,13 @@ function Carousel({
 
   React.useEffect(() => {
     if (!api || !setApi) return
+    // oxlint-disable-next-line react/set-state-in-effect -- exposes the carousel API to its parent
     setApi(api)
   }, [api, setApi])
 
   React.useEffect(() => {
     if (!api) return
+    // oxlint-disable-next-line react/set-state-in-effect -- reports the carousel API's current selection
     onSelect(api)
     api.on("reInit", onSelect)
     api.on("select", onSelect)
@@ -177,6 +180,7 @@ function CarouselPrevious({
   size = "icon-sm",
   ...props
 }: React.ComponentProps<typeof Button>) {
+  const { t } = useTranslation()
   const { orientation, scrollPrev, canScrollPrev } = useCarousel()
 
   return (
@@ -196,7 +200,7 @@ function CarouselPrevious({
       {...props}
     >
       <ChevronLeftIcon />
-      <span className="sr-only">Previous slide</span>
+      <span className="sr-only">{t("panel.previous")}</span>
     </Button>
   )
 }
@@ -207,6 +211,7 @@ function CarouselNext({
   size = "icon-sm",
   ...props
 }: React.ComponentProps<typeof Button>) {
+  const { t } = useTranslation()
   const { orientation, scrollNext, canScrollNext } = useCarousel()
 
   return (
@@ -226,7 +231,7 @@ function CarouselNext({
       {...props}
     >
       <ChevronRightIcon />
-      <span className="sr-only">Next slide</span>
+      <span className="sr-only">{t("panel.next")}</span>
     </Button>
   )
 }

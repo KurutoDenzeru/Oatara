@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 import { ModelPanel } from "@/components/model-panel"
+import { ComposerTextarea } from "@/components/composer-textarea"
 import {
   AttachButton,
   SourcesPopover,
@@ -45,7 +46,7 @@ import {
 import { listen } from "@/lib/events"
 import { api, events } from "@/lib/api"
 import type { ChatSource, Conversation, Settings } from "@/lib/types"
-import { applyProviderSelection } from "@/lib/ai"
+import { applyAgentSelection, applyProviderSelection } from "@/lib/ai"
 
 interface Answer {
   question: string
@@ -86,7 +87,8 @@ export function AskDock({
   const [traceStartedAt, setTraceStartedAt] = useState<number | null>(null)
   const lastThreadKey = useRef("")
   const [error, setError] = useState<string | null>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const dockRef = useRef<HTMLDivElement>(null)
   // One conversation per (surface, scope), reused by every dock question.
   // Chat lists the same rows, so the dock leaves no trail of one-message chats.
   const dockConversations = useRef<Record<string, string>>({})
@@ -113,6 +115,28 @@ export function AskDock({
   const activeScope = choice?.key === contextKey ? choice.scope : defaultScope
   const chooseScope = (scope: "meeting" | "folder" | "all" | "selected") =>
     setChoice({ key: contextKey, scope })
+
+  // Fixed overlays and toasts sit above the dock at any window size.
+  useEffect(() => {
+    const node = dockRef.current
+    if (!node) {
+      return
+    }
+    const root = document.documentElement
+    const sync = () => {
+      root.style.setProperty(
+        "--ask-dock-height",
+        `${node.getBoundingClientRect().height}px`
+      )
+    }
+    sync()
+    const observer = new ResizeObserver(sync)
+    observer.observe(node)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty("--ask-dock-height")
+    }
+  }, [])
 
   // The menu lists what the configured provider can actually answer with.
   useEffect(() => {
@@ -358,7 +382,10 @@ export function AskDock({
   const panelOpen = open && (answer || busy || error)
 
   return (
-    <div className="pointer-events-none sticky bottom-0 z-20 -mx-6 px-6 pb-3">
+    <div
+      ref={dockRef}
+      className="pointer-events-none sticky bottom-0 z-20 -mx-6 px-6 pb-3"
+    >
       <div
         className={`pointer-events-auto mx-auto w-full max-w-3xl ${panelOpen ? "rounded-3xl border border-border/80 bg-popover p-3 shadow-2xl" : ""}`}
       >
@@ -575,7 +602,7 @@ export function AskDock({
             event.preventDefault()
             void ask()
           }}
-          className={`relative flex items-center gap-2 rounded-full border border-border p-1.5 pl-4 ${panelOpen ? "bg-card/70" : "bg-card shadow-xl"}`}
+          className={`relative flex items-end gap-2 rounded-3xl border border-border p-1.5 pl-4 ${panelOpen ? "bg-card/70" : "bg-card shadow-xl"}`}
         >
           <AttachButton
             onFiles={async (files) => {
@@ -585,7 +612,7 @@ export function AskDock({
               }
             }}
           />
-          <input
+          <ComposerTextarea
             ref={inputRef}
             value={input}
             onChange={(event) => setInput(event.target.value)}
@@ -603,7 +630,7 @@ export function AskDock({
                   ? "home.askPlaceholderFolder"
                   : "home.askPlaceholder"
             )}
-            className="h-8 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            className="ask-composer min-h-8 min-w-0 flex-1 bg-transparent py-1.5 text-sm leading-5 outline-none placeholder:text-muted-foreground"
           />
           {meetingId || folderId || (selectedIds?.length ?? 0) > 0 ? (
             <DropdownMenu>
@@ -656,16 +683,10 @@ export function AskDock({
             <ModelPanel
               iconOnly
               settings={settings}
-              onSelect={async ({ provider, command, modelId }) => {
-                const next =
-                  provider === "acp"
-                    ? {
-                        ...settings,
-                        aiProvider: "acp" as const,
-                        aiAcpCommand: command ?? settings.aiAcpCommand,
-                        aiModel: modelId,
-                      }
-                    : applyProviderSelection(settings, provider, modelId)
+              onSelect={async ({ agent, provider, modelId }) => {
+                const next = agent
+                  ? applyAgentSelection(settings, agent, modelId)
+                  : applyProviderSelection(settings, provider ?? "", modelId)
                 setSettings(await api.saveSettings(next))
               }}
               onEffort={async (effort) => {
@@ -686,11 +707,7 @@ export function AskDock({
               }}
             />
           ) : null}
-          <VoiceButton
-            onText={(text) =>
-              setInput((prev) => (prev.trim() ? `${prev} ${text}` : text))
-            }
-          />
+          <VoiceButton />
           {busy ? (
             <Tooltip>
               <TooltipTrigger asChild>

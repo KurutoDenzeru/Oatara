@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "فشل",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "وقت الكلام لكل متحدث",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "لا نماذج ASR تطابق المرشح.",
     "asrMarketEmpty": "لا نماذج مفتوحة الأوزان تطابق المرشح.",
     "asrMarketError": "تعذّر تحميل سوق ASR. تحقق من الاتصال.",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} تنزيل",
     "asrLikes": "{{count}} إعجاب",
     "asrView": "العرض على Hugging Face",
@@ -369,7 +377,7 @@
     "live": "النص المباشر",
     "liveHint": "يفرّغ أثناء التسجيل. يستخدم المعالج؛ ما زالت الجولة النهائية تعمل.",
     "transcriptQA": "Transcript cleanup",
-    "transcriptQAHint": "Fixes garbled words after transcription. Uses your chat model.",
+    "transcriptQAHint": "Fixes garbled words in meetings and dictation. Uses your chat model for meetings.",
     "templates": "قوالب الملاحظات",
     "templatesHint": "يغير القالب تركيز الملاحظات. القوالب المدمجة متاحة دائمًا.",
     "templateEmpty": "لا قوالب مخصصة بعد.",
@@ -678,7 +686,7 @@
     "speakerForget": "Forget {{name}}",
     "speakerForgot": "Forgot {{name}}.",
     "dictionary": "Dictionary",
-    "dictionaryHint": "Fix misheard words in transcripts. Heard becomes Display.",
+    "dictionaryHint": "Fix misheard words in meetings and dictation. Heard becomes Display.",
     "heard": "Heard",
     "display": "Display",
     "addTerm": "Add term",
@@ -686,7 +694,8 @@
     "introductionsHint": "Match a spoken phrase to a speaker name.",
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
-    "addIntroduction": "Add introduction"
+    "addIntroduction": "Add introduction",
+    "words": "Words"
   },
   "common": {
     "cancel": "إلغاء",
@@ -695,9 +704,11 @@
     "retry": "إعادة المحاولة",
     "close": "إغلاق",
     "delete": "حذف",
+    "selectAll": "Select all",
     "confirm": "تأكيد",
     "dismiss": "تجاهل",
-    "back": "رجوع"
+    "back": "رجوع",
+    "undo": "Undo"
   },
   "browser": {
     "title": "هذه الشاشة تحتاج تطبيق سطح المكتب",
@@ -878,7 +889,11 @@
     "unpin": "إلغاء التثبيت",
     "tag": "وسم",
     "noTag": "لا وسم",
-    "historyDescription": "كل ملاحظة، المثبتة أولًا."
+    "historyDescription": "كل ملاحظة، المثبتة أولًا.",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "اسأل أي شيء",
@@ -897,6 +912,7 @@
     "askScopeAll": "كل الاجتماعات",
     "askPlaceholderFolder": "اسأل عن هذا المجلد",
     "askScopeFolder": "هذا المجلد",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "مزود مخصص",
     "providerAgents": "الوكلاء"
   },

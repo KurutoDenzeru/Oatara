@@ -72,6 +72,7 @@ func (s *AppState) runBackup(settings Settings) (BackupResult, error) {
 	if saveErr != nil {
 		return BackupResult{}, saveErr
 	}
+	s.emit("settings:changed", masked(stored))
 	return result, nil
 }
 
@@ -243,6 +244,7 @@ func (s *AppState) ImportAllCmd(path string, passphrase *string) (ImportOutcome,
 	}
 	defer zr.Close()
 	readEntry := func(name string) ([]byte, bool) {
+		const maxExportEntry = 16 << 20
 		for _, file := range zr.File {
 			if file.Name != name {
 				continue
@@ -252,8 +254,8 @@ func (s *AppState) ImportAllCmd(path string, passphrase *string) (ImportOutcome,
 				return nil, false
 			}
 			defer rc.Close()
-			data, err := io.ReadAll(rc)
-			if err != nil {
+			data, err := io.ReadAll(io.LimitReader(rc, maxExportEntry+1))
+			if err != nil || len(data) > maxExportEntry {
 				return nil, false
 			}
 			return data, true
@@ -282,32 +284,37 @@ func (s *AppState) ImportAllCmd(path string, passphrase *string) (ImportOutcome,
 		}
 	}
 	var outcome ImportOutcome
-	if library, ok := func() ([]byte, bool) {
-		for _, file := range zr.File {
-			if file.Name != "library.zip" {
-				continue
-			}
-			rc, err := file.Open()
-			if err != nil {
-				return nil, false
-			}
-			defer rc.Close()
-			data, err := io.ReadAll(rc)
-			return data, err == nil
+	var libraryFile *zip.File
+	for _, file := range zr.File {
+		if file.Name == "library.zip" {
+			libraryFile = file
+			break
 		}
-		return nil, false
-	}(); ok {
+	}
+	if libraryFile != nil {
+		if err := os.MkdirAll(filepath.Join(s.DataDir, "backups"), 0o700); err != nil {
+			return ImportOutcome{}, err
+		}
+		rc, err := libraryFile.Open()
+		if err != nil {
+			return ImportOutcome{}, err
+		}
 		tmp, err := os.CreateTemp(filepath.Join(s.DataDir, "backups"), "library-*.zip")
 		if err != nil {
+			rc.Close()
 			return ImportOutcome{}, err
 		}
 		tmpPath := tmp.Name()
 		defer os.Remove(tmpPath)
-		if _, err := tmp.Write(library); err != nil {
-			tmp.Close()
-			return ImportOutcome{}, err
+		_, copyErr := io.Copy(tmp, rc)
+		rc.Close()
+		closeErr := tmp.Close()
+		if copyErr != nil {
+			return ImportOutcome{}, copyErr
 		}
-		tmp.Close()
+		if closeErr != nil {
+			return ImportOutcome{}, closeErr
+		}
 		pass := passphrase
 		err = s.withStore(func(st *Store) error {
 			loaded, err := restoreArchive(st, s.MeetingsRoot, s.DataDir, tmpPath, pass)

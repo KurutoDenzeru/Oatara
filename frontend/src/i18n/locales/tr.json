@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "Başarısız",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "Konuşmacı başına konuşma süresi",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "Filtreyle eşleşen ASR modeli yok.",
     "asrMarketEmpty": "Filtreyle eşleşen açık ağırlıklı model yok.",
     "asrMarketError": "ASR pazarı yüklenemedi. Bağlantınızı kontrol edin.",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} indirme",
     "asrLikes": "{{count}} beğeni",
     "asrView": "Hugging Face'te görüntüle",
@@ -369,7 +377,7 @@
     "live": "Canlı transkript",
     "liveHint": "Kaydederken döküm çıkarır. CPU kullanır; son geçiş yine de çalışır.",
     "transcriptQA": "Transcript cleanup",
-    "transcriptQAHint": "Fixes garbled words after transcription. Uses your chat model.",
+    "transcriptQAHint": "Fixes garbled words in meetings and dictation. Uses your chat model for meetings.",
     "templates": "Not şablonları",
     "templatesHint": "Şablon notların odağını değiştirir. Yerleşik şablonlar her zaman kullanılabilir.",
     "templateEmpty": "Henüz özel şablon yok.",
@@ -678,7 +686,7 @@
     "speakerForget": "Forget {{name}}",
     "speakerForgot": "Forgot {{name}}.",
     "dictionary": "Dictionary",
-    "dictionaryHint": "Fix misheard words in transcripts. Heard becomes Display.",
+    "dictionaryHint": "Fix misheard words in meetings and dictation. Heard becomes Display.",
     "heard": "Heard",
     "display": "Display",
     "addTerm": "Add term",
@@ -686,7 +694,8 @@
     "introductionsHint": "Match a spoken phrase to a speaker name.",
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
-    "addIntroduction": "Add introduction"
+    "addIntroduction": "Add introduction",
+    "words": "Words"
   },
   "common": {
     "cancel": "İptal",
@@ -695,9 +704,11 @@
     "retry": "Tekrar dene",
     "close": "Kapat",
     "delete": "Sil",
+    "selectAll": "Select all",
     "confirm": "Onayla",
     "dismiss": "Yoksay",
-    "back": "Geri"
+    "back": "Geri",
+    "undo": "Undo"
   },
   "browser": {
     "title": "Bu ekran masaüstü uygulaması gerektirir",
@@ -878,7 +889,11 @@
     "unpin": "Sabitlemeyi kaldır",
     "tag": "Etiket",
     "noTag": "Etiket yok",
-    "historyDescription": "Her not, sabitlenenler önce."
+    "historyDescription": "Her not, sabitlenenler önce.",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "Her şeyi sorun",
@@ -897,6 +912,7 @@
     "askScopeAll": "Tüm toplantılar",
     "askPlaceholderFolder": "Bu klasör hakkında sorun",
     "askScopeFolder": "Bu klasör",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "Özel sağlayıcı",
     "providerAgents": "Ajanlar"
   },
