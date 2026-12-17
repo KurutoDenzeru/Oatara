@@ -110,10 +110,12 @@ export function AudioPlayer({
   useEffect(() => {
     playerRef.current = player
   })
+  const seekInitialized = useRef(false)
   const waveform = useWaveformData(src ?? null)
 
   useEffect(() => {
-    if (seekKey === 0) {
+    if (!seekInitialized.current) {
+      seekInitialized.current = true
       return
     }
     playerRef.current.seek(seekMs / 1000)

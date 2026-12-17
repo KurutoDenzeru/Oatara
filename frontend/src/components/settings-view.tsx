@@ -210,6 +210,9 @@ export function SettingsView({
   // The payload of the last successful write. Comparing it to the draft is how
   // the autosave knows whether anything still needs to go out.
   const lastSaved = useRef(JSON.stringify(settings))
+  const draftRef = useRef(draft)
+  const saveTimerRef = useRef<number | undefined>(undefined)
+  const persistRef = useRef<(next: Settings) => Promise<void>>(async () => {})
   const [error, setError] = useState<string | null>(null)
   const [installing, setInstalling] = useState<{
     family: string
@@ -337,20 +340,50 @@ export function SettingsView({
   )
 
   const flush = useCallback(() => {
-    if (JSON.stringify(draft) === lastSaved.current) {
+    const current = draftRef.current
+    if (JSON.stringify(current) === lastSaved.current) {
       return
     }
-    void persist(draft)
-  }, [draft, persist])
+    void persistRef.current(current)
+  }, [])
+
+  useEffect(() => {
+    draftRef.current = draft
+  }, [draft])
+
+  useEffect(() => {
+    persistRef.current = persist
+  }, [persist])
 
   // Every field saves itself after the typing stops for half a second.
   useEffect(() => {
     if (JSON.stringify(draft) === lastSaved.current) {
       return
     }
-    const handle = window.setTimeout(flush, 500)
-    return () => window.clearTimeout(handle)
+    const handle = window.setTimeout(() => {
+      saveTimerRef.current = undefined
+      flush()
+    }, 500)
+    saveTimerRef.current = handle
+    return () => {
+      window.clearTimeout(handle)
+      if (saveTimerRef.current === handle) {
+        saveTimerRef.current = undefined
+      }
+    }
   }, [draft, flush])
+
+  // Leaving the page must not drop the last edit.
+  useEffect(
+    () => () => {
+      if (saveTimerRef.current !== undefined) {
+        window.clearTimeout(saveTimerRef.current)
+        saveTimerRef.current = undefined
+      }
+      flush()
+    },
+    [flush]
+  )
 
   useHotkeys(
     [
@@ -358,7 +391,10 @@ export function SettingsView({
         combo: "mod+s",
         allowInInput: true,
         run: () => {
-          window.clearTimeout(0)
+          if (saveTimerRef.current !== undefined) {
+            window.clearTimeout(saveTimerRef.current)
+            saveTimerRef.current = undefined
+          }
           flush()
         },
       },
@@ -519,14 +555,16 @@ export function SettingsView({
       const saved = await onSave(draft)
       const result = await api.backupNow(saved)
       setBackupResult(result)
-      setDraft({
+      const next = {
         ...saved,
         backup: {
           ...saved.backup,
           lastBackupAt: result.createdAt,
           lastBackupDetail: result.location,
         },
-      })
+      }
+      lastSaved.current = JSON.stringify(next)
+      setDraft(next)
       toast.success(t("settings.backupDone"), {
         description: result.location,
       })

@@ -4,8 +4,10 @@ package app
 // Best effort only. Failures return an empty preview, never an error.
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -30,7 +32,7 @@ func (s *AppState) LinkPreviewCmd(raw string) (LinkPreview, error) {
 	if err != nil || (target.Scheme != "http" && target.Scheme != "https") || target.Host == "" {
 		return preview, fmt.Errorf("That link is not supported")
 	}
-	client := &http.Client{Timeout: 8 * time.Second}
+	client := linkPreviewHTTPClient()
 	req, err := http.NewRequest(http.MethodGet, target.String(), nil)
 	if err != nil {
 		return preview, nil
@@ -71,6 +73,37 @@ func (s *AppState) LinkPreviewCmd(raw string) (LinkPreview, error) {
 	preview.Title = cleanText(preview.Title)
 	preview.Description = cleanText(preview.Description)
 	return preview, nil
+}
+
+// linkPreviewHTTPClient refuses loopback, private, link-local, and other
+// non-public addresses so a hovered link cannot probe local services.
+func linkPreviewHTTPClient() *http.Client {
+	dialer := &net.Dialer{Timeout: 5 * time.Second}
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			addresses, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			for _, candidate := range addresses {
+				if blockedPreviewIP(candidate.IP) {
+					continue
+				}
+				return dialer.DialContext(ctx, network, net.JoinHostPort(candidate.IP.String(), port))
+			}
+			return nil, fmt.Errorf("blocked link host")
+		},
+	}
+	return &http.Client{Timeout: 8 * time.Second, Transport: transport}
+}
+
+func blockedPreviewIP(ip net.IP) bool {
+	return !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() ||
+		ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified()
 }
 
 func metaContentRe(property string) *regexp.Regexp {

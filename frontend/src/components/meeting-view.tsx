@@ -107,6 +107,7 @@ import type {
   Folder,
   Family,
   Language,
+  MeetingDetail,
   RecordingStatus,
   TranscriptSegment,
   TranscriptionProgress,
@@ -327,13 +328,20 @@ export function MeetingView({
   // Leaving the page must not drop the last keystrokes: the debounce is the
   // only save path, so a pending edit is written before unmount.
   const pendingNotes = useRef<{ id: string; text: string } | null>(null)
+  const detailRef = useRef<MeetingDetail | null>(null)
   useEffect(
     () => () => {
       clearTimeout(notesTimer.current)
       const pendingEdit = pendingNotes.current
       if (pendingEdit) {
         void api
-          .setMeetingNotes(pendingEdit.id, pendingEdit.text)
+          .setMeetingSummary(pendingEdit.id, pendingEdit.text)
+          .then(async () => {
+            if (detailRef.current?.userNotes && !summaryMigratedRef.current) {
+              summaryMigratedRef.current = true
+              await api.setMeetingNotes(pendingEdit.id, "")
+            }
+          })
           .catch(() => {})
       }
     },
@@ -486,6 +494,9 @@ export function MeetingView({
   }, [meetingId, reloadMeeting])
 
   const detail = meeting.data
+  useEffect(() => {
+    detailRef.current = detail
+  }, [detail])
   // Stop lands in two steps: capture ends at once, the saved status
   // follows after the mix. Reload on both edges so the badge clears.
   const wasRecordingRef = useRef(false)

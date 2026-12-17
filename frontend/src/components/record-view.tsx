@@ -137,8 +137,12 @@ export function RecordView({
       onOpenMeeting(meetingId)
     }
   }, [active, meetingId, onOpenMeeting])
-  // Read the clock once per mount; a render must not depend on the time.
-  const [now] = useState(() => new Date())
+  // Keep the greeting and calendar live state current while the view stays open.
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
   const hour = now.getHours()
   const greeting = t(
     hour < 12

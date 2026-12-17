@@ -315,6 +315,8 @@ func zipStoreFile(zw *zip.Writer, name, sourcePath string) error {
 	return nil
 }
 
+const maxBackupMemberBytes = 512 << 20
+
 func zipMemberBytes(zr *zip.ReadCloser, name string) ([]byte, error) {
 	for _, file := range zr.File {
 		if file.Name != name {
@@ -325,7 +327,14 @@ func zipMemberBytes(zr *zip.ReadCloser, name string) ([]byte, error) {
 			return nil, err
 		}
 		defer rc.Close()
-		return io.ReadAll(rc)
+		data, err := io.ReadAll(io.LimitReader(rc, maxBackupMemberBytes+1))
+		if err != nil {
+			return nil, err
+		}
+		if len(data) > maxBackupMemberBytes {
+			return nil, fmt.Errorf("backup member %s is too large", name)
+		}
+		return data, nil
 	}
 	return nil, fmt.Errorf("That file is not a Oatara backup")
 }

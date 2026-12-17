@@ -267,6 +267,15 @@ function DesktopApp() {
     },
     [setSettingsData]
   )
+  useEffect(() => {
+    const unlisten = listen<Settings>("settings:changed", (event) => {
+      setSettingsData(event.payload)
+      setUiLanguage(event.payload.uiLanguage)
+    })
+    return () => {
+      void unlisten.then((stop) => stop())
+    }
+  }, [setSettingsData])
 
   const navigate = useCallback(
     (next: View) => {
@@ -342,16 +351,15 @@ function DesktopApp() {
   }, [navigate, view.name])
 
   const goBack = useCallback(() => {
-    setHistory((stack) => {
-      const previous = stack[stack.length - 1]
-      if (previous) {
-        setView(previous)
-      }
-      return stack.slice(0, -1)
-    })
+    const previous = history[history.length - 1]
+    if (!previous) {
+      return
+    }
+    setHistory((stack) => stack.slice(0, -1))
+    setView(previous)
     setPaletteOpen(false)
     setShortcutsOpen(false)
-  }, [])
+  }, [history])
   const { start: startRecording } = recording
   const meetingSettings = settings.data
   const autoStartRef = useRef(false)
@@ -459,7 +467,16 @@ function DesktopApp() {
                 language: meetingSettings?.meetingLanguage ?? null,
                 mic: meetingSettings?.recordMic ?? true,
                 system: meetingSettings?.recordSystem ?? true,
-              })
+              }).then(
+                (started) => {
+                  if (!started) {
+                    autoStartRef.current = false
+                  }
+                },
+                () => {
+                  autoStartRef.current = false
+                }
+              )
             },
           },
           duration: 15000,
@@ -585,6 +602,11 @@ function DesktopApp() {
           break
         case "settings":
         case "nav-settings":
+          navigate({ name: "settings" })
+          break
+        case "open-app":
+          void api.focusMainWindow()
+          break
         case "about":
           break
         case "nav-record":
@@ -592,6 +614,12 @@ function DesktopApp() {
           break
         case "nav-meetings":
           navigate({ name: "meetings" })
+          break
+        case "nav-notes":
+          navigate({ name: "notes" })
+          break
+        case "nav-chat":
+          navigate({ name: "chat" })
           break
         case "check-updates": {
           const running = toast.loading(t("settings.checkUpdates"))
@@ -636,9 +664,9 @@ function DesktopApp() {
     [
       navigate,
       newRecording,
-      quickRecord,
       recording.status.active,
       stopAndOpen,
+      t,
       toggleSidebar,
     ]
   )

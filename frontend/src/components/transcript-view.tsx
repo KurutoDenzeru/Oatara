@@ -54,7 +54,7 @@ export function TranscriptView({
       block: "nearest",
       behavior: "auto",
     })
-  }, [activeIndex])
+  }, [activeIndex, followActive])
 
   if (segments.length === 0) {
     return (

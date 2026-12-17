@@ -33,6 +33,10 @@ var assets embed.FS
 //go:embed build/tray/icon.png
 var trayColorIcon []byte
 
+// playbackTranscodeMu serializes cache writes so concurrent audio and
+// waveform requests do not transcode into the same temporary file.
+var playbackTranscodeMu sync.Mutex
+
 //go:embed build/darwin/tray-template.png
 var trayTemplateIcon []byte
 
@@ -52,7 +56,7 @@ func meetingAudioMiddleware(meetingsRoot string) application.Middleware {
 			}
 			dir := filepath.Join(meetingsRoot, id)
 			target := audio.SourcePath(dir, "mixed")
-			srcInfo, err := os.Stat(target)
+			_, err := os.Stat(target)
 			if err != nil {
 				http.NotFound(w, r)
 				return
@@ -61,18 +65,25 @@ func meetingAudioMiddleware(meetingsRoot string) application.Middleware {
 			// WAV transcode instead; the FLAC archive stays untouched.
 			if filepath.Ext(target) == ".flac" {
 				cache := filepath.Join(dir, "mixed.playback.wav")
-				stale := true
-				if cacheInfo, err := os.Stat(cache); err == nil && !cacheInfo.ModTime().Before(srcInfo.ModTime()) {
-					stale = false
-				}
-				if stale {
-					tmp := cache + ".tmp"
-					if err := audio.TranscodeFlacToWav(target, tmp); err == nil {
-						_ = os.Rename(tmp, cache)
-					} else {
-						_ = os.Remove(tmp)
+				func() {
+					playbackTranscodeMu.Lock()
+					defer playbackTranscodeMu.Unlock()
+					info, statErr := os.Stat(target)
+					stale := statErr != nil
+					if !stale {
+						if cacheInfo, err := os.Stat(cache); err == nil && !cacheInfo.ModTime().Before(info.ModTime()) {
+							stale = false
+						}
 					}
-				}
+					if stale {
+						tmp := cache + ".tmp"
+						if err := audio.TranscodeFlacToWav(target, tmp); err == nil {
+							_ = os.Rename(tmp, cache)
+						} else {
+							_ = os.Remove(tmp)
+						}
+					}
+				}()
 				if _, err := os.Stat(cache); err == nil {
 					target = cache
 				}
@@ -173,7 +184,6 @@ func main() {
 	appState.StartScheduledBackup()
 	appState.PurgeTrashNow()
 	appState.RecoverDictation()
-	go app.ConvertLibraryAudio(filepath.Join(dataDir, "meetings"))
 	appState.ImportSystemCrashReports()
 
 	// Create a new Wails application by providing the necessary options.
@@ -754,7 +764,11 @@ func main() {
 	if err := syncDictationShortcut(); err != nil {
 		appState.SetDictationShortcutError(err.Error())
 	}
-	go app.RecoverUnfinished(appState)
+	go func() {
+		// Convert legacy WAV files before crash recovery touches the same folders.
+		app.ConvertLibraryAudio(filepath.Join(dataDir, "meetings"))
+		app.RecoverUnfinished(appState)
+	}()
 
 	// Run the application. This blocks until the application has been exited.
 	runErr := wailsApp.Run()

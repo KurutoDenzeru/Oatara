@@ -157,19 +157,28 @@ func (s *AppState) hardDeleteMeeting(id string) error {
 	var dir *string
 	var stale []int64
 	var imageFiles []string
+	var assetTexts []string
 	err := s.withStore(func(st *Store) error {
 		found, err := st.MeetingDir(id)
 		if err != nil {
 			return err
 		}
 		dir = found
-		images, err := st.ListMeetingImages(id)
+		detail, err := st.Detail(id)
+		if err == nil {
+			if detail.Summary != nil {
+				assetTexts = append(assetTexts, *detail.Summary)
+			}
+			if detail.EnhancedSummary != nil {
+				assetTexts = append(assetTexts, *detail.EnhancedSummary)
+			}
+			assetTexts = append(assetTexts, detail.UserNotes)
+		}
+		images, err := st.MeetingImageFiles(id)
 		if err != nil {
 			return err
 		}
-		for _, image := range images {
-			imageFiles = append(imageFiles, image.File)
-		}
+		imageFiles = images
 		staleIDs, err := st.InvalidateChunks(id)
 		if err != nil {
 			return err
@@ -189,8 +198,11 @@ func (s *AppState) hardDeleteMeeting(id string) error {
 		}
 	}
 	for _, file := range imageFiles {
-		_ = os.Remove(filepath.Join(s.DataDir, "note-assets", filepath.Base(file)))
+		if name := filepath.Base(file); name != "." && name != ".." {
+			_ = os.Remove(filepath.Join(s.DataDir, "note-assets", name))
+		}
 	}
+	s.removeNoteAssets(assetTexts...)
 	return nil
 }
 
@@ -221,7 +233,7 @@ func (s *AppState) RestoreNoteCmd(id string) error {
 
 // DeleteNoteForeverCmd permanently deletes one trashed note.
 func (s *AppState) DeleteNoteForeverCmd(id string) error {
-	return s.withStore(func(st *Store) error { return st.DeleteNote(id) })
+	return s.DeleteNoteCmd(id)
 }
 
 // ListTrashCmd lists trashed meetings and notes.

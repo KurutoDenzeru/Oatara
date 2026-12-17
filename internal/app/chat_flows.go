@@ -283,9 +283,19 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 	done := make(chan outcome, 1)
 	go func() {
 		if emit != nil {
-			sink := func(text string) { emit("chat:delta", text) }
+			sink := func(text string) {
+				if cancel != nil && cancel.Load() {
+					return
+				}
+				emit("chat:delta", text)
+			}
 			var trace *TraceSink
-			traceFn := TraceSink(func(event json.RawMessage) { emit("chat:trace", event) })
+			traceFn := TraceSink(func(event json.RawMessage) {
+				if cancel != nil && cancel.Load() {
+					return
+				}
+				emit("chat:trace", event)
+			})
 			trace = &traceFn
 			answer, err := AskStream(settings, system, history, question, sink, trace)
 			done <- outcome{answer, err}

@@ -88,6 +88,8 @@ export function NotesView({
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const lastCheckedRef = useRef<string | null>(null)
   const savedRef = useRef("")
+  const draftRef = useRef<Note | null>(null)
+  const saveTimerRef = useRef<number | undefined>(undefined)
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(query.trim()), 250)
@@ -100,20 +102,62 @@ export function NotesView({
   )
   const templates = useQuery(api.templates, [])
   const list = notes.data ?? EMPTY_NOTES
+  const { setData: setNotesData } = notes
   const listRef = useRef<Note[]>([])
   useEffect(() => {
     listRef.current = notes.data ?? EMPTY_NOTES
   }, [notes.data])
 
-  const select = useCallback((note: Note) => {
-    setSelectedId(note.id)
-    setDraft(note)
-    savedRef.current = JSON.stringify({
-      title: note.title,
-      body: note.body,
-      pinned: note.pinned,
+  const flushDraft = useCallback(() => {
+    if (saveTimerRef.current !== undefined) {
+      window.clearTimeout(saveTimerRef.current)
+      saveTimerRef.current = undefined
+    }
+    const current = draftRef.current
+    if (!current) {
+      return
+    }
+    const payload = JSON.stringify({
+      title: current.title,
+      body: current.body,
+      pinned: current.pinned,
     })
-  }, [])
+    if (payload === savedRef.current) {
+      return
+    }
+    const saving: Note = { ...current, updatedAt: new Date().toISOString() }
+    savedRef.current = payload
+    api
+      .saveNote(saving)
+      .then((saved) => {
+        setNotesData(
+          sortNotes(
+            listRef.current.map((note) => (note.id === saved.id ? saved : note))
+          )
+        )
+      })
+      .catch((failure: unknown) => {
+        if (savedRef.current === payload) {
+          savedRef.current = ""
+        }
+        toast.error(String(failure))
+      })
+  }, [setNotesData])
+
+  const select = useCallback(
+    (note: Note) => {
+      flushDraft()
+      setSelectedId(note.id)
+      setDraft(note)
+      draftRef.current = note
+      savedRef.current = JSON.stringify({
+        title: note.title,
+        body: note.body,
+        pinned: note.pinned,
+      })
+    },
+    [flushDraft]
+  )
 
   const toggleChecked = useCallback((id: string) => {
     lastCheckedRef.current = id
@@ -174,7 +218,7 @@ export function NotesView({
           })
         )
         const byId = new Map(saved.map((note) => [note.id, note]))
-        notes.setData(
+        setNotesData(
           sortNotes(listRef.current.map((note) => byId.get(note.id) ?? note))
         )
         if (draft && byId.has(draft.id)) {
@@ -185,12 +229,13 @@ export function NotesView({
             pinned: next.pinned,
           })
           setDraft(next)
+          draftRef.current = next
         }
       } catch (failure) {
         toast.error(String(failure))
       }
     },
-    [draft, notes]
+    [draft, setNotesData]
   )
 
   const trashNotes = useCallback(
@@ -201,8 +246,13 @@ export function NotesView({
       const ids = new Set(targets.map((note) => note.id))
       try {
         await Promise.all(targets.map((note) => api.trashNote(note.id)))
-        notes.setData(listRef.current.filter((note) => !ids.has(note.id)))
+        setNotesData(listRef.current.filter((note) => !ids.has(note.id)))
         if (draft && ids.has(draft.id)) {
+          if (saveTimerRef.current !== undefined) {
+            window.clearTimeout(saveTimerRef.current)
+            saveTimerRef.current = undefined
+          }
+          draftRef.current = null
           setDraft(null)
           setSelectedId(null)
         }
@@ -230,10 +280,11 @@ export function NotesView({
         toast.error(String(failure))
       }
     },
-    [draft, notes, t]
+    [draft, setNotesData, t]
   )
 
   useEffect(() => {
+    draftRef.current = draft
     if (!draft) {
       return
     }
@@ -246,33 +297,28 @@ export function NotesView({
       return
     }
     const timer = window.setTimeout(() => {
-      const saving: Note = {
-        ...draft,
-        updatedAt: new Date().toISOString(),
-      }
-      api
-        .saveNote(saving)
-        .then((saved) => {
-          savedRef.current = payload
-          notes.setData(
-            sortNotes(
-              listRef.current.map((note) =>
-                note.id === saved.id ? saved : note
-              )
-            )
-          )
-        })
-        .catch((failure: unknown) => {
-          toast.error(String(failure))
-        })
+      saveTimerRef.current = undefined
+      flushDraft()
     }, 700)
-    return () => window.clearTimeout(timer)
-    // notes.setData stays stable across renders.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft])
+    saveTimerRef.current = timer
+    return () => {
+      window.clearTimeout(timer)
+      if (saveTimerRef.current === timer) {
+        saveTimerRef.current = undefined
+      }
+    }
+  }, [draft, flushDraft])
+
+  useEffect(
+    () => () => {
+      flushDraft()
+    },
+    [flushDraft]
+  )
 
   const createNote = useCallback(
     async (content?: { title: string; body: string }) => {
+      flushDraft()
       const now = new Date().toISOString()
       const note: Note = {
         id: crypto.randomUUID(),
@@ -285,7 +331,7 @@ export function NotesView({
       }
       try {
         const saved = await api.saveNote(note)
-        notes.setData([saved, ...listRef.current])
+        setNotesData([saved, ...listRef.current])
         select(saved)
         if (content) {
           toast.success(content.title ? "Created new note" : "Created note")
@@ -294,7 +340,7 @@ export function NotesView({
         toast.error(String(failure))
       }
     },
-    [notes, select]
+    [flushDraft, select, setNotesData]
   )
 
   const openedNoteRef = useRef<string | null>(null)

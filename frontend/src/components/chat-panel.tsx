@@ -114,6 +114,28 @@ export function ChatPanel({
   const [busy, setBusy] = useState(false)
   const [attachments, setAttachments] = useState<ChatAttachment[]>([])
   const tokenRef = useRef("")
+  const mountedRef = useRef(true)
+  const activeStopsRef = useRef<(() => void)[]>([])
+  const stopActiveListeners = useCallback(() => {
+    for (const stop of activeStopsRef.current) {
+      try {
+        stop()
+      } catch {
+        // Already unsubscribed.
+      }
+    }
+    activeStopsRef.current = []
+  }, [])
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (tokenRef.current) {
+        void api.cancelChat(tokenRef.current).catch(() => {})
+      }
+      stopActiveListeners()
+    }
+  }, [stopActiveListeners])
   const [error, setError] = useState<string | null>(null)
   const [conversation, setConversation] = useState<string | null>(null)
   const [showHistory, setShowHistory] = useState(false)
@@ -237,6 +259,11 @@ export function ChatPanel({
           return [...prev.slice(0, -1), { ...last, content: streamed }]
         })
       })
+      if (!mountedRef.current) {
+        stopDelta()
+        return
+      }
+      activeStopsRef.current.push(stopDelta)
       const stopTrace = await listen<Record<string, unknown>>(
         "chat:trace",
         (event) => {
@@ -268,6 +295,12 @@ export function ChatPanel({
           })
         }
       )
+      if (!mountedRef.current) {
+        stopTrace()
+        stopActiveListeners()
+        return
+      }
+      activeStopsRef.current.push(stopTrace)
       try {
         const answer = await api.chatStream(
           null,
@@ -338,12 +371,14 @@ export function ChatPanel({
           )
         }
       } finally {
-        stopDelta()
-        stopTrace()
+        stopActiveListeners()
+        if (tokenRef.current === token) {
+          tokenRef.current = ""
+        }
         setBusy(false)
       }
     },
-    [active, busy, list]
+    [active, busy, list, stopActiveListeners]
   )
 
   const ask = useCallback(

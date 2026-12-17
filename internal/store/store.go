@@ -125,6 +125,11 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	// SQLite pragmas such as foreign_keys are connection-local. One shared
+	// connection also avoids SQLITE_BUSY between UI commands and background
+	// indexing.
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
 	s := &Store{db: db}
 	if err := s.migrate(); err != nil {
 		return nil, err
@@ -140,6 +145,7 @@ func (s *Store) migrate() error {
 	schema := `
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
+PRAGMA busy_timeout = 5000;
 CREATE TABLE IF NOT EXISTS meetings (
 	id          TEXT PRIMARY KEY,
 	title       TEXT NOT NULL,
@@ -496,7 +502,7 @@ func containsAllTermsFold(text string, terms []string) bool {
 func (s *Store) ListFolders() ([]Folder, error) {
 	rows, err := s.db.Query(`
 		SELECT f.id, f.name, f.icon, f.sort_order,
-		       (SELECT COUNT(*) FROM meetings m WHERE m.folder_id = f.id),
+		       (SELECT COUNT(*) FROM meetings m WHERE m.folder_id = f.id AND m.deleted_at IS NULL),
 		       f.parent_id
 		FROM folders f ORDER BY f.sort_order, f.name COLLATE NOCASE`)
 	if err != nil {

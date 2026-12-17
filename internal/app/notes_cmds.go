@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"com.oatara.app/internal/audio"
@@ -258,6 +259,40 @@ func (s *AppState) SaveNoteAssetCmd(data []byte, ext string) (string, error) {
 	return "/note-assets/" + name, nil
 }
 
+var noteAssetRefPattern = regexp.MustCompile(`/note-assets/([A-Za-z0-9._-]+)`)
+
+func (s *AppState) removeNoteAssets(texts ...string) {
+	seen := map[string]bool{}
+	for _, text := range texts {
+		for _, match := range noteAssetRefPattern.FindAllStringSubmatch(text, -1) {
+			name := match[1]
+			if name == "." || name == ".." || filepath.Base(name) != name || seen[name] {
+				continue
+			}
+			seen[name] = true
+			_ = os.Remove(filepath.Join(s.DataDir, "note-assets", name))
+		}
+	}
+}
+
 func (s *AppState) DeleteNoteCmd(id string) error {
-	return s.withStore(func(st *Store) error { return st.DeleteNote(id) })
+	var body string
+	err := s.withStore(func(st *Store) error {
+		note, found, err := st.GetNote(id)
+		if err != nil {
+			return err
+		}
+		if found {
+			body = note.Body
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if err := s.withStore(func(st *Store) error { return st.DeleteNote(id) }); err != nil {
+		return err
+	}
+	s.removeNoteAssets(body)
+	return nil
 }
