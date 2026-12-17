@@ -11,10 +11,10 @@ parameters:
 executors:
   linux:
     docker:
-      - image: cimg/base:stable
+      - image: cimg/node:24
   go_linux:
     docker:
-      - image: cimg/go:1.26
+      - image: cimg/go:1.26-node
   windows:
     machine:
       image: windows-server-2022-gui:current
