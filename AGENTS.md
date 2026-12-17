@@ -92,9 +92,9 @@ All must pass. UI changes: describe what a reviewer should see. Logic changes: l
 - Open PRs against `main` from `wails-migration`. Use `.github/PULL_REQUEST_TEMPLATE.md`.
 - Title format: `category(scope): message`, for example `feat(wails): bundle sherpa libraries`.
 - Run the verification block above before pushing. Watch CI until green.
-- Release workflow: trigger the `release` workflow manually with the
-  `run_release` pipeline parameter. Signing steps stay gated on secrets; see
-  `docs/release-signing.md`.
+- Release workflow: push a `v*` tag to build, sign when secrets exist, and
+  publish a GitHub Release. Manual builds use the `run_release` pipeline
+  parameter. See `docs/releases.md` and `docs/release-signing.md`.
 
 ---
 

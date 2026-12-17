@@ -1,9 +1,10 @@
 # Release signing
 
-Trigger the release workflow in CircleCI with the `run_release` pipeline
-parameter set to `true`. It signs only when `sign` is also `true` and the
-environment variables below exist in CircleCI project settings. Without
-them, jobs build and upload unsigned artifacts exactly as before.
+Push a `v*` tag to run the release workflow. Signing runs when `sign` is true
+and the environment variables below exist in CircleCI project settings.
+`sign` defaults to true. Set it to false to publish unsigned artifacts.
+Without the variables, jobs build and upload unsigned artifacts exactly as
+before.
 
 ## macOS secrets
 

@@ -6,7 +6,7 @@ parameters:
     default: false
   sign:
     type: boolean
-    default: false
+    default: true
 
 executors:
   linux:
@@ -145,19 +145,49 @@ jobs:
                   xcrun notarytool submit bin/oatara-notarize.zip --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
                   xcrun stapler staple bin/oatara.app
                   rm -f bin/oatara-notarize.zip
+      - run:
+          name: Archive app
+          command: |
+            ARCHIVE="bin/Oatara-${CIRCLE_TAG:-dev}.zip"
+            rm -f "$ARCHIVE"
+            ditto -c -k --keepParent bin/oatara.app "$ARCHIVE"
+      - run:
+          name: Publish GitHub release
+          command: |
+            if [ -z "${CIRCLE_TAG:-}" ]; then
+              echo "No Git tag; skipping GitHub Release publish."
+              exit 0
+            fi
+            GH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+            if [ -z "$GH_TOKEN" ]; then
+              echo "GH_TOKEN is not set in CircleCI project settings."
+              exit 1
+            fi
+            export GH_TOKEN
+            if ! command -v gh >/dev/null 2>&1; then
+              brew install gh
+              export PATH="$(brew --prefix)/bin:$PATH"
+            fi
+            REPO="${CIRCLE_PROJECT_USERNAME}/${CIRCLE_PROJECT_REPONAME}"
+            ASSET="bin/Oatara-${CIRCLE_TAG}.zip"
+            if gh release view "$CIRCLE_TAG" --repo "$REPO" >/dev/null 2>&1; then
+              gh release upload "$CIRCLE_TAG" "$ASSET" --repo "$REPO" --clobber
+            else
+              gh release create "$CIRCLE_TAG" "$ASSET" --repo "$REPO" --title "Oatara ${CIRCLE_TAG}" --generate-notes
+            fi
       - store_artifacts:
           path: bin
           destination: macos-app
 
 workflows:
   ci:
-    when: not pipeline.parameters.run_release
+    when: not pipeline.parameters.run_release and pipeline.git.tag == ""
     jobs:
       - frontend:
           filters:
             tags:
               ignore: /.*/
   release:
-    when: pipeline.parameters.run_release
+    when: pipeline.parameters.run_release or (pipeline.git.tag matches /^v/)
     jobs:
       - release_macos
