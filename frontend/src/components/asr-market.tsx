@@ -336,6 +336,15 @@ export function AsrModelsList({
   const [visibleCount, setVisibleCount] = useState(10)
   const [loadingMore, setLoadingMore] = useState(false)
   const loadingMoreRef = useRef(false)
+  const refreshTimer = useRef<number | undefined>(undefined)
+  useEffect(
+    () => () => {
+      if (refreshTimer.current !== undefined) {
+        window.clearTimeout(refreshTimer.current)
+      }
+    },
+    []
+  )
 
   // The market card is always visible. Keep downloaded state fresh on
   // focus, so uninstalls from other screens show here at once.
@@ -480,7 +489,10 @@ export function AsrModelsList({
 
   const refresh = () => {
     setSpinning(true)
-    window.setTimeout(() => setSpinning(false), 600)
+    if (refreshTimer.current !== undefined) {
+      window.clearTimeout(refreshTimer.current)
+    }
+    refreshTimer.current = window.setTimeout(() => setSpinning(false), 600)
     void api
       .refreshAsrMarket()
       .then((models) => market.setData(models))

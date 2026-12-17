@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import type { MouseEvent, ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 import { MermaidDiagram } from "@/components/mermaid-diagram"
@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/code-block"
 
 import { useHighlightedCode } from "@/hooks/use-highlighted-code"
+import { api } from "@/lib/api"
 import { inlineToHtml, parseBlocks } from "@/lib/markdown"
 import { cn } from "@/lib/utils"
 
@@ -262,7 +263,7 @@ function Inline({
   }
   const html = inlineToHtml(text)
   const nodes: ReactNode[] = []
-  const stack: string[] = []
+  const stack: { tag: string; href?: string }[] = []
   let buffer = ""
   let key = 0
 
@@ -298,21 +299,58 @@ function Inline({
       }
     }
     if (opening) {
-      stack.push(opening[1])
+      const tag = opening[1]
+      const href =
+        tag === "a"
+          ? decodeHref(/href="([^"]*)"/.exec(opening[2])?.[1] ?? "")
+          : undefined
+      stack.push({ tag, href })
       continue
     }
     if (part === "") {
       continue
     }
     flush()
-    nodes.push(
-      <span key={key++} className={stackClass(stack[stack.length - 1])}>
-        {part}
-      </span>
-    )
+    const topTag = stack[stack.length - 1]?.tag
+    const link = [...stack].reverse().find((entry) => entry.href)?.href
+    if (link && /^https?:\/\//i.test(link)) {
+      nodes.push(
+        <a
+          key={key++}
+          href={link}
+          className="cursor-pointer text-link underline underline-offset-2 hover:opacity-80"
+          onClick={(event) => openNoteLink(event, link)}
+        >
+          <span className={stackClass(topTag)}>{part}</span>
+        </a>
+      )
+    } else {
+      nodes.push(
+        <span key={key++} className={stackClass(topTag)}>
+          {part}
+        </span>
+      )
+    }
   }
   flush()
   return <>{nodes}</>
+}
+
+function decodeHref(value: string): string {
+  return value
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+}
+
+function openNoteLink(event: MouseEvent<HTMLAnchorElement>, href: string) {
+  event.preventDefault()
+  event.stopPropagation()
+  if (/^https?:\/\//i.test(href)) {
+    void api.openUrl(href).catch(() => {})
+  }
 }
 
 function stackClass(tag: string | undefined): string | undefined {

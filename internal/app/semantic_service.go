@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	_ "modernc.org/sqlite/vec"
 )
@@ -41,12 +42,18 @@ type Semantic struct {
 	dir string
 	db  *sql.DB
 
-	mu       sync.Mutex
-	embedder *E5Embedder
-	progress SemanticProgress
-	watch    func(done, total uint64)
-	sizes    map[string]uint64
+	mu           sync.Mutex
+	embedderMu   sync.Mutex
+	embedder     *E5Embedder
+	embedderIdle *time.Timer
+	progress     SemanticProgress
+	watch        func(done, total uint64)
+	sizes        map[string]uint64
 }
+
+// embedderIdleTimeout releases the ONNX session after a quiet period. The
+// model is the largest optional allocation; searches reopen it on demand.
+var embedderIdleTimeout = 2 * time.Minute
 
 // NewSemantic creates the service. Dir is the app data folder.
 func NewSemantic(dir string) *Semantic {
@@ -247,8 +254,14 @@ func (s *Semantic) SetDownload(done, total uint64) {
 }
 
 func (s *Semantic) withEmbedder(run func(*E5Embedder) error) error {
+	s.embedderMu.Lock()
+	defer s.embedderMu.Unlock()
 	s.mu.Lock()
 	embedder := s.embedder
+	if s.embedderIdle != nil {
+		s.embedderIdle.Stop()
+		s.embedderIdle = nil
+	}
 	s.mu.Unlock()
 	if embedder == nil {
 		opened, err := s.openEmbedder()
@@ -260,7 +273,28 @@ func (s *Semantic) withEmbedder(run func(*E5Embedder) error) error {
 		s.mu.Unlock()
 		embedder = opened
 	}
-	return run(embedder)
+	err := run(embedder)
+	s.mu.Lock()
+	var timer *time.Timer
+	timer = time.AfterFunc(embedderIdleTimeout, func() {
+		s.embedderMu.Lock()
+		defer s.embedderMu.Unlock()
+		s.mu.Lock()
+		if s.embedderIdle != timer {
+			s.mu.Unlock()
+			return
+		}
+		s.embedderIdle = nil
+		idle := s.embedder
+		s.embedder = nil
+		s.mu.Unlock()
+		if idle != nil {
+			idle.Close()
+		}
+	})
+	s.embedderIdle = timer
+	s.mu.Unlock()
+	return err
 }
 
 // EnsureQuantized swaps the FP32 embedding model for the INT8 copy

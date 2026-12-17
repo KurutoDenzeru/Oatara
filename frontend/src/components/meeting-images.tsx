@@ -68,7 +68,7 @@ export function MeetingImages({ meetingId, recording }: MeetingImagesProps) {
     }
     const timer = setInterval(() => images.reload(), 15000)
     return () => clearInterval(timer)
-  }, [recording, images])
+  }, [recording, images.reload])
 
   const captureEnabled = settings.data?.captureSharedScreens === true
   const list = images.data ?? []

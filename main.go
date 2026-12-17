@@ -229,100 +229,14 @@ func main() {
 		})
 	}
 
-	// Floating recording pill: brand icon only, visible while recording
-	// runs and the main window lacks focus. Near the top or bottom edge
-	// it rotates horizontal; elsewhere it stays vertical.
-	pillWindow := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "Oatara recording",
-		Name:             "pill",
-		Width:            48,
-		Height:           136,
-		Frameless:        true,
-		AlwaysOnTop:      true,
-		DisableResize:    true,
-		URL:              "/?pill=1",
-		BackgroundColour: application.NewRGBA(0, 0, 0, 0),
-		Mac: application.MacWindow{
-			Backdrop:      application.MacBackdropTransparent,
-			DisableShadow: true,
-			CornerRadius:  24,
-			WindowClass:   application.MacWindowClassPanel,
-			PanelPreferences: application.MacPanelPreferences{
-				FloatingPanel:          true,
-				NonActivating:          true,
-				BecomesKeyOnlyIfNeeded: true,
-			},
-			CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces | application.MacWindowCollectionBehaviorStationary | application.MacWindowCollectionBehaviorFullScreenAuxiliary | application.MacWindowCollectionBehaviorIgnoresCycle,
-		},
-	})
-	pillWindow.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
-		event.Cancel()
-		pillWindow.Hide()
-	})
-	pillWindow.Hide()
-
-	// Snapshot panel: a separate floating overlay beside the pill. The
-	// pill window never resizes, so no plate shows behind the panel.
-	panelWindow := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "Oatara snapshots",
-		Name:             "snapshot-panel",
-		Width:            320,
-		Height:           340,
-		Frameless:        true,
-		AlwaysOnTop:      true,
-		DisableResize:    true,
-		URL:              "/?panel=1",
-		BackgroundColour: application.NewRGBA(0, 0, 0, 0),
-		Mac: application.MacWindow{
-			Backdrop:      application.MacBackdropTransparent,
-			DisableShadow: true,
-			CornerRadius:  16,
-			WindowClass:   application.MacWindowClassPanel,
-			PanelPreferences: application.MacPanelPreferences{
-				FloatingPanel:          true,
-				NonActivating:          true,
-				BecomesKeyOnlyIfNeeded: true,
-			},
-			CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces | application.MacWindowCollectionBehaviorStationary | application.MacWindowCollectionBehaviorFullScreenAuxiliary | application.MacWindowCollectionBehaviorIgnoresCycle,
-		},
-	})
-	panelWindow.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
-		event.Cancel()
-		panelWindow.Hide()
-	})
-	panelWindow.Hide()
-
-	// Floating dictation status: visible while system-wide dictation runs
-	// outside the main window.
-	const dictationW, dictationH = 360, 88
-	dictationWindow := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:            "Oatara dictation",
-		Name:             "dictation",
-		Width:            dictationW,
-		Height:           dictationH,
-		Frameless:        true,
-		AlwaysOnTop:      true,
-		DisableResize:    true,
-		URL:              "/?dictation=1",
-		BackgroundColour: application.NewRGBA(0, 0, 0, 0),
-		Mac: application.MacWindow{
-			Backdrop:      application.MacBackdropTransparent,
-			DisableShadow: true,
-			CornerRadius:  22,
-			WindowClass:   application.MacWindowClassPanel,
-			PanelPreferences: application.MacPanelPreferences{
-				FloatingPanel:          true,
-				NonActivating:          true,
-				BecomesKeyOnlyIfNeeded: true,
-			},
-			CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces | application.MacWindowCollectionBehaviorStationary | application.MacWindowCollectionBehaviorFullScreenAuxiliary | application.MacWindowCollectionBehaviorIgnoresCycle,
-		},
-	})
-	dictationWindow.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
-		event.Cancel()
-		dictationWindow.Hide()
-	})
-	dictationWindow.Hide()
+	// Overlay webviews cost about 30 MB each while they exist. Create them
+	// only when visible, and close them when hidden so background use keeps
+	// only the main window and the Go process.
+	var (
+		pillWindow      application.Window
+		panelWindow     application.Window
+		dictationWindow application.Window
+	)
 	recording := false
 	var mainFocused atomic.Bool
 	mainFocused.Store(true)
@@ -331,7 +245,259 @@ func main() {
 	edge := "side"
 	expectX, expectY, expectSet := 0, 0, false
 	lastPlace := time.Time{}
-	placePill := func(width, height int) {
+	var orientTimer *time.Timer
+	panelOpen := false
+	panelH := 340
+	dictationActive := false
+	dictationMode := ""
+	var dictationHideTimer *time.Timer
+	const dictationW, dictationH = 360, 88
+
+	var placePill func(application.Window, int, int)
+	var placePanel func(application.Window, application.Window)
+	var emitPillOrientation func()
+	var ensurePill func() application.Window
+	var ensurePanel func() application.Window
+	near := func(a, b int) bool {
+		d := a - b
+		if d < 0 {
+			d = -d
+		}
+		return d <= 2
+	}
+
+	ensurePill = func() application.Window {
+		if pillWindow != nil {
+			return pillWindow
+		}
+		if existing, ok := wailsApp.Window.GetByName("pill"); ok {
+			pillWindow = existing
+			return existing
+		}
+		// Floating recording pill: brand icon only, visible while recording
+		// runs and the main window lacks focus. Near the top or bottom edge
+		// it rotates horizontal; elsewhere it stays vertical.
+		w := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+			Title:            "Oatara recording",
+			Name:             "pill",
+			Width:            48,
+			Height:           136,
+			Frameless:        true,
+			AlwaysOnTop:      true,
+			DisableResize:    true,
+			Hidden:           true,
+			URL:              "/?pill=1",
+			BackgroundColour: application.NewRGBA(0, 0, 0, 0),
+			Mac: application.MacWindow{
+				Backdrop:      application.MacBackdropTransparent,
+				DisableShadow: true,
+				CornerRadius:  24,
+				WindowClass:   application.MacWindowClassPanel,
+				PanelPreferences: application.MacPanelPreferences{
+					FloatingPanel:          true,
+					NonActivating:          true,
+					BecomesKeyOnlyIfNeeded: true,
+				},
+				CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces | application.MacWindowCollectionBehaviorStationary | application.MacWindowCollectionBehaviorFullScreenAuxiliary | application.MacWindowCollectionBehaviorIgnoresCycle,
+			},
+		})
+		w.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
+			if pillWindow == w {
+				pillWindow = nil
+			}
+		})
+		// A double-click on the drag region zooms the window. Both overlay
+		// windows keep fixed sizes, so any other size snaps back at once.
+		w.RegisterHook(events.Common.WindowDidResize, func(*application.WindowEvent) {
+			width, height := w.Size()
+			if width != pillW || height != pillH {
+				w.SetSize(pillW, pillH)
+				placePill(w, pillW, pillH)
+			}
+		})
+		w.RegisterHook(events.Common.WindowDidMove, func(*application.WindowEvent) {
+			// Programmatic placements also fire DidMove. Trust only a settled
+			// position away from the expected spot as a user drag. Zoom and
+			// snap-back events settle back at the expected spot and no-op.
+			x, y := w.Position()
+			if expectSet && near(x, expectX) && near(y, expectY) {
+				expectSet = false
+				return
+			}
+			if time.Since(lastPlace) < 300*time.Millisecond {
+				return
+			}
+			if orientTimer != nil {
+				orientTimer.Stop()
+			}
+			orientTimer = time.AfterFunc(250*time.Millisecond, func() {
+				x, y := w.Position()
+				if expectSet && near(x, expectX) && near(y, expectY) {
+					return
+				}
+				screen := wailsApp.Screen.GetPrimary()
+				if screen == nil {
+					return
+				}
+				area := screen.WorkArea
+				cw, ch := w.Size()
+				if cw != pillW || ch != pillH {
+					return
+				}
+				pillCX, pillCY, havePillPos = x+cw/2, y+ch/2, true
+				newEdge := "side"
+				if y <= area.Y+24 {
+					newEdge = "top"
+				} else if y+ch >= area.Y+area.Height-24 {
+					newEdge = "bottom"
+				}
+				edge = newEdge
+				horizontal := cw > ch
+				if (newEdge != "side") == horizontal {
+					emitPillOrientation()
+					if panelOpen {
+						placePanel(w, ensurePanel())
+					}
+					return
+				}
+				if newEdge != "side" {
+					pillW, pillH = 136, 48
+				} else {
+					pillW, pillH = 48, 136
+				}
+				w.SetSize(pillW, pillH)
+				placePill(w, pillW, pillH)
+				emitPillOrientation()
+				if panelOpen {
+					placePanel(w, ensurePanel())
+				}
+			})
+		})
+		pillWindow = w
+		return w
+	}
+
+	ensurePanel = func() application.Window {
+		if panelWindow != nil {
+			return panelWindow
+		}
+		if existing, ok := wailsApp.Window.GetByName("snapshot-panel"); ok {
+			panelWindow = existing
+			return existing
+		}
+		// Snapshot panel: a separate floating overlay beside the pill. The
+		// pill window never resizes, so no plate shows behind the panel.
+		w := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+			Title:            "Oatara snapshots",
+			Name:             "snapshot-panel",
+			Width:            320,
+			Height:           panelH,
+			Frameless:        true,
+			AlwaysOnTop:      true,
+			DisableResize:    true,
+			Hidden:           true,
+			URL:              "/?panel=1",
+			BackgroundColour: application.NewRGBA(0, 0, 0, 0),
+			Mac: application.MacWindow{
+				Backdrop:      application.MacBackdropTransparent,
+				DisableShadow: true,
+				CornerRadius:  16,
+				WindowClass:   application.MacWindowClassPanel,
+				PanelPreferences: application.MacPanelPreferences{
+					FloatingPanel:          true,
+					NonActivating:          true,
+					BecomesKeyOnlyIfNeeded: true,
+				},
+				CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces | application.MacWindowCollectionBehaviorStationary | application.MacWindowCollectionBehaviorFullScreenAuxiliary | application.MacWindowCollectionBehaviorIgnoresCycle,
+			},
+		})
+		w.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
+			if panelWindow == w {
+				panelWindow = nil
+			}
+		})
+		w.RegisterHook(events.Common.WindowDidResize, func(*application.WindowEvent) {
+			width, height := w.Size()
+			if width != 320 || height != panelH {
+				w.SetSize(320, panelH)
+				if panelOpen {
+					placePanel(ensurePill(), w)
+				}
+			}
+		})
+		panelWindow = w
+		return w
+	}
+
+	ensureDictation := func() application.Window {
+		if dictationWindow != nil {
+			return dictationWindow
+		}
+		if existing, ok := wailsApp.Window.GetByName("dictation"); ok {
+			dictationWindow = existing
+			return existing
+		}
+		// Floating dictation status: visible while system-wide dictation runs
+		// outside the main window.
+		w := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
+			Title:            "Oatara dictation",
+			Name:             "dictation",
+			Width:            dictationW,
+			Height:           dictationH,
+			Frameless:        true,
+			AlwaysOnTop:      true,
+			DisableResize:    true,
+			Hidden:           true,
+			URL:              "/?dictation=1",
+			BackgroundColour: application.NewRGBA(0, 0, 0, 0),
+			Mac: application.MacWindow{
+				Backdrop:      application.MacBackdropTransparent,
+				DisableShadow: true,
+				CornerRadius:  22,
+				WindowClass:   application.MacWindowClassPanel,
+				PanelPreferences: application.MacPanelPreferences{
+					FloatingPanel:          true,
+					NonActivating:          true,
+					BecomesKeyOnlyIfNeeded: true,
+				},
+				CollectionBehavior: application.MacWindowCollectionBehaviorCanJoinAllSpaces | application.MacWindowCollectionBehaviorStationary | application.MacWindowCollectionBehaviorFullScreenAuxiliary | application.MacWindowCollectionBehaviorIgnoresCycle,
+			},
+		})
+		w.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
+			if dictationWindow == w {
+				dictationWindow = nil
+			}
+		})
+		dictationWindow = w
+		return w
+	}
+
+	hidePill := func() {
+		if pillWindow == nil {
+			return
+		}
+		w := pillWindow
+		pillWindow = nil
+		w.Close()
+	}
+	hidePanel := func() {
+		if panelWindow == nil {
+			return
+		}
+		w := panelWindow
+		panelWindow = nil
+		w.Close()
+	}
+	hideDictation := func() {
+		if dictationWindow == nil {
+			return
+		}
+		w := dictationWindow
+		dictationWindow = nil
+		w.Close()
+	}
+
+	placePill = func(w application.Window, width, height int) {
 		x, y := 0, 0
 		placed := false
 		if havePillPos {
@@ -361,10 +527,10 @@ func main() {
 			}
 			expectX, expectY, expectSet = x, y, true
 			lastPlace = time.Now()
-			pillWindow.SetPosition(x, y)
+			w.SetPosition(x, y)
 		}
 	}
-	placeDictation := func() {
+	placeDictation := func(w application.Window) {
 		screen := wailsApp.Screen.GetPrimary()
 		if screen == nil {
 			return
@@ -372,54 +538,51 @@ func main() {
 		area := screen.WorkArea
 		x := area.X + (area.Width-dictationW)/2
 		y := area.Y + 20
-		dictationWindow.SetPosition(x, y)
+		w.SetPosition(x, y)
 	}
-	emitPillOrientation := func() {
+	emitPillOrientation = func() {
 		orientation := "vertical"
 		if pillW > pillH {
 			orientation = "horizontal"
 		}
 		wailsApp.Event.Emit("pill:orientation", map[string]any{"orientation": orientation, "edge": edge})
 	}
-	panelOpen := false
-	panelH := 340
 	emitPanelState := func() {
 		wailsApp.Event.Emit("pill:panel", map[string]any{"open": panelOpen})
 	}
-	dictationActive := false
-	dictationMode := ""
-	var dictationHideTimer *time.Timer
 	syncDictationOverlay := func() {
 		if dictationActive && dictationMode == "system" && !mainFocused.Load() {
-			placeDictation()
-			dictationWindow.Show()
+			w := ensureDictation()
+			placeDictation(w)
+			w.Show()
 		} else {
-			dictationWindow.Hide()
+			hideDictation()
 		}
 	}
 	syncPill := func() {
 		if recording && !mainFocused.Load() {
-			pillWindow.SetSize(pillW, pillH)
-			placePill(pillW, pillH)
-			pillWindow.Show()
+			w := ensurePill()
+			w.SetSize(pillW, pillH)
+			placePill(w, pillW, pillH)
+			w.Show()
 			emitPillOrientation()
 		} else {
-			pillWindow.Hide()
+			hidePill()
 			if panelOpen {
 				panelOpen = false
-				panelWindow.Hide()
+				hidePanel()
 				emitPanelState()
 			}
 		}
 	}
-	placePanel := func() {
+	placePanel = func(pill, panel application.Window) {
 		screen := wailsApp.Screen.GetPrimary()
 		if screen == nil {
 			return
 		}
 		area := screen.WorkArea
-		x, y := pillWindow.Position()
-		w, h := pillWindow.Size()
+		x, y := pill.Position()
+		w, h := pill.Size()
 		px, py := x-320-12, y+h/2-panelH/2
 		if pillW > pillH {
 			px = x + w/2 - 160
@@ -441,92 +604,8 @@ func main() {
 		if py+panelH > area.Y+area.Height {
 			py = area.Y + area.Height - panelH
 		}
-		panelWindow.SetPosition(px, py)
+		panel.SetPosition(px, py)
 	}
-	// A double-click on the drag region zooms the window. Both overlay
-	// windows keep fixed sizes, so any other size snaps back at once.
-	pillWindow.RegisterHook(events.Common.WindowDidResize, func(*application.WindowEvent) {
-		w, h := pillWindow.Size()
-		if w != pillW || h != pillH {
-			pillWindow.SetSize(pillW, pillH)
-			placePill(pillW, pillH)
-		}
-	})
-	panelWindow.RegisterHook(events.Common.WindowDidResize, func(*application.WindowEvent) {
-		w, h := panelWindow.Size()
-		if w != 320 || h != panelH {
-			panelWindow.SetSize(320, panelH)
-			if panelOpen {
-				placePanel()
-			}
-		}
-	})
-	var orientTimer *time.Timer
-	near := func(a, b int) bool {
-		d := a - b
-		if d < 0 {
-			d = -d
-		}
-		return d <= 2
-	}
-	pillWindow.RegisterHook(events.Common.WindowDidMove, func(*application.WindowEvent) {
-		// Programmatic placements also fire DidMove. Trust only a settled
-		// position away from the expected spot as a user drag. Zoom and
-		// snap-back events settle back at the expected spot and no-op.
-		x, y := pillWindow.Position()
-		if expectSet && near(x, expectX) && near(y, expectY) {
-			expectSet = false
-			return
-		}
-		if time.Since(lastPlace) < 300*time.Millisecond {
-			return
-		}
-		if orientTimer != nil {
-			orientTimer.Stop()
-		}
-		orientTimer = time.AfterFunc(250*time.Millisecond, func() {
-			x, y := pillWindow.Position()
-			if expectSet && near(x, expectX) && near(y, expectY) {
-				return
-			}
-			screen := wailsApp.Screen.GetPrimary()
-			if screen == nil {
-				return
-			}
-			area := screen.WorkArea
-			cw, ch := pillWindow.Size()
-			if cw != pillW || ch != pillH {
-				return
-			}
-			pillCX, pillCY, havePillPos = x+cw/2, y+ch/2, true
-			newEdge := "side"
-			if y <= area.Y+24 {
-				newEdge = "top"
-			} else if y+ch >= area.Y+area.Height-24 {
-				newEdge = "bottom"
-			}
-			edge = newEdge
-			horizontal := cw > ch
-			if (newEdge != "side") == horizontal {
-				emitPillOrientation()
-				if panelOpen {
-					placePanel()
-				}
-				return
-			}
-			if newEdge != "side" {
-				pillW, pillH = 136, 48
-			} else {
-				pillW, pillH = 48, 136
-			}
-			pillWindow.SetSize(pillW, pillH)
-			placePill(pillW, pillH)
-			emitPillOrientation()
-			if panelOpen {
-				placePanel()
-			}
-		})
-	})
 	mainWindow.RegisterHook(events.Common.WindowLostFocus, func(*application.WindowEvent) {
 		mainFocused.Store(false)
 		syncPill()
@@ -588,7 +667,7 @@ func main() {
 			dictationHideTimer = time.AfterFunc(2600*time.Millisecond, func() {
 				dictationActive = false
 				dictationMode = ""
-				dictationWindow.Hide()
+				hideDictation()
 			})
 			return
 		}
@@ -605,10 +684,12 @@ func main() {
 		panelOpen = open
 		emitPanelState()
 		if open {
-			placePanel()
-			panelWindow.Show()
+			pill := ensurePill()
+			panel := ensurePanel()
+			placePanel(pill, panel)
+			panel.Show()
 		} else {
-			panelWindow.Hide()
+			hidePanel()
 		}
 	}
 	appState.PillPanelHeight = func(height int) {
@@ -619,9 +700,12 @@ func main() {
 			height = 400
 		}
 		panelH = height
+		if panelWindow == nil {
+			return
+		}
 		panelWindow.SetSize(320, panelH)
 		if panelOpen {
-			placePanel()
+			placePanel(ensurePill(), panelWindow)
 		}
 	}
 	appState.TrayRefresh = func(active bool) {
@@ -671,16 +755,6 @@ func main() {
 		appState.SetDictationShortcutError(err.Error())
 	}
 	go app.RecoverUnfinished(appState)
-
-	// Create a goroutine that emits an event containing the current time every second.
-	// The frontend can listen to this event and update the UI accordingly.
-	go func() {
-		for {
-			now := time.Now().Format(time.RFC1123)
-			wailsApp.Event.Emit("time", now)
-			time.Sleep(time.Second)
-		}
-	}()
 
 	// Run the application. This blocks until the application has been exited.
 	runErr := wailsApp.Run()

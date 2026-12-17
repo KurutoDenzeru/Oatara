@@ -29,8 +29,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { Input } from "@/components/ui/input"
+import { Kbd } from "@/components/ui/kbd"
 import { VoiceButton } from "@/components/chat-extras"
 import { htmlToMarkdown, markdownToHtml } from "@/lib/rich-text"
+import { primaryModifier } from "@/lib/shortcut"
 import { api } from "@/lib/api"
 
 const AI_ACTIONS: { label: string; action: string }[] = [
@@ -108,8 +110,6 @@ export function RichNoteEditor({
   const [aiMenu, setAiMenu] = useState<{
     text: string
     range: Range
-    x: number
-    y: number
   } | null>(null)
   const [aiBusy, setAiBusy] = useState(false)
   const [aiError, setAiError] = useState<string | null>(null)
@@ -123,6 +123,21 @@ export function RichNoteEditor({
     placeholder: string
   } | null>(null)
   const [aiInput, setAiInput] = useState("")
+  const [modifierDown, setModifierDown] = useState(false)
+
+  useEffect(() => {
+    const sync = (event: KeyboardEvent) =>
+      setModifierDown(event.metaKey || event.ctrlKey)
+    const reset = () => setModifierDown(false)
+    window.addEventListener("keydown", sync)
+    window.addEventListener("keyup", sync)
+    window.addEventListener("blur", reset)
+    return () => {
+      window.removeEventListener("keydown", sync)
+      window.removeEventListener("keyup", sync)
+      window.removeEventListener("blur", reset)
+    }
+  }, [])
 
   useEffect(() => {
     const href = linkHover?.href ?? ""
@@ -237,13 +252,49 @@ export function RichNoteEditor({
     [formatCode, marks, run]
   )
 
+  const openLinkWithModifier = useCallback(
+    (href: string, event: React.MouseEvent) => {
+      if (!event.metaKey && !event.ctrlKey) {
+        return false
+      }
+      if (!/^https?:\/\//i.test(href)) {
+        return false
+      }
+      event.preventDefault()
+      event.stopPropagation()
+      void api.openUrl(href).catch(() => {})
+      return true
+    },
+    []
+  )
+
   const link = useCallback(() => {
-    const selection = window.getSelection()?.toString() ?? ""
-    const isBareUrl = /^https?:\/\/[^\s<>"']+$/i.test(selection.trim())
+    const selection = window.getSelection()
+    const selected = selection?.toString() ?? ""
+    const node = selection?.anchorNode
+    const anchor =
+      (node instanceof HTMLElement ? node : node?.parentElement)?.closest(
+        "a[href]"
+      ) ?? null
+    if (anchor) {
+      const href = window
+        .prompt(
+          t("notes.linkPrompt"),
+          anchor.getAttribute("href") ?? "https://"
+        )
+        ?.trim()
+      if (!href) {
+        return
+      }
+      anchor.setAttribute("href", href)
+      emit()
+      return
+    }
+    const isBareUrl = /^https?:\/\/[^\s<>"']+$/i.test(selected.trim())
     if (isBareUrl) {
       run(
         "insertHTML",
-        `<a href="${escapeHtml(selection.trim())}">${escapeHtml(selection)}</a>`
+        `<a href="${escapeHtml(selected.trim())}">${escapeHtml(selected.trim())}</a>`
       )
       return
     }
@@ -251,12 +302,12 @@ export function RichNoteEditor({
     if (!href) {
       return
     }
-    if (selection) {
+    if (selected) {
       run("createLink", href)
       return
     }
     run("insertHTML", `<a href="${escapeHtml(href)}">${escapeHtml(href)}</a>`)
-  }, [run, t])
+  }, [emit, run, t])
 
   const toggleHeading = useCallback(() => {
     const node = window.getSelection()?.anchorNode
@@ -428,12 +479,9 @@ export function RichNoteEditor({
       setAiMenu(null)
       return
     }
-    const rect = range.getBoundingClientRect()
     setAiMenu({
       text,
       range: range.cloneRange(),
-      x: Math.max(12, Math.min(window.innerWidth - 332, rect.left)),
-      y: Math.max(12, Math.min(window.innerHeight - 260, rect.bottom + 8)),
     })
     setAiError(null)
     setAiPreview(null)
@@ -717,20 +765,45 @@ export function RichNoteEditor({
         data-placeholder={placeholder}
         data-selectable
         onInput={handleInput}
-        onMouseUp={captureSelection}
-        onKeyUp={(event) => {
-          if (event.shiftKey || !window.getSelection()?.isCollapsed) {
-            captureSelection()
-          }
-        }}
         onPaste={(event) => {
           if (event.clipboardData.files.length > 0) {
             event.preventDefault()
             insertFiles(event.clipboardData.files)
+            return
+          }
+          const text = event.clipboardData.getData("text/plain").trim()
+          const markdownLink =
+            /^\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)(?:\2)?$/i.exec(text)
+          if (markdownLink) {
+            event.preventDefault()
+            const href = markdownLink[2]
+            const label = markdownLink[1].trim() || href
+            run(
+              "insertHTML",
+              `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
+            )
+            return
+          }
+          if (/^https?:\/\/[^\s<>"']+$/i.test(text)) {
+            event.preventDefault()
+            run(
+              "insertHTML",
+              `<a href="${escapeHtml(text)}">${escapeHtml(text)}</a>`
+            )
           }
         }}
         onClick={(event) => {
           const target = event.target as HTMLElement
+          const anchor = target.closest("a[href]")
+          if (anchor) {
+            const href = anchor.getAttribute("href") ?? ""
+            if (openLinkWithModifier(href, event)) {
+              return
+            }
+            // A plain click keeps the caret in the note instead of navigating
+            // the webview away from the editor.
+            event.preventDefault()
+          }
           const editorNode = editor.current
           if (!editorNode) {
             return
@@ -759,6 +832,31 @@ export function RichNoteEditor({
           }
         }}
         onBlur={() => {
+          const node = editor.current
+          if (node) {
+            const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+            let raw = false
+            while (walker.nextNode()) {
+              const text = walker.currentNode.nodeValue ?? ""
+              if (walker.currentNode.parentElement?.closest("a[href]")) {
+                continue
+              }
+              if (
+                /\[[^\]]*\]\(https?:\/\/[^\s)]+\)/.test(text) ||
+                /(^|[\s(])https?:\/\/[^\s<>"']+/.test(text)
+              ) {
+                raw = true
+                break
+              }
+            }
+            if (raw) {
+              const markdown = htmlToMarkdown(node)
+              node.innerHTML = markdownToHtml(markdown)
+              ensureImageAlt(node, t("notes.imagePreview"))
+              lastEmitted.current = markdown
+              onChange(markdown)
+            }
+          }
           emit()
           onBlur?.()
         }}
@@ -833,17 +931,19 @@ export function RichNoteEditor({
             link()
           }
         }}
-        className={
+        className={`${
           className ??
           "rich-editor min-h-[300px] w-full flex-1 overflow-y-auto px-4 pt-3 pb-4 text-sm leading-relaxed outline-none"
-        }
+        }${modifierDown ? " link-modifier-active" : ""}`}
       />
       {aiMenu ? (
         <div
           role="menu"
           aria-label={t("notes.aiActions", { defaultValue: "AI actions" })}
-          className="fixed z-50 w-80 rounded-xl border border-border bg-popover p-2 shadow-xl"
-          style={{ left: aiMenu.x, top: aiMenu.y }}
+          className="fixed end-4 z-50 max-h-[70vh] w-80 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-xl border border-border bg-popover p-2 shadow-xl"
+          style={{
+            bottom: "calc(var(--ask-dock-height, 0px) + 0.75rem)",
+          }}
           tabIndex={-1}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
@@ -1106,6 +1206,13 @@ export function RichNoteEditor({
                 {linkMeta.description}
               </p>
             ) : null}
+            <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/60 pt-2 text-2xs text-muted-foreground">
+              <span>{t("notes.linkOpen", { defaultValue: "Open link" })}</span>
+              <span className="flex items-center gap-1">
+                <Kbd>{primaryModifier()}</Kbd>
+                <span>+ click</span>
+              </span>
+            </div>
           </PopoverContent>
         </Popover>
       ) : null}

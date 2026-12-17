@@ -5,18 +5,9 @@ import { toast } from "sonner"
 
 import { AppShell, type View } from "@/components/app-shell"
 import { MeetingAppMark } from "@/components/brand-icon"
-import { ChatPanel } from "@/components/chat-panel"
 import { CommandPalette } from "@/components/command-palette"
 import { DesktopRequired } from "@/components/desktop-required"
-import { MeetingsView } from "@/components/meetings-view"
-import { NotesView } from "@/components/notes-view"
-import { TrashView } from "@/components/trash-view"
-import { RecordingPill } from "@/components/recording-pill"
-import { SnapshotPanel } from "@/components/snapshot-panel"
-import { DictationPill } from "@/components/dictation-pill"
-import { Onboarding } from "@/components/onboarding"
 import { RecordView } from "@/components/record-view"
-import { SettingsView } from "@/components/settings-view"
 import { ShortcutsDialog } from "@/components/shortcuts-dialog"
 import { Splash, markSplashPlayed, splashPlayed } from "@/components/splash"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
@@ -34,7 +25,7 @@ import {
 } from "@/lib/dictation-commands"
 import { suppressWebviewMenu } from "@/lib/native-menu"
 import { isDesktopShell } from "@/lib/runtime"
-import type { Settings } from "@/lib/types"
+import type { Language, Settings } from "@/lib/types"
 
 const SIDEBAR_KEY = "oatara:sidebar"
 
@@ -45,17 +36,74 @@ const MeetingView = lazy(() =>
     default: module.MeetingView,
   }))
 )
+const MeetingsView = lazy(() =>
+  import("@/components/meetings-view").then((module) => ({
+    default: module.MeetingsView,
+  }))
+)
+const NotesView = lazy(() =>
+  import("@/components/notes-view").then((module) => ({
+    default: module.NotesView,
+  }))
+)
+const TrashView = lazy(() =>
+  import("@/components/trash-view").then((module) => ({
+    default: module.TrashView,
+  }))
+)
+const ChatPanel = lazy(() =>
+  import("@/components/chat-panel").then((module) => ({
+    default: module.ChatPanel,
+  }))
+)
+const SettingsView = lazy(() =>
+  import("@/components/settings-view").then((module) => ({
+    default: module.SettingsView,
+  }))
+)
+const Onboarding = lazy(() =>
+  import("@/components/onboarding").then((module) => ({
+    default: module.Onboarding,
+  }))
+)
+const SnapshotPanel = lazy(() =>
+  import("@/components/snapshot-panel").then((module) => ({
+    default: module.SnapshotPanel,
+  }))
+)
+const RecordingPill = lazy(() =>
+  import("@/components/recording-pill").then((module) => ({
+    default: module.RecordingPill,
+  }))
+)
+const DictationPill = lazy(() =>
+  import("@/components/dictation-pill").then((module) => ({
+    default: module.DictationPill,
+  }))
+)
 
 export function App() {
   const params = new URLSearchParams(window.location.search)
   if (params.has("panel")) {
-    return <SnapshotPanel />
+    return (
+      <Suspense fallback={null}>
+        <SnapshotPanel />
+      </Suspense>
+    )
   }
   if (params.has("pill")) {
-    return <RecordingPill />
+    return (
+      <Suspense fallback={null}>
+        <RecordingPill />
+      </Suspense>
+    )
   }
   if (params.has("dictation")) {
-    return <DictationPill />
+    return (
+      <Suspense fallback={null}>
+        <DictationPill />
+      </Suspense>
+    )
   }
   if (!isDesktopShell()) {
     return <DesktopRequired />
@@ -74,7 +122,7 @@ function OnboardingDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   settings: Settings
-  languages: Parameters<typeof Onboarding>[0]["languages"]
+  languages: Language[]
   onDone: (next: Settings) => Promise<void>
 }) {
   return (
@@ -87,7 +135,13 @@ function OnboardingDialog({
         onEscapeKeyDown={(event) => event.preventDefault()}
         className="overflow-hidden p-0 sm:max-w-2xl"
       >
-        <Onboarding settings={settings} languages={languages} onDone={onDone} />
+        <Suspense fallback={null}>
+          <Onboarding
+            settings={settings}
+            languages={languages}
+            onDone={onDone}
+          />
+        </Suspense>
       </DialogContent>
     </Dialog>
   )
@@ -707,65 +761,65 @@ function DesktopApp() {
         selectedIds={selectedIds}
       >
         <div key={dataVersion} className="contents">
-          {settings.error ? (
-            <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-              <p className="text-sm text-destructive">{settings.error}</p>
-              <Button variant="outline" onClick={settings.reload}>
-                {t("common.retry")}
-              </Button>
-            </div>
-          ) : null}
+          <Suspense
+            fallback={
+              <div className="p-8 text-sm text-muted-foreground">
+                {t("common.loading")}…
+              </div>
+            }
+          >
+            {settings.error ? (
+              <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
+                <p className="text-sm text-destructive">{settings.error}</p>
+                <Button variant="outline" onClick={settings.reload}>
+                  {t("common.retry")}
+                </Button>
+              </div>
+            ) : null}
 
-          {!settings.error && !settings.data ? (
-            <div className="p-8 text-sm text-muted-foreground">
-              {t("common.loading")}…
-            </div>
-          ) : null}
+            {!settings.error && !settings.data ? (
+              <div className="p-8 text-sm text-muted-foreground">
+                {t("common.loading")}…
+              </div>
+            ) : null}
 
-          {settings.data && view.name === "record" ? (
-            <RecordView
-              settings={settings.data}
-              recording={recording}
-              onSettings={saveSettings}
-              onOpenMeeting={(id) => setView({ name: "meeting", id })}
-              onOpenModels={() => {
-                window.localStorage.setItem("oatara:settings-tab", "models")
-                navigate({ name: "settings" })
-              }}
-              onOpenAi={() => {
-                window.localStorage.setItem("oatara:settings-tab", "general")
-                navigate({ name: "settings" })
-              }}
-              onMeetings={() => navigate({ name: "meetings" })}
-              focusSignal={focusTitle}
-            />
-          ) : null}
+            {settings.data && view.name === "record" ? (
+              <RecordView
+                settings={settings.data}
+                recording={recording}
+                onSettings={saveSettings}
+                onOpenMeeting={(id) => setView({ name: "meeting", id })}
+                onOpenModels={() => {
+                  window.localStorage.setItem("oatara:settings-tab", "models")
+                  navigate({ name: "settings" })
+                }}
+                onOpenAi={() => {
+                  window.localStorage.setItem("oatara:settings-tab", "general")
+                  navigate({ name: "settings" })
+                }}
+                onMeetings={() => navigate({ name: "meetings" })}
+                focusSignal={focusTitle}
+              />
+            ) : null}
 
-          {settings.data && view.name === "meetings" ? (
-            <MeetingsView
-              languages={languages.data ?? []}
-              onOpen={(id) => setView({ name: "meeting", id })}
-              onRecord={newRecording}
-              folderId={view.folderId}
-              onCheckedChange={setSelectedIds}
-            />
-          ) : null}
+            {settings.data && view.name === "meetings" ? (
+              <MeetingsView
+                languages={languages.data ?? []}
+                onOpen={(id) => setView({ name: "meeting", id })}
+                onRecord={newRecording}
+                folderId={view.folderId}
+                onCheckedChange={setSelectedIds}
+              />
+            ) : null}
 
-          {settings.data && view.name === "notes" ? (
-            <NotesView
-              initialNoteId={pendingNoteId}
-              onInitialNoteOpened={() => setPendingNoteId(null)}
-            />
-          ) : null}
+            {settings.data && view.name === "notes" ? (
+              <NotesView
+                initialNoteId={pendingNoteId}
+                onInitialNoteOpened={() => setPendingNoteId(null)}
+              />
+            ) : null}
 
-          {settings.data && view.name === "meeting" ? (
-            <Suspense
-              fallback={
-                <div className="p-8 text-sm text-muted-foreground">
-                  {t("common.loading")}…
-                </div>
-              }
-            >
+            {settings.data && view.name === "meeting" ? (
               <MeetingView
                 key={view.id}
                 meetingId={view.id}
@@ -784,37 +838,37 @@ function DesktopApp() {
                     : null
                 }
               />
-            </Suspense>
-          ) : null}
+            ) : null}
 
-          {settings.data && view.name === "trash" ? <TrashView /> : null}
-          {settings.data && view.name === "chat" ? (
-            <div
-              className={`animate-rise mx-auto flex h-full min-h-0 w-full flex-col px-6 py-8 ${
-                settings.data.chatWidth === "wide" ? "max-w-5xl" : "max-w-3xl"
-              }`}
-            >
-              <div className="min-h-0 flex-1">
-                <ChatPanel
-                  fill
-                  settings={settings.data}
-                  onSettings={saveSettings}
-                  onOpenSource={(id) => navigate({ name: "meeting", id })}
-                  onOpenNotes={() => navigate({ name: "notes" })}
-                />
+            {settings.data && view.name === "trash" ? <TrashView /> : null}
+            {settings.data && view.name === "chat" ? (
+              <div
+                className={`animate-rise mx-auto flex h-full min-h-0 w-full flex-col px-6 py-8 ${
+                  settings.data.chatWidth === "wide" ? "max-w-5xl" : "max-w-3xl"
+                }`}
+              >
+                <div className="min-h-0 flex-1">
+                  <ChatPanel
+                    fill
+                    settings={settings.data}
+                    onSettings={saveSettings}
+                    onOpenSource={(id) => navigate({ name: "meeting", id })}
+                    onOpenNotes={() => navigate({ name: "notes" })}
+                  />
+                </div>
               </div>
-            </div>
-          ) : null}
+            ) : null}
 
-          {settings.data && view.name === "settings" ? (
-            <SettingsView
-              settings={settings.data}
-              languages={languages.data ?? []}
-              platform={os ?? "unknown"}
-              onSave={saveSettings}
-              onRestartSetup={() => void runSetup()}
-            />
-          ) : null}
+            {settings.data && view.name === "settings" ? (
+              <SettingsView
+                settings={settings.data}
+                languages={languages.data ?? []}
+                platform={os ?? "unknown"}
+                onSave={saveSettings}
+                onRestartSetup={() => void runSetup()}
+              />
+            ) : null}
+          </Suspense>
         </div>
       </AppShell>
 

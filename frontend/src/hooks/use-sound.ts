@@ -54,6 +54,12 @@ const fetchAndDecode = async (context: BaseAudioContext, src: string) => {
   return context.decodeAudioData(data)
 }
 
+/** Decodes a URL without retaining the buffer; callers keep only what they need. */
+export const decodeAudioBuffer = (
+  context: BaseAudioContext,
+  src: string
+): Promise<AudioBuffer> => fetchAndDecode(context, src)
+
 /** Fetches and decodes a sound once per context. */
 export const loadAudioBuffer = (
   context: BaseAudioContext,
@@ -161,17 +167,26 @@ export const useSound = (
     timeConstant: RAMP_SECONDS,
   })
 
+  const release = useCallback((node: AudioBufferSourceNode) => {
+    try {
+      node.stop()
+    } catch {
+      // Already stopped.
+    }
+    try {
+      node.disconnect()
+    } catch {
+      // Already disconnected.
+    }
+  }, [])
+
   const stop = useCallback(() => {
     for (const voice of voicesRef.current) {
-      try {
-        voice.node.stop()
-      } catch {
-        // Already stopped.
-      }
+      release(voice.node)
     }
     voicesRef.current = []
     setIsPlaying(false)
-  }, [])
+  }, [release])
 
   const play = useCallback(() => {
     if (!(context && buffer && output)) {
@@ -183,7 +198,10 @@ export const useSound = (
     if (interrupt) {
       stop()
     } else if (voicesRef.current.length >= maxVoices) {
-      voicesRef.current.shift()?.node.stop()
+      const oldest = voicesRef.current.shift()
+      if (oldest) {
+        release(oldest.node)
+      }
     }
     const node = context.createBufferSource()
     node.buffer = buffer
@@ -194,6 +212,11 @@ export const useSound = (
     node.addEventListener(
       "ended",
       () => {
+        try {
+          node.disconnect()
+        } catch {
+          // Already disconnected.
+        }
         voicesRef.current = voicesRef.current.filter((item) => item !== voice)
         if (voicesRef.current.length === 0) {
           setIsPlaying(false)
@@ -214,6 +237,7 @@ export const useSound = (
     output,
     playbackRate,
     progress,
+    release,
     stop,
   ])
 
@@ -238,7 +262,14 @@ export const useSound = (
     })
   }, [context, isPlaying, progress])
 
-  useEffect(() => stop, [stop])
+  useEffect(() => {
+    return () => {
+      for (const voice of voicesRef.current) {
+        release(voice.node)
+      }
+      voicesRef.current = []
+    }
+  }, [release])
 
   return {
     duration: buffer?.duration ?? 0,

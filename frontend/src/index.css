@@ -88,6 +88,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-link: var(--link);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -150,6 +151,7 @@
   --accent: oklch(0.925 0.018 85);
   --accent-foreground: oklch(0.28 0.014 85);
   --destructive: oklch(0.55 0.17 27);
+  --link: oklch(0.48 0.16 255);
   --border: oklch(0.9 0.012 88);
   --input: oklch(0.6 0.012 88);
   --ring: oklch(0.42 0.075 145);
@@ -220,6 +222,7 @@
   --accent: oklch(0.27 0.012 85);
   --accent-foreground: oklch(0.93 0.008 92);
   --destructive: oklch(0.66 0.18 25);
+  --link: oklch(0.78 0.12 250);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 40%);
   --ring: oklch(0.74 0.09 145);
@@ -589,7 +592,7 @@ textarea,
 
 @layer utilities {
   .animate-rise {
-    animation: rise-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: rise-in 380ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   /* Applied to each block as it first appears while streaming. */
   .animate-stream {
@@ -705,8 +708,12 @@ textarea,
   font-size: 0.85em;
 }
 .rich-editor a {
+  color: var(--link);
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+.link-modifier-active a[href] {
+  cursor: pointer;
 }
 .rich-editor:empty::before {
   content: attr(data-placeholder);

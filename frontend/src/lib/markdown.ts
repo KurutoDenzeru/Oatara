@@ -221,16 +221,23 @@ export function inlineToHtml(value: string): string {
     (_match, alt: string, src: string) =>
       `<img src="${src}" alt="${alt.replace(/"/g, "&quot;")}">`
   )
+  // Repair empty-label links left by older editors, including a duplicate
+  // URL that pasting produced beside the link.
   out = out.replace(
-    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+    /\[\]\((https?:\/\/[^\s)]+)\)(?:\[\1\]\(\1\)|\1)?/g,
+    (_match, url: string) => `[${url}](${url})`
+  )
+  out = out.replace(
+    /\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g,
     // The URL already went through escapeText, so only a quote can break out.
     // It would close the attribute and install a handler in the editor DOM.
     (_match, label: string, url: string) =>
-      `<a href="${url.replace(/"/g, "&quot;")}">${label}</a>`
+      `<a href="${url.replace(/"/g, "&quot;")}">${label.trim() ? label : url}</a>`
   )
-  // Bare URLs become links, outside existing tags and code spans.
+  // Bare URLs become links, outside existing tags, anchors, and code spans.
   const parts = out.split(/(<[^>]+>)/g)
   let inCode = false
+  let inLink = false
   out = parts
     .map((part) => {
       if (part.startsWith("<code")) {
@@ -241,7 +248,15 @@ export function inlineToHtml(value: string): string {
         inCode = false
         return part
       }
-      if (inCode || part.startsWith("<")) {
+      if (part.startsWith("<a")) {
+        inLink = true
+        return part
+      }
+      if (part.startsWith("</a")) {
+        inLink = false
+        return part
+      }
+      if (inCode || inLink || part.startsWith("<")) {
         return part
       }
       return part.replace(
