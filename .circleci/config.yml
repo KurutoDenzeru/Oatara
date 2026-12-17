@@ -27,13 +27,6 @@ commands:
             curl -fsSL https://bun.sh/install | bash
             echo 'export BUN_INSTALL="$HOME/.bun"' >> "$BASH_ENV"
             echo 'export PATH="$BUN_INSTALL/bin:$PATH"' >> "$BASH_ENV"
-            if [ -w /usr/local/bin ]; then
-              ln -sf "$HOME/.bun/bin/bun" /usr/local/bin/bun
-              ln -sf "$HOME/.bun/bin/bunx" /usr/local/bin/bunx
-            elif command -v sudo >/dev/null 2>&1; then
-              sudo ln -sf "$HOME/.bun/bin/bun" /usr/local/bin/bun
-              sudo ln -sf "$HOME/.bun/bin/bunx" /usr/local/bin/bunx
-            fi
 
 jobs:
   frontend:
