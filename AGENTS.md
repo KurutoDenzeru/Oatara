@@ -54,7 +54,8 @@ Architecture lives in `docs/ARCHITECTURE.md`.
 
 ## Testing instructions
 
-Find the CI plan in `.github/workflows/`. Frontend, Go (macOS), and Go (Linux) jobs run on every push and pull request.
+Find the CI plan in `.circleci/config.yml`. The frontend job runs on default
+branch pushes and pull requests.
 
 ```bash
 bun run test            # Vitest, 216 tests in frontend/
@@ -91,7 +92,9 @@ All must pass. UI changes: describe what a reviewer should see. Logic changes: l
 - Open PRs against `main` from `wails-migration`. Use `.github/PULL_REQUEST_TEMPLATE.md`.
 - Title format: `category(scope): message`, for example `feat(wails): bundle sherpa libraries`.
 - Run the verification block above before pushing. Watch CI until green.
-- Release workflow: dispatch manually. Signing steps stay gated on secrets; see `docs/release-signing.md`.
+- Release workflow: trigger the `release` workflow manually with the
+  `run_release` pipeline parameter. Signing steps stay gated on secrets; see
+  `docs/release-signing.md`.
 
 ---
 
