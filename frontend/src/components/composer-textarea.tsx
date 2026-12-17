@@ -50,7 +50,8 @@ export const ComposerTextarea = forwardRef<
     node.style.height = "auto"
     const next = Math.min(node.scrollHeight, maxHeight)
     node.style.height = `${next}px`
-    node.style.overflowY = node.scrollHeight > maxHeight ? "auto" : "hidden"
+    node.style.overflowY =
+      value.length > 0 && node.scrollHeight > maxHeight ? "auto" : "hidden"
   }, [maxHeight, value])
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {

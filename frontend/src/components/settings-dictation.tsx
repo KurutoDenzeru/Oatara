@@ -60,6 +60,13 @@ function ToggleRow({
   )
 }
 
+function copyHistory(text: string) {
+  void navigator.clipboard?.writeText(text).then(
+    () => toast.success("Copied to clipboard"),
+    () => toast.error("Could not copy the transcript")
+  )
+}
+
 export function SettingsDictationTab({
   draft,
   onDraft,
@@ -81,13 +88,6 @@ export function SettingsDictationTab({
     draft.dictationLanguage,
   ])
   const history = useQuery(api.dictationHistory, [])
-
-  const copyHistory = (text: string) => {
-    void navigator.clipboard?.writeText(text).then(
-      () => toast.success("Copied to clipboard"),
-      () => toast.error("Could not copy the transcript")
-    )
-  }
 
   const removeHistory = async (id: string) => {
     try {
