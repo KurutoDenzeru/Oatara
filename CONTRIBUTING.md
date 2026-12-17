@@ -58,7 +58,7 @@ following categories:
 - `test`: all changes regarding tests (adding new tests or changing existing
   ones)
 - `ci`: all changes regarding the configuration of continuous integration
-  (i.e. GitHub Actions, CI system)
+  (i.e. CircleCI, CI system)
 - `chore`: all changes to the repository that do not fit into any of the
   above categories
 - `style`: changes that do not affect the meaning of the code (formatting,

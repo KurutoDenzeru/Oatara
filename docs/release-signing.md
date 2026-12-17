@@ -1,8 +1,9 @@
 # Release signing
 
-The release workflow signs only when you dispatch it with `sign` checked
-and the secrets below exist in repository settings. Without them, jobs
-build and upload unsigned artifacts exactly as before.
+Trigger the release workflow in CircleCI with the `run_release` pipeline
+parameter set to `true`. It signs only when `sign` is also `true` and the
+environment variables below exist in CircleCI project settings. Without
+them, jobs build and upload unsigned artifacts exactly as before.
 
 ## macOS secrets
 
@@ -29,11 +30,12 @@ The workflow imports the certificate into a temporary keychain, signs
 | `WINDOWS_PFX_BASE64`   | Code-signing certificate (.pfx), base64-encoded |
 | `WINDOWS_PFX_PASSWORD` | Password for that .pfx file                     |
 
-The workflow decodes the .pfx and runs `signtool` (SHA-256, DigiCert
-timestamp) over `oatara.exe` and the NSIS installer.
+Add these environment variables in CircleCI project settings. The workflow
+decodes the .pfx and runs `signtool` (SHA-256, DigiCert timestamp) over
+`oatara.exe` and the NSIS installer.
 
-Azure Trusted Signing works too, but needs a different step shape
-(`azure/trusted-signing-action`). Add it when the account exists.
+Azure Trusted Signing works too, but needs a different step shape. Add it
+when the account exists.
 
 ## Linux
 
