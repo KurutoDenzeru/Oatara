@@ -1,6 +1,6 @@
 ---
 name: frontend
-discover: echo "DEBUG HOME=$HOME PATH=$PATH" >&2; ls -la "$HOME/.bun/bin" >&2 || true; cd frontend && PATH="$HOME/.bun/bin:$PATH" bunx vitest list --filesOnly
-run: cd frontend && PATH="$HOME/.bun/bin:$PATH" bunx vitest run --reporter=junit --outputFile="<< outputs.junit >>" --bail 0 << test.atoms >>
+discover: cd frontend && bun x vitest list --filesOnly
+run: cd frontend && bun x vitest run --reporter=junit --outputFile="<< outputs.junit >>" --bail 0 << test.atoms >>
 options:
   store-test-results: true
