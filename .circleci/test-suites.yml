@@ -1,0 +1,6 @@
+---
+name: frontend
+discover: cd frontend && bunx vitest list --filesOnly
+run: cd frontend && bunx vitest run --reporter=junit --outputFile="<< outputs.junit >>" --bail 0 << test.atoms >>
+options:
+  store-test-results: true

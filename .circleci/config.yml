@@ -12,13 +12,10 @@ executors:
   linux:
     docker:
       - image: cimg/node:24
-  go_linux:
-    docker:
-      - image: cimg/go:1.26-node
-  windows:
-    machine:
-      image: windows-server-2022-gui:current
-    resource_class: windows.medium
+  macos:
+    macos:
+      xcode: 27.1.0
+    resource_class: m4pro.medium
 
 commands:
   install_bun:
@@ -64,13 +61,13 @@ jobs:
           command: bun run lint
       - run:
           name: Test
-          command: bun run test
+          command: circleci testsuite run "frontend"
       - run:
           name: Build
           command: bun run build
 
-  release_linux:
-    executor: go_linux
+  release_macos:
+    executor: macos
     environment:
       CGO_ENABLED: "1"
     steps:
@@ -79,13 +76,19 @@ jobs:
           name: Check out submodules
           command: git submodule update --init --recursive
       - run:
-          name: Install system dependencies
+          name: Install CMake
           command: |
-            sudo apt-get update
-            sudo apt-get install -y \
-              libgtk-3-dev libwebkit2gtk-4.1-dev libgtk-4-dev libwebkitgtk-6.0-dev \
-              pkg-config gcc patchelf cmake curl unzip
+            if ! command -v cmake >/dev/null 2>&1; then
+              brew install cmake
+            fi
       - install_bun
+      - run:
+          name: Install Go
+          command: |
+            curl -fsSL https://go.dev/dl/go1.26.12.darwin-arm64.tar.gz -o /tmp/go.tar.gz
+            mkdir -p "$HOME/go-sdk"
+            tar -C "$HOME/go-sdk" --strip-components=1 -xzf /tmp/go.tar.gz
+            echo 'export PATH="$HOME/go-sdk/bin:$PATH"' >> "$BASH_ENV"
       - run:
           name: Install Wails CLI
           command: |
@@ -100,73 +103,51 @@ jobs:
             source ./scripts/build-whisper.sh
             wails3 build
             wails3 package
-      - store_artifacts:
-          path: bin
-          destination: linux-build
-
-  release_windows:
-    executor: windows
-    environment:
-      CGO_ENABLED: "1"
-    steps:
-      - checkout
-      - run:
-          name: Install Go
-          shell: powershell.exe
-          command: |
-            $ErrorActionPreference = 'Stop'
-            $ProgressPreference = 'SilentlyContinue'
-            Invoke-WebRequest -Uri 'https://go.dev/dl/go1.26.12.windows-amd64.zip' -OutFile "$env:TEMP\go.zip"
-            Expand-Archive "$env:TEMP\go.zip" -DestinationPath 'C:\' -Force
-      - run:
-          name: Install MSYS2
-          shell: powershell.exe
-          command: |
-            $ErrorActionPreference = 'Stop'
-            choco install msys2 -y --no-progress --params "/NoUpdate /InstallDir:C:\msys64"
-            C:\msys64\usr\bin\bash.exe -lc "pacman-key --init && pacman-key --populate msys2 && pacman -Sy --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-pkg-config mingw-w64-x86_64-cmake mingw-w64-x86_64-make"
-      - run:
-          name: Install NSIS
-          shell: powershell.exe
-          command: choco install nsis -y --no-progress
-      - run:
-          name: Install Bun
-          shell: powershell.exe
-          command: irm bun.sh/install.ps1 | iex
-      - run:
-          name: Build and package app
-          shell: bash.exe
-          command: |
-            export PATH="/c/msys64/mingw64/bin:/c/go/bin:$HOME/.bun/bin:/c/Program Files (x86)/NSIS:$PATH"
-            git submodule update --init --recursive
-            bun install --frozen-lockfile
-            source ./scripts/build-whisper.sh
-            export PATH="$PATH:$(go env GOPATH)/bin"
-            go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
-            wails3 build
-            wails3 package
       - when:
           condition: << pipeline.parameters.sign >>
           steps:
             - run:
-                name: Sign exe and installer
-                shell: powershell.exe
+                name: Import signing certificate
                 command: |
-                  $ErrorActionPreference = 'Stop'
-                  if (-not $env:WINDOWS_PFX_BASE64 -or -not $env:WINDOWS_PFX_PASSWORD) {
-                    Write-Host 'Signing secrets are not set; skipping signing.'
+                  if [ -z "${APPLE_CERTIFICATE_P12:-}" ] || [ -z "${APPLE_CERTIFICATE_PASSWORD:-}" ] || [ -z "${APPLE_ID:-}" ] || [ -z "${APPLE_APP_SPECIFIC_PASSWORD:-}" ] || [ -z "${APPLE_TEAM_ID:-}" ]; then
+                    echo "Signing secrets are not set; skipping signing."
                     exit 0
-                  }
-                  $pfx = Join-Path $env:TEMP 'signing.pfx'
-                  [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_PFX_BASE64))
-                  $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
-                  foreach ($file in @('bin\oatara.exe', 'bin\Oatara-amd64-installer.exe')) {
-                    & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:WINDOWS_PFX_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $file
-                    if ($LASTEXITCODE -ne 0) { throw "signtool failed for $file" }
-                  }
+                  fi
+                  KEYCHAIN_PATH="$HOME/app-signing.keychain-db"
+                  KEYCHAIN_PASSWORD="$(uuidgen)"
+                  security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+                  security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+                  security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+                  printf '%s' "$APPLE_CERTIFICATE_P12" | base64 --decode > "$HOME/cert.p12"
+                  security import "$HOME/cert.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+                  security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" >/dev/null
+                  security list-keychains -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | sed 's/"//g')
+                  IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep -o '"[^"]*"' | head -n 1 | tr -d '"')"
+                  if [ -z "$IDENTITY" ]; then
+                    echo "No signing identity found."
+                    exit 1
+                  fi
+                  rm -f "$HOME/cert.p12"
+                  {
+                    echo "export SIGN_IDENTITY=$(printf '%q' "$IDENTITY")"
+                    echo 'export SIGN_ENABLED=1'
+                  } >> "$BASH_ENV"
+            - run:
+                name: Sign and notarize app
+                command: |
+                  if [ "${SIGN_ENABLED:-}" != "1" ]; then
+                    echo "Signing was skipped."
+                    exit 0
+                  fi
+                  codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" bin/oatara.app
+                  codesign --verify --deep --strict bin/oatara.app
+                  ditto -c -k --keepParent bin/oatara.app bin/oatara-notarize.zip
+                  xcrun notarytool submit bin/oatara-notarize.zip --apple-id "$APPLE_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
+                  xcrun stapler staple bin/oatara.app
+                  rm -f bin/oatara-notarize.zip
       - store_artifacts:
           path: bin
-          destination: windows-build
+          destination: macos-app
 
 workflows:
   ci:
@@ -179,5 +160,4 @@ workflows:
   release:
     when: pipeline.parameters.run_release
     jobs:
-      - release_linux
-      - release_windows
+      - release_macos
