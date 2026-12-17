@@ -213,14 +213,14 @@ tasks:
       - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
       - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
       - mkdir -p "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Frameworks"
-      # sherpa-onnx and onnxruntime ship as dylibs in the Go module cache.
-      # The binary carries an @executable_path/../Frameworks rpath (see the
-      # build:native env below), so the packaged app loads them from inside
-      # the bundle on any machine. Universal builds copy host-arch only.
+      # sherpa-onnx and onnxruntime ship as dylibs inside the Go module
+      # directory. The binary carries an @executable_path/../Frameworks rpath
+      # (see the build:native env below), so the packaged app loads them from
+      # inside the bundle on any machine. Universal builds copy host-arch only.
       - >-
-        cp "$(go env GOMODCACHE)/github.com/k2-fsa/sherpa-onnx-go-macos/v2@$(go
-        list -m github.com/k2-fsa/sherpa-onnx-go-macos/v2 | awk '{print
-        $2}')/lib/$(uname -m | sed 's/arm64/aarch64/')-apple-darwin/"*.dylib
+        cp "$(go list -m -json github.com/k2-fsa/sherpa-onnx-go-macos/v2 | awk
+        -F'"' '/"Dir"/ { print $4; exit }')/lib/$(uname -m | sed
+        's/arm64/aarch64/')-apple-darwin/"*.dylib
         "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Frameworks/"
       - chmod u+w "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Frameworks/"*.dylib
       - >-
