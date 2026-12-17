@@ -33,23 +33,10 @@ jobs:
     executor: linux
     steps:
       - checkout
-      - run:
-          name: Install Bun prerequisites
-          command: |
-            sudo apt-get update
-            sudo apt-get install -y curl unzip
       - install_bun
-      - restore_cache:
-          keys:
-            - bun-deps-v1-{{ checksum "bun.lock" }}
-            - bun-deps-v1-
       - run:
           name: Install dependencies
           command: bun install --frozen-lockfile
-      - save_cache:
-          paths:
-            - ~/.bun/install/cache
-          key: bun-deps-v1-{{ checksum "bun.lock" }}
       - run:
           name: Check formatting
           command: bun run format:check

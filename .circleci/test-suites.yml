@@ -1,6 +1,6 @@
 ---
 name: frontend
 discover: cd frontend && bun x vitest list --filesOnly
-run: cd frontend && bun x vitest run --reporter=junit --outputFile="<< outputs.junit >>" --bail 0 << test.atoms >>
+run: cd frontend && bun x vitest run --pool=threads --maxWorkers=100% --reporter=junit --outputFile="<< outputs.junit >>" --bail 0 << test.atoms >>
 options:
   store-test-results: true
