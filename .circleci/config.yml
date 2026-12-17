@@ -124,7 +124,7 @@ jobs:
           command: |
             $ErrorActionPreference = 'Stop'
             choco install msys2 -y --no-progress --params "/NoUpdate /InstallDir:C:\msys64"
-            C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-pkg-config mingw-w64-x86_64-cmake mingw-w64-x86_64-make"
+            C:\msys64\usr\bin\bash.exe -lc "pacman-key --init && pacman-key --populate msys2 && pacman -Sy --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-pkg-config mingw-w64-x86_64-cmake mingw-w64-x86_64-make"
       - run:
           name: Install NSIS
           shell: powershell.exe
