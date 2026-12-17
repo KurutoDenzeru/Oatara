@@ -57,7 +57,15 @@ function boot() {
       <ThemeProvider>
         <TooltipProvider delayDuration={150}>
           <App />
-          <Toaster position="bottom-right" />
+          <Toaster
+            position="bottom-right"
+            offset={{
+              bottom: "calc(var(--ask-dock-height, 0px) + 1.5rem)",
+            }}
+            mobileOffset={{
+              bottom: "calc(var(--ask-dock-height, 0px) + 1.5rem)",
+            }}
+          />
         </TooltipProvider>
       </ThemeProvider>
     </StrictMode>

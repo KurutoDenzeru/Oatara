@@ -1177,16 +1177,10 @@ export class Settings {
     "introductions": Introduction[];
     "forceFamily": string | null;
     "icsCalendars": ICSCalendar[];
-    "ollamaUrl": string;
-    "ollamaModel": string;
-    "aiProvider": string;
-    "aiBaseUrl": string;
-    "lmStudioUrl": string;
-    "aiApiKey": string;
     "aiModel": string;
-    "aiAcpCommand": string;
     "customProviders": CustomProvider[];
     "activeCustomProviderId": string | null;
+    "activeAgentId": string;
     "enabledAgents": string[];
     "agentsConfigured": boolean;
     "favoriteModels": FavoriteModel[];
@@ -1204,7 +1198,6 @@ export class Settings {
     "templates": Template[];
     "defaultTemplate": string;
     "favoriteTemplates": string[];
-    "windowStyle": string;
     "accent": string;
     "fontSize": string;
     "chatWidth": string;
@@ -1216,8 +1209,7 @@ export class Settings {
     "calendarIds": string[];
     "calendarReminderMinutes": number;
     "trashRetentionDays": number;
-    "dictationEnabled": boolean;
-    "dictationSystem": boolean;
+    "dictationMode": string;
     "dictationShortcut": string;
     "dictationLanguage": string;
     "dictationFamily": string | null;
@@ -1249,35 +1241,17 @@ export class Settings {
         if (!("icsCalendars" in $$source)) {
             this["icsCalendars"] = [];
         }
-        if (!("ollamaUrl" in $$source)) {
-            this["ollamaUrl"] = "";
-        }
-        if (!("ollamaModel" in $$source)) {
-            this["ollamaModel"] = "";
-        }
-        if (!("aiProvider" in $$source)) {
-            this["aiProvider"] = "";
-        }
-        if (!("aiBaseUrl" in $$source)) {
-            this["aiBaseUrl"] = "";
-        }
-        if (!("lmStudioUrl" in $$source)) {
-            this["lmStudioUrl"] = "";
-        }
-        if (!("aiApiKey" in $$source)) {
-            this["aiApiKey"] = "";
-        }
         if (!("aiModel" in $$source)) {
             this["aiModel"] = "";
-        }
-        if (!("aiAcpCommand" in $$source)) {
-            this["aiAcpCommand"] = "";
         }
         if (!("customProviders" in $$source)) {
             this["customProviders"] = [];
         }
         if (!("activeCustomProviderId" in $$source)) {
             this["activeCustomProviderId"] = null;
+        }
+        if (!("activeAgentId" in $$source)) {
+            this["activeAgentId"] = "";
         }
         if (!("enabledAgents" in $$source)) {
             this["enabledAgents"] = [];
@@ -1330,9 +1304,6 @@ export class Settings {
         if (!("favoriteTemplates" in $$source)) {
             this["favoriteTemplates"] = [];
         }
-        if (!("windowStyle" in $$source)) {
-            this["windowStyle"] = "";
-        }
         if (!("accent" in $$source)) {
             this["accent"] = "";
         }
@@ -1366,11 +1337,8 @@ export class Settings {
         if (!("trashRetentionDays" in $$source)) {
             this["trashRetentionDays"] = 0;
         }
-        if (!("dictationEnabled" in $$source)) {
-            this["dictationEnabled"] = false;
-        }
-        if (!("dictationSystem" in $$source)) {
-            this["dictationSystem"] = false;
+        if (!("dictationMode" in $$source)) {
+            this["dictationMode"] = "";
         }
         if (!("dictationShortcut" in $$source)) {
             this["dictationShortcut"] = "";
@@ -1404,15 +1372,15 @@ export class Settings {
         const $$createField3_0 = $$createType2;
         const $$createField4_0 = $$createType7;
         const $$createField6_0 = $$createType9;
-        const $$createField15_0 = $$createType11;
-        const $$createField17_0 = $$createType2;
-        const $$createField19_0 = $$createType13;
-        const $$createField30_0 = $$createType2;
-        const $$createField31_0 = $$createType15;
-        const $$createField33_0 = $$createType2;
-        const $$createField41_0 = $$createType16;
-        const $$createField43_0 = $$createType2;
-        const $$createField53_0 = $$createType18;
+        const $$createField8_0 = $$createType11;
+        const $$createField11_0 = $$createType2;
+        const $$createField13_0 = $$createType13;
+        const $$createField24_0 = $$createType2;
+        const $$createField25_0 = $$createType15;
+        const $$createField27_0 = $$createType2;
+        const $$createField34_0 = $$createType16;
+        const $$createField36_0 = $$createType2;
+        const $$createField45_0 = $$createType18;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("jargon" in $$parsedSource) {
             $$parsedSource["jargon"] = $$createField3_0($$parsedSource["jargon"]);
@@ -1424,31 +1392,31 @@ export class Settings {
             $$parsedSource["icsCalendars"] = $$createField6_0($$parsedSource["icsCalendars"]);
         }
         if ("customProviders" in $$parsedSource) {
-            $$parsedSource["customProviders"] = $$createField15_0($$parsedSource["customProviders"]);
+            $$parsedSource["customProviders"] = $$createField8_0($$parsedSource["customProviders"]);
         }
         if ("enabledAgents" in $$parsedSource) {
-            $$parsedSource["enabledAgents"] = $$createField17_0($$parsedSource["enabledAgents"]);
+            $$parsedSource["enabledAgents"] = $$createField11_0($$parsedSource["enabledAgents"]);
         }
         if ("favoriteModels" in $$parsedSource) {
-            $$parsedSource["favoriteModels"] = $$createField19_0($$parsedSource["favoriteModels"]);
+            $$parsedSource["favoriteModels"] = $$createField13_0($$parsedSource["favoriteModels"]);
         }
         if ("capturePausedApps" in $$parsedSource) {
-            $$parsedSource["capturePausedApps"] = $$createField30_0($$parsedSource["capturePausedApps"]);
+            $$parsedSource["capturePausedApps"] = $$createField24_0($$parsedSource["capturePausedApps"]);
         }
         if ("templates" in $$parsedSource) {
-            $$parsedSource["templates"] = $$createField31_0($$parsedSource["templates"]);
+            $$parsedSource["templates"] = $$createField25_0($$parsedSource["templates"]);
         }
         if ("favoriteTemplates" in $$parsedSource) {
-            $$parsedSource["favoriteTemplates"] = $$createField33_0($$parsedSource["favoriteTemplates"]);
+            $$parsedSource["favoriteTemplates"] = $$createField27_0($$parsedSource["favoriteTemplates"]);
         }
         if ("backup" in $$parsedSource) {
-            $$parsedSource["backup"] = $$createField41_0($$parsedSource["backup"]);
+            $$parsedSource["backup"] = $$createField34_0($$parsedSource["backup"]);
         }
         if ("calendarIds" in $$parsedSource) {
-            $$parsedSource["calendarIds"] = $$createField43_0($$parsedSource["calendarIds"]);
+            $$parsedSource["calendarIds"] = $$createField36_0($$parsedSource["calendarIds"]);
         }
         if ("dictationSnippets" in $$parsedSource) {
-            $$parsedSource["dictationSnippets"] = $$createField53_0($$parsedSource["dictationSnippets"]);
+            $$parsedSource["dictationSnippets"] = $$createField45_0($$parsedSource["dictationSnippets"]);
         }
         return new Settings($$parsedSource as Partial<Settings>);
     }
@@ -1541,7 +1509,11 @@ export class Template {
     "name": string;
     "instructions": string;
     "builtin": boolean;
-    "favorite": boolean;
+
+    /**
+     * response-only; storage uses FavoriteTemplates
+     */
+    "favorite"?: boolean;
 
     /** Creates a new Template instance. */
     constructor($$source: Partial<Template> = {}) {
@@ -1556,9 +1528,6 @@ export class Template {
         }
         if (!("builtin" in $$source)) {
             this["builtin"] = false;
-        }
-        if (!("favorite" in $$source)) {
-            this["favorite"] = false;
         }
 
         Object.assign(this, $$source);

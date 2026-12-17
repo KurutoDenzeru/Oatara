@@ -565,40 +565,49 @@ function BarChart({
   const max = Math.max(1, ...bars.map((bar) => bar.value))
   return (
     <div>
-      <div className={cn("flex items-end gap-1.5", compact ? "h-28" : "h-40")}>
+      <ul className="sr-only">
         {bars.map((bar, index) => (
-          <div
-            key={`${bar.label}-${index}`}
-            title={bar.title}
-            className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
-          >
-            <span className="font-mono text-2xs text-muted-foreground tabular-nums">
-              {bar.value > 0 ? bar.value : ""}
-            </span>
+          <li key={`${bar.label}-${index}`}>{bar.title}</li>
+        ))}
+      </ul>
+      <div aria-hidden="true">
+        <div
+          className={cn("flex items-end gap-1.5", compact ? "h-28" : "h-40")}
+        >
+          {bars.map((bar, index) => (
             <div
-              className={cn(
-                "w-full rounded-t-md transition-all",
-                bar.value === max && bar.value > 0
-                  ? "bg-[#eec25a] hover:bg-[#eec25a]/85"
-                  : "bg-primary/85 hover:bg-primary"
-              )}
-              style={{
-                height: `${Math.max(3, (bar.value / max) * 100)}%`,
-                minHeight: "3px",
-              }}
-            />
-          </div>
-        ))}
-      </div>
-      <div className="mt-1.5 flex gap-1.5">
-        {bars.map((bar, index) => (
-          <span
-            key={`${bar.label}-${index}`}
-            className="min-w-0 flex-1 truncate text-center text-2xs text-muted-foreground"
-          >
-            {bar.label}
-          </span>
-        ))}
+              key={`${bar.label}-${index}`}
+              title={bar.title}
+              className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1.5"
+            >
+              <span className="font-mono text-2xs text-muted-foreground tabular-nums">
+                {bar.value > 0 ? bar.value : ""}
+              </span>
+              <div
+                className={cn(
+                  "w-full rounded-t-md transition-all",
+                  bar.value === max && bar.value > 0
+                    ? "bg-[#eec25a] hover:bg-[#eec25a]/85"
+                    : "bg-primary/85 hover:bg-primary"
+                )}
+                style={{
+                  height: `${Math.max(3, (bar.value / max) * 100)}%`,
+                  minHeight: "3px",
+                }}
+              />
+            </div>
+          ))}
+        </div>
+        <div className="mt-1.5 flex gap-1.5">
+          {bars.map((bar, index) => (
+            <span
+              key={`${bar.label}-${index}`}
+              className="min-w-0 flex-1 truncate text-center text-2xs text-muted-foreground"
+            >
+              {bar.label}
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   )

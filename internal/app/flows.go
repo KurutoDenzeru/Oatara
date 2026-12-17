@@ -375,8 +375,12 @@ func (s *AppState) NoteMarkdownCmd(id string) (string, error) {
 // --- AI settings commands ---
 
 func (s *AppState) OllamaStatusCmd(url *string) OllamaStatus {
-	saved := s.currentSettings().OllamaURL
-	target := saved
+	settings := s.currentSettings()
+	route := settings.aiRoute()
+	target := defaultProviderBaseURL("ollama")
+	if route.shape == "ollama" && route.baseURL != "" {
+		target = route.baseURL
+	}
 	if url != nil && strings.TrimSpace(*url) != "" {
 		target = *url
 	}

@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "विफल",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "प्रति वक्ता बोलने का समय",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "फ़िल्टर से कोई ASR मॉडल नहीं मिलता।",
     "asrMarketEmpty": "फ़िल्टर से कोई ओपन-वेट मॉडल नहीं मिलता।",
     "asrMarketError": "ASR बाज़ार लोड नहीं हुआ। अपना कनेक्शन जांचें।",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} डाउनलोड",
     "asrLikes": "{{count}} पसंद",
     "asrView": "Hugging Face पर देखें",
@@ -696,9 +704,11 @@
     "retry": "फिर प्रयास करें",
     "close": "बंद करें",
     "delete": "हटाएं",
+    "selectAll": "Select all",
     "confirm": "पुष्टि करें",
     "dismiss": "ख़ारिज करें",
-    "back": "पीछे"
+    "back": "पीछे",
+    "undo": "Undo"
   },
   "browser": {
     "title": "इस स्क्रीन के लिए डेस्कटॉप ऐप चाहिए",
@@ -879,7 +889,11 @@
     "unpin": "पिन हटाएं",
     "tag": "टैग",
     "noTag": "कोई टैग नहीं",
-    "historyDescription": "हर नोट, पिन किए पहले।"
+    "historyDescription": "हर नोट, पिन किए पहले।",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "कुछ भी पूछें",
@@ -898,6 +912,7 @@
     "askScopeAll": "सभी बैठकें",
     "askPlaceholderFolder": "इस फ़ोल्डर के बारे में पूछें",
     "askScopeFolder": "यह फ़ोल्डर",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "कस्टम प्रदाता",
     "providerAgents": "एजेंट"
   },

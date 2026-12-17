@@ -4,6 +4,7 @@ import {
   insertTextAtTarget,
   isEditableTarget,
   shortcutMatches,
+  replaceRangeAtTarget,
 } from "@/lib/dictation"
 
 function keyEvent(
@@ -84,7 +85,11 @@ describe("editable target helpers", () => {
     input.addEventListener("input", () => {
       fired++
     })
-    expect(insertTextAtTarget(input, "hello")).toBe(true)
+    expect(insertTextAtTarget(input, "hello")).toEqual({
+      kind: "value",
+      start: 0,
+      end: 5,
+    })
     expect(input.value).toBe("hello world")
     expect(input.selectionStart).toBe(5)
     expect(input.selectionEnd).toBe(5)
@@ -95,8 +100,47 @@ describe("editable target helpers", () => {
     const area = document.createElement("textarea")
     area.value = "hello"
     area.setSelectionRange(5, 5)
-    expect(insertTextAtTarget(area, " there")).toBe(true)
+    expect(insertTextAtTarget(area, " there")).toEqual({
+      kind: "value",
+      start: 5,
+      end: 11,
+    })
     expect(area.value).toBe("hello there")
     expect(area.selectionStart).toBe(11)
+  })
+
+  it("replaces a streamed range with the final text", () => {
+    const area = document.createElement("textarea")
+    area.value = "hello there"
+    area.focus()
+    expect(
+      replaceRangeAtTarget(area, { kind: "value", start: 6, end: 11 }, "friend")
+    ).toEqual({ kind: "value", start: 6, end: 12 })
+    expect(area.value).toBe("hello friend")
+    expect(area.selectionStart).toBe(12)
+    expect(area.selectionEnd).toBe(12)
+  })
+
+  it("rejects a stale range", () => {
+    const input = document.createElement("input")
+    input.value = "hi"
+    expect(
+      replaceRangeAtTarget(input, { kind: "value", start: 5, end: 9 }, "hey")
+    ).toBeNull()
+    expect(input.value).toBe("hi")
+  })
+
+  it("replaces streamed text in a contenteditable instead of appending", () => {
+    const div = document.createElement("div")
+    div.setAttribute("contenteditable", "true")
+    document.body.appendChild(div)
+    const first = insertTextAtTarget(div, "hello")
+    expect(first?.kind).toBe("text")
+    const second = replaceRangeAtTarget(div, first!, "hello there")
+    expect(second).not.toBeNull()
+    expect(div.textContent).toBe("hello there")
+    replaceRangeAtTarget(div, second!, "Hello there.")
+    expect(div.textContent).toBe("Hello there.")
+    div.remove()
   })
 })

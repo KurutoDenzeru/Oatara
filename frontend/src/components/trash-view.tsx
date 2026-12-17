@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { ExpandableSearch } from "@/components/expandable-search"
 import { Highlight } from "@/components/highlight"
+import { useSelectionToast } from "@/components/selection-toast"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,11 +34,44 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { useQuery } from "@/hooks/use-query"
+import { dismissPersistentToasts, persistentToast } from "@/lib/action-toast"
 import { api } from "@/lib/api"
 import { formatDate } from "@/lib/format"
 import type { TrashedItem } from "@/lib/types"
 
 const PAGE_SIZE = 12
+
+const keyOf = (item: TrashedItem) => `${item.kind}-${item.id}`
+
+async function restoreOne(item: TrashedItem) {
+  if (item.kind === "meeting") {
+    await api.restoreMeeting(item.id)
+  } else if (item.kind === "image") {
+    await api.restoreMeetingImage(item.id)
+  } else {
+    await api.restoreNote(item.id)
+  }
+}
+
+async function deleteOne(item: TrashedItem) {
+  if (item.kind === "meeting") {
+    await api.deleteMeetingForever(item.id)
+  } else if (item.kind === "image") {
+    await api.deleteMeetingImageForever(item.id)
+  } else {
+    await api.deleteNoteForever(item.id)
+  }
+}
+
+async function trashOne(item: TrashedItem) {
+  if (item.kind === "meeting") {
+    await api.deleteMeeting(item.id)
+  } else if (item.kind === "image") {
+    await api.deleteMeetingImage(item.id)
+  } else {
+    await api.trashNote(item.id)
+  }
+}
 
 /** Trashed meetings and notes, with restore and permanent delete. */
 export function TrashView() {
@@ -66,7 +100,6 @@ export function TrashView() {
   const [emptyOpen, setEmptyOpen] = useState(false)
   const [emptyBusy, setEmptyBusy] = useState(false)
   const lastCheckedRef = useRef<string | null>(null)
-  const keyOf = (item: TrashedItem) => `${item.kind}-${item.id}`
   const toggleChecked = (item: TrashedItem, shift: boolean) => {
     const key = keyOf(item)
     const anchor = lastCheckedRef.current
@@ -102,24 +135,6 @@ export function TrashView() {
       return next
     })
   }
-  const restoreOne = async (item: TrashedItem) => {
-    if (item.kind === "meeting") {
-      await api.restoreMeeting(item.id)
-    } else if (item.kind === "image") {
-      await api.restoreMeetingImage(item.id)
-    } else {
-      await api.restoreNote(item.id)
-    }
-  }
-  const deleteOne = async (item: TrashedItem) => {
-    if (item.kind === "meeting") {
-      await api.deleteMeetingForever(item.id)
-    } else if (item.kind === "image") {
-      await api.deleteMeetingImageForever(item.id)
-    } else {
-      await api.deleteNoteForever(item.id)
-    }
-  }
   const runBulk = async (action: "restore" | "delete") => {
     const selected = items.filter((item) => checked.has(keyOf(item)))
     if (selected.length === 0) {
@@ -136,10 +151,29 @@ export function TrashView() {
       }
       setChecked(new Set())
       setBulkOpen(false)
+      dismissPersistentToasts()
       trash.reload()
-      toast.success(
-        action === "restore" ? t("trash.restored") : t("trash.deletedForever")
-      )
+      allTrash.reload()
+      if (action === "restore") {
+        persistentToast({
+          message: t("trash.restored"),
+          action: {
+            label: t("common.undo"),
+            onClick: async () => {
+              for (const item of selected) {
+                await trashOne(item)
+              }
+              trash.reload()
+              allTrash.reload()
+            },
+          },
+        })
+      } else {
+        persistentToast({
+          message: t("trash.deletedForever"),
+          cancel: { label: t("common.dismiss"), onClick: () => {} },
+        })
+      }
     } catch (failure) {
       toast.error(String(failure))
     } finally {
@@ -153,9 +187,13 @@ export function TrashView() {
       await api.emptyTrash()
       setChecked(new Set())
       setEmptyOpen(false)
+      dismissPersistentToasts()
       trash.reload()
       allTrash.reload()
-      toast.success(t("trash.emptied"))
+      persistentToast({
+        message: t("trash.emptied"),
+        cancel: { label: t("common.dismiss"), onClick: () => {} },
+      })
     } catch (error) {
       toast.error(t("trash.emptiedFailed"), {
         description: String(error),
@@ -170,13 +208,30 @@ export function TrashView() {
     try {
       if (action === "restore") {
         await restoreOne(item)
+        dismissPersistentToasts()
+        trash.reload()
+        allTrash.reload()
+        persistentToast({
+          message: t("trash.restored"),
+          action: {
+            label: t("common.undo"),
+            onClick: async () => {
+              await trashOne(item)
+              trash.reload()
+              allTrash.reload()
+            },
+          },
+        })
       } else {
         await deleteOne(item)
+        dismissPersistentToasts()
+        trash.reload()
+        allTrash.reload()
+        persistentToast({
+          message: t("trash.deletedForever"),
+          cancel: { label: t("common.dismiss"), onClick: () => {} },
+        })
       }
-      trash.reload()
-      toast.success(
-        action === "restore" ? t("trash.restored") : t("trash.deletedForever")
-      )
     } catch (failure) {
       toast.error(String(failure))
     } finally {
@@ -184,55 +239,36 @@ export function TrashView() {
     }
   }
 
-  const bulkBar =
-    checked.size > 0 ? (
-      <div className="mt-5 flex items-center gap-2 rounded-full border border-border/70 bg-muted/40 px-3 py-2">
-        <span className="text-sm">
-          {t("meetings.selected", { count: checked.size })}
-        </span>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="rounded-full"
-          onClick={() => setChecked(new Set())}
-        >
-          {t("common.cancel")}
-        </Button>
-        <span className="flex-1" />
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="icon-sm"
-              variant="outline"
-              disabled={bulkBusy}
-              aria-label={t("trash.restore")}
-              onClick={() => void runBulk("restore")}
-            >
-              {bulkBusy ? (
-                <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
-              ) : (
-                <RotateCcw className="size-3.5" strokeWidth={1.75} />
-              )}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t("trash.restore")}</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="icon-sm"
-              variant="destructive"
-              disabled={bulkBusy}
-              aria-label={t("trash.deleteForever")}
-              onClick={() => setBulkOpen(true)}
-            >
-              <Trash2 className="size-3.5" strokeWidth={1.75} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>{t("trash.deleteForever")}</TooltipContent>
-        </Tooltip>
-      </div>
-    ) : null
+  useSelectionToast({
+    id: "selection-trash",
+    message:
+      checked.size > 0 ? t("meetings.selected", { count: checked.size }) : "",
+    cancelLabel: t("common.cancel"),
+    selectAll: {
+      label: t("common.selectAll"),
+      onClick: () => setChecked(new Set(items.map(keyOf))),
+      disabled: items.length === 0 || checked.size >= items.length,
+    },
+    actions:
+      checked.size > 0
+        ? [
+            {
+              label: t("trash.restore"),
+              icon: <RotateCcw className="size-3.5" strokeWidth={1.75} />,
+              onClick: () => void runBulk("restore"),
+              disabled: bulkBusy,
+            },
+            {
+              label: t("trash.deleteForever"),
+              variant: "destructive" as const,
+              icon: <Trash2 className="size-3.5" strokeWidth={1.75} />,
+              onClick: () => setBulkOpen(true),
+              disabled: bulkBusy,
+            },
+          ]
+        : [],
+    onCancel: () => setChecked(new Set()),
+  })
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -279,7 +315,6 @@ export function TrashView() {
           </div>
         ) : (
           <>
-            {bulkBar}
             <ul className="mt-6 space-y-1.5">
               {pageItems.map((item) => {
                 const busy = busyId === item.id

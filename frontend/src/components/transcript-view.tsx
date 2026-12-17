@@ -52,10 +52,7 @@ export function TranscriptView({
     }
     refs.current.get(activeIndex)?.scrollIntoView({
       block: "nearest",
-      behavior:
-        document.documentElement.dataset.motion === "reduce"
-          ? "auto"
-          : "smooth",
+      behavior: "auto",
     })
   }, [activeIndex])
 
@@ -68,7 +65,12 @@ export function TranscriptView({
   }
 
   return (
-    <ul className="border-t border-border/70">
+    <ul
+      className="border-t border-border/70"
+      aria-live={live ? "polite" : undefined}
+      aria-busy={live || undefined}
+      aria-relevant={live ? "additions text" : undefined}
+    >
       {segments.map((segment) => (
         <li
           key={segment.index}

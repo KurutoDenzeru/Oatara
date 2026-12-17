@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "Non riuscita",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "Tempo di parola per relatore",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "Nessun modello ASR corrisponde al filtro.",
     "asrMarketEmpty": "Nessun modello open weight corrisponde al filtro.",
     "asrMarketError": "Impossibile caricare il mercato ASR. Controlla la connessione.",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} download",
     "asrLikes": "{{count}} Mi piace",
     "asrView": "Vedi su Hugging Face",
@@ -696,9 +704,11 @@
     "retry": "Riprova",
     "close": "Chiudi",
     "delete": "Elimina",
+    "selectAll": "Select all",
     "confirm": "Conferma",
     "dismiss": "Ignora",
-    "back": "Indietro"
+    "back": "Indietro",
+    "undo": "Undo"
   },
   "browser": {
     "title": "Questa schermata richiede l’app desktop",
@@ -879,7 +889,11 @@
     "unpin": "Sblocca",
     "tag": "Etichetta",
     "noTag": "Nessuna etichetta",
-    "historyDescription": "Ogni nota, fissate prima."
+    "historyDescription": "Ogni nota, fissate prima.",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "Chiedi qualsiasi cosa",
@@ -898,6 +912,7 @@
     "askScopeAll": "Tutte le riunioni",
     "askPlaceholderFolder": "Chiedi informazioni su questa cartella",
     "askScopeFolder": "Questa cartella",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "Fornitore personalizzato",
     "providerAgents": "Agenti"
   },

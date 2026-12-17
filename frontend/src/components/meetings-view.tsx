@@ -20,7 +20,7 @@ import { useTranslation } from "react-i18next"
 import { MeetingAppMark } from "@/components/brand-icon"
 import { ExpandableSearch } from "@/components/expandable-search"
 import { Highlight } from "@/components/highlight"
-import { MetaDot } from "@/components/page-header"
+import { useSelectionToast } from "@/components/selection-toast"
 import { StatusBadge } from "@/components/status-badge"
 import {
   AlertDialog,
@@ -60,7 +60,6 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { Kbd } from "@/components/ui/kbd"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useHotkeys } from "@/hooks/use-hotkeys"
@@ -68,9 +67,10 @@ import { useQuery } from "@/hooks/use-query"
 import { toast } from "sonner"
 
 import { Dialogs } from "@wailsio/runtime"
+import { persistentToast } from "@/lib/action-toast"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { formatDate, formatLongDuration } from "@/lib/format"
+import { formatLongDuration } from "@/lib/format"
 import type { Language, MeetingListItem } from "@/lib/types"
 
 interface MeetingsViewProps {
@@ -122,6 +122,7 @@ export function MeetingsView(props: MeetingsViewProps) {
     checked,
     toggleChecked,
     toggleCheckedRange,
+    selectAll,
     clearChecked,
     deleting,
     setDeleting,
@@ -145,6 +146,30 @@ export function MeetingsView(props: MeetingsViewProps) {
   })
 
   const total = meetings.data?.length ?? 0
+
+  useSelectionToast({
+    id: "selection-meetings",
+    message:
+      checked.size > 0 ? t("meetings.selected", { count: checked.size }) : "",
+    cancelLabel: t("common.cancel"),
+    selectAll: {
+      label: t("common.selectAll"),
+      onClick: () => selectAll(allRows.map((row) => row.id)),
+      disabled: allRows.length === 0 || checked.size >= allRows.length,
+    },
+    actions:
+      checked.size > 0
+        ? [
+            {
+              label: t("meetings.delete"),
+              variant: "destructive" as const,
+              icon: <Trash2 className="size-3.5" strokeWidth={1.75} />,
+              onClick: () => setBulkOpen(true),
+            },
+          ]
+        : [],
+    onCancel: clearChecked,
+  })
 
   const importAudio = async () => {
     const selected = await Dialogs.OpenFile({
@@ -203,14 +228,6 @@ export function MeetingsView(props: MeetingsViewProps) {
         </div>
       </div>
 
-      {checked.size > 0 ? (
-        <BulkBar
-          count={checked.size}
-          onClear={clearChecked}
-          onDelete={() => setBulkOpen(true)}
-        />
-      ) : null}
-
       <div className="sticky top-0 z-20 -mx-6 bg-background/95 px-6 pt-1 pb-3 backdrop-blur">
         <MeetingsToolbar
           query={query}
@@ -261,7 +278,6 @@ export function MeetingsView(props: MeetingsViewProps) {
           setDeleting(meeting)
         }}
         onRecord={onRecord}
-        total={total}
       />
 
       {allRows.length > PAGE_SIZE ? (
@@ -328,7 +344,7 @@ function MeetingRow(props: {
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <div
+        <li
           style={{ animationDelay: `${Math.min(index, 8) * 30}ms` }}
           className={cn(
             "group animate-rise flex items-center gap-3 rounded-2xl px-3 py-3 transition-colors",
@@ -338,8 +354,7 @@ function MeetingRow(props: {
                 ? "bg-accent/40"
                 : "hover:bg-accent/40"
           )}
-          aria-selected={highlighted}
-          role="listitem"
+          data-highlighted={highlighted ? "" : undefined}
         >
           <span
             onClickCapture={(event) => {
@@ -364,14 +379,12 @@ function MeetingRow(props: {
             }}
             className="flex min-w-0 flex-1 items-center gap-3 text-left"
           >
+            <MeetingAppMark
+              app={meeting.app}
+              className="size-4 shrink-0 text-muted-foreground"
+            />
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-2">
-                {meeting.app ? (
-                  <MeetingAppMark
-                    app={meeting.app}
-                    className="size-3.5 text-muted-foreground"
-                  />
-                ) : null}
                 <span className="truncate text-sm font-medium">
                   <Highlight text={meeting.title} query={query} />
                 </span>
@@ -383,14 +396,12 @@ function MeetingRow(props: {
                 </span>
               </span>
             </span>
-            <span className="hidden w-32 shrink-0 items-center gap-1.5 text-xs text-muted-foreground sm:flex">
-              <span className="font-mono tabular-nums">
-                {formatLongDuration(meeting.durationMs)}
-              </span>
-              <MetaDot />
-              <span className="truncate">
-                {formatDate(meeting.startedAt, i18n.language).split(",")[0]}
-              </span>
+            <span className="hidden shrink-0 text-2xs text-muted-foreground tabular-nums sm:block">
+              {new Intl.DateTimeFormat(i18n.language, {
+                hour: "numeric",
+                minute: "2-digit",
+              }).format(new Date(meeting.startedAt))}{" "}
+              · {formatLongDuration(meeting.durationMs)}
             </span>
           </button>
 
@@ -432,7 +443,7 @@ function MeetingRow(props: {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
+        </li>
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem onSelect={() => onOpen(meeting.id)}>
@@ -452,32 +463,6 @@ function MeetingRow(props: {
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
-  )
-}
-
-function BulkBar(props: {
-  count: number
-  onClear: () => void
-  onDelete: () => void
-}) {
-  const { count, onClear, onDelete } = props
-  const { t } = useTranslation()
-  return (
-    <div className="flex items-center gap-2 rounded-xl border border-border/70 bg-muted/40 px-3 py-2">
-      <span className="text-sm">{t("meetings.selected", { count })}</span>
-      <Button variant="ghost" size="sm" onClick={onClear}>
-        {t("common.cancel")}
-      </Button>
-      <Button
-        variant="destructive"
-        size="sm"
-        className="ml-auto"
-        onClick={onDelete}
-      >
-        <Trash2 className="size-3.5" strokeWidth={1.75} />
-        {t("meetings.delete")}
-      </Button>
-    </div>
   )
 }
 
@@ -580,7 +565,6 @@ function MeetingsList(props: {
   copyMarkdown: (id: string) => void
   onDelete: (meeting: MeetingListItem) => void
   onRecord: () => void
-  total: number
 }) {
   const {
     loading,
@@ -597,7 +581,6 @@ function MeetingsList(props: {
     copyMarkdown,
     onDelete,
     onRecord,
-    total,
   } = props
   const { t } = useTranslation()
   if (loading) {
@@ -644,7 +627,7 @@ function MeetingsList(props: {
   }
   return (
     <>
-      <div className="space-y-1.5">
+      <ul className="space-y-1.5">
         {rows.map((meeting, index) => (
           <MeetingRow
             key={meeting.id}
@@ -662,23 +645,7 @@ function MeetingsList(props: {
             onDelete={onDelete}
           />
         ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-3 text-2xs text-muted-foreground">
-        <span className="flex items-center gap-1">
-          <Kbd>↑</Kbd>
-          <Kbd>↓</Kbd>
-          {t("meetings.moveHint")}
-        </span>
-        <span className="flex items-center gap-1">
-          <Kbd>↵</Kbd>
-          {t("meetings.openHint")}
-        </span>
-        {total > rows.length ? (
-          <span className="ml-auto font-mono tabular-nums">
-            {rows.length}/{total}
-          </span>
-        ) : null}
-      </div>
+      </ul>
     </>
   )
 }
@@ -834,6 +801,7 @@ function useMeetingsSelection(props: {
   onCheckedChange?: (ids: string[]) => void
 }) {
   const { reload } = props
+  const { t } = useTranslation()
   const [deleting, setDeleting] = useState<MeetingListItem | null>(null)
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   useEffect(() => {
@@ -888,35 +856,62 @@ function useMeetingsSelection(props: {
   }
 
   const clearChecked = () => setChecked(new Set())
+  const selectAll = (ids: string[]) => setChecked(new Set(ids))
 
   const confirmDelete = useCallback(async () => {
     if (!deleting) {
       return
     }
+    const target = deleting
     try {
-      await deleteMeetings([deleting.id])
+      await deleteMeetings([target.id])
       setDeleting(null)
       reload()
+      persistentToast({
+        message: t("meetings.deletedOne"),
+        action: {
+          label: t("common.undo"),
+          onClick: async () => {
+            await api.restoreMeeting(target.id)
+            reload()
+          },
+        },
+      })
     } catch (error) {
       setDeleteError(String(error))
     }
-  }, [deleting, reload])
+  }, [deleting, reload, t])
 
   const confirmBulkDelete = useCallback(async () => {
+    const ids = [...checked]
     try {
-      await deleteMeetings([...checked])
+      await deleteMeetings(ids)
       setBulkOpen(false)
       setChecked(new Set())
       reload()
+      persistentToast({
+        message:
+          ids.length === 1
+            ? t("meetings.deletedOne")
+            : t("meetings.deletedMany", { count: ids.length }),
+        action: {
+          label: t("common.undo"),
+          onClick: async () => {
+            await Promise.all(ids.map((id) => api.restoreMeeting(id)))
+            reload()
+          },
+        },
+      })
     } catch (error) {
       setDeleteError(String(error))
     }
-  }, [checked, reload])
+  }, [checked, reload, t])
 
   return {
     checked,
     toggleChecked,
     toggleCheckedRange,
+    selectAll,
     clearChecked,
     deleting,
     setDeleting,

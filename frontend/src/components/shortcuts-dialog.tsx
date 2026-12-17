@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
+import { primaryModifier } from "@/lib/shortcut"
 
 interface ShortcutsDialogProps {
   open: boolean
@@ -16,6 +17,7 @@ interface ShortcutsDialogProps {
 
 export function ShortcutsDialog({ open, onOpenChange }: ShortcutsDialogProps) {
   const { t } = useTranslation()
+  const mod = primaryModifier()
 
   const groups: {
     heading: string
@@ -24,20 +26,20 @@ export function ShortcutsDialog({ open, onOpenChange }: ShortcutsDialogProps) {
     {
       heading: t("shortcuts.general"),
       rows: [
-        { keys: ["⌘", "K"], label: t("shortcuts.palette") },
-        { keys: ["⌘", "1"], label: t("shortcuts.record") },
-        { keys: ["⌘", "2"], label: t("shortcuts.meetings") },
-        { keys: ["⌘", "3"], label: t("shortcuts.settings") },
-        { keys: ["⌘", "5"], label: t("shortcuts.chat") },
-        { keys: ["⌘", "\\"], label: t("shortcuts.sidebar") },
-        { keys: ["⌘", "/"], label: t("shortcuts.help") },
+        { keys: [mod, "K"], label: t("shortcuts.palette") },
+        { keys: [mod, "1"], label: t("shortcuts.record") },
+        { keys: [mod, "2"], label: t("shortcuts.meetings") },
+        { keys: [mod, "3"], label: t("shortcuts.settings") },
+        { keys: [mod, "5"], label: t("shortcuts.chat") },
+        { keys: [mod, "\\"], label: t("shortcuts.sidebar") },
+        { keys: [mod, "/"], label: t("shortcuts.help") },
       ],
     },
     {
       heading: t("shortcuts.recording"),
       rows: [
-        { keys: ["⌘", "N"], label: t("shortcuts.newRecording") },
-        { keys: ["⌘", "."], label: t("shortcuts.stopRecording") },
+        { keys: [mod, "N"], label: t("shortcuts.newRecording") },
+        { keys: [mod, "."], label: t("shortcuts.stopRecording") },
       ],
     },
     {
@@ -46,7 +48,7 @@ export function ShortcutsDialog({ open, onOpenChange }: ShortcutsDialogProps) {
         { keys: ["J"], label: t("shortcuts.next") },
         { keys: ["K"], label: t("shortcuts.previous") },
         { keys: ["↵"], label: t("shortcuts.open") },
-        { keys: ["⌘", "F"], label: t("shortcuts.search") },
+        { keys: [mod, "F"], label: t("shortcuts.search") },
       ],
     },
   ]

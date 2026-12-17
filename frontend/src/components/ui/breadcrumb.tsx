@@ -1,12 +1,14 @@
 import * as React from "react"
+import { useTranslation } from "react-i18next"
 import { cn } from "cn"
 import { Slot } from "radix-ui"
 import { ChevronRightIcon, MoreHorizontalIcon } from "lucide-react"
 
 function Breadcrumb({ className, ...props }: React.ComponentProps<"nav">) {
+  const { t } = useTranslation()
   return (
     <nav
-      aria-label="breadcrumb"
+      aria-label={t("common.breadcrumb", { defaultValue: "Breadcrumb" })}
       data-slot="breadcrumb"
       className={cn(className)}
       {...props}

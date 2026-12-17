@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "Niepowodzenie",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "Czas mówienia na mówcę",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "Żadne modele ASR nie pasują do filtra.",
     "asrMarketEmpty": "Żadne modele o otwartych wagach nie pasują do filtra.",
     "asrMarketError": "Nie można wczytać rynku ASR. Sprawdź połączenie.",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} pobrań",
     "asrLikes": "{{count}} polubień",
     "asrView": "Zobacz na Hugging Face",
@@ -696,9 +704,11 @@
     "retry": "Ponów",
     "close": "Zamknij",
     "delete": "Usuń",
+    "selectAll": "Select all",
     "confirm": "Potwierdź",
     "dismiss": "Odrzuć",
-    "back": "Wstecz"
+    "back": "Wstecz",
+    "undo": "Undo"
   },
   "browser": {
     "title": "Ten ekran wymaga aplikacji desktopowej",
@@ -879,7 +889,11 @@
     "unpin": "Odepnij",
     "tag": "Tag",
     "noTag": "Brak tagu",
-    "historyDescription": "Każda notatka, przypięte najpierw."
+    "historyDescription": "Każda notatka, przypięte najpierw.",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "Zapytaj o wszystko",
@@ -898,6 +912,7 @@
     "askScopeAll": "Wszystkie spotkania",
     "askPlaceholderFolder": "Zapytaj o ten folder",
     "askScopeFolder": "Ten folder",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "Własny dostawca",
     "providerAgents": "Agenci"
   },

@@ -42,6 +42,17 @@ const AI_ACTIONS: { label: string; action: string }[] = [
   { label: "Email", action: "email" },
 ]
 
+function ensureImageAlt(node: HTMLElement, fallback: string) {
+  node.querySelectorAll("img").forEach((image) => {
+    if (image.getAttribute("alt")?.trim()) {
+      return
+    }
+    const src = image.getAttribute("src") ?? ""
+    const name = decodeURIComponent(src.split("/").pop() ?? "")
+    image.setAttribute("alt", name || fallback)
+  })
+}
+
 /**
  * Rich text editor over Markdown storage.
  *
@@ -58,6 +69,7 @@ export function RichNoteEditor({
   slashTemplates,
   onSlashTemplate,
   showToolbar = true,
+  enableAiActions = true,
 }: {
   value: string
   onChange: (markdown: string) => void
@@ -67,6 +79,8 @@ export function RichNoteEditor({
   slashTemplates?: { id: string; name: string }[]
   onSlashTemplate?: (templateId: string) => void
   showToolbar?: boolean
+  /** Capture selected text for the AI action menu. */
+  enableAiActions?: boolean
 }) {
   const { t } = useTranslation()
   const editor = useRef<HTMLDivElement | null>(null)
@@ -164,15 +178,17 @@ export function RichNoteEditor({
       return
     }
     node.innerHTML = markdownToHtml(value)
+    ensureImageAlt(node, t("notes.imagePreview"))
     lastEmitted.current = value
-  }, [value])
+  }, [value, t])
 
   useEffect(() => {
     const node = editor.current
     if (node && node.innerHTML === "") {
       node.innerHTML = markdownToHtml(value)
+      ensureImageAlt(node, t("notes.imagePreview"))
     }
-  }, [value])
+  }, [value, t])
 
   const emit = useCallback(() => {
     const node = editor.current
@@ -353,7 +369,10 @@ export function RichNoteEditor({
           new Uint8Array(await file.arrayBuffer()),
           ext
         )
-        run("insertHTML", `<img src="${url}" alt="">`)
+        run(
+          "insertHTML",
+          `<img src="${url}" alt="${escapeHtml(file.name.replace(/\.[^.]+$/, ""))}">`
+        )
       } catch {
         // A failed image keeps the text-only note intact.
       }
@@ -384,6 +403,10 @@ export function RichNoteEditor({
   }, [detectSlash, emit])
 
   const captureSelection = useCallback(() => {
+    if (!enableAiActions) {
+      setAiMenu(null)
+      return
+    }
     const node = editor.current
     const selection = window.getSelection()
     if (
@@ -416,7 +439,7 @@ export function RichNoteEditor({
     setAiPreview(null)
     setAiPrompt(null)
     setAiInput("")
-  }, [])
+  }, [enableAiActions])
 
   const requestAiAction = useCallback(
     async (action: string, option = "", label = "") => {
@@ -620,9 +643,14 @@ export function RichNoteEditor({
             >
               <ImagePlus className="size-3.5" />
             </Tool>
-            <Tool label="AI actions" onRun={captureSelection}>
-              <Sparkles className="size-3.5" />
-            </Tool>
+            {enableAiActions ? (
+              <Tool
+                label={t("notes.aiActions", { defaultValue: "AI actions" })}
+                onRun={captureSelection}
+              >
+                <Sparkles className="size-3.5" />
+              </Tool>
+            ) : null}
             <span aria-hidden className="mx-1 h-4 w-px bg-border" />
             <VoiceButton />
             <input
@@ -654,6 +682,17 @@ export function RichNoteEditor({
             })
           }
         }}
+        onFocus={(event) => {
+          const anchor = (event.target as HTMLElement).closest("a[href]")
+          if (anchor) {
+            const rect = anchor.getBoundingClientRect()
+            setLinkHover({
+              href: anchor.getAttribute("href") ?? "",
+              x: rect.left + rect.width / 2,
+              y: rect.bottom,
+            })
+          }
+        }}
         onMouseMove={(event) => {
           if (!linkHover || linkPinned) {
             return
@@ -670,6 +709,7 @@ export function RichNoteEditor({
         }}
         ref={editor}
         role="textbox"
+        tabIndex={0}
         aria-multiline="true"
         aria-label={placeholder ?? t("notes.bodyPlaceholder")}
         contentEditable
@@ -801,18 +841,27 @@ export function RichNoteEditor({
       {aiMenu ? (
         <div
           role="menu"
-          aria-label="AI text actions"
+          aria-label={t("notes.aiActions", { defaultValue: "AI actions" })}
           className="fixed z-50 w-80 rounded-xl border border-border bg-popover p-2 shadow-xl"
           style={{ left: aiMenu.x, top: aiMenu.y }}
+          tabIndex={-1}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setAiMenu(null)
+              setAiPreview(null)
+              setAiPrompt(null)
+              setAiInput("")
+            }
+          }}
         >
           <div className="flex items-center justify-between px-1 pb-1.5">
             <span className="flex items-center gap-1.5 text-2xs font-medium text-muted-foreground">
               <Sparkles className="size-3" strokeWidth={1.75} />
-              AI actions
+              {t("notes.aiActions", { defaultValue: "AI actions" })}
             </span>
             <button
               type="button"
-              aria-label="Close AI actions"
+              aria-label={t("common.close")}
               onClick={() => {
                 setAiMenu(null)
                 setAiPreview(null)
@@ -1030,7 +1079,7 @@ export function RichNoteEditor({
             {linkMeta?.image ? (
               <img
                 src={linkMeta.image}
-                alt=""
+                alt={linkMeta.title || linkHost(linkHover.href)}
                 className="mb-2 h-28 w-full rounded-lg object-cover"
               />
             ) : null}
@@ -1075,7 +1124,7 @@ export function RichNoteEditor({
           {previewSrc ? (
             <img
               src={previewSrc}
-              alt=""
+              alt={t("notes.imagePreview")}
               className="max-h-[85vh] w-full rounded-lg object-contain"
             />
           ) : null}

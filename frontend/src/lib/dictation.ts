@@ -6,25 +6,46 @@ export function isEditableTarget(node: Element | null): node is HTMLElement {
   if (node instanceof HTMLTextAreaElement || node instanceof HTMLInputElement) {
     return !node.disabled && !node.readOnly
   }
-  return node.isContentEditable === true
+  if (node.isContentEditable === true) {
+    return true
+  }
+  const editable = node.getAttribute("contenteditable")
+  return editable !== null && editable.toLowerCase() !== "false"
 }
+
+/** Where live dictation text landed so later partials can replace it in place. */
+export type DictationInsertion =
+  | { kind: "value"; start: number; end: number }
+  | { kind: "text"; node: Text }
 
 /**
  * Insert text into a focused input, textarea, or contenteditable surface.
- * Returns false when the target is not editable.
+ * Returns the insertion token used to replace it with later partials, or null
+ * when the target is not editable.
  */
-export function insertTextAtTarget(target: HTMLElement, text: string): boolean {
+export function insertTextAtTarget(
+  target: HTMLElement,
+  text: string
+): DictationInsertion | null {
   if (!isEditableTarget(target)) {
-    return false
+    return null
   }
   if (
     target instanceof HTMLTextAreaElement ||
     target instanceof HTMLInputElement
   ) {
-    target.focus()
-    const start =
-      typeof target.selectionStart === "number"
+    const valueBefore = target.value
+    const caretBefore =
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement
         ? target.selectionStart
+        : null
+    if (document.activeElement !== target) {
+      target.focus()
+    }
+    const start =
+      typeof caretBefore === "number" && target.value === valueBefore
+        ? caretBefore
         : target.value.length
     const end =
       typeof target.selectionEnd === "number" ? target.selectionEnd : start
@@ -45,7 +66,7 @@ export function insertTextAtTarget(target: HTMLElement, text: string): boolean {
     } catch {
       // Input types without selection support still keep the inserted value.
     }
-    return true
+    return { kind: "value", start, end: start + text.length }
   }
 
   target.focus()
@@ -61,23 +82,15 @@ export function insertTextAtTarget(target: HTMLElement, text: string): boolean {
     range = document.createRange()
     range.selectNodeContents(target)
     range.collapse(false)
-    selection?.removeAllRanges()
-    selection?.addRange(range)
-  }
-  try {
-    if (document.execCommand("insertText", false, text)) {
-      return true
-    }
-  } catch {
-    // Fall through to the Range insertion below.
   }
   range.deleteContents()
   const node = document.createTextNode(text)
   range.insertNode(node)
-  range.setStartAfter(node)
-  range.collapse(true)
+  const caret = document.createRange()
+  caret.setStartAfter(node)
+  caret.collapse(true)
   selection?.removeAllRanges()
-  selection?.addRange(range)
+  selection?.addRange(caret)
   target.dispatchEvent(
     new InputEvent("input", {
       bubbles: true,
@@ -85,7 +98,72 @@ export function insertTextAtTarget(target: HTMLElement, text: string): boolean {
       data: text,
     })
   )
-  return true
+  return { kind: "text", node }
+}
+
+/**
+ * Replace a previously written dictation range with the newest partial (or
+ * final) text. Used to stream live partials into the field and settle them
+ * with the final transcript on stop. Returns the updated insertion, or null
+ * when the range is stale.
+ */
+export function replaceRangeAtTarget(
+  target: HTMLElement,
+  insertion: DictationInsertion,
+  text: string
+): DictationInsertion | null {
+  if (!isEditableTarget(target)) {
+    return null
+  }
+  if (
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLInputElement
+  ) {
+    if (insertion.kind !== "value") {
+      return null
+    }
+    const value = target.value
+    const { start, end } = insertion
+    if (start < 0 || end < start || end > value.length) {
+      return null
+    }
+    const next = value.slice(0, start) + text + value.slice(end)
+    const proto =
+      target instanceof HTMLTextAreaElement
+        ? HTMLTextAreaElement.prototype
+        : HTMLInputElement.prototype
+    const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set
+    if (setter) {
+      setter.call(target, next)
+    } else {
+      target.value = next
+    }
+    target.dispatchEvent(new Event("input", { bubbles: true }))
+    try {
+      target.setSelectionRange(start + text.length, start + text.length)
+    } catch {
+      // Input types without selection support still keep the inserted value.
+    }
+    return { kind: "value", start, end: start + text.length }
+  }
+  if (insertion.kind !== "text" || !target.contains(insertion.node)) {
+    return null
+  }
+  insertion.node.data = text
+  const selection = window.getSelection()
+  const caret = document.createRange()
+  caret.setStartAfter(insertion.node)
+  caret.collapse(true)
+  selection?.removeAllRanges()
+  selection?.addRange(caret)
+  target.dispatchEvent(
+    new InputEvent("input", {
+      bubbles: true,
+      inputType: "insertText",
+      data: text,
+    })
+  )
+  return insertion
 }
 
 /** Match one shortcut string such as CmdOrCtrl+Shift+Space against a key event. */

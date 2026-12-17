@@ -15,6 +15,7 @@ import {
   WaveformCursor,
 } from "@/components/ui/waveform"
 import { useAudioPlayer } from "@/hooks/use-audio-player"
+import { useFrameSource } from "@/hooks/use-frame-source"
 import { useWaveformData } from "@/hooks/use-waveform-data"
 import { api } from "@/lib/api"
 import { formatTimestamp } from "@/lib/format"
@@ -90,8 +91,17 @@ export function AudioPlayer({
   })
 
   useEffect(() => {
-    onTimeMs?.(Math.round(player.currentTime * 1000))
-  }, [player.currentTime, onTimeMs])
+    if (!player.playing) {
+      onTimeMs?.(Math.round(player.currentTime * 1000))
+    }
+  }, [player.currentTime, player.playing, onTimeMs])
+  // The media element fires timeupdate about four times a second. Follow the
+  // frame clock while playing so the transcript stays with the audible head.
+  useFrameSource(
+    player.time,
+    (seconds) => onTimeMs?.(Math.round(seconds * 1000)),
+    { enabled: player.playing }
+  )
 
   useEffect(() => {
     onPlayingChange?.(player.playing)

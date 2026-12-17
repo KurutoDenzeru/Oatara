@@ -109,6 +109,21 @@ function DesktopApp() {
     () => window.localStorage.getItem(SIDEBAR_KEY) === "collapsed"
   )
   const [narrow, setNarrow] = useState(() => window.innerWidth < 900)
+  const [prefersContrast, setPrefersContrast] = useState(
+    () =>
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-contrast: more)").matches
+  )
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") {
+      return
+    }
+    const media = window.matchMedia("(prefers-contrast: more)")
+    const update = () => setPrefersContrast(media.matches)
+    update()
+    media.addEventListener("change", update)
+    return () => media.removeEventListener("change", update)
+  }, [])
   useEffect(() => {
     const onResize = () => setNarrow(window.innerWidth < 900)
     window.addEventListener("resize", onResize)
@@ -169,9 +184,16 @@ function DesktopApp() {
     root.dataset.accent = accent
     root.dataset.fontSize = fontSize
     root.dataset.dyslexic = dyslexicFont ? "on" : "off"
-    root.dataset.contrast = highContrast ? "high" : "normal"
+    root.dataset.contrast = highContrast || prefersContrast ? "high" : "normal"
     root.dataset.motion = reduceMotion ? "reduce" : "full"
-  }, [accent, fontSize, dyslexicFont, highContrast, reduceMotion])
+  }, [
+    accent,
+    fontSize,
+    dyslexicFont,
+    highContrast,
+    reduceMotion,
+    prefersContrast,
+  ])
 
   useEffect(() => {
     if (!isDesktopShell()) {

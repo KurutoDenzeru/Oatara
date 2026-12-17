@@ -638,7 +638,7 @@ func main() {
 		defer shortcutMu.Unlock()
 		settings := appState.GetSettings()
 		next := ""
-		if settings.DictationEnabled && settings.DictationSystem {
+		if settings.DictationMode == "system" {
 			next = strings.TrimSpace(settings.DictationShortcut)
 		}
 		if next == registeredShortcut {

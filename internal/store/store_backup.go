@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"com.oatara.app/internal/agentnoise"
 )
 
 func newUUIDv4() string {
@@ -631,6 +633,7 @@ func (s *Store) ReplaceItems(id string, items []NewItem) error {
 
 // SetSummary stores the first note and marks the meeting ready.
 func (s *Store) SetSummary(id, summary string) error {
+	summary = agentnoise.Summary(summary)
 	_, err := s.db.Exec("UPDATE meetings SET summary = ?, status = ?, error = NULL WHERE id = ?", summary, StatusReady, id)
 	return err
 }

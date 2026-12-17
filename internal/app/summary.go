@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"com.oatara.app/internal/agentnoise"
 )
 
 // MaxTranscriptChars is roughly 90 minutes of speech. Longer meetings split
@@ -45,66 +47,20 @@ type DeltaSink func(text string)
 // TraceSink receives raw ACP trace events.
 type TraceSink func(event json.RawMessage)
 
-// stripAgentNoise removes ACP, plugin, and routing error text that agents
-// sometimes return as if it were meeting content. Matching stays narrow:
-// only known machine phrases, never transcript words.
+// stripAgentNoise removes ACP, plugin, MCP, and routing error text that agents
+// sometimes return as if it were meeting content.
 func stripAgentNoise(text string) string {
-	if text == "" {
-		return text
-	}
-	markers := []string{
-		"headroom is on",
-		"does not route through",
-		"route unknown",
-		"settings name no default provider",
-		"tersio install",
-		"--headroom-default",
-		"acp agent failed",
-		"agent client protocol",
-		"plugin error",
-		"route it with:",
-	}
-	clean := text
-	for {
-		found := false
-		for _, marker := range markers {
-			idx := strings.Index(strings.ToLower(clean), marker)
-			if idx < 0 {
-				continue
-			}
-			found = true
-			rest := clean[idx:]
-			sentEnd := strings.Index(rest, ". ")
-			if sentEnd >= 0 {
-				clean = clean[:idx] + rest[sentEnd+2:]
-			} else {
-				clean = clean[:idx]
-			}
-			break
-		}
-		if !found {
-			break
-		}
-	}
-	return strings.Join(strings.Fields(clean), " ")
+	return agentnoise.Strip(text)
 }
 
 // cleanSummaryText applies the noise strip to one summary field.
 func cleanSummaryText(text string) string {
-	return stripAgentNoise(strings.TrimSpace(text))
+	return agentnoise.Summary(text)
 }
 
 // cleanEnhancedText strips noise lines from an enhanced note.
 func cleanEnhancedText(text string) string {
-	lines := strings.Split(text, "\n")
-	kept := lines[:0]
-	for _, line := range lines {
-		cleaned := stripAgentNoise(line)
-		if strings.TrimSpace(cleaned) != "" {
-			kept = append(kept, cleaned)
-		}
-	}
-	return strings.TrimSpace(strings.Join(kept, "\n"))
+	return agentnoise.Enhanced(text)
 }
 func runeCount(s string) int {
 	return utf8.RuneCountInString(s)
@@ -661,7 +617,7 @@ func revealPieces(answer string) []string {
 }
 
 func paintOnce(s Settings, answer string, onDelta DeltaSink, fragments int) {
-	if s.AIProvider == "acp" {
+	if s.aiRoute().shape == "acp" {
 		return
 	}
 	if fragments > 0 || onDelta == nil {

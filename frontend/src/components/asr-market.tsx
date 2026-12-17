@@ -334,6 +334,8 @@ export function AsrModelsList({
   const [spinning, setSpinning] = useState(false)
   const [selectedKey, setSelectedKey] = useState<string | null>(null)
   const [visibleCount, setVisibleCount] = useState(10)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const loadingMoreRef = useRef(false)
 
   // The market card is always visible. Keep downloaded state fresh on
   // focus, so uninstalls from other screens show here at once.
@@ -437,16 +439,32 @@ export function AsrModelsList({
     if (!sentinel) {
       return
     }
+    let timer: number | undefined
     const observer = new IntersectionObserver(
       (found) => {
-        if (found[0]?.isIntersecting) {
-          setVisibleCount((count) => Math.min(entries.length, count + 10))
+        if (!found[0]?.isIntersecting || loadingMoreRef.current) {
+          return
         }
+        loadingMoreRef.current = true
+        setLoadingMore(true)
+        observer.disconnect()
+        timer = window.setTimeout(() => {
+          loadingMoreRef.current = false
+          setLoadingMore(false)
+          setVisibleCount((count) => Math.min(entries.length, count + 10))
+        }, 450)
       },
       { root, threshold: 0.1 }
     )
     observer.observe(sentinel)
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      if (timer !== undefined) {
+        window.clearTimeout(timer)
+        loadingMoreRef.current = false
+        setLoadingMore(false)
+      }
+    }
   }, [entries.length, visibleCount])
 
   const sortLabel =
@@ -1025,12 +1043,24 @@ export function AsrModelsList({
               </div>
             </div>
             <div
-              className="max-h-96 min-h-0 overflow-y-auto py-2"
+              className="max-h-96 min-h-0 overflow-y-auto overscroll-contain py-2"
               ref={listRef}
             >
               {entries.slice(0, visibleCount).map((entry) => compactRow(entry))}
               {visibleCount < entries.length ? (
                 <div data-list-end aria-hidden className="h-1" />
+              ) : null}
+              {loadingMore ? (
+                <div
+                  className="flex items-center gap-2 px-3 py-2.5 text-xs text-muted-foreground"
+                  role="status"
+                >
+                  <Loader2
+                    className="size-3.5 animate-spin"
+                    strokeWidth={1.75}
+                  />
+                  {t("settings.asrLoadingMore")}
+                </div>
               ) : null}
               {entries.length === 0 && !market.loading ? (
                 <p className="px-3 py-6 text-xs text-muted-foreground">

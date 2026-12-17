@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "ناموفق",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "زمان گفتار به‌ازای هر گوینده",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "هیچ مدل ASR با فیلتر مطابقت ندارد.",
     "asrMarketEmpty": "هیچ مدل وزن‌بازی با فیلتر مطابقت ندارد.",
     "asrMarketError": "بارگیری بازار ASR ممکن نشد. اتصال خود را بررسی کنید.",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} دانلود",
     "asrLikes": "{{count}} پسند",
     "asrView": "مشاهده در Hugging Face",
@@ -696,9 +704,11 @@
     "retry": "تلاش دوباره",
     "close": "بستن",
     "delete": "حذف",
+    "selectAll": "Select all",
     "confirm": "تأیید",
     "dismiss": "ردکردن",
-    "back": "بازگشت"
+    "back": "بازگشت",
+    "undo": "Undo"
   },
   "browser": {
     "title": "این صفحه به برنامه دسکتاپ نیاز دارد",
@@ -879,7 +889,11 @@
     "unpin": "برداشتن سنجاق",
     "tag": "برچسب",
     "noTag": "بدون برچسب",
-    "historyDescription": "هر یادداشت، سنجاق‌شده‌ها اول."
+    "historyDescription": "هر یادداشت، سنجاق‌شده‌ها اول.",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "هرچه بپرسید",
@@ -898,6 +912,7 @@
     "askScopeAll": "همه جلسه‌ها",
     "askPlaceholderFolder": "درباره این پوشه بپرسید",
     "askScopeFolder": "این پوشه",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "ارائه‌دهنده سفارشی",
     "providerAgents": "عامل‌ها"
   },

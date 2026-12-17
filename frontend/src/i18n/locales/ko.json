@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "실패",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "발화자별 말한 시간",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "필터와 일치하는 ASR 모델이 없습니다.",
     "asrMarketEmpty": "필터와 일치하는 오픈 웨이트 모델이 없습니다.",
     "asrMarketError": "ASR 마켓을 불러올 수 없습니다. 연결을 확인하세요.",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "다운로드 {{count}}개",
     "asrLikes": "좋아요 {{count}}개",
     "asrView": "Hugging Face에서 보기",
@@ -696,9 +704,11 @@
     "retry": "다시 시도",
     "close": "닫기",
     "delete": "삭제",
+    "selectAll": "Select all",
     "confirm": "확인",
     "dismiss": "닫기",
-    "back": "뒤로"
+    "back": "뒤로",
+    "undo": "Undo"
   },
   "browser": {
     "title": "이 화면은 데스크톱 앱이 필요합니다",
@@ -879,7 +889,11 @@
     "unpin": "고정 해제",
     "tag": "태그",
     "noTag": "태그 없음",
-    "historyDescription": "모든 노트, 고정한 것부터 표시합니다."
+    "historyDescription": "모든 노트, 고정한 것부터 표시합니다.",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "무엇이든 질문하세요",
@@ -898,6 +912,7 @@
     "askScopeAll": "모든 회의",
     "askPlaceholderFolder": "이 폴더에 대해 질문하세요",
     "askScopeFolder": "이 폴더",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "맞춤 제공자",
     "providerAgents": "에이전트"
   },

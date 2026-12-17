@@ -540,16 +540,16 @@ func TestFlowsGuardRails(t *testing.T) {
 	}
 	// Settings mask round trip through the state service.
 	next := state.currentSettings()
-	next.AIAPIKey = "sk-secret"
+	next.CustomProviders[0].APIKey = "sk-secret"
 	saved, err := state.SaveSettings(next)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.AIAPIKey != secretPreserve {
-		t.Fatalf("saved key exposed: %q", saved.AIAPIKey)
+	if saved.CustomProviders[0].APIKey != secretPreserve {
+		t.Fatalf("saved key exposed: %q", saved.CustomProviders[0].APIKey)
 	}
-	if got := state.GetSettings(); got.AIAPIKey != secretPreserve {
-		t.Fatalf("get key exposed: %q", got.AIAPIKey)
+	if got := state.GetSettings(); got.CustomProviders[0].APIKey != secretPreserve {
+		t.Fatalf("get key exposed: %q", got.CustomProviders[0].APIKey)
 	}
 	// File-backed whisper resolves for a whisper-language meeting.
 	whisperDir := filepath.Join(dir, "models", FamilyWhisper.ID())

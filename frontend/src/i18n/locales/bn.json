@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "ব্যর্থ",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "প্রতি বক্তার কথা বলার সময়",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "ফিল্টারের সাথে কোনো ASR মডেল মেলে না।",
     "asrMarketEmpty": "ফিল্টারের সাথে কোনো ওপেন-ওয়েট মডেল মেলে না।",
     "asrMarketError": "ASR মার্কেট লোড করা যায়নি। আপনার সংযোগ যাচাই করুন।",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}}টি ডাউনলোড",
     "asrLikes": "{{count}}টি পছন্দ",
     "asrView": "Hugging Face-এ দেখুন",
@@ -696,9 +704,11 @@
     "retry": "আবার চেষ্টা করুন",
     "close": "বন্ধ করুন",
     "delete": "মুছে ফেলুন",
+    "selectAll": "Select all",
     "confirm": "নিশ্চিত করুন",
     "dismiss": "খারিজ করুন",
-    "back": "পিছনে"
+    "back": "পিছনে",
+    "undo": "Undo"
   },
   "browser": {
     "title": "এই স্ক্রিনের জন্য ডেস্কটপ অ্যাপ দরকার",
@@ -879,7 +889,11 @@
     "unpin": "আনপিন করুন",
     "tag": "ট্যাগ",
     "noTag": "কোনো ট্যাগ নেই",
-    "historyDescription": "প্রতিটি নোট, পিন করা আগে।"
+    "historyDescription": "প্রতিটি নোট, পিন করা আগে।",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "যা খুশি জিজ্ঞাসা করুন",
@@ -898,6 +912,7 @@
     "askScopeAll": "সব মিটিং",
     "askPlaceholderFolder": "এই ফোল্ডার সম্পর্কে জিজ্ঞাসা করুন",
     "askScopeFolder": "এই ফোল্ডার",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "কাস্টম প্রোভাইডার",
     "providerAgents": "এজেন্ট"
   },

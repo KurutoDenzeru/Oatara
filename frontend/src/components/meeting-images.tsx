@@ -7,12 +7,14 @@ import {
   Download,
   Images,
   Share2,
+  Trash2,
   X,
 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { useSelectionToast } from "@/components/selection-toast"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,7 +37,9 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { useQuery } from "@/hooks/use-query"
+import { persistentToast } from "@/lib/action-toast"
 import { api } from "@/lib/api"
+import { formatDate } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Checkbox } from "@/components/ui/checkbox"
 import type { MeetingImage } from "@/lib/types"
@@ -46,7 +50,9 @@ interface MeetingImagesProps {
 }
 
 export function MeetingImages({ meetingId, recording }: MeetingImagesProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const imageAlt = (image: MeetingImage) =>
+    `${t("meeting.images")}: ${formatDate(image.capturedAt, i18n.language)}`
   const settings = useQuery(() => api.getSettings(), [])
   const images = useQuery(() => api.listMeetingImages(meetingId), [meetingId])
   const [expanded, setExpanded] = useState(true)
@@ -66,6 +72,34 @@ export function MeetingImages({ meetingId, recording }: MeetingImagesProps) {
 
   const captureEnabled = settings.data?.captureSharedScreens === true
   const list = images.data ?? []
+
+  useSelectionToast({
+    id: "selection-images",
+    message:
+      selected.size > 0
+        ? t("meeting.imagesSelected", { count: selected.size })
+        : "",
+    cancelLabel: t("common.cancel"),
+    selectAll: {
+      label: t("common.selectAll"),
+      onClick: () => setSelected(new Set(list.map((image) => image.id))),
+      disabled: list.length === 0 || selected.size >= list.length,
+    },
+    actions:
+      selected.size > 0
+        ? [
+            {
+              label: t("meeting.imagesRemove"),
+              variant: "destructive" as const,
+              icon: <Trash2 className="size-3.5" strokeWidth={1.75} />,
+              onClick: () =>
+                setPendingDelete(list.filter((i) => selected.has(i.id))),
+            },
+          ]
+        : [],
+    onCancel: () => setSelected(new Set()),
+  })
+
   const openIndex = open ? list.findIndex((image) => image.id === open.id) : -1
   const stepImage = (direction: 1 | -1) => {
     if (openIndex < 0 || list.length < 2) {
@@ -100,14 +134,37 @@ export function MeetingImages({ meetingId, recording }: MeetingImagesProps) {
     return null
   }
 
-  const remove = async (image: MeetingImage) => {
+  const removeImages = async (targets: MeetingImage[]) => {
+    if (targets.length === 0) {
+      return
+    }
     try {
-      await api.deleteMeetingImage(image.id)
+      await Promise.all(
+        targets.map((image) => api.deleteMeetingImage(image.id))
+      )
       images.reload()
+      const ids = new Set(targets.map((image) => image.id))
       setSelected((prev) => {
         const next = new Set(prev)
-        next.delete(image.id)
+        for (const id of ids) {
+          next.delete(id)
+        }
         return next
+      })
+      persistentToast({
+        message:
+          targets.length === 1
+            ? t("meeting.imagesRemovedOne")
+            : t("meeting.imagesRemovedMany", { count: targets.length }),
+        action: {
+          label: t("common.undo"),
+          onClick: async () => {
+            await Promise.all(
+              targets.map((image) => api.restoreMeetingImage(image.id))
+            )
+            images.reload()
+          },
+        },
       })
     } catch (error) {
       toast.error(t("meeting.imagesRemoveFailed"), {
@@ -119,9 +176,7 @@ export function MeetingImages({ meetingId, recording }: MeetingImagesProps) {
   const confirmDelete = async () => {
     const targets = pendingDelete ?? []
     setPendingDelete(null)
-    for (const image of targets) {
-      await remove(image)
-    }
+    await removeImages(targets)
     setSelected(new Set())
   }
 
@@ -193,84 +248,55 @@ export function MeetingImages({ meetingId, recording }: MeetingImagesProps) {
       </button>
       {expanded ? (
         list.length > 0 ? (
-          <>
-            {selected.size > 0 ? (
-              <div className="mt-4 flex flex-wrap items-center gap-2 rounded-full border border-border/70 bg-muted/40 px-3 py-2">
-                <span className="text-xs font-medium">
-                  {t("meeting.imagesSelected", { count: selected.size })}
-                </span>
-                <span className="flex-1" />
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  className="rounded-full"
-                  onClick={() =>
-                    setPendingDelete(list.filter((i) => selected.has(i.id)))
-                  }
+          <div className="mt-4 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
+            {list.map((image) => (
+              <div key={image.id} className="group relative">
+                <button
+                  type="button"
+                  onClick={() => setOpen(image)}
+                  className={cn(
+                    "block w-full overflow-hidden rounded-lg border border-border",
+                    selected.has(image.id) && "ring-2 ring-primary"
+                  )}
                 >
-                  {t("meeting.imagesRemove")}
-                </Button>
+                  <img
+                    src={`/note-assets/${image.file}`}
+                    alt={imageAlt(image)}
+                    className="aspect-video w-full object-cover"
+                    loading="lazy"
+                  />
+                </button>
+                <span className="absolute top-2 left-2 flex size-7 items-center justify-center rounded-full bg-background/80 shadow-sm">
+                  <Checkbox
+                    checked={selected.has(image.id)}
+                    onCheckedChange={(value) =>
+                      setSelected((prev) => {
+                        const next = new Set(prev)
+                        if (value === true) {
+                          next.add(image.id)
+                        } else {
+                          next.delete(image.id)
+                        }
+                        return next
+                      })
+                    }
+                    aria-label={imageAlt(image)}
+                  />
+                </span>
                 <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  className="rounded-full"
-                  aria-label={t("meeting.imagesClear")}
-                  onClick={() => setSelected(new Set())}
+                  type="button"
+                  variant="secondary"
+                  size="icon"
+                  onClick={() => setPendingDelete([image])}
+                  aria-label={t("meeting.imagesRemove")}
+                  title={t("meeting.imagesRemove")}
+                  className="absolute top-2 right-2 size-7 rounded-full opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus:opacity-100"
                 >
                   <X className="size-3.5" />
                 </Button>
               </div>
-            ) : null}
-            <div className="mt-4 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
-              {list.map((image) => (
-                <div key={image.id} className="group relative">
-                  <button
-                    type="button"
-                    onClick={() => setOpen(image)}
-                    className={cn(
-                      "block w-full overflow-hidden rounded-lg border border-border",
-                      selected.has(image.id) && "ring-2 ring-primary"
-                    )}
-                  >
-                    <img
-                      src={`/note-assets/${image.file}`}
-                      alt=""
-                      className="aspect-video w-full object-cover"
-                      loading="lazy"
-                    />
-                  </button>
-                  <span className="absolute top-2 left-2 flex size-7 items-center justify-center rounded-full bg-background/80 shadow-sm">
-                    <Checkbox
-                      checked={selected.has(image.id)}
-                      onCheckedChange={(value) =>
-                        setSelected((prev) => {
-                          const next = new Set(prev)
-                          if (value === true) {
-                            next.add(image.id)
-                          } else {
-                            next.delete(image.id)
-                          }
-                          return next
-                        })
-                      }
-                      aria-label={image.file}
-                    />
-                  </span>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="icon"
-                    onClick={() => setPendingDelete([image])}
-                    aria-label={t("meeting.imagesRemove")}
-                    title={t("meeting.imagesRemove")}
-                    className="absolute top-2 right-2 size-7 rounded-full opacity-0 shadow-sm transition-opacity group-hover:opacity-100 focus:opacity-100"
-                  >
-                    <X className="size-3.5" />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </>
+            ))}
+          </div>
         ) : (
           <p className="mt-3 text-xs text-muted-foreground">
             {t("meeting.imagesCapturing")}
@@ -288,7 +314,7 @@ export function MeetingImages({ meetingId, recording }: MeetingImagesProps) {
               <div className="relative">
                 <img
                   src={`/note-assets/${open.file}`}
-                  alt=""
+                  alt={imageAlt(open)}
                   className="max-h-[76svh] w-full rounded-md object-contain"
                 />
                 {list.length > 1 ? (

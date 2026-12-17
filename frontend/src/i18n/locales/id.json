@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "Gagal",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "Waktu bicara per pembicara",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "Tidak ada model ASR yang cocok dengan filter.",
     "asrMarketEmpty": "Tidak ada model open-weight yang cocok dengan filter.",
     "asrMarketError": "Pasar ASR tidak dapat dimuat. Periksa koneksi Anda.",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} unduhan",
     "asrLikes": "{{count}} suka",
     "asrView": "Lihat di Hugging Face",
@@ -696,9 +704,11 @@
     "retry": "Coba lagi",
     "close": "Tutup",
     "delete": "Hapus",
+    "selectAll": "Select all",
     "confirm": "Konfirmasi",
     "dismiss": "Abaikan",
-    "back": "Kembali"
+    "back": "Kembali",
+    "undo": "Undo"
   },
   "browser": {
     "title": "Layar ini butuh aplikasi desktop",
@@ -879,7 +889,11 @@
     "unpin": "Lepas sematan",
     "tag": "Tag",
     "noTag": "Tanpa tag",
-    "historyDescription": "Setiap catatan, yang disematkan dulu."
+    "historyDescription": "Setiap catatan, yang disematkan dulu.",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "Tanya apa saja",
@@ -898,6 +912,7 @@
     "askScopeAll": "Semua rapat",
     "askPlaceholderFolder": "Tanya tentang folder ini",
     "askScopeFolder": "Folder ini",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "Penyedia kustom",
     "providerAgents": "Agen"
   },

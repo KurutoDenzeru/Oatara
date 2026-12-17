@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"com.oatara.app/internal/agentnoise"
 )
 
 // SummaryRow is one meeting summary for library-wide questions.
@@ -158,6 +160,7 @@ func (s *Store) SetLanguage(id, language string) error {
 
 // SetEnhancedSummary stores the Enhanced note variant.
 func (s *Store) SetEnhancedSummary(id, summary string) error {
+	summary = agentnoise.Enhanced(summary)
 	_, err := s.db.Exec("UPDATE meetings SET enhanced_summary = ? WHERE id = ?", summary, id)
 	return err
 }

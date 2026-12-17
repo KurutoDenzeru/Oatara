@@ -93,7 +93,7 @@ import type {
   Settings,
   UpdateCheck,
 } from "@/lib/types"
-import { applyProviderSelection } from "@/lib/ai"
+import { applyAgentSelection, applyProviderSelection } from "@/lib/ai"
 
 interface SettingsViewProps {
   settings: Settings
@@ -617,6 +617,7 @@ export function SettingsView({
         language.quality === "medium" ? t("settings.mediumQuality") : undefined,
     })),
   ]
+  const summaryOverride = (draft.summaryLanguage ?? "auto") !== "auto"
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -627,7 +628,7 @@ export function SettingsView({
               key={tab}
               role="tabpanel"
               id={`settings-panel-${tab}`}
-              aria-labelledby={`settings-tab-${tab}`}
+              aria-label={t("settings.title")}
               className="animate-rise w-full min-w-0"
             >
               {tab === "general" ? (
@@ -662,7 +663,7 @@ export function SettingsView({
 
                       <Field>
                         <FieldLabel htmlFor="meeting-language">
-                          {t("settings.meetingLanguage")}
+                          {t("settings.speechLanguage")}
                         </FieldLabel>
                         <Combobox
                           id="meeting-language"
@@ -671,39 +672,54 @@ export function SettingsView({
                             setDraft({ ...draft, meetingLanguage: value })
                           }
                           options={languageOptions}
-                          aria-label={t("settings.meetingLanguage")}
+                          aria-label={t("settings.speechLanguage")}
                         />
                         <FieldDescription>
-                          {t("settings.meetingLanguageHint")}
+                          {t("settings.speechLanguageHint")}
                         </FieldDescription>
                       </Field>
 
-                      <Field>
-                        <FieldLabel htmlFor="summary-language">
-                          {t("settings.summaryLanguage")}
-                        </FieldLabel>
-                        <Combobox
-                          id="summary-language"
-                          value={draft.summaryLanguage || "auto"}
-                          onChange={(value) =>
-                            setDraft({ ...draft, summaryLanguage: value })
+                      <label className="flex items-start justify-between gap-4 border-t border-border/60 pt-4">
+                        <span>
+                          <span className="block text-sm font-medium">
+                            {t("settings.summaryOverride")}
+                          </span>
+                          <span className="block text-xs leading-relaxed text-muted-foreground">
+                            {t("settings.summaryLanguageHint")}
+                          </span>
+                        </span>
+                        <Switch
+                          aria-label={t("settings.summaryOverride")}
+                          checked={summaryOverride}
+                          onCheckedChange={(value) =>
+                            setDraft({
+                              ...draft,
+                              summaryLanguage: value
+                                ? draft.meetingLanguage || "en"
+                                : "auto",
+                            })
                           }
-                          options={[
-                            {
-                              value: "auto",
-                              label: t("settings.summaryAuto"),
-                            },
-                            ...languages.map((entry) => ({
+                        />
+                      </label>
+                      {summaryOverride ? (
+                        <Field>
+                          <FieldLabel htmlFor="summary-language">
+                            {t("settings.summaryLanguage")}
+                          </FieldLabel>
+                          <Combobox
+                            id="summary-language"
+                            value={draft.summaryLanguage || "auto"}
+                            onChange={(value) =>
+                              setDraft({ ...draft, summaryLanguage: value })
+                            }
+                            options={languages.map((entry) => ({
                               value: entry.code,
                               label: entry.label,
-                            })),
-                          ]}
-                          aria-label={t("settings.summaryLanguage")}
-                        />
-                        <FieldDescription>
-                          {t("settings.summaryLanguageHint")}
-                        </FieldDescription>
-                      </Field>
+                            }))}
+                            aria-label={t("settings.summaryLanguage")}
+                          />
+                        </Field>
+                      ) : null}
                     </div>
                   </Group>
 
@@ -940,6 +956,7 @@ export function SettingsView({
                           </span>
                         </span>
                         <Switch
+                          aria-label={t("settings.live")}
                           checked={draft.liveTranscript}
                           onCheckedChange={(value) =>
                             setDraft({ ...draft, liveTranscript: value })
@@ -957,6 +974,7 @@ export function SettingsView({
                           </span>
                         </span>
                         <Switch
+                          aria-label={t("settings.transcriptQA")}
                           checked={draft.transcriptQA ?? true}
                           onCheckedChange={(value) =>
                             setDraft({ ...draft, transcriptQA: value })
@@ -1022,6 +1040,7 @@ export function SettingsView({
                             </span>
                           </span>
                           <Switch
+                            aria-label={t("record.mic")}
                             checked={draft.recordMic}
                             onCheckedChange={(value) =>
                               setDraft({ ...draft, recordMic: value })
@@ -1044,6 +1063,7 @@ export function SettingsView({
                             </span>
                           </span>
                           <Switch
+                            aria-label={t("record.system")}
                             checked={draft.recordSystem}
                             onCheckedChange={(value) =>
                               setDraft({ ...draft, recordSystem: value })
@@ -1073,6 +1093,7 @@ export function SettingsView({
                         >
                           <span className="text-sm">{t(labelKey)}</span>
                           <Switch
+                            aria-label={t(labelKey)}
                             checked={draft[field] ?? true}
                             onCheckedChange={(value) =>
                               setDraft({ ...draft, [field]: value })
@@ -1266,25 +1287,14 @@ export function SettingsView({
                             label={t("settings.aiActiveModel")}
                             settings={draft}
                             triggerClassName="h-8 gap-1.5 rounded-full border border-input bg-transparent px-3.5 text-xs hover:bg-accent/60"
-                            onSelect={async ({
-                              provider,
-                              command,
-                              modelId,
-                            }) => {
-                              const next =
-                                provider === "acp"
-                                  ? {
-                                      ...draft,
-                                      aiProvider: "acp" as const,
-                                      aiAcpCommand:
-                                        command ?? draft.aiAcpCommand,
-                                      aiModel: modelId,
-                                    }
-                                  : applyProviderSelection(
-                                      draft,
-                                      provider,
-                                      modelId
-                                    )
+                            onSelect={async ({ agent, provider, modelId }) => {
+                              const next = agent
+                                ? applyAgentSelection(draft, agent, modelId)
+                                : applyProviderSelection(
+                                    draft,
+                                    provider ?? "",
+                                    modelId
+                                  )
                               setDraft(next)
                               await saveImmediate(next)
                             }}
@@ -1350,6 +1360,7 @@ export function SettingsView({
                         </span>
                       </span>
                       <Switch
+                        aria-label={t("settings.calendarShow")}
                         checked={draft.calendarEnabled}
                         onCheckedChange={(value) =>
                           void saveImmediate({ calendarEnabled: value })
@@ -2002,6 +2013,7 @@ export function SettingsView({
                               </span>
                             </span>
                             <Switch
+                              aria-label={t("settings.backupS3PathStyle")}
                               checked={draft.backup.s3PathStyle}
                               onCheckedChange={(value) =>
                                 patchBackup({ s3PathStyle: value })
@@ -2095,6 +2107,7 @@ export function SettingsView({
                           </span>
                         </span>
                         <Switch
+                          aria-label={t("settings.backupIncludeAudio")}
                           checked={draft.backup.includeAudio}
                           onCheckedChange={(value) =>
                             patchBackup({ includeAudio: value })
@@ -2446,6 +2459,7 @@ export function SettingsView({
                         </span>
                       </span>
                       <Switch
+                        aria-label={t("settings.dyslexicFont")}
                         checked={draft.dyslexicFont}
                         onCheckedChange={(value) =>
                           void saveImmediate({ dyslexicFont: value })
@@ -2512,6 +2526,7 @@ export function SettingsView({
                           </span>
                         </span>
                         <Switch
+                          aria-label={t("settings.highContrast")}
                           checked={draft.highContrast}
                           onCheckedChange={(value) =>
                             void saveImmediate({ highContrast: value })
@@ -2528,6 +2543,7 @@ export function SettingsView({
                           </span>
                         </span>
                         <Switch
+                          aria-label={t("settings.reduceMotion")}
                           checked={draft.reduceMotion}
                           onCheckedChange={(value) =>
                             void saveImmediate({ reduceMotion: value })

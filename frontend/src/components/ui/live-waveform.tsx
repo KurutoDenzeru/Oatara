@@ -8,7 +8,7 @@ import {
   useRef,
 } from "react"
 import type { ComponentProps, Ref } from "react"
-
+import { useTranslation } from "react-i18next"
 import { useFrameSource } from "@/hooks/use-frame-source"
 import { useReducedMotion } from "@/hooks/use-reduced-motion"
 import { useVisibility } from "@/hooks/use-visibility"
@@ -372,6 +372,7 @@ export const LiveWaveform = ({
   ref,
   ...props
 }: LiveWaveformProps) => {
+  const { t } = useTranslation()
   const reducedMotion = useReducedMotion()
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   // Wakes the painter when there is something new to draw. A drawn canvas
@@ -555,7 +556,7 @@ export const LiveWaveform = ({
 
   return (
     <div
-      aria-label="Live waveform"
+      aria-label={t("record.levels")}
       className={cn(
         "relative h-16 w-full [--waveform:currentColor]",
         className

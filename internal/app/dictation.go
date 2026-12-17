@@ -136,7 +136,7 @@ func (s *AppState) DictationStatusCmd() DictationStatus {
 	settings := s.currentSettings()
 	status := DictationStatus{
 		Shortcut:      settings.DictationShortcut,
-		SystemEnabled: settings.DictationSystem,
+		SystemEnabled: settings.DictationMode == "system",
 		Permissions:   s.dictationPermissions(),
 		ShortcutError: s.dictationShortcutError(),
 	}
@@ -180,10 +180,10 @@ func (s *AppState) StartDictationCmd(mode string) (DictationStatus, error) {
 		return DictationStatus{}, fmt.Errorf("Unknown dictation mode")
 	}
 	settings := s.currentSettings()
-	if mode == "system" && !settings.DictationSystem {
+	if mode == "system" && settings.DictationMode != "system" {
 		return DictationStatus{}, fmt.Errorf("System-wide dictation is off in Settings.")
 	}
-	if mode == "in_app" && !settings.DictationEnabled {
+	if mode == "in_app" && settings.DictationMode == "off" {
 		return DictationStatus{}, fmt.Errorf("Dictation is off in Settings.")
 	}
 	if ps := permissionStatus(); !ps.Microphone && !requestMicrophone() {
@@ -230,7 +230,7 @@ func (s *AppState) dictationStatusWith(settings Settings, session *dictationSess
 	status := DictationStatus{
 		Active:        session != nil,
 		Shortcut:      settings.DictationShortcut,
-		SystemEnabled: settings.DictationSystem,
+		SystemEnabled: settings.DictationMode == "system",
 		Permissions:   s.dictationPermissions(),
 		ShortcutError: s.dictationShortcutError(),
 	}

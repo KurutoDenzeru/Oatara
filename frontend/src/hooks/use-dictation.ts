@@ -6,6 +6,8 @@ import {
   insertTextAtTarget,
   isEditableTarget,
   shortcutMatches,
+  replaceRangeAtTarget,
+  type DictationInsertion,
 } from "@/lib/dictation"
 import {
   DICTATION_COMMAND_EVENT,
@@ -43,6 +45,7 @@ export function useDictationState(): DictationState {
   const [level, setLevel] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [lastEvent, setLastEvent] = useState<DictationEvent | null>(null)
+  const silenceTimer = useRef<number | undefined>(undefined)
 
   const refresh = useCallback(async () => {
     try {
@@ -103,8 +106,23 @@ export function useDictationState(): DictationState {
           void refresh()
           break
       }
+      if (payload.state === "partial" || payload.state === "final") {
+        window.clearTimeout(silenceTimer.current)
+        silenceTimer.current = window.setTimeout(() => {
+          silenceTimer.current = undefined
+          void api.stopDictation().catch(() => {})
+        }, 3000)
+      } else if (
+        payload.state === "stopped" ||
+        payload.state === "cancelled" ||
+        payload.state === "error"
+      ) {
+        window.clearTimeout(silenceTimer.current)
+        silenceTimer.current = undefined
+      }
     })
     return () => {
+      window.clearTimeout(silenceTimer.current)
       window.clearTimeout(timer)
       void unlisten.then((stop) => stop())
     }
@@ -122,6 +140,8 @@ export function useDictationState(): DictationState {
   )
 
   const stop = useCallback(async () => {
+    window.clearTimeout(silenceTimer.current)
+    silenceTimer.current = undefined
     const result = await api.stopDictation()
     setActive(false)
     void refresh()
@@ -129,6 +149,8 @@ export function useDictationState(): DictationState {
   }, [refresh])
 
   const cancel = useCallback(async () => {
+    window.clearTimeout(silenceTimer.current)
+    silenceTimer.current = undefined
     await api.cancelDictation()
     setActive(false)
     setPartial("")
@@ -152,9 +174,10 @@ export function useDictationState(): DictationState {
 }
 
 /**
- * App-level dictation controller: binds the in-app shortcut, inserts
- * completed in-app transcripts at the last focused editable, and copies
- * as a final fallback when no editable target exists.
+ * App-level dictation controller: binds the in-app shortcut, streams live
+ * partials into the focused editable as the user speaks, settles them with
+ * the final transcript on stop, and copies as a final fallback when no
+ * editable target exists.
  */
 export function useDictationController(
   settings: Settings | null,
@@ -162,6 +185,9 @@ export function useDictationController(
 ) {
   const dictation = useDictationState()
   const lastEditable = useRef<HTMLElement | null>(null)
+  const sessionTarget = useRef<HTMLElement | null>(null)
+  const liveInsertion = useRef<DictationInsertion | null>(null)
+  const liveTarget = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     const onFocusIn = (event: FocusEvent) => {
@@ -172,29 +198,89 @@ export function useDictationController(
         lastEditable.current = event.target
       }
     }
-    const onPointerDown = () => {
-      const activeElement = document.activeElement
-      lastEditable.current =
-        activeElement instanceof HTMLElement && isEditableTarget(activeElement)
-          ? activeElement
-          : null
-    }
     document.addEventListener("focusin", onFocusIn)
-    window.addEventListener("pointerdown", onPointerDown, true)
     return () => {
       document.removeEventListener("focusin", onFocusIn)
-      window.removeEventListener("pointerdown", onPointerDown, true)
     }
   }, [])
 
   useEffect(() => {
+    const editable = (): HTMLElement | null => {
+      const activeElement = document.activeElement
+      if (
+        activeElement instanceof HTMLElement &&
+        isEditableTarget(activeElement)
+      ) {
+        return activeElement
+      }
+      const last = lastEditable.current
+      return last && document.contains(last) ? last : null
+    }
+    const clearLive = () => {
+      liveInsertion.current = null
+      liveTarget.current = null
+    }
+    // Prefer the target snapshotted when the session started; re-resolve only
+    // when that node is gone, so focus loss or a re-render never drops it.
+    const resolveTarget = (): HTMLElement | null => {
+      const snapshot = sessionTarget.current
+      if (
+        snapshot &&
+        document.contains(snapshot) &&
+        isEditableTarget(snapshot)
+      ) {
+        return snapshot
+      }
+      const next = editable()
+      if (next) {
+        sessionTarget.current = next
+      }
+      return next
+    }
+    const applyLive = (text: string) => {
+      const target = liveTarget.current ?? resolveTarget()
+      if (!target) {
+        return
+      }
+      const previous = liveInsertion.current
+      if (previous) {
+        const next = replaceRangeAtTarget(target, previous, text)
+        if (next) {
+          liveInsertion.current = next
+          return
+        }
+        clearLive()
+      }
+      const insertion = insertTextAtTarget(target, text)
+      if (insertion) {
+        sessionTarget.current = target
+        liveTarget.current = target
+        liveInsertion.current = insertion
+      }
+    }
     const unlisten = listen<DictationEvent>("dictation:event", (event) => {
       const payload = event.payload
-      if (
-        payload.mode !== "in_app" ||
-        payload.state !== "final" ||
-        !payload.text?.trim()
-      ) {
+      if (payload.mode !== "in_app") {
+        return
+      }
+      if (payload.state === "starting") {
+        clearLive()
+        sessionTarget.current = editable()
+        return
+      }
+      if (payload.state === "cancelled" || payload.state === "stopped") {
+        clearLive()
+        sessionTarget.current = null
+        return
+      }
+      if (payload.state === "partial") {
+        const text = payload.text?.trim()
+        if (text) {
+          applyLive(text)
+        }
+        return
+      }
+      if (payload.state !== "final" || !payload.text?.trim()) {
         return
       }
       const text = payload.text.trim()
@@ -205,20 +291,35 @@ export function useDictationController(
             detail: command,
           })
         )
+        clearLive()
         return
       }
-      const activeElement = document.activeElement
+      const streamed = liveInsertion.current
+      const streamedTarget = liveTarget.current
       const target =
-        activeElement instanceof HTMLElement && isEditableTarget(activeElement)
-          ? activeElement
-          : lastEditable.current
+        streamedTarget &&
+        document.contains(streamedTarget) &&
+        isEditableTarget(streamedTarget)
+          ? streamedTarget
+          : resolveTarget()
+      if (streamed && target && document.contains(target)) {
+        const next = replaceRangeAtTarget(target, streamed, text)
+        if (next) {
+          clearLive()
+          sessionTarget.current = null
+          return
+        }
+      }
+      clearLive()
       if (
         target &&
         document.contains(target) &&
-        insertTextAtTarget(target, text)
+        insertTextAtTarget(target, text) !== null
       ) {
+        sessionTarget.current = null
         return
       }
+      sessionTarget.current = null
       void navigator.clipboard?.writeText(text).then(
         () => toast.success("Dictation copied to clipboard"),
         () => toast.error("Could not insert or copy the dictation")
@@ -243,7 +344,7 @@ export function useDictationController(
         void cancel()
         return
       }
-      if (settings.dictationEnabled === false) {
+      if (settings.dictationMode === "off") {
         return
       }
       if (

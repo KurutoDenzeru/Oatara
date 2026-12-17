@@ -22,6 +22,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { useTranslation } from "react-i18next"
 
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
@@ -175,16 +176,16 @@ export function EmojiPickerPanel({
 }: {
   searchTrailing?: ReactNode
 }) {
+  const { t } = useTranslation()
   const context = useContext(EmojiPickerContext)
   const [data, setData] = useState<EmojiDataSet | null>(null)
   const [query, setQuery] = useState("")
-  const [frequent, setFrequent] = useState<string[]>([])
+  const [frequent, setFrequent] = useState<string[]>(() => loadFrequent())
   const [activeCategory, setActiveCategory] = useState<string>("frequent")
   const [hoveredId, setHoveredId] = useState<string | null>(null)
 
   useEffect(() => {
     let alive = true
-    setFrequent(loadFrequent())
     loadEmojiData()
       .then((loaded) => {
         if (alive) {
@@ -300,8 +301,12 @@ export function EmojiPickerPanel({
           <Input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search emoji"
-            aria-label="Search emoji"
+            placeholder={t("common.searchEmoji", {
+              defaultValue: "Search emoji",
+            })}
+            aria-label={t("common.searchEmoji", {
+              defaultValue: "Search emoji",
+            })}
             className="h-8 ps-8 text-xs"
           />
         </div>

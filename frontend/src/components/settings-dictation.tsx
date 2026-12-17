@@ -20,43 +20,12 @@ import { useQuery } from "@/hooks/use-query"
 import { api } from "@/lib/api"
 import { formatDate } from "@/lib/format"
 import type { Family, FamilyStatus, Settings } from "@/lib/types"
+import { shortcutKeys } from "@/lib/shortcut"
 
 interface LanguageOption {
   value: string
   label: string
   hint?: string
-}
-
-function shortcutKeys(shortcut: string): string[] {
-  const mac =
-    typeof navigator !== "undefined" &&
-    /mac|iphone|ipad/i.test(navigator.platform)
-  return shortcut
-    .split("+")
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((part) => {
-      const key = part.toLowerCase()
-      if (key === "cmdorctrl" || key === "cmd" || key === "command") {
-        return mac ? "⌘" : "Ctrl"
-      }
-      if (key === "ctrl" || key === "control") {
-        return mac ? "⌃" : "Ctrl"
-      }
-      if (key === "shift") {
-        return mac ? "⇧" : "Shift"
-      }
-      if (key === "alt" || key === "option") {
-        return mac ? "⌥" : "Alt"
-      }
-      if (key === "escape" || key === "esc") {
-        return "Esc"
-      }
-      if (key === "space") {
-        return "Space"
-      }
-      return part.length === 1 ? part.toUpperCase() : part
-    })
 }
 
 function ToggleRow({
@@ -81,6 +50,7 @@ function ToggleRow({
         </span>
       </span>
       <Switch
+        aria-label={label}
         checked={checked}
         disabled={disabled}
         onCheckedChange={onCheckedChange}
@@ -103,11 +73,10 @@ export function SettingsDictationTab({
   models: FamilyStatus[]
   onOpenModels: () => void
 }) {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const status = useQuery(api.dictationStatus, [
     draft.dictationShortcut,
-    draft.dictationEnabled,
-    draft.dictationSystem,
+    draft.dictationMode,
     draft.dictationFamily,
     draft.dictationLanguage,
   ])
@@ -141,25 +110,23 @@ export function SettingsDictationTab({
 
   const snippets = draft.dictationSnippets ?? []
   const items = history.data ?? []
-  const currentModel = draft.dictationFamily ?? "auto"
+  const modelOverride = draft.dictationFamily ?? null
+  const currentModel = modelOverride ?? "auto"
   const installedModels = models.filter((model) => model.installed)
   const currentShortcut = draft.dictationShortcut || "CmdOrCtrl+Shift+Space"
   const currentShortcutKeys = shortcutKeys(currentShortcut)
-  const modelOptions = [
-    { value: "auto", label: "Automatic (same as speech model)" },
-    ...installedModels.map((model) => ({
-      value: model.family,
-      label: model.label,
-    })),
-  ]
+  const modelOptions = installedModels.map((model) => ({
+    value: model.family,
+    label: model.label,
+  }))
   if (
-    currentModel !== "auto" &&
-    !modelOptions.some((option) => option.value === currentModel)
+    modelOverride &&
+    !modelOptions.some((option) => option.value === modelOverride)
   ) {
-    const known = models.find((model) => model.family === currentModel)
+    const known = models.find((model) => model.family === modelOverride)
     modelOptions.push({
-      value: currentModel,
-      label: `${known?.label ?? currentModel} (not installed)`,
+      value: modelOverride,
+      label: `${known?.label ?? modelOverride} (not installed)`,
     })
   }
 
@@ -171,74 +138,98 @@ export function SettingsDictationTab({
           description="How Oatara listens, and which local model writes your words."
         >
           <div className="space-y-5">
-            <ToggleRow
-              label="Enable dictation"
-              description="Use the mic button and the in-app shortcut."
-              checked={draft.dictationEnabled ?? true}
-              onCheckedChange={(value) =>
-                onDraft({ ...draft, dictationEnabled: value })
-              }
-            />
-            <ToggleRow
-              label="System-wide dictation"
-              description="Dictate into other apps while Oatara is in the background."
-              checked={draft.dictationSystem ?? true}
-              disabled={draft.dictationEnabled === false}
-              onCheckedChange={(value) =>
-                onDraft({ ...draft, dictationSystem: value })
-              }
-            />
-            <Field className="border-t border-border/60 pt-4">
-              <FieldLabel htmlFor="dictation-model">Dictation model</FieldLabel>
+            <Field>
+              <FieldLabel htmlFor="dictation-mode">Dictation mode</FieldLabel>
               <Select
-                value={currentModel}
+                value={draft.dictationMode ?? "system"}
                 onValueChange={(value) =>
                   onDraft({
                     ...draft,
-                    dictationFamily:
-                      value === "auto" ? null : (value as Family),
+                    dictationMode: value as Settings["dictationMode"],
                   })
                 }
               >
-                <SelectTrigger
-                  id="dictation-model"
-                  aria-label="Dictation model"
-                  className="w-full"
-                >
+                <SelectTrigger id="dictation-mode" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {modelOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
+                  <SelectItem value="off">Off</SelectItem>
+                  <SelectItem value="in_app">In app only</SelectItem>
+                  <SelectItem value="system">System-wide</SelectItem>
                 </SelectContent>
               </Select>
               <FieldDescription>
-                Automatic uses the speech model selected in General. Installed
-                models run locally on this device.
+                System-wide dictates into other apps while Oatara is in the
+                background.
               </FieldDescription>
-              {status.data?.modelError ? (
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-relaxed text-muted-foreground">
-                  <AlertCircle
-                    className="size-3.5 shrink-0 text-destructive"
-                    strokeWidth={2}
-                  />
-                  {status.data.modelError}
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="link"
-                    className="h-auto p-0 text-xs"
-                    onClick={onOpenModels}
-                  >
-                    Open models
-                  </Button>
-                </p>
-              ) : null}
             </Field>
-            <Field>
+            <div className="border-t border-border/60 pt-4">
+              <ToggleRow
+                label="Use a different model for dictation"
+                description="Otherwise dictation uses the speech model from General."
+                checked={modelOverride != null}
+                disabled={installedModels.length === 0 && modelOverride == null}
+                onCheckedChange={(value) =>
+                  onDraft({
+                    ...draft,
+                    dictationFamily: value
+                      ? (installedModels[0]?.family ??
+                        draft.forceFamily ??
+                        null)
+                      : null,
+                  })
+                }
+              />
+            </div>
+            {modelOverride != null ? (
+              <Field>
+                <FieldLabel htmlFor="dictation-model">
+                  Dictation model
+                </FieldLabel>
+                <Select
+                  value={currentModel}
+                  onValueChange={(value) =>
+                    onDraft({
+                      ...draft,
+                      dictationFamily: value as Family,
+                    })
+                  }
+                >
+                  <SelectTrigger id="dictation-model" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {modelOptions.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <FieldDescription>
+                  Installed models run locally on this device.
+                </FieldDescription>
+                {status.data?.modelError ? (
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-relaxed text-muted-foreground">
+                    <AlertCircle
+                      className="size-3.5 shrink-0 text-destructive"
+                      strokeWidth={2}
+                    />
+                    {status.data.modelError}
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="link"
+                      className="h-auto p-0 text-xs"
+                      onClick={onOpenModels}
+                    >
+                      Open models
+                    </Button>
+                  </p>
+                ) : null}
+              </Field>
+            ) : null}
+            <Field className="border-t border-border/60 pt-4">
               <FieldLabel htmlFor="dictation-language">Language</FieldLabel>
               <Combobox
                 id="dictation-language"
@@ -247,10 +238,10 @@ export function SettingsDictationTab({
                   onDraft({ ...draft, dictationLanguage: value })
                 }
                 options={languageOptions}
-                aria-label="Dictation language"
+                aria-label={t("settings.speechLanguage")}
               />
               <FieldDescription>
-                Automatic uses the meeting language setting.
+                Automatic follows the speech language from General.
               </FieldDescription>
             </Field>
           </div>
@@ -264,7 +255,7 @@ export function SettingsDictationTab({
             <Field>
               <div className="flex items-center justify-between gap-3">
                 <FieldLabel htmlFor="dictation-shortcut">Shortcut</FieldLabel>
-                <KbdGroup aria-label="Current shortcut">
+                <KbdGroup aria-label={t("shortcuts.title")}>
                   {currentShortcutKeys.map((key) => (
                     <Kbd key={key}>{key}</Kbd>
                   ))}
@@ -333,7 +324,9 @@ export function SettingsDictationTab({
           {snippets.map((snippet, index) => (
             <div key={index} className="flex items-center gap-2">
               <Input
-                aria-label="Snippet trigger"
+                aria-label={t("settings.snippetTrigger", {
+                  defaultValue: "Snippet trigger",
+                })}
                 placeholder="Trigger"
                 value={snippet.trigger}
                 onChange={(event) =>
@@ -355,7 +348,9 @@ export function SettingsDictationTab({
                 →
               </span>
               <Input
-                aria-label="Snippet expansion"
+                aria-label={t("settings.snippetExpansion", {
+                  defaultValue: "Snippet expansion",
+                })}
                 placeholder="Expansion"
                 value={snippet.expansion}
                 onChange={(event) =>
@@ -372,7 +367,7 @@ export function SettingsDictationTab({
               />
               <button
                 type="button"
-                aria-label="Remove snippet"
+                aria-label={t("common.delete")}
                 onClick={() =>
                   onDraft({
                     ...draft,
@@ -483,8 +478,8 @@ export function SettingsDictationTab({
                         type="button"
                         size="icon-sm"
                         variant="ghost"
-                        aria-label="Copy transcript"
-                        title="Copy transcript"
+                        aria-label={t("share.copyTranscript")}
+                        title={t("share.copyTranscript")}
                         onClick={() => copyHistory(item.text)}
                       >
                         <Copy className="size-3.5" strokeWidth={1.75} />
@@ -493,8 +488,8 @@ export function SettingsDictationTab({
                         type="button"
                         size="icon-sm"
                         variant="ghost"
-                        aria-label="Delete transcript"
-                        title="Delete transcript"
+                        aria-label={t("common.delete")}
+                        title={t("common.delete")}
                         onClick={() => void removeHistory(item.id)}
                       >
                         <X className="size-3.5" strokeWidth={1.75} />

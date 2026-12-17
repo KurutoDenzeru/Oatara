@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Button } from "@/components/ui/button"
+import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import {
   Tooltip,
   TooltipContent,
@@ -14,8 +15,10 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { useDictationState } from "@/hooks/use-dictation"
+import { isEditableTarget } from "@/lib/dictation"
 import { formatTimestamp } from "@/lib/format"
 import { api } from "@/lib/api"
+import { shortcutKeys } from "@/lib/shortcut"
 import type { ChatSource } from "@/lib/types"
 import { toast } from "sonner"
 
@@ -140,22 +143,75 @@ export function AttachmentChips({
 }
 
 /**
+ * Focus the editable field owned by the same composer or editor as the mic
+ * trigger. Another focused editable elsewhere (for example a note body) must
+ * not capture the dictation.
+ */
+function ensureEditableTarget(origin: HTMLElement) {
+  const active = document.activeElement
+  const selector =
+    'textarea, input:not([type="file"]):not([type="hidden"]), [contenteditable="true"]'
+  let scope: HTMLElement | null = origin.parentElement
+  while (scope) {
+    if (
+      active instanceof HTMLElement &&
+      isEditableTarget(active) &&
+      scope.contains(active)
+    ) {
+      return
+    }
+    const candidate = scope.querySelector<HTMLElement>(selector)
+    if (candidate && isEditableTarget(candidate)) {
+      candidate.focus()
+      return
+    }
+    scope = scope.parentElement
+  }
+  if (active instanceof HTMLElement && isEditableTarget(active)) {
+    return
+  }
+}
+
+/**
  * Mic button: toggles the shared local dictation session. The app-level
  * controller inserts the finished transcript into the focused field.
  */
+/** Tracks which mounted mic button owns the active in-app session. */
+let activeVoiceOwner: symbol | null = null
+
 export function VoiceButton() {
   const { t } = useTranslation()
   const dictation = useDictationState()
-  const recording = dictation.active && dictation.mode === "in_app"
+  const [owner] = useState(() => Symbol("voice-button"))
+  const activeInApp = dictation.active && dictation.mode === "in_app"
+  // Only the button that started the session shows the stop control; other
+  // composers keep their idle mic while a recording is in progress elsewhere.
+  const recording = activeInApp && activeVoiceOwner === owner
+  const busyElsewhere = activeInApp && !recording
 
-  const toggle = () => {
+  const toggle = (origin: HTMLElement) => {
     if (recording) {
-      void dictation.stop().catch((failure: unknown) => {
-        toast.error(String(failure).replace(/^RuntimeError:\s*/, ""))
-      })
+      void dictation.stop().then(
+        () => {
+          if (activeVoiceOwner === owner) {
+            activeVoiceOwner = null
+          }
+        },
+        (failure: unknown) => {
+          toast.error(String(failure).replace(/^RuntimeError:\s*/, ""))
+        }
+      )
       return
     }
+    if (busyElsewhere) {
+      return
+    }
+    ensureEditableTarget(origin)
+    activeVoiceOwner = owner
     void dictation.start("in_app").catch((failure: unknown) => {
+      if (activeVoiceOwner === owner) {
+        activeVoiceOwner = null
+      }
       toast.error(String(failure).replace(/^RuntimeError:\s*/, ""))
     })
   }
@@ -167,13 +223,19 @@ export function VoiceButton() {
           type="button"
           size="icon-sm"
           variant="ghost"
-          aria-label={t("chat.voiceInput")}
+          aria-label={
+            recording
+              ? t("chat.stopDictation", { defaultValue: "Stop dictation" })
+              : t("chat.voiceInput")
+          }
+          disabled={busyElsewhere}
           className={
             recording
               ? "text-destructive-foreground animate-pulse rounded-full bg-destructive"
-              : "rounded-full bg-muted text-muted-foreground"
+              : `rounded-full bg-muted text-muted-foreground${busyElsewhere ? " opacity-40" : ""}`
           }
-          onClick={toggle}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => toggle(event.currentTarget)}
         >
           {recording ? (
             <Square className="size-3.5" strokeWidth={1.75} />
@@ -183,9 +245,20 @@ export function VoiceButton() {
         </Button>
       </TooltipTrigger>
       <TooltipContent>
-        {recording
-          ? "Stop dictation"
-          : `${t("chat.voiceInput")} (${dictation.status?.shortcut || "dictation"})`}
+        {recording ? (
+          "Stop and save"
+        ) : (
+          <span className="inline-flex items-center gap-1.5">
+            {t("chat.voiceInput")}
+            <KbdGroup>
+              {shortcutKeys(dictation.status?.shortcut ?? "").map(
+                (key, index) => (
+                  <Kbd key={`${key}-${index}`}>{key}</Kbd>
+                )
+              )}
+            </KbdGroup>
+          </span>
+        )}
       </TooltipContent>
     </Tooltip>
   )

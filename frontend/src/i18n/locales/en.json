@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "Oatara",
-    "tagline": "Private, on-device meeting notes"
+    "tagline": "Local meeting notes"
   },
   "nav": {
     "meetings": "Meetings",
@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "Failed",
@@ -277,7 +279,9 @@
     "diagramDrawing": "Drawing diagram…",
     "diagramFailed": "The diagram could not be drawn. Its source is below.",
     "downloadDiagram": "Download diagram",
-    "codeBlock": "Code"
+    "codeBlock": "Code",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "Talk time per speaker",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "No ASR models match the filter.",
     "asrMarketEmpty": "No open-weight models match the filter.",
     "asrMarketError": "Could not load the ASR market. Check your connection.",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} downloads",
     "asrLikes": "{{count}} likes",
     "asrView": "View on Hugging Face",
@@ -696,9 +704,11 @@
     "retry": "Retry",
     "close": "Close",
     "delete": "Delete",
+    "selectAll": "Select all",
     "confirm": "Confirm",
     "dismiss": "Dismiss",
-    "back": "Back"
+    "back": "Back",
+    "undo": "Undo"
   },
   "browser": {
     "title": "This screen needs the desktop app",
@@ -879,7 +889,11 @@
     "unpin": "Unpin",
     "tag": "Tag",
     "noTag": "No tag",
-    "historyDescription": "Every note, pinned first."
+    "historyDescription": "Every note, pinned first.",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "Ask anything",
@@ -898,6 +912,7 @@
     "askScopeAll": "All meetings",
     "askPlaceholderFolder": "Ask about this folder",
     "askScopeFolder": "This folder",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "Custom provider",
     "providerAgents": "Agents"
   },

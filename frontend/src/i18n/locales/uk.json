@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "Помилка",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "Час мовлення за учасниками",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "Немає моделей ASR, що відповідають фільтру.",
     "asrMarketEmpty": "Немає відкритих моделей, що відповідають фільтру.",
     "asrMarketError": "Не вдалося завантажити маркет ASR. Перевірте з’єднання.",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} завантажень",
     "asrLikes": "{{count}} вподобань",
     "asrView": "Дивитися на Hugging Face",
@@ -696,9 +704,11 @@
     "retry": "Повторити",
     "close": "Закрити",
     "delete": "Видалити",
+    "selectAll": "Select all",
     "confirm": "Підтвердити",
     "dismiss": "Відхилити",
-    "back": "Назад"
+    "back": "Назад",
+    "undo": "Undo"
   },
   "browser": {
     "title": "Цьому екрану потрібен настільний застосунок",
@@ -879,7 +889,11 @@
     "unpin": "Відкріпити",
     "tag": "Тег",
     "noTag": "Без тегу",
-    "historyDescription": "Кожна нотатка, закріплені першими."
+    "historyDescription": "Кожна нотатка, закріплені першими.",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "Запитайте що завгодно",
@@ -898,6 +912,7 @@
     "askScopeAll": "Усі наради",
     "askPlaceholderFolder": "Запитайте про цю теку",
     "askScopeFolder": "Ця тека",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "Власний провайдер",
     "providerAgents": "Агенти"
   },

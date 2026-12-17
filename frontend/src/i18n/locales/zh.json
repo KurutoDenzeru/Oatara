@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "失败",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "每位发言人的发言时长",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "没有 ASR 模型符合筛选条件。",
     "asrMarketEmpty": "没有开源权重模型符合筛选条件。",
     "asrMarketError": "无法加载 ASR 市场。请检查网络连接。",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} 次下载",
     "asrLikes": "{{count}} 个赞",
     "asrView": "在 Hugging Face 查看",
@@ -696,9 +704,11 @@
     "retry": "重试",
     "close": "关闭",
     "delete": "删除",
+    "selectAll": "Select all",
     "confirm": "确认",
     "dismiss": "忽略",
-    "back": "返回"
+    "back": "返回",
+    "undo": "Undo"
   },
   "browser": {
     "title": "此界面需要桌面应用",
@@ -879,7 +889,11 @@
     "unpin": "取消置顶",
     "tag": "标签",
     "noTag": "无标签",
-    "historyDescription": "所有笔记，置顶的在前。"
+    "historyDescription": "所有笔记，置顶的在前。",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "随便问",
@@ -898,6 +912,7 @@
     "askScopeAll": "所有会议",
     "askPlaceholderFolder": "询问此文件夹",
     "askScopeFolder": "此文件夹",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "自定义提供商",
     "providerAgents": "代理"
   },

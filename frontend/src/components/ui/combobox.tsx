@@ -51,6 +51,7 @@ export function Combobox({
   "aria-label": ariaLabel,
 }: ComboboxProps) {
   const [open, setOpen] = React.useState(false)
+  const listId = React.useId()
   const selected = options.find((option) => option.value === value)
 
   return (
@@ -62,6 +63,8 @@ export function Combobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-controls={listId}
+          aria-haspopup="listbox"
           aria-label={ariaLabel}
           className={cn("w-full justify-between font-normal", className)}
         >
@@ -78,7 +81,7 @@ export function Combobox({
       >
         <Command>
           <CommandInput placeholder={searchPlaceholder} />
-          <CommandList>
+          <CommandList id={listId}>
             <CommandEmpty>{emptyText}</CommandEmpty>
             <CommandGroup>
               {options.map((option) => (

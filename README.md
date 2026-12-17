@@ -4,18 +4,10 @@
 
 [![macOS](https://shieldcn.dev/badge/macOS-14%2B-111111.svg?variant=branded&size=xs&logo=apple)](https://www.apple.com/macos)
 [![Wails](https://shieldcn.dev/badge/Wails-3-eb4969.svg?variant=branded&size=xs&logo=wails)](https://wails.io)
-[![Bun](https://shieldcn.dev/badge/Bun-1.2%2B-fbf0df.svg?variant=branded&size=xs&logo=bun)](https://bun.sh)
+[![Go](https://shieldcn.dev/badge/Go-1.26-00add8.svg?variant=branded&size=xs&logo=go)](https://go.dev)
 [![Apache-2.0](https://shieldcn.dev/badge/license-Apache--2.0-2563eb.svg?variant=branded&size=xs&logo=opensourceinitiative)](./LICENSE)
 
-[![Go](https://shieldcn.dev/badge/Go-1.26-00add8.svg?variant=branded&size=xs&logo=go)](https://go.dev)
-[![React](https://shieldcn.dev/badge/React-19-61dafb.svg?variant=branded&size=xs&logo=react)](https://react.dev)
-[![TypeScript](https://shieldcn.dev/badge/TypeScript-7-3178c6.svg?variant=branded&size=xs&logo=typescript)](https://www.typescriptlang.org)
-[![SQLite](https://shieldcn.dev/badge/SQLite-local-003b57.svg?variant=branded&size=xs&logo=sqlite)](https://sqlite.org)
-
-A local-first desktop meeting recorder. It captures the microphone and
-system audio, transcribes on-device, and writes AI notes through ACP agents
-or a local model. No bot joins, no audio leaves your machine, and nothing
-uploads unless you point it at a host.
+🎙️ Private meeting recorder with on-device ASR, mic and system audio, and AI notes via ACP agents or local models. Built with Wails 3, Go, and React.
 
 ## ⚡ Getting Started
 
@@ -103,7 +95,8 @@ The server only reads. It does not record, transcribe, or change meetings.
 Security reports go through [SECURITY.md](./SECURITY.md), not public issues.
 
 Issues and pull requests are welcome. Run `bun run lint`, `bun run test`, and
-`go test ./...` before you open one.
+`go test ./...` before you open one. See [ACCESSIBILITY.md](./ACCESSIBILITY.md)
+for the accessibility commitments and reporting process.
 
 ## ⚖️ License
 

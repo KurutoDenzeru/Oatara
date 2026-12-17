@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "נכשל",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "זמן דיבור לכל דובר",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "אין מודלי ASR התואמים למסנן.",
     "asrMarketEmpty": "אין מודלים פתוחי משקל התואמים למסנן.",
     "asrMarketError": "לא ניתן לטעון את שוק ASR. בדוק את החיבור.",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} הורדות",
     "asrLikes": "{{count}} אהבתי",
     "asrView": "צפה ב-Hugging Face",
@@ -696,9 +704,11 @@
     "retry": "נסה שוב",
     "close": "סגור",
     "delete": "מחק",
+    "selectAll": "Select all",
     "confirm": "אשר",
     "dismiss": "דחה",
-    "back": "חזרה"
+    "back": "חזרה",
+    "undo": "Undo"
   },
   "browser": {
     "title": "מסך זה זקוק לאפליקציית שולחן עבודה",
@@ -879,7 +889,11 @@
     "unpin": "בטל הצמדה",
     "tag": "תגית",
     "noTag": "אין תגית",
-    "historyDescription": "כל הערה, המוצמדות תחילה."
+    "historyDescription": "כל הערה, המוצמדות תחילה.",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "שאל כל דבר",
@@ -898,6 +912,7 @@
     "askScopeAll": "כל הפגישות",
     "askPlaceholderFolder": "שאל על תיקייה זו",
     "askScopeFolder": "תיקייה זו",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "ספק מותאם",
     "providerAgents": "סוכנים"
   },

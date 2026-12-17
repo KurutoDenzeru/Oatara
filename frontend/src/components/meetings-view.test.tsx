@@ -149,7 +149,7 @@ describe("MeetingsView", () => {
     setup()
     await screen.findByText("Design review")
 
-    const row = screen.getByText("Design review").closest("[role='listitem']")
+    const row = screen.getByText("Design review").closest("li")
     expect(row).not.toBeNull()
     await userEvent.click(
       within(row as HTMLElement).getByRole("button", { name: "More actions" })

@@ -239,12 +239,13 @@ func responsesHeaders(key string) map[string]string {
 
 // ResponsesChat calls the OpenAI Responses API.
 func ResponsesChat(s Settings, messages []chatMessage) (string, error) {
-	url, err := responsesURL(s.AIBaseURL)
+	route := s.aiRoute()
+	url, err := responsesURL(route.baseURL)
 	if err != nil {
 		return "", err
 	}
 	body := map[string]any{"model": strings.TrimSpace(s.AIModel), "input": responsesInput(messages)}
-	resp, err := postJSON(httpClient(300*time.Second), url, body, responsesHeaders(s.AIAPIKey))
+	resp, err := postJSON(httpClient(300*time.Second), url, body, responsesHeaders(route.apiKey))
 	if err != nil {
 		return "", err
 	}
@@ -284,12 +285,13 @@ func responsesDelta(value any) *string {
 }
 
 func responsesChatStream(s Settings, messages []chatMessage, onDelta DeltaSink) (string, error) {
-	url, err := responsesURL(s.AIBaseURL)
+	route := s.aiRoute()
+	url, err := responsesURL(route.baseURL)
 	if err != nil {
 		return "", err
 	}
 	body := map[string]any{"model": strings.TrimSpace(s.AIModel), "input": responsesInput(messages), "stream": true}
-	resp, err := postJSON(httpClient(300*time.Second), url, body, responsesHeaders(s.AIAPIKey))
+	resp, err := postJSON(httpClient(300*time.Second), url, body, responsesHeaders(route.apiKey))
 	if err != nil {
 		return "", err
 	}
@@ -330,6 +332,7 @@ func systemJoin(messages []chatMessage) string {
 
 // AnthropicChat calls the Anthropic Messages API.
 func AnthropicChat(s Settings, messages []chatMessage) (string, error) {
+	route := s.aiRoute()
 	turns := []map[string]any{}
 	for _, m := range messages {
 		if m.role == "system" {
@@ -348,10 +351,10 @@ func AnthropicChat(s Settings, messages []chatMessage) (string, error) {
 		"messages":   turns,
 	}
 	headers := map[string]string{
-		"x-api-key":         strings.TrimSpace(s.AIAPIKey),
+		"x-api-key":         strings.TrimSpace(route.apiKey),
 		"anthropic-version": "2023-06-01",
 	}
-	resp, err := postJSON(httpClient(300*time.Second), anthropicURL(s.AIBaseURL), body, headers)
+	resp, err := postJSON(httpClient(300*time.Second), anthropicURL(route.baseURL), body, headers)
 	if err != nil {
 		return "", err
 	}
@@ -401,8 +404,9 @@ func geminiContents(messages []chatMessage) []map[string]any {
 
 // GeminiChat calls the Google Gemini generateContent API.
 func GeminiChat(s Settings, messages []chatMessage) (string, error) {
+	route := s.aiRoute()
 	model := strings.TrimSpace(s.AIModel)
-	url := fmt.Sprintf("%s/models/%s:generateContent?key=%s", geminiRoot(s.AIBaseURL), model, strings.TrimSpace(s.AIAPIKey))
+	url := fmt.Sprintf("%s/models/%s:generateContent?key=%s", geminiRoot(route.baseURL), model, strings.TrimSpace(route.apiKey))
 	body := map[string]any{"contents": geminiContents(messages)}
 	if system := systemJoin(messages); strings.TrimSpace(system) != "" {
 		body["systemInstruction"] = map[string]any{"parts": []map[string]any{{"text": system}}}
@@ -433,25 +437,26 @@ func GeminiChat(s Settings, messages []chatMessage) (string, error) {
 
 // complete sends one prompt to the configured backend.
 func complete(s Settings, messages []chatMessage) (string, error) {
-	effective := s.Effective()
-	switch effective.AIProvider {
+	route := s.aiRoute()
+	switch route.shape {
 	case "ollama":
-		return OllamaChat(effective.OllamaURL, effective.OllamaModel, messages, false)
+		return OllamaChat(route.baseURL, s.AIModel, messages, false)
 	case "openai":
-		return OpenAICompatible(effective.AIBaseURL, effective.AIAPIKey, effective.AIModel, messages)
+		return OpenAICompatible(route.baseURL, route.apiKey, s.AIModel, messages)
 	case "openaiResponses":
-		return ResponsesChat(effective, messages)
+		return ResponsesChat(s, messages)
 	case "anthropic":
-		return AnthropicChat(effective, messages)
+		return AnthropicChat(s, messages)
 	case "gemini":
-		return GeminiChat(effective, messages)
-	case "lmStudio":
-		return OpenAICompatible(effective.LMStudioURL, "", effective.AIModel, messages)
+		return GeminiChat(s, messages)
 	case "acp":
+		if route.agentCommand == "" {
+			return "", fmt.Errorf("Choose an agent in Settings.")
+		}
 		system, body := SystemAndBody(messages)
-		return AcpPrompt(effective.AIACPCommand, AcpWorkdir(), system, body, optionalField(effective.AIModel), optionalField(effective.ThinkingEffort))
+		return AcpPrompt(route.agentCommand, AcpWorkdir(), system, body, optionalField(s.AIModel), optionalField(s.ThinkingEffort))
 	default:
-		return OpenAICompatible(effective.AIBaseURL, effective.AIAPIKey, effective.AIModel, messages)
+		return OpenAICompatible(route.baseURL, route.apiKey, s.AIModel, messages)
 	}
 }
 
@@ -463,11 +468,11 @@ func optionalField(value string) *string {
 }
 
 func notesCompletion(s Settings, messages []chatMessage, jsonMode bool) (string, error) {
-	effective := s.Effective()
-	if effective.AIProvider == "ollama" {
-		return OllamaChat(effective.OllamaURL, effective.OllamaModel, messages, jsonMode)
+	route := s.aiRoute()
+	if route.shape == "ollama" {
+		return OllamaChat(route.baseURL, s.AIModel, messages, jsonMode)
 	}
-	return complete(effective, messages)
+	return complete(s, messages)
 }
 
 func notesCompletionStream(s Settings, messages []chatMessage, onDelta DeltaSink) (string, error) {
@@ -560,16 +565,16 @@ func pickGemini(value any) *string {
 }
 
 func streamAnswer(s Settings, messages []chatMessage, onDelta DeltaSink, onTrace *TraceSink) (string, error) {
-	effective := s.Effective()
-	switch effective.AIProvider {
+	route := s.aiRoute()
+	switch route.shape {
 	case "ollama":
 		body := map[string]any{
-			"model":    effective.OllamaModel,
+			"model":    s.AIModel,
 			"stream":   true,
 			"options":  map[string]any{"temperature": 0.2},
 			"messages": messageValues(messages),
 		}
-		url := strings.TrimSuffix(effective.OllamaURL, "/") + "/api/chat"
+		url := strings.TrimSuffix(route.baseURL, "/") + "/api/chat"
 		resp, err := postJSON(httpClient(600*time.Second), url, body, nil)
 		if err != nil {
 			return "", err
@@ -579,11 +584,8 @@ func streamAnswer(s Settings, messages []chatMessage, onDelta DeltaSink, onTrace
 			return "", err
 		}
 		return readSSE(resp.Body, pickOllama, onDelta)
-	case "openai", "lmStudio":
-		base, key, model := effective.AIBaseURL, effective.AIAPIKey, effective.AIModel
-		if effective.AIProvider == "lmStudio" {
-			base, key = effective.LMStudioURL, ""
-		}
+	case "openai":
+		base, key, model := route.baseURL, route.apiKey, s.AIModel
 		base = strings.TrimSuffix(strings.TrimSpace(base), "/")
 		if base == "" {
 			return "", fmt.Errorf("Set an API base URL first")
@@ -624,17 +626,17 @@ func streamAnswer(s Settings, messages []chatMessage, onDelta DeltaSink, onTrace
 			turns = append(turns, map[string]any{"role": role, "content": m.text})
 		}
 		body := map[string]any{
-			"model":      strings.TrimSpace(effective.AIModel),
+			"model":      strings.TrimSpace(s.AIModel),
 			"max_tokens": 4096,
 			"stream":     true,
 			"system":     systemJoin(messages),
 			"messages":   turns,
 		}
 		headers := map[string]string{
-			"x-api-key":         strings.TrimSpace(effective.AIAPIKey),
+			"x-api-key":         strings.TrimSpace(route.apiKey),
 			"anthropic-version": "2023-06-01",
 		}
-		resp, err := postJSON(httpClient(300*time.Second), anthropicURL(effective.AIBaseURL), body, headers)
+		resp, err := postJSON(httpClient(300*time.Second), anthropicURL(route.baseURL), body, headers)
 		if err != nil {
 			return "", err
 		}
@@ -644,8 +646,8 @@ func streamAnswer(s Settings, messages []chatMessage, onDelta DeltaSink, onTrace
 		}
 		return readSSE(resp.Body, pickAnthropic, onDelta)
 	case "gemini":
-		model := strings.TrimSpace(effective.AIModel)
-		url := fmt.Sprintf("%s/models/%s:streamGenerateContent?alt=sse&key=%s", geminiRoot(effective.AIBaseURL), model, strings.TrimSpace(effective.AIAPIKey))
+		model := strings.TrimSpace(s.AIModel)
+		url := fmt.Sprintf("%s/models/%s:streamGenerateContent?alt=sse&key=%s", geminiRoot(route.baseURL), model, strings.TrimSpace(route.apiKey))
 		body := map[string]any{"contents": geminiContents(messages)}
 		if system := systemJoin(messages); strings.TrimSpace(system) != "" {
 			body["systemInstruction"] = map[string]any{"parts": []map[string]any{{"text": system}}}
@@ -660,16 +662,19 @@ func streamAnswer(s Settings, messages []chatMessage, onDelta DeltaSink, onTrace
 		}
 		return readSSE(resp.Body, pickGemini, onDelta)
 	case "openaiResponses":
-		return responsesChatStream(effective, messages, onDelta)
+		return responsesChatStream(s, messages, onDelta)
 	case "acp":
+		if route.agentCommand == "" {
+			return "", fmt.Errorf("Choose an agent in Settings.")
+		}
 		system, body := SystemAndBody(messages)
 		var trace TraceSink
 		if onTrace != nil {
 			trace = *onTrace
 		}
-		return AcpPromptStream(effective.AIACPCommand, AcpWorkdir(), system, body, optionalField(effective.AIModel), optionalField(effective.ThinkingEffort), onDelta, trace)
+		return AcpPromptStream(route.agentCommand, AcpWorkdir(), system, body, optionalField(s.AIModel), optionalField(s.ThinkingEffort), onDelta, trace)
 	default:
-		return "", fmt.Errorf("Unknown AI provider: %s", effective.AIProvider)
+		return "", fmt.Errorf("Unknown AI provider: %s", route.shape)
 	}
 }
 
@@ -689,45 +694,51 @@ type AiCatalog struct {
 // Catalog returns models and reasoning levels for the picker. The ACP
 // branch reads one agent session and falls back to an empty catalog.
 func Catalog(s Settings) AiCatalog {
-	effective := s.Effective()
-	if effective.AIProvider == "acp" {
-		catalog, err := AcpCatalogFull(effective.AIACPCommand, AcpWorkdir())
+	route := s.aiRoute()
+	if route.shape == "acp" {
+		if route.agentCommand == "" {
+			return AiCatalog{Models: []AcpModel{}, Efforts: []string{}, CurrentEffort: ""}
+		}
+		catalog, err := AcpCatalogFull(route.agentCommand, AcpWorkdir())
 		if err != nil {
 			return AiCatalog{Models: []AcpModel{}, Efforts: []string{}, CurrentEffort: ""}
 		}
 		return catalog
 	}
 	models := []AcpModel{}
-	for _, model := range Models(effective) {
+	for _, model := range Models(s) {
 		models = append(models, AcpModel{ID: model.ID, Name: model.Name})
 	}
 	return AiCatalog{
 		Models:        models,
 		Efforts:       []string{"low", "medium", "high"},
-		CurrentEffort: effective.ThinkingEffort,
+		CurrentEffort: s.ThinkingEffort,
 	}
 }
 
 // Models lists model names the configured provider offers. Every failure
 // returns an empty list. An empty list means keep the current model.
 func Models(s Settings) []AiModel {
-	effective := s.Effective()
+	route := s.aiRoute()
 	client := httpClient(4 * time.Second)
-	base := strings.TrimSuffix(strings.TrimSpace(effective.AIBaseURL), "/")
-	key := strings.TrimSpace(effective.AIAPIKey)
+	base := strings.TrimSuffix(strings.TrimSpace(route.baseURL), "/")
+	key := strings.TrimSpace(route.apiKey)
 
 	var url string
 	headers := map[string]string{}
-	switch effective.AIProvider {
+	switch route.shape {
 	case "ollama":
-		status := CheckOllama(effective.OllamaURL)
+		status := CheckOllama(route.baseURL)
 		out := []AiModel{}
 		for _, name := range status.Models {
 			out = append(out, AiModel{ID: name, Name: name})
 		}
 		return out
 	case "acp":
-		models, err := AcpModels(effective.AIACPCommand, AcpWorkdir())
+		if route.agentCommand == "" {
+			return []AiModel{}
+		}
+		models, err := AcpModels(route.agentCommand, AcpWorkdir())
 		if err != nil {
 			return []AiModel{}
 		}
@@ -736,12 +747,6 @@ func Models(s Settings) []AiModel {
 			out = append(out, AiModel{ID: model.ID, Name: model.Name})
 		}
 		return out
-	case "lmStudio":
-		root := strings.TrimSuffix(strings.TrimSpace(effective.LMStudioURL), "/")
-		if root == "" {
-			root = "http://127.0.0.1:1234/v1"
-		}
-		url = root + "/models"
 	case "openai", "openaiResponses":
 		root := strings.TrimSuffix(base, "/chat/completions")
 		root = strings.TrimSuffix(root, "/responses")

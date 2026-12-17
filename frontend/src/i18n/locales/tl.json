@@ -139,7 +139,9 @@
     "importAudio": "Import audio",
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
-    "importAudioDone": "Audio imported"
+    "importAudioDone": "Audio imported",
+    "deletedOne": "Meeting moved to Trash",
+    "deletedMany": "{{count}} meetings moved to Trash"
   },
   "status": {
     "failed": "Bigo",
@@ -277,7 +279,9 @@
     "rememberVoice": "Remember this voice",
     "rememberVoiceConfirm": "Store a voice print for {{name}} on this device only? Later meetings can name this speaker.",
     "rememberVoiceDone": "Voice remembered.",
-    "rememberVoiceFailed": "Could not remember this voice."
+    "rememberVoiceFailed": "Could not remember this voice.",
+    "imagesRemovedOne": "Snapshot moved to Trash",
+    "imagesRemovedMany": "{{count}} snapshots moved to Trash"
   },
   "charts": {
     "talkTime": "Oras ng pagsasalita bawat tagapagsalita",
@@ -309,6 +313,9 @@
     "summaryLanguage": "Summary language",
     "summaryLanguageHint": "Auto follows the meeting language.",
     "summaryAuto": "Auto (meeting language)",
+    "speechLanguage": "Speech language",
+    "speechLanguageHint": "Auto lets Whisper detect the language.",
+    "summaryOverride": "Use a different language for summaries",
     "jargon": "Personal jargon",
     "jargonHint": "Terms Oatara boosts when transcribing. Press Enter to add, up to 30.",
     "jargonPlaceholder": "Add a term and press Enter",
@@ -321,6 +328,7 @@
     "asrFilterEmpty": "Walang ASR model na tumutugma sa filter.",
     "asrMarketEmpty": "Walang open-weight model na tumutugma sa filter.",
     "asrMarketError": "Hindi ma-load ang ASR market. Tingnan ang koneksyon mo.",
+    "asrLoadingMore": "Loading more models…",
     "asrDownloads": "{{count}} download",
     "asrLikes": "{{count}} like",
     "asrView": "Tingnan sa Hugging Face",
@@ -696,9 +704,11 @@
     "retry": "Subukan ulit",
     "close": "Isara",
     "delete": "Burahin",
+    "selectAll": "Select all",
     "confirm": "Kumpirmahin",
     "dismiss": "Itapon",
-    "back": "Bumalik"
+    "back": "Bumalik",
+    "undo": "Undo"
   },
   "browser": {
     "title": "Kailangan ng desktop app ang screen na ito",
@@ -879,7 +889,11 @@
     "unpin": "I-unpin",
     "tag": "Tag",
     "noTag": "Walang tag",
-    "historyDescription": "Bawat tala, naka-pin muna."
+    "historyDescription": "Bawat tala, naka-pin muna.",
+    "open": "Open",
+    "selected": "{{count}} selected",
+    "deletedOne": "Note moved to Trash",
+    "deletedMany": "{{count}} notes moved to Trash"
   },
   "home": {
     "askPlaceholder": "Magtanong ng anuman",
@@ -898,6 +912,7 @@
     "askScopeAll": "Lahat ng pulong",
     "askPlaceholderFolder": "Magtanong tungkol sa folder na ito",
     "askScopeFolder": "Ang folder na ito",
+    "askScopeSelected": "Selected ({{count}})",
     "providerCustom": "Custom na provider",
     "providerAgents": "Mga Agent"
   },

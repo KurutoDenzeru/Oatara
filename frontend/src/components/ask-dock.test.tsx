@@ -7,7 +7,6 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 
 const BASE = {
   enabledAgents: ["pi", "codex", "claude", "omp", "deepseek", "opencode"],
-  aiProvider: "openai",
   customProviders: [
     {
       id: "default",
@@ -25,8 +24,6 @@ const BASE = {
     },
   ],
   activeCustomProviderId: "default",
-  ollamaUrl: "http://127.0.0.1:11434",
-  ollamaModel: "llama3.2",
   aiModel: "gpt-4o-mini",
   thinkingEffort: "medium",
 }
@@ -170,7 +167,6 @@ describe("AskDock", () => {
     await waitFor(() =>
       expect(mocks.save).toHaveBeenCalledWith(
         expect.objectContaining({
-          aiProvider: "openai",
           activeCustomProviderId: "lm-studio",
           aiModel: "qwen2.5:14b",
         })
@@ -317,9 +313,6 @@ describe("AskDock", () => {
         expect.objectContaining({ aiModel: "qwen2.5:14b" })
       )
     )
-    expect(mocks.save).not.toHaveBeenCalledWith(
-      expect.objectContaining({ ollamaModel: "qwen2.5:14b" })
-    )
   })
 
   it("switches to a named ACP agent", async () => {
@@ -338,8 +331,7 @@ describe("AskDock", () => {
     await waitFor(() =>
       expect(mocks.save).toHaveBeenCalledWith(
         expect.objectContaining({
-          aiProvider: "acp",
-          aiAcpCommand: "opencode acp",
+          activeAgentId: "opencode",
           aiModel: "qwen2.5:14b",
         })
       )

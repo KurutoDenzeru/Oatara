@@ -244,6 +244,7 @@ function Inline({
   text: string
   streaming?: boolean
 }) {
+  const { t } = useTranslation()
   if (streaming && text.trim().length > 0) {
     // Split at the last whitespace: everything before it is settled.
     const cut = text.search(/\S+$/)
@@ -289,7 +290,7 @@ function Inline({
           <img
             key={key++}
             src={src}
-            alt={alt}
+            alt={alt || t("notes.imagePreview")}
             className="my-2 block h-auto max-h-96 w-auto max-w-full rounded-lg"
           />
         )

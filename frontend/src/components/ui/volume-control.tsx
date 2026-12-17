@@ -15,6 +15,7 @@ import type { ComponentProps } from "react"
 
 import { useAudioConfig } from "@/hooks/use-audio-config"
 import type { AudioSize } from "@/hooks/use-audio-config"
+import { useTranslation } from "react-i18next"
 import { clamp } from "@/lib/audio/decibels"
 import type { Orientation } from "@/lib/audio/types"
 import { cn } from "@/lib/utils"
@@ -84,9 +85,12 @@ export const VolumeControlMute = ({
   children,
   ...props
 }: VolumeControlMuteProps) => {
+  const { t } = useTranslation()
   const { disabled, level, muted, toggleMuted } =
     useVolumeControl("VolumeControlMute")
-  const label = muted ? "Unmute" : "Mute"
+  const label = muted
+    ? t("common.unmute", { defaultValue: "Unmute" })
+    : t("common.mute", { defaultValue: "Mute" })
 
   return useRender({
     defaultTagName: "button",
@@ -127,6 +131,7 @@ export const VolumeControlSlider = ({
   className,
   ...props
 }: VolumeControlSliderProps) => {
+  const { t } = useTranslation()
   const {
     commit,
     disabled,
@@ -183,11 +188,13 @@ export const VolumeControlSlider = ({
             data-slot="volume-control-range"
           />
           <SliderPrimitive.Thumb
-            aria-label="Volume"
+            aria-label={t("common.volume", { defaultValue: "Volume" })}
             className="block size-(--volume-thumb-size) shrink-0 rounded-full bg-background shadow-sm ring-1 ring-foreground/15 outline-hidden transition-[box-shadow] hover:ring-4 hover:ring-ring/30 focus-visible:ring-4 focus-visible:ring-ring/40"
             data-slot="volume-control-thumb"
             getAriaValueText={() =>
-              muted ? "Muted" : `${Math.round(volume * PERCENT)}%`
+              muted
+                ? t("common.muted", { defaultValue: "Muted" })
+                : `${Math.round(volume * PERCENT)}%`
             }
           />
         </SliderPrimitive.Track>
@@ -254,6 +261,7 @@ export const VolumeControl = ({
   children,
   ...props
 }: VolumeControlProps) => {
+  const { t } = useTranslation()
   const config = useAudioConfig()
   const size = sizeProp ?? config.size ?? "default"
   const disabled = disabledProp ?? config.disabled ?? false
@@ -346,7 +354,7 @@ export const VolumeControl = ({
         data-orientation={orientation}
         data-slot="volume-control"
         role="group"
-        aria-label="Volume"
+        aria-label={t("common.volume", { defaultValue: "Volume" })}
         {...props}
       >
         {children ?? (
