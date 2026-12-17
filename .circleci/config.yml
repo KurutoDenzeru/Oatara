@@ -11,10 +11,10 @@ parameters:
 executors:
   linux:
     docker:
-      - image: cimg/node:24
+      - image: cimg/node:26
   macos:
     macos:
-      xcode: 27.1.0
+      xcode: 27.3.0
     resource_class: m4pro.medium
 
 commands:
@@ -24,7 +24,7 @@ commands:
       - run:
           name: Install Bun
           command: |
-            curl -fsSL https://bun.sh/install | bash
+            curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"
             echo 'export BUN_INSTALL="$HOME/.bun"' >> "$BASH_ENV"
             echo 'export PATH="$BUN_INSTALL/bin:$PATH"' >> "$BASH_ENV"
 
@@ -48,7 +48,7 @@ jobs:
           command: bun run lint
       - run:
           name: Test
-          command: circleci testsuite run "frontend"
+          command: cd frontend && circleci testsuite run "frontend"
       - run:
           name: Build
           command: bun run build
@@ -72,7 +72,7 @@ jobs:
       - run:
           name: Install Go
           command: |
-            curl -fsSL https://go.dev/dl/go1.26.12.darwin-arm64.tar.gz -o /tmp/go.tar.gz
+            curl -fsSL https://go.dev/dl/go1.27.5.darwin-arm64.tar.gz -o /tmp/go.tar.gz
             mkdir -p "$HOME/go-sdk"
             tar -C "$HOME/go-sdk" --strip-components=1 -xzf /tmp/go.tar.gz
             echo 'export PATH="$HOME/go-sdk/bin:$PATH"' >> "$BASH_ENV"

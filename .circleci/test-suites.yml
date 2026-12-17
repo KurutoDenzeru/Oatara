@@ -1,6 +1,17 @@
 ---
 name: frontend
-discover: cd frontend && bun x vitest list --filesOnly
-run: cd frontend && bun x vitest run --pool=vmThreads --maxWorkers=100% --reporter=junit --outputFile="<< outputs.junit >>" --bail 0 << test.atoms >>
+discover: bun x vitest list --filesOnly
+run: bun x vitest run --pool=vmThreads --maxWorkers=100% --reporter=junit --outputFile="<< outputs.junit >>" --bail 0 << test.atoms >>
+analysis: |
+  CIRCLECI_COVERAGE="<< outputs.circleci-coverage >>" bun x vitest run \
+    --config="vitest.coverage.config.ts" \
+    --pool=vmThreads --maxWorkers=100% \
+    --bail 0 << test.atoms >>
 options:
   store-test-results: true
+  test-impact-analysis: true
+  max-auto-rerun: 2
+  full-test-run-paths:
+    - bun.lock
+    - frontend/vitest.config.ts
+    - frontend/vitest.coverage.config.ts

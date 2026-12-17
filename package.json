@@ -54,6 +54,7 @@
     "vaul": "^1.1.2"
   },
   "devDependencies": {
+    "@circleci/vitest-circleci-coverage": "^0.4.1291",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
