@@ -267,6 +267,46 @@ func TestWavRoundTripAndRepair(t *testing.T) {
 	}
 }
 
+func TestWAVWriterStreamsAndRepairs(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "stream.wav")
+	w, err := NewWAVWriter(path, wavRate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := []float32{0, 0.5, -0.5, 0.25}
+	if err := w.Write(in[:2]); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Write(in[2:]); err != nil {
+		t.Fatal(err)
+	}
+	// Header sizes stay zero while the writer is open, so repair can recover it.
+	if declared, err := DeclaredDataBytes(path); err != nil || declared != 0 {
+		t.Fatalf("declared = %d, err = %v; want 0", declared, err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode = %o, want 600", info.Mode().Perm())
+	}
+	rate, out, err := ReadMono(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rate != wavRate || len(out) != len(in) {
+		t.Fatalf("rate = %d, samples = %d; want %d, %d", rate, len(out), wavRate, len(in))
+	}
+	for i := range in {
+		approx(t, out[i], in[i])
+	}
+}
+
 func TestSinkWritesResampledAudio(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "mic.flac")

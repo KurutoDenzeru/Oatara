@@ -14,6 +14,8 @@ export type ChatAction =
   | { kind: "regenerate"; target: "summary" | "enhanced" | "notes" }
   | { kind: "importTranscript" }
   | { kind: "createNote"; text?: string }
+  | { kind: "chatSettings"; command: string }
+  | { kind: "chatSQL"; query: string }
 
 function unquote(value: string): string {
   return value
@@ -64,6 +66,14 @@ export function parseChatAction(text: string): ChatAction | null {
   }
   if (/^import transcript\.?$/i.test(message)) {
     return { kind: "importTranscript" }
+  }
+  const settingsMatch = message.match(/^\/settings\s+(.+)$/is)
+  if (settingsMatch) {
+    return { kind: "chatSettings", command: settingsMatch[1].trim() }
+  }
+  const sqlMatch = message.match(/^\/sql\s+(.+)$/is)
+  if (sqlMatch) {
+    return { kind: "chatSQL", query: sqlMatch[1].trim() }
   }
   return null
 }
@@ -200,6 +210,12 @@ export async function executeChatAction(
       const note = await createStandaloneNote(body)
       ctx.onNoteCreated?.(note.id)
       return ctx.t("chat.noteCreated", { title: note.title })
+    }
+    case "chatSettings": {
+      return api.chatSetting(action.command)
+    }
+    case "chatSQL": {
+      return api.chatSQLQuery(action.query)
     }
   }
 }

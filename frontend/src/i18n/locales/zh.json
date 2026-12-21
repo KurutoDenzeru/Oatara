@@ -141,7 +141,12 @@
     "importAudioWorking": "Importing audio…",
     "importAudioDone": "Audio imported",
     "deletedOne": "Meeting moved to Trash",
-    "deletedMany": "{{count}} meetings moved to Trash"
+    "deletedMany": "{{count}} meetings moved to Trash",
+    "importGranola": "Import Granola",
+    "importGranolaTitle": "Choose Granola ZIP or CSV exports",
+    "importGranolaWorking": "Importing Granola export…",
+    "importGranolaDone": "Granola import finished",
+    "importGranolaFailed": "Granola import failed"
   },
   "status": {
     "failed": "失败",
@@ -670,6 +675,7 @@
     "calendarReminder15": "提前 15 分钟",
     "calendarReminderTitle": "{{title}} 即将开始",
     "calendarReminderBody": "即将开始。打开 Oatara 进行录音。",
+    "calendarReminderRecord": "Record",
     "aiPrivacyLocal": "本地提供商将会议文本保留在这台 Mac 上。",
     "aiPrivacyCloud": "云提供商在其服务器上接收会议文本。",
     "keychainStored": "已保存在系统钥匙串中。留空以保留已保存的密钥。",
@@ -695,7 +701,12 @@
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
     "addIntroduction": "Add introduction",
-    "words": "Words"
+    "words": "Words",
+    "dictionaryExport": "Export dictionary",
+    "dictionaryImport": "Import dictionary",
+    "dictionaryExported": "Dictionary exported",
+    "dictionaryImported": "Dictionary imported",
+    "dictionaryImportFailed": "Could not read that dictionary file"
   },
   "common": {
     "cancel": "取消",

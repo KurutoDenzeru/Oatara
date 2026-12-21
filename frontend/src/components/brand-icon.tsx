@@ -259,7 +259,7 @@ const AI_MODEL_MARKS: {
     mark: (className) => <BrandIcon icon={siMinimax} className={className} />,
   },
   {
-    test: has("mistral"),
+    test: has("mistral", "voxtral"),
     mark: (className) => <BrandIcon icon={siMistralai} className={className} />,
   },
   {
@@ -271,7 +271,7 @@ const AI_MODEL_MARKS: {
     mark: (className) => <BrandIcon icon={siX} className={className} />,
   },
   {
-    test: has("nvidia", "nemotron"),
+    test: has("nvidia", "nemotron", "parakeet", "canary"),
     mark: (className) => <BrandIcon icon={siNvidia} className={className} />,
   },
   {
@@ -329,13 +329,18 @@ export function ProviderMark({
     | "anthropic"
     | "gemini"
     | "lmStudio"
+    | "chatgpt"
     | "acp"
   className?: string
 }) {
   if (provider === "ollama") {
     return <BrandIcon icon={siOllama} className={className} />
   }
-  if (provider === "openai" || provider === "openaiResponses") {
+  if (
+    provider === "openai" ||
+    provider === "openaiResponses" ||
+    provider === "chatgpt"
+  ) {
     return <MaskedBrand url={BRAND_ICON_URLS.openai} className={className} />
   }
   if (provider === "anthropic") {

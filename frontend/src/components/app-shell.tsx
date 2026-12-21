@@ -266,6 +266,7 @@ export function AppShell({
     window.dispatchEvent(new CustomEvent(SETTINGS_TAB_KEY, { detail: id }))
   }
   const inSettings = view.name === "settings"
+  const hideNewRecording = inSettings || view.name === "meeting"
   const backIcon =
     backView?.name === "meetings" || backView?.name === "meeting" ? (
       <Library className="size-4" strokeWidth={1.75} />
@@ -553,7 +554,11 @@ export function AppShell({
             </Button>
           </div>
         ) : null}
-        {view.name === "meeting" || view.name === "settings" ? (
+        {view.name === "meeting" ||
+        view.name === "meetings" ||
+        view.name === "notes" ||
+        view.name === "chat" ||
+        view.name === "settings" ? (
           <div className="pointer-events-none -mt-11 flex h-11 shrink-0 items-center justify-end pr-3">
             <div
               id="titlebar-end"
@@ -612,7 +617,7 @@ export function AppShell({
               </div>
             )}
 
-            <div className={cn("px-2 pb-1", inSettings && "hidden")}>
+            <div className={cn("px-2 pb-1", hideNewRecording && "hidden")}>
               {collapsed ? (
                 <RailTooltip label={t("nav.newRecording")}>
                   <Button
@@ -622,7 +627,7 @@ export function AppShell({
                         ? onQuickRecord()
                         : onNavigate({ name: "record" })
                     }
-                    disabled={inSettings || recordingActive}
+                    disabled={hideNewRecording || recordingActive}
                     className="h-9 w-full rounded-lg px-0"
                   >
                     <Plus className="size-4" strokeWidth={2} />
@@ -636,7 +641,7 @@ export function AppShell({
                       ? onQuickRecord()
                       : onNavigate({ name: "record" })
                   }
-                  disabled={inSettings || recordingActive}
+                  disabled={hideNewRecording || recordingActive}
                 >
                   <span className="flex items-center gap-2">
                     <Plus className="size-4" strokeWidth={2} />

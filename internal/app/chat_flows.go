@@ -174,11 +174,21 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 	settings := s.currentSettings()
 	scope := threadName(meetingID, folderID)
 	if len(selected) > 0 {
-		scope = "selected"
+		scope = "library"
 	}
+	privateMode := settings.ChatPrivateMode ||
+		(conversation != nil && isPrivateConversation(*conversation))
 	thread := ""
-	if conversation != nil && strings.TrimSpace(*conversation) != "" {
+	if privateMode {
+		if conversation != nil && isPrivateConversation(*conversation) && s.privateConversationExists(*conversation) {
+			thread = *conversation
+			s.touchPrivateConversation(thread)
+		} else {
+			thread = s.createPrivateConversation(scope, ChatTitle(question))
+		}
+	} else if conversation != nil && strings.TrimSpace(*conversation) != "" {
 		thread = *conversation
+		_ = s.withStore(func(st *Store) error { return st.TouchConversation(thread) })
 	} else {
 		var created Conversation
 		err := s.withStore(func(st *Store) error {
@@ -191,7 +201,6 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 		}
 		thread = created.ID
 	}
-	_ = s.withStore(func(st *Store) error { return st.TouchConversation(thread) })
 
 	var context ChatContext
 	if len(selected) > 0 {
@@ -276,12 +285,30 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 	}
 
 	system := fmt.Sprintf("%s\n%s", context.System, EffortNote(settings.ThinkingEffort))
+	if skill, ok := s.ChatHistorySkill(question); ok && strings.TrimSpace(skill.Text) != "" {
+		system = system + "\n\n" + skill.Text
+	}
+	mcpConns := mcpSelectedConnections(settings.MCPConnections, question)
 	type outcome struct {
 		answer string
 		err    error
 	}
 	done := make(chan outcome, 1)
 	go func() {
+		if len(mcpConns) > 0 {
+			var sink DeltaSink
+			if emit != nil {
+				sink = func(text string) {
+					if cancel != nil && cancel.Load() {
+						return
+					}
+					emit("chat:delta", text)
+				}
+			}
+			answer, err := AskWithMCP(settings, system, history, question, mcpConns, sink)
+			done <- outcome{answer, err}
+			return
+		}
 		if emit != nil {
 			sink := func(text string) {
 				if cancel != nil && cancel.Load() {
@@ -338,13 +365,20 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 		}
 	}
 
-	_ = s.withStore(func(st *Store) error {
-		_, _ = st.AppendChatTurn(thread, "user", strings.TrimSpace(question), nil)
+	if !privateMode {
+		_ = s.withStore(func(st *Store) error {
+			_, _ = st.AppendChatTurn(thread, "user", strings.TrimSpace(question), nil)
+			sourcesJSON, _ := json.Marshal(context.Sources)
+			sourcesText := string(sourcesJSON)
+			_, _ = st.AppendChatTurn(thread, "assistant", answer, &sourcesText)
+			return nil
+		})
+	} else {
+		s.appendPrivateTurn(thread, "user", strings.TrimSpace(question), nil)
 		sourcesJSON, _ := json.Marshal(context.Sources)
 		sourcesText := string(sourcesJSON)
-		_, _ = st.AppendChatTurn(thread, "assistant", answer, &sourcesText)
-		return nil
-	})
+		s.appendPrivateTurn(thread, "assistant", answer, &sourcesText)
+	}
 	if context.Sources == nil {
 		context.Sources = []ChatSource{}
 	}
@@ -353,6 +387,9 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 
 // ChatHistoryCmd returns one conversation thread, oldest first.
 func (s *AppState) ChatHistoryCmd(conversation string) ([]StoredTurn, error) {
+	if isPrivateConversation(conversation) {
+		return s.privateHistory(conversation), nil
+	}
 	var out []StoredTurn
 	err := s.withStore(func(st *Store) error {
 		turns, err := st.ChatThread(conversation, 200)
@@ -363,11 +400,21 @@ func (s *AppState) ChatHistoryCmd(conversation string) ([]StoredTurn, error) {
 }
 
 func (s *AppState) ChatTruncateCmd(conversation string, keep int) error {
+	if isPrivateConversation(conversation) {
+		s.truncatePrivateThread(conversation, keep)
+		return nil
+	}
+	if s.currentSettings().ChatPrivateMode {
+		return nil
+	}
 	return s.withStore(func(st *Store) error { return st.TruncateChatThread(conversation, keep) })
 }
 
 func (s *AppState) ChatConversationsCmd(meetingID, folderID *string) ([]Conversation, error) {
 	scope := threadName(meetingID, folderID)
+	if s.currentSettings().ChatPrivateMode {
+		return s.privateConversations(scope), nil
+	}
 	var out []Conversation
 	err := s.withStore(func(st *Store) error {
 		conversations, err := st.Conversations(scope, 50)
@@ -378,18 +425,46 @@ func (s *AppState) ChatConversationsCmd(meetingID, folderID *string) ([]Conversa
 }
 
 func (s *AppState) RenameChatConversationCmd(id, title string) error {
+	if isPrivateConversation(id) {
+		s.mutatePrivateConversation(id, func(c *Conversation) { c.Title = ChatTitle(title) })
+		return nil
+	}
+	if s.currentSettings().ChatPrivateMode {
+		return nil
+	}
 	return s.withStore(func(st *Store) error { return st.RenameConversation(id, title) })
 }
 
 func (s *AppState) PinChatConversationCmd(id string, pinned bool) error {
+	if isPrivateConversation(id) {
+		s.mutatePrivateConversation(id, func(c *Conversation) { c.Pinned = pinned })
+		return nil
+	}
+	if s.currentSettings().ChatPrivateMode {
+		return nil
+	}
 	return s.withStore(func(st *Store) error { return st.SetConversationPinned(id, pinned) })
 }
 
 func (s *AppState) SetChatFolderCmd(id string, folderID *string) error {
+	if isPrivateConversation(id) {
+		s.mutatePrivateConversation(id, func(c *Conversation) { c.FolderID = folderID })
+		return nil
+	}
+	if s.currentSettings().ChatPrivateMode {
+		return nil
+	}
 	return s.withStore(func(st *Store) error { return st.SetConversationFolder(id, folderID) })
 }
 
 func (s *AppState) DeleteChatConversationCmd(conversation string) error {
+	if isPrivateConversation(conversation) {
+		s.deletePrivateConversation(conversation)
+		return nil
+	}
+	if s.currentSettings().ChatPrivateMode {
+		return nil
+	}
 	return s.withStore(func(st *Store) error { return st.DeleteConversation(conversation) })
 }
 

@@ -18,6 +18,7 @@ import type {
   BackupFolder,
   BackupResult,
   CalendarStatus,
+  ChatGPTStatus,
   EventEdit,
   NewCalendarEvent,
   ChatAnswer,
@@ -32,11 +33,14 @@ import type {
   DetectedMeeting,
   AsrMarketModel,
   DictationHistoryItem,
+  DictationRecovery,
   DictationResult,
   DictationStatus,
+  DictationTelemetry,
   Family,
   FamilyStatus,
   Folder,
+  GranolaImportResult,
   Language,
   LinkPreview,
   MeetingDetail,
@@ -45,7 +49,6 @@ import type {
   ModelProgress,
   SemanticProgress,
   Note,
-  OllamaStatus,
   Permissions,
   Template,
   RecordingStatus,
@@ -192,6 +195,8 @@ export const api = {
     AppState.ImportTranscriptCmd(title, text) as Promise<MeetingDetail>,
   importAudio: (path: string) =>
     AppState.ImportAudioCmd(path) as Promise<MeetingDetail>,
+  importGranola: (paths: string[]) =>
+    AppState.ImportGranolaCmd(paths) as Promise<GranolaImportResult>,
   dictationStatus: () =>
     AppState.DictationStatusCmd() as Promise<DictationStatus>,
   startDictation: (mode: "in_app" | "system") =>
@@ -208,6 +213,16 @@ export const api = {
     AppState.DeleteDictationHistoryCmd(id) as Promise<void>,
   clearDictationHistory: () =>
     AppState.ClearDictationHistoryCmd() as Promise<void>,
+  dictationRecoveries: () =>
+    AppState.ListDictationRecoveriesCmd() as Promise<DictationRecovery[]>,
+  retryDictationRecovery: (id: string) =>
+    AppState.RetryDictationRecoveryCmd(id) as Promise<DictationHistoryItem>,
+  discardDictationRecovery: (id: string) =>
+    AppState.DiscardDictationRecoveryCmd(id) as Promise<void>,
+  retranscribeDictation: (id: string) =>
+    AppState.RetranscribeDictationCmd(id) as Promise<DictationHistoryItem>,
+  dictationTelemetry: () =>
+    AppState.DictationTelemetryCmd() as Promise<DictationTelemetry>,
   transformText: (text: string, action: string, option = "") =>
     AppState.TransformTextCmd(text, action, option) as Promise<string>,
   setMeetingTemplate: (id: string, templateId: string) =>
@@ -283,6 +298,10 @@ export const api = {
       token ?? null
     ) as Promise<ChatAnswer>,
   cancelChat: (token: string) => AppState.CancelChatCmd(token) as Promise<void>,
+  chatSQLQuery: (query: string) =>
+    AppState.ChatSQLQueryCmd(query) as Promise<string>,
+  chatSetting: (command: string) =>
+    AppState.ChatSettingCmd(command) as Promise<string>,
   /** Save a file the webview produced; returns the chosen path or null. */
   saveText: (fileName: string, contents: string, extension: string) =>
     AppState.SaveTextCmd(fileName, contents, extension) as Promise<
@@ -330,6 +349,12 @@ export const api = {
     AppState.SwitchMicCmd(device) as Promise<void>,
   exportMeeting: (id: string) =>
     AppState.ExportMeetingCmd(id) as Promise<string | null>,
+  exportMeetingPDF: (id: string) =>
+    AppState.ExportMeetingPDFCmd(id) as Promise<string | null>,
+  exportNotePDF: (id: string) =>
+    AppState.ExportNotePDFCmd(id) as Promise<string | null>,
+  exportAnswerPDF: (question: string, answer: string) =>
+    AppState.ExportAnswerPDFCmd(question, answer) as Promise<string | null>,
   exportMeetingAudio: (id: string) =>
     AppState.ExportMeetingAudioCmd(id) as Promise<string | null>,
   models: () => AppState.ModelsStatusCmd() as Promise<FamilyStatus[]>,
@@ -358,8 +383,9 @@ export const api = {
     AppState.PauseModelInstallCmd(asFamily(family)) as Promise<void>,
   resumeModelInstall: (family: string) =>
     AppState.ResumeModelInstallCmd(asFamily(family)) as Promise<void>,
-  ollamaStatus: (url?: string) =>
-    AppState.OllamaStatusCmd(url ?? null) as Promise<OllamaStatus>,
+  chatGPTStatus: () => AppState.ChatGPTStatusCmd() as Promise<ChatGPTStatus>,
+  chatGPTSignIn: () => AppState.ChatGPTSignInCmd() as Promise<ChatGPTStatus>,
+  chatGPTSignOut: () => AppState.ChatGPTSignOutCmd() as Promise<void>,
   aiModels: () => AppState.AiModelsCmd() as Promise<AiModel[]>,
   aiModelsFor: (settings: Settings) =>
     AppState.AiModelsForCmd(asSettings(settings)) as Promise<AiModel[]>,
@@ -375,6 +401,11 @@ export const api = {
   saveNote: (note: Note) => AppState.SaveNoteCmd(note) as Promise<Note>,
   saveNoteAsset: (bytes: Uint8Array, ext: string) =>
     AppState.SaveNoteAssetCmd(bytesToBase64(bytes), ext) as Promise<string>,
+  extractAttachmentText: (name: string, bytes: Uint8Array) =>
+    AppState.ExtractAttachmentTextCmd(
+      name,
+      bytesToBase64(bytes)
+    ) as Promise<string>,
   listMeetingImages: (id: string) =>
     AppState.ListMeetingImagesCmd(id) as Promise<MeetingImage[]>,
   setCaptureScreens: (on: boolean) =>

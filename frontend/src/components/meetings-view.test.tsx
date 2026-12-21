@@ -72,11 +72,8 @@ const MEETINGS: MeetingListItem[] = [
 
 function setup() {
   const onOpen = vi.fn()
-  const onRecord = vi.fn()
-  render(
-    <MeetingsView languages={LANGUAGES} onOpen={onOpen} onRecord={onRecord} />
-  )
-  return { onOpen, onRecord }
+  render(<MeetingsView languages={LANGUAGES} onOpen={onOpen} />)
+  return { onOpen }
 }
 
 describe("MeetingsView", () => {
@@ -112,14 +109,7 @@ describe("MeetingsView", () => {
 
   it("shows one folder's meetings", async () => {
     mocks.listMeetings.mockResolvedValue(MEETINGS)
-    render(
-      <MeetingsView
-        languages={[]}
-        onOpen={() => {}}
-        onRecord={() => {}}
-        folderId="f1"
-      />
-    )
+    render(<MeetingsView languages={[]} onOpen={() => {}} folderId="f1" />)
 
     await waitFor(() =>
       expect(mocks.listMeetings).toHaveBeenCalledWith("", "f1")

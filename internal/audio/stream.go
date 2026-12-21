@@ -50,26 +50,38 @@ func (s *StreamResampler) Flush() []float32 {
 // MicStream is one open microphone capture. Chunks arrive at the device rate
 // (48 kHz mono f32) and the buffer never stalls the audio callback.
 type MicStream struct {
-	chunks chan Chunk
-	stop   func()
-	once   sync.Once
-	levels *Levels
+	chunks  chan Chunk
+	stop    func()
+	once    sync.Once
+	levels  *Levels
+	notices chan string
 }
 
 // OpenMicStream opens the preferred input device, or the system default.
 func OpenMicStream(device *string) (*MicStream, error) {
 	tx := make(chan Chunk, 512)
 	levels := &Levels{}
-	stop, err := startMicCapture(tx, levels, device)
+	notices := make(chan string, 8)
+	stop, err := startMicCapture(tx, levels, device, func(message string) {
+		select {
+		case notices <- message:
+		default:
+		}
+	})
 	if err != nil {
 		return nil, err
 	}
-	return &MicStream{chunks: tx, stop: stop, levels: levels}, nil
+	return &MicStream{chunks: tx, stop: stop, levels: levels, notices: notices}, nil
 }
 
 // Chunks returns the capture blocks.
 func (m *MicStream) Chunks() <-chan Chunk {
 	return m.chunks
+}
+
+// Notices receives microphone connection warnings.
+func (m *MicStream) Notices() <-chan string {
+	return m.notices
 }
 
 // Level returns the latest microphone RMS level.

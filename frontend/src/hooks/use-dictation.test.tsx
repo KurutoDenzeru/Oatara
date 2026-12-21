@@ -7,7 +7,7 @@ import { VoiceButton } from "@/components/chat-extras"
 import { RichNoteEditor } from "@/components/rich-note-editor"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useDictationController } from "@/hooks/use-dictation"
-import type { DictationEvent } from "@/lib/types"
+import type { DictationEvent, Settings } from "@/lib/types"
 
 const mocks = vi.hoisted(() => ({
   handlers: new Map<
@@ -124,6 +124,32 @@ function NotesHarness() {
       placeholder="Write anything."
     />
   )
+}
+
+function ActivationHarness({
+  activation,
+}: {
+  activation: "hold" | "double_tap"
+}) {
+  useDictationController(
+    {
+      dictationActivation: activation,
+      dictationShortcut: "CmdOrCtrl+Shift+Space",
+      dictationMode: "system",
+    } as unknown as Settings,
+    "darwin"
+  )
+  return null
+}
+
+function shortcutEvent(type: "keydown" | "keyup") {
+  return new KeyboardEvent(type, {
+    key: " ",
+    metaKey: true,
+    shiftKey: true,
+    bubbles: true,
+    cancelable: true,
+  })
 }
 
 describe("useDictationController streaming", () => {
@@ -306,6 +332,55 @@ describe("useDictationController streaming", () => {
     expect(
       screen.queryByRole("button", { name: "Stop dictation" })
     ).not.toBeInTheDocument()
+  })
+
+  it("starts dictation when the shortcut is held and stops on release", async () => {
+    render(<ActivationHarness activation="hold" />)
+    await act(async () => {})
+    await act(async () => {
+      window.dispatchEvent(shortcutEvent("keydown"))
+    })
+    expect(mocks.startDictation).toHaveBeenCalledWith("in_app")
+    await act(async () => {
+      window.dispatchEvent(shortcutEvent("keyup"))
+    })
+    expect(mocks.stopDictation).toHaveBeenCalled()
+  })
+
+  it("starts hands-free dictation after a double tap", async () => {
+    render(<ActivationHarness activation="double_tap" />)
+    await act(async () => {})
+    await act(async () => {
+      window.dispatchEvent(shortcutEvent("keydown"))
+    })
+    expect(mocks.startDictation).not.toHaveBeenCalled()
+    await act(async () => {
+      window.dispatchEvent(shortcutEvent("keydown"))
+    })
+    expect(mocks.startDictation).toHaveBeenCalledWith("in_app")
+  })
+
+  it("does not insert when output is a voice note", async () => {
+    render(<Harness />)
+    await act(async () => {})
+    const input = document.querySelector<HTMLInputElement>("input")!
+    input.focus()
+    await act(async () => {
+      emit({ state: "starting", mode: "in_app", output: "note" })
+      emit({
+        state: "partial",
+        mode: "in_app",
+        output: "note",
+        text: "voice note text",
+      })
+      emit({
+        state: "final",
+        mode: "in_app",
+        output: "note",
+        text: "Voice note text.",
+      })
+    })
+    expect(input.value).toBe("")
   })
 
   it("dictates into the note body from the Notes toolbar mic", async () => {

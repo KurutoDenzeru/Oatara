@@ -131,9 +131,13 @@ func (s *AppState) StartRecordingCmd(options StartOptions) (RecordingStatus, err
 		lastSystemLost.Store(now)
 		s.emit("notify", map[string]any{"title": "System audio stopped", "body": msg})
 	}
+	onMicLost := func(msg string) {
+		s.emit("notify", map[string]any{"title": "Microphone", "body": msg})
+	}
 	recorder, err := audio.StartRecorder(audio.RecordingOptions{
 		Dir: dir, Mic: mic, System: system, MicDevice: settings.MicDevice,
-		LiveDecode: liveDecode, LiveClose: liveClose, OnLive: onLive, OnSystemLost: onSystemLost,
+		LiveDecode: liveDecode, LiveClose: liveClose, OnLive: onLive,
+		OnSystemLost: onSystemLost, OnMicLost: onMicLost,
 	})
 	if err != nil {
 		if liveClose != nil {

@@ -19,7 +19,7 @@ import { isEditableTarget } from "@/lib/dictation"
 import { formatTimestamp } from "@/lib/format"
 import { api } from "@/lib/api"
 import { shortcutKeys } from "@/lib/shortcut"
-import type { ChatSource } from "@/lib/types"
+import type { ChatSource, MeetingListItem } from "@/lib/types"
 import { toast } from "sonner"
 
 /** One text attachment ready to fold into the next question. */
@@ -49,23 +49,146 @@ export function appendAttachments(
   return `${question}\n\n${blocks.join("\n\n")}`
 }
 
-/** Read small text files into attachment drafts, capped per file. */
-export async function readTextFiles(
+const TEXT_EXTENSIONS: Record<string, boolean> = {
+  txt: true,
+  md: true,
+  markdown: true,
+  csv: true,
+  json: true,
+  log: true,
+  ts: true,
+  tsx: true,
+  js: true,
+  go: true,
+  py: true,
+}
+const IMAGE_EXTENSIONS: Record<string, boolean> = {
+  png: true,
+  jpg: true,
+  jpeg: true,
+  webp: true,
+  heic: true,
+}
+
+/** Read text, PDF, and image attachments into drafts, capped per file. */
+export async function readAttachments(
   files: FileList | null
 ): Promise<ChatAttachment[]> {
   const out: ChatAttachment[] = []
   for (const file of Array.from(files ?? [])) {
-    if (file.size > 256 * 1024) {
+    const ext = file.name.toLowerCase().split(".").pop() ?? ""
+    if (TEXT_EXTENSIONS[ext]) {
+      if (file.size > 256 * 1024) {
+        continue
+      }
+      try {
+        const text = await file.text()
+        out.push({ name: file.name, text: text.slice(0, 32768) })
+      } catch {
+        // An unreadable file adds nothing to the question.
+      }
+      continue
+    }
+    if (ext !== "pdf" && !IMAGE_EXTENSIONS[ext]) {
+      continue
+    }
+    if (file.size > 8 * 1024 * 1024) {
       continue
     }
     try {
-      const text = await file.text()
-      out.push({ name: file.name, text: text.slice(0, 32768) })
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const text = await api.extractAttachmentText(file.name, bytes)
+      if (text.trim()) {
+        out.push({ name: file.name, text: text.slice(0, 32768) })
+      }
     } catch {
-      // An unreadable file adds nothing to the question.
+      // Extraction is best effort; skip files with no readable text.
     }
   }
   return out
+}
+
+const MENTION_PATTERN = /@\[([^\]]+)\]\(([^)]+)\)/g
+
+export function mentionQuery(input: string): string | null {
+  const trimmed = input.replace(/\s+$/, "")
+  const last = trimmed.split(/\s+/).pop() ?? ""
+  if (!last.startsWith("@") || last.startsWith("@[")) {
+    return null
+  }
+  return last.slice(1)
+}
+
+export function filterMeetingMentions(
+  input: string,
+  meetings: MeetingListItem[]
+): MeetingListItem[] {
+  const query = mentionQuery(input)
+  if (query === null) {
+    return []
+  }
+  const needle = query.toLowerCase()
+  return meetings
+    .filter((meeting) => meeting.title.toLowerCase().includes(needle))
+    .slice(0, 6)
+}
+
+export function insertMeetingMention(
+  input: string,
+  meeting: MeetingListItem
+): string {
+  const title = meeting.title.replaceAll("]", "").replaceAll(")", "")
+  const mention = `@[${title}](${meeting.id})`
+  const trimmed = input.replace(/\s+$/, "")
+  const parts = trimmed.split(/\s+/)
+  if (parts.length === 0) {
+    return `${mention} `
+  }
+  parts[parts.length - 1] = mention
+  return `${parts.join(" ")} `
+}
+
+export function meetingMentionIds(text: string): string[] {
+  const ids = new Set<string>()
+  for (const match of text.matchAll(MENTION_PATTERN)) {
+    if (match[2]) {
+      ids.add(match[2])
+    }
+  }
+  return [...ids]
+}
+
+export function stripMeetingMentions(text: string): string {
+  return text.replace(MENTION_PATTERN, "$1")
+}
+
+export function MentionMenu({
+  input,
+  meetings,
+  onPick,
+}: {
+  input: string
+  meetings: MeetingListItem[]
+  onPick: (next: string) => void
+}) {
+  const matches = filterMeetingMentions(input, meetings)
+  if (matches.length === 0) {
+    return null
+  }
+  return (
+    <div className="mx-1 mb-1 flex flex-wrap gap-1 rounded-xl border border-border/70 bg-popover p-1.5 shadow-sm">
+      {matches.map((meeting) => (
+        <button
+          key={meeting.id}
+          type="button"
+          onClick={() => onPick(insertMeetingMention(input, meeting))}
+          className="max-w-64 truncate rounded-lg px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          @{meeting.title}
+        </button>
+      ))}
+    </div>
+  )
 }
 
 /** Plus button with its hidden text-file picker. */
@@ -96,7 +219,7 @@ export function AttachButton({
       <input
         ref={inputRef}
         type="file"
-        accept=".txt,.md,.markdown,.csv,.json,.log,text/plain"
+        accept=".txt,.md,.markdown,.csv,.json,.log,.pdf,.png,.jpg,.jpeg,.webp,.heic,text/plain,application/pdf,image/*"
         multiple
         className="hidden"
         aria-hidden="true"

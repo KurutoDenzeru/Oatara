@@ -217,6 +217,11 @@ export interface MeetingDetail {
   segments: TranscriptSegment[]
   items: MeetingItem[]
 }
+export interface GranolaImportResult {
+  imported: number
+  skipped: number
+  lastId: string
+}
 
 export interface MeetingImage {
   id: string
@@ -252,6 +257,7 @@ export type AiProvider =
   | "anthropic"
   | "gemini"
   | "ollama"
+  | "chatgpt"
 
 /** One user-added API endpoint. `shape` picks the wire format. */
 export interface CustomProvider {
@@ -266,6 +272,11 @@ export interface CustomProvider {
 export interface AiModel {
   id: string
   name: string
+}
+
+export interface ChatGPTStatus {
+  signedIn: boolean
+  accountId: string
 }
 
 export type BackupDestination = "folder" | "webdav" | "s3" | "github"
@@ -373,6 +384,8 @@ export interface Settings {
   fontSize: string
   /** Chat transcript width: narrow keeps lines readable, wide fills the page. */
   chatWidth: "narrow" | "wide"
+  chatPrivateMode?: boolean
+  autoExportMarkdownDir?: string
   dyslexicFont: boolean
   highContrast: boolean
   reduceMotion: boolean
@@ -389,11 +402,23 @@ export interface Settings {
   dictationHistoryDays?: number
   dictationSnippets?: DictationSnippet[]
   dictationTone?: string
+  dictationCleanup?: boolean
+  dictationDuckAudio?: boolean
+  dictationKeepAudio?: boolean
+  dictationKeepAudioMinutes?: number
+  dictationActivation?: "toggle" | "hold" | "double_tap"
+  dictationOutput?: "paste" | "note"
+  dictationAppFormats?: DictationAppFormat[]
 }
 
 export interface DictationSnippet {
   trigger: string
   expansion: string
+}
+
+export interface DictationAppFormat {
+  app: string
+  style: "sentence" | "lower" | "upper" | "raw"
 }
 
 export interface DictationPermissions {
@@ -423,6 +448,8 @@ export interface DictationResult {
   mode: string
   inserted: boolean
   method?: string
+  output?: string
+  hints?: string[]
   clipboardOnly: boolean
   error?: string
 }
@@ -441,6 +468,10 @@ export interface DictationEvent {
     | "cancelled"
   text?: string
   error?: string
+  warning?: string
+  output?: string
+  hints?: string[]
+  recovered?: boolean
   level?: number
   inserted?: boolean
   clipboardOnly?: boolean
@@ -452,6 +483,29 @@ export interface DictationHistoryItem {
   text: string
   mode: string
   createdAt: string
+  durationMs?: number
+  hasAudio?: boolean
+}
+
+export interface DictationRecovery {
+  id: string
+  partialText: string
+  mode: string
+  error: string
+  createdAt: string
+  durationMs?: number
+}
+
+export interface DictationTelemetry {
+  starts: number
+  ready: number
+  startupFailures: number
+  sessions: number
+  successes: number
+  failures: number
+  reconnects: number
+  lastStartupMs: number
+  lastOutcome: string
 }
 
 export interface BackupFolder {
@@ -551,12 +605,6 @@ export interface StartOptions {
   language?: string | null
   mic?: boolean | null
   system?: boolean | null
-}
-
-export interface OllamaStatus {
-  reachable: boolean
-  models: string[]
-  detail: string
 }
 
 export interface TranscriptionProgress {

@@ -222,6 +222,32 @@ func TestDictationResamplesDeviceRate(t *testing.T) {
 	}
 }
 
+func TestDictationIgnoresSteadyNoise(t *testing.T) {
+	session, _ := dictationTestSession(&fakeDictationDecoder{}, func() time.Time {
+		return time.Unix(0, 0)
+	})
+	noise := make([]float32, dictationFrameSamples)
+	for i := range noise {
+		if i%2 == 0 {
+			noise[i] = 0.1
+		} else {
+			noise[i] = -0.1
+		}
+	}
+	for range 3 {
+		session.push16k(noise)
+	}
+	if session.speech {
+		t.Fatal("steady broadband noise triggered speech")
+	}
+	for range 3 {
+		session.push16k(dictationTone(dictationFrameSamples, 0.1))
+	}
+	if !session.speech {
+		t.Fatal("voiced tone did not trigger speech")
+	}
+}
+
 func TestTransformSystemPrompt(t *testing.T) {
 	prompt, err := transformSystemPrompt("translate", "")
 	if err != nil || !strings.Contains(prompt, "into English") {

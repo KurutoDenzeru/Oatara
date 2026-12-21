@@ -7,6 +7,9 @@ import (
 	"encoding/binary"
 	"fmt"
 	"sort"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/gen2brain/malgo"
 )
@@ -54,10 +57,15 @@ func bytesToF32(data []byte) []float32 {
 // startMalgoCapture opens one capture device at captureRate mono f32 and
 // forwards blocks to tx. The returned func stops capture and frees resources.
 func startMalgoCapture(tx chan<- Chunk, levels *Levels, Source Source, config malgo.DeviceConfig) (func(), error) {
+	return startMalgoCaptureWithLost(tx, levels, Source, config, nil)
+}
+
+func startMalgoCaptureWithLost(tx chan<- Chunk, levels *Levels, Source Source, config malgo.DeviceConfig, onLost func(string)) (func(), error) {
 	ctx, err := malgo.InitContext(nil, malgo.ContextConfig{}, nil)
 	if err != nil {
 		return nil, err
 	}
+	var stopping atomic.Bool
 	callbacks := malgo.DeviceCallbacks{
 		Data: func(_pOut, pIn []byte, _frameCount uint32) {
 			samples := bytesToF32(pIn)
@@ -66,6 +74,11 @@ func startMalgoCapture(tx chan<- Chunk, levels *Levels, Source Source, config ma
 			}
 			levels.Set(Source, RMSLevel(samples))
 			TrySendChunk(tx, Chunk{Source: Source, SampleRate: captureRate, Samples: samples})
+		},
+		Stop: func() {
+			if !stopping.Load() && onLost != nil {
+				onLost("Microphone disconnected. Reconnecting.")
+			}
 		},
 	}
 	device, err := malgo.InitDevice(ctx.Context, config, callbacks)
@@ -78,14 +91,13 @@ func startMalgoCapture(tx chan<- Chunk, levels *Levels, Source Source, config ma
 		cleanupContext(ctx)
 		return nil, err
 	}
-	stopped := false
+	var stopOnce sync.Once
 	return func() {
-		if stopped {
-			return
-		}
-		stopped = true
-		device.Uninit()
-		cleanupContext(ctx)
+		stopOnce.Do(func() {
+			stopping.Store(true)
+			device.Uninit()
+			cleanupContext(ctx)
+		})
 	}, nil
 }
 
@@ -98,8 +110,93 @@ func captureConfig() malgo.DeviceConfig {
 }
 
 // startMicCapture opens the preferred input device, or the system default.
-// A saved device can disappear; fall back to the default.
-func startMicCapture(tx chan<- Chunk, levels *Levels, preferred *string) (func(), error) {
+// A saved device can disappear; fall back to the default. An unexpected stop
+// reconnects in the background so the same sink keeps receiving audio.
+func startMicCapture(tx chan<- Chunk, levels *Levels, preferred *string, onNotice func(string)) (func(), error) {
+	var device *string
+	if preferred != nil {
+		preferredCopy := *preferred
+		device = &preferredCopy
+	}
+	var stopRequested atomic.Bool
+	var mu sync.Mutex
+	var currentStop func()
+	var recovering atomic.Bool
+	var open func() (func(), error)
+	open = func() (func(), error) {
+		onLost := func(msg string) {
+			if stopRequested.Load() {
+				return
+			}
+			if onNotice != nil {
+				onNotice(msg)
+			}
+			if !recovering.CompareAndSwap(false, true) {
+				return
+			}
+			go func() {
+				defer recovering.Store(false)
+				mu.Lock()
+				old := currentStop
+				currentStop = nil
+				mu.Unlock()
+				if old != nil {
+					old()
+				}
+				recoverMicCapture(&stopRequested, open, func(stop func()) {
+					mu.Lock()
+					currentStop = stop
+					mu.Unlock()
+				}, onNotice, 500*time.Millisecond)
+			}()
+		}
+		return startMicCaptureOnce(tx, levels, device, onLost)
+	}
+	stop, err := open()
+	if err != nil {
+		return nil, err
+	}
+	mu.Lock()
+	currentStop = stop
+	mu.Unlock()
+	return func() {
+		if stopRequested.Swap(true) {
+			return
+		}
+		mu.Lock()
+		stop := currentStop
+		currentStop = nil
+		mu.Unlock()
+		if stop != nil {
+			stop()
+		}
+	}, nil
+}
+
+func recoverMicCapture(stopRequested *atomic.Bool, open func() (func(), error), setStop func(func()), onNotice func(string), interval time.Duration) bool {
+	for !stopRequested.Load() {
+		time.Sleep(interval)
+		if stopRequested.Load() {
+			return false
+		}
+		stop, err := open()
+		if err != nil {
+			continue
+		}
+		if stopRequested.Load() {
+			stop()
+			return false
+		}
+		setStop(stop)
+		if onNotice != nil {
+			onNotice("Microphone reconnected.")
+		}
+		return true
+	}
+	return false
+}
+
+func startMicCaptureOnce(tx chan<- Chunk, levels *Levels, preferred *string, onLost func(string)) (func(), error) {
 	config := captureConfig()
 	hasPreferred := false
 	if preferred != nil && *preferred != "" {
@@ -108,7 +205,7 @@ func startMicCapture(tx chan<- Chunk, levels *Levels, preferred *string) (func()
 			hasPreferred = true
 		}
 	}
-	stop, err := startMalgoCapture(tx, levels, micSource, config)
+	stop, err := startMalgoCaptureWithLost(tx, levels, micSource, config, onLost)
 	if err == nil {
 		return stop, nil
 	}
@@ -118,7 +215,7 @@ func startMicCapture(tx chan<- Chunk, levels *Levels, preferred *string) (func()
 	// The saved device exists by name but refuses to open (offline
 	// virtual device, format mismatch). Retry with the system default
 	// instead of failing the whole recording.
-	stop, retryErr := startMalgoCapture(tx, levels, micSource, captureConfig())
+	stop, retryErr := startMalgoCaptureWithLost(tx, levels, micSource, captureConfig(), onLost)
 	if retryErr != nil {
 		return nil, fmt.Errorf("Cannot open microphone: %w", err)
 	}

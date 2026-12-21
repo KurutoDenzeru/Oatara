@@ -141,7 +141,12 @@
     "importAudioWorking": "Importing audio…",
     "importAudioDone": "Audio imported",
     "deletedOne": "Meeting moved to Trash",
-    "deletedMany": "{{count}} meetings moved to Trash"
+    "deletedMany": "{{count}} meetings moved to Trash",
+    "importGranola": "Import Granola",
+    "importGranolaTitle": "Choose Granola ZIP or CSV exports",
+    "importGranolaWorking": "Importing Granola export…",
+    "importGranolaDone": "Granola import finished",
+    "importGranolaFailed": "Granola import failed"
   },
   "status": {
     "failed": "실패",
@@ -670,6 +675,7 @@
     "calendarReminder15": "15분 전",
     "calendarReminderTitle": "{{title}} 곧 시작합니다",
     "calendarReminderBody": "곧 시작합니다. 녹음하려면 Oatara를 여세요.",
+    "calendarReminderRecord": "Record",
     "aiPrivacyLocal": "로컬 제공자는 회의 텍스트를 이 Mac에 보관합니다.",
     "aiPrivacyCloud": "클라우드 제공자는 회의 텍스트를 자체 서버로 받습니다.",
     "keychainStored": "시스템 키체인에 저장됨. 저장된 키를 유지하려면 비워 두세요.",
@@ -695,7 +701,12 @@
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
     "addIntroduction": "Add introduction",
-    "words": "Words"
+    "words": "Words",
+    "dictionaryExport": "Export dictionary",
+    "dictionaryImport": "Import dictionary",
+    "dictionaryExported": "Dictionary exported",
+    "dictionaryImported": "Dictionary imported",
+    "dictionaryImportFailed": "Could not read that dictionary file"
   },
   "common": {
     "cancel": "취소",

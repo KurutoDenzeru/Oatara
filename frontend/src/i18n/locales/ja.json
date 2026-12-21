@@ -141,7 +141,12 @@
     "importAudioWorking": "Importing audio…",
     "importAudioDone": "Audio imported",
     "deletedOne": "Meeting moved to Trash",
-    "deletedMany": "{{count}} meetings moved to Trash"
+    "deletedMany": "{{count}} meetings moved to Trash",
+    "importGranola": "Import Granola",
+    "importGranolaTitle": "Choose Granola ZIP or CSV exports",
+    "importGranolaWorking": "Importing Granola export…",
+    "importGranolaDone": "Granola import finished",
+    "importGranolaFailed": "Granola import failed"
   },
   "status": {
     "failed": "失敗",
@@ -670,6 +675,7 @@
     "calendarReminder15": "15 分前",
     "calendarReminderTitle": "{{title}} がまもなく始まります",
     "calendarReminderBody": "まもなく始まります。Oatara を開いて録音してください。",
+    "calendarReminderRecord": "Record",
     "aiPrivacyLocal": "ローカルプロバイダーは会議テキストをこの Mac に保持します。",
     "aiPrivacyCloud": "クラウドプロバイダーは会議テキストを自社のサーバーで受け取ります。",
     "keychainStored": "システムキーチェーンに保存されています。保存済みキーを保持するには空白のままにしてください。",
@@ -695,7 +701,12 @@
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
     "addIntroduction": "Add introduction",
-    "words": "Words"
+    "words": "Words",
+    "dictionaryExport": "Export dictionary",
+    "dictionaryImport": "Import dictionary",
+    "dictionaryExported": "Dictionary exported",
+    "dictionaryImported": "Dictionary imported",
+    "dictionaryImportFailed": "Could not read that dictionary file"
   },
   "common": {
     "cancel": "キャンセル",

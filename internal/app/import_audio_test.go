@@ -82,3 +82,30 @@ func TestDecodeImportAudioMP3AndM4A(t *testing.T) {
 		t.Fatalf("m4a decode rate=%d len=%d", rate, len(got))
 	}
 }
+
+func TestDecodeImportAudioMP4(t *testing.T) {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Skip("ffmpeg not installed")
+	}
+	if !importAudioExts[".mp4"] {
+		t.Fatal(".mp4 is not an import extension")
+	}
+	dir := t.TempDir()
+	samples := importTestSamples()
+	wavPath := filepath.Join(dir, "tone.wav")
+	if err := audio.WriteMono(wavPath, TargetRate, samples); err != nil {
+		t.Fatal(err)
+	}
+	mp4Path := filepath.Join(dir, "tone.mp4")
+	if out, err := exec.Command(ffmpeg, "-v", "error", "-i", wavPath, "-y", mp4Path).CombinedOutput(); err != nil {
+		t.Fatalf("ffmpeg mp4: %v %s", err, out)
+	}
+	rate, got, err := decodeImportAudio(mp4Path, ".mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rate != TargetRate || len(got) < 8000 {
+		t.Fatalf("mp4 decode rate=%d len=%d", rate, len(got))
+	}
+}

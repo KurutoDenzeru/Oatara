@@ -106,22 +106,6 @@ func TestMarketRunnableShapes(t *testing.T) {
 	}
 }
 
-func TestMarketListedKeepsRunnableOrDownloaded(t *testing.T) {
-	model, _ := toMarketModel(hubModelFixture([]string{"license:mit"}, ""))
-	empty := map[string]bool{}
-	if marketListed(model, empty) {
-		t.Fatal("non-runnable listed with nothing downloaded (fixture has no siblings)")
-	}
-	model.Runnable = true
-	if !marketListed(model, empty) {
-		t.Fatal("runnable not listed")
-	}
-	model.Runnable = false
-	if !marketListed(model, map[string]bool{model.ID: true}) {
-		t.Fatal("downloaded not listed")
-	}
-}
-
 func TestMarketDirValidation(t *testing.T) {
 	root := t.TempDir()
 	dir, err := MarketDir(root, "openai/whisper-small")

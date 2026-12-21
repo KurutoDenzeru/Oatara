@@ -141,7 +141,12 @@
     "importAudioWorking": "Importing audio…",
     "importAudioDone": "Audio imported",
     "deletedOne": "Meeting moved to Trash",
-    "deletedMany": "{{count}} meetings moved to Trash"
+    "deletedMany": "{{count}} meetings moved to Trash",
+    "importGranola": "Import Granola",
+    "importGranolaTitle": "Choose Granola ZIP or CSV exports",
+    "importGranolaWorking": "Importing Granola export…",
+    "importGranolaDone": "Granola import finished",
+    "importGranolaFailed": "Granola import failed"
   },
   "status": {
     "failed": "Gagal",
@@ -670,6 +675,7 @@
     "calendarReminder15": "15 menit sebelumnya",
     "calendarReminderTitle": "{{title}} segera dimulai",
     "calendarReminderBody": "Segera dimulai. Buka Oatara untuk merekam.",
+    "calendarReminderRecord": "Record",
     "aiPrivacyLocal": "Penyedia lokal menjaga teks rapat di Mac ini.",
     "aiPrivacyCloud": "Penyedia cloud menerima teks rapat di server mereka.",
     "keychainStored": "Tersimpan di rantai kunci sistem Anda. Kosongkan untuk menyimpan kunci yang tersimpan.",
@@ -695,7 +701,12 @@
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
     "addIntroduction": "Add introduction",
-    "words": "Words"
+    "words": "Words",
+    "dictionaryExport": "Export dictionary",
+    "dictionaryImport": "Import dictionary",
+    "dictionaryExported": "Dictionary exported",
+    "dictionaryImported": "Dictionary imported",
+    "dictionaryImportFailed": "Could not read that dictionary file"
   },
   "common": {
     "cancel": "Batal",

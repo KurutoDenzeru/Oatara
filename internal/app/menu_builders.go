@@ -1,6 +1,10 @@
 package app
 
-import "github.com/wailsapp/wails/v3/pkg/application"
+import (
+	"strings"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
 
 // MenuCommandSink receives menu command ids ("settings", "new-recording", ...).
 type MenuCommandSink func(command string)
@@ -90,7 +94,8 @@ func MinimalAppMenu() *application.Menu {
 }
 
 // TrayMenu builds the tray menu. Stop is only enabled while recording.
-func TrayMenu(recording bool, onCommand MenuCommandSink) *application.Menu {
+// Upcoming events add a Record submenu entry per meeting.
+func TrayMenu(recording bool, upcoming func() []CalendarEvent, onCommand MenuCommandSink) *application.Menu {
 	click := func(id string) func(*application.Context) {
 		return func(ctx *application.Context) {
 			if onCommand != nil {
@@ -103,6 +108,23 @@ func TrayMenu(recording bool, onCommand MenuCommandSink) *application.Menu {
 	menu.AddSeparator()
 	menu.Add("New Recording").OnClick(click("new-recording"))
 	menu.Add("Stop Recording").OnClick(click("stop-recording")).SetEnabled(recording)
+	if upcoming != nil {
+		events := upcoming()
+		if len(events) > 0 {
+			menu.AddSeparator()
+			recordMenu := menu.AddSubmenu("Record")
+			for _, event := range events {
+				if strings.TrimSpace(event.Title) == "" {
+					continue
+				}
+				title := event.Title
+				if len([]rune(title)) > 32 {
+					title = string([]rune(title)[:32]) + "…"
+				}
+				recordMenu.Add(title).OnClick(click("record-event:" + event.ID))
+			}
+		}
+	}
 	menu.Add("Settings…").OnClick(click("settings"))
 	menu.Add("Check for Updates").OnClick(click("check-updates"))
 	menu.AddSeparator()

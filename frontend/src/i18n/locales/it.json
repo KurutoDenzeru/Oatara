@@ -141,7 +141,12 @@
     "importAudioWorking": "Importing audio…",
     "importAudioDone": "Audio imported",
     "deletedOne": "Meeting moved to Trash",
-    "deletedMany": "{{count}} meetings moved to Trash"
+    "deletedMany": "{{count}} meetings moved to Trash",
+    "importGranola": "Import Granola",
+    "importGranolaTitle": "Choose Granola ZIP or CSV exports",
+    "importGranolaWorking": "Importing Granola export…",
+    "importGranolaDone": "Granola import finished",
+    "importGranolaFailed": "Granola import failed"
   },
   "status": {
     "failed": "Non riuscita",
@@ -670,6 +675,7 @@
     "calendarReminder15": "15 minuti prima",
     "calendarReminderTitle": "{{title}} sta per iniziare",
     "calendarReminderBody": "Sta per iniziare. Apri Oatara per registrare.",
+    "calendarReminderRecord": "Record",
     "aiPrivacyLocal": "I fornitori locali tengono il testo delle riunioni su questo Mac.",
     "aiPrivacyCloud": "I fornitori cloud ricevono il testo delle riunioni sui loro server.",
     "keychainStored": "Salvato nel portachiavi di sistema. Lascia vuoto per tenere la chiave salvata.",
@@ -695,7 +701,12 @@
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
     "addIntroduction": "Add introduction",
-    "words": "Words"
+    "words": "Words",
+    "dictionaryExport": "Export dictionary",
+    "dictionaryImport": "Import dictionary",
+    "dictionaryExported": "Dictionary exported",
+    "dictionaryImported": "Dictionary imported",
+    "dictionaryImportFailed": "Could not read that dictionary file"
   },
   "common": {
     "cancel": "Annulla",

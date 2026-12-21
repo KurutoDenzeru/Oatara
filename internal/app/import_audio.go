@@ -22,7 +22,7 @@ import (
 var importAudioExts = map[string]bool{
 	".wav": true, ".flac": true, ".mp3": true,
 	".m4a": true, ".aac": true, ".ogg": true, ".opus": true,
-	".webm": true, ".aif": true, ".aiff": true,
+	".webm": true, ".aif": true, ".aiff": true, ".mp4": true,
 }
 
 // ImportAudioCmd turns one audio file into a meeting and starts its

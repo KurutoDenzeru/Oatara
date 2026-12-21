@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Check, ChevronDown, Share2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
@@ -77,6 +78,20 @@ export function ShareMenu({
     [target]
   )
 
+  const exportPDF = useCallback(async () => {
+    try {
+      const saved =
+        target.kind === "meeting"
+          ? await api.exportMeetingPDF(target.id)
+          : await api.exportNotePDF(target.id)
+      if (saved) {
+        toast.success("PDF saved", { description: saved })
+      }
+    } catch (failure) {
+      toast.error(String(failure))
+    }
+  }, [target])
+
   return (
     <ButtonGroup className={className}>
       <Button
@@ -117,6 +132,9 @@ export function ShareMenu({
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => void copy("html")}>
             {t("share.copyRich")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void exportPDF()}>
+            Export PDF
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

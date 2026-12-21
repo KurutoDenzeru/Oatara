@@ -9,6 +9,7 @@ export function DictationPill() {
   const event = dictation.lastEvent
   const listening = dictation.active
   const text = dictation.partial || event?.text || ""
+  const warning = dictation.warning || event?.warning || ""
 
   useEffect(() => {
     document.documentElement.dataset.window = "dictation"
@@ -20,20 +21,30 @@ export function DictationPill() {
   let status = listening ? "Listening" : "Dictation"
   if (!listening) {
     if (event?.state === "stopped") {
-      if (event.clipboardOnly) {
+      if (event.output === "note") {
+        status = "Saved to Notes"
+      } else if (event.clipboardOnly) {
         status = "Copied to clipboard. Press paste to insert."
       } else if (event.inserted) {
         status = "Inserted"
       } else {
         status = event.error || "Done"
       }
+      if (event.hints?.length) {
+        status = `${status} · Corrected ${event.hints.length}`
+      }
     } else if (event?.state === "error") {
       status = event.error || "Dictation failed"
+      if (event.recovered) {
+        status = `${status}. Recording saved in Settings.`
+      }
     } else if (dictation.error) {
       status = dictation.error
     }
   } else if (event?.state === "starting") {
-    status = "Starting"
+    status = warning || "Starting"
+  } else if (warning) {
+    status = warning
   }
 
   const level = Math.max(0, Math.min(1, dictation.level * 8))

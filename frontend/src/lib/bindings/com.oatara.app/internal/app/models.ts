@@ -364,6 +364,66 @@ export class ChatAnswer {
 }
 
 /**
+ * ChatGPTStatus tells the UI whether ChatGPT is signed in.
+ */
+export class ChatGPTStatus {
+    "signedIn": boolean;
+    "accountId": string;
+
+    /** Creates a new ChatGPTStatus instance. */
+    constructor($$source: Partial<ChatGPTStatus> = {}) {
+        if (!("signedIn" in $$source)) {
+            this["signedIn"] = false;
+        }
+        if (!("accountId" in $$source)) {
+            this["accountId"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ChatGPTStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ChatGPTStatus {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ChatGPTStatus($$parsedSource as Partial<ChatGPTStatus>);
+    }
+}
+
+/**
+ * ChatSkillResult is one skill's output fed back into the model context.
+ */
+export class ChatSkillResult {
+    "Text": string;
+    "Sources": ChatSource[];
+
+    /** Creates a new ChatSkillResult instance. */
+    constructor($$source: Partial<ChatSkillResult> = {}) {
+        if (!("Text" in $$source)) {
+            this["Text"] = "";
+        }
+        if (!("Sources" in $$source)) {
+            this["Sources"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ChatSkillResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ChatSkillResult {
+        const $$createField1_0 = $$createType4;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("Sources" in $$parsedSource) {
+            $$parsedSource["Sources"] = $$createField1_0($$parsedSource["Sources"]);
+        }
+        return new ChatSkillResult($$parsedSource as Partial<ChatSkillResult>);
+    }
+}
+
+/**
  * ChatSource is one cited meeting line.
  */
 export class ChatSource {
@@ -531,6 +591,34 @@ export const DetectedMeeting = osintegrate$0.DetectedMeeting;
 export type DetectedMeeting = osintegrate$0.DetectedMeeting;
 
 /**
+ * DictationAppFormat overrides transcript casing for one app name or bundle id.
+ */
+export class DictationAppFormat {
+    "app": string;
+    "style": string;
+
+    /** Creates a new DictationAppFormat instance. */
+    constructor($$source: Partial<DictationAppFormat> = {}) {
+        if (!("app" in $$source)) {
+            this["app"] = "";
+        }
+        if (!("style" in $$source)) {
+            this["style"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DictationAppFormat instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DictationAppFormat {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DictationAppFormat($$parsedSource as Partial<DictationAppFormat>);
+    }
+}
+
+/**
  * DictationHistoryItem is one retained transcript.
  */
 export class DictationHistoryItem {
@@ -538,6 +626,8 @@ export class DictationHistoryItem {
     "text": string;
     "mode": string;
     "createdAt": string;
+    "durationMs"?: number;
+    "hasAudio"?: boolean;
 
     /** Creates a new DictationHistoryItem instance. */
     constructor($$source: Partial<DictationHistoryItem> = {}) {
@@ -607,6 +697,47 @@ export class DictationPermissions {
 }
 
 /**
+ * DictationRecovery is one failed dictation with recoverable audio.
+ */
+export class DictationRecovery {
+    "id": string;
+    "partialText": string;
+    "mode": string;
+    "error": string;
+    "createdAt": string;
+    "durationMs"?: number;
+
+    /** Creates a new DictationRecovery instance. */
+    constructor($$source: Partial<DictationRecovery> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("partialText" in $$source)) {
+            this["partialText"] = "";
+        }
+        if (!("mode" in $$source)) {
+            this["mode"] = "";
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+        if (!("createdAt" in $$source)) {
+            this["createdAt"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DictationRecovery instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DictationRecovery {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DictationRecovery($$parsedSource as Partial<DictationRecovery>);
+    }
+}
+
+/**
  * DictationResult is the outcome of stopping or cancelling a session.
  */
 export class DictationResult {
@@ -614,6 +745,8 @@ export class DictationResult {
     "mode": string;
     "inserted": boolean;
     "method"?: string;
+    "output"?: string;
+    "hints"?: string[];
     "clipboardOnly": boolean;
     "error"?: string;
 
@@ -639,7 +772,11 @@ export class DictationResult {
      * Creates a new DictationResult instance from a string or object.
      */
     static createFrom($$source: any = {}): DictationResult {
+        const $$createField5_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("hints" in $$parsedSource) {
+            $$parsedSource["hints"] = $$createField5_0($$parsedSource["hints"]);
+        }
         return new DictationResult($$parsedSource as Partial<DictationResult>);
     }
 }
@@ -719,6 +856,62 @@ export class DictationStatus {
             $$parsedSource["permissions"] = $$createField10_0($$parsedSource["permissions"]);
         }
         return new DictationStatus($$parsedSource as Partial<DictationStatus>);
+    }
+}
+
+/**
+ * DictationTelemetry summarizes dictation startup and session outcomes.
+ */
+export class DictationTelemetry {
+    "starts": number;
+    "ready": number;
+    "startupFailures": number;
+    "sessions": number;
+    "successes": number;
+    "failures": number;
+    "reconnects": number;
+    "lastStartupMs": number;
+    "lastOutcome": string;
+
+    /** Creates a new DictationTelemetry instance. */
+    constructor($$source: Partial<DictationTelemetry> = {}) {
+        if (!("starts" in $$source)) {
+            this["starts"] = 0;
+        }
+        if (!("ready" in $$source)) {
+            this["ready"] = 0;
+        }
+        if (!("startupFailures" in $$source)) {
+            this["startupFailures"] = 0;
+        }
+        if (!("sessions" in $$source)) {
+            this["sessions"] = 0;
+        }
+        if (!("successes" in $$source)) {
+            this["successes"] = 0;
+        }
+        if (!("failures" in $$source)) {
+            this["failures"] = 0;
+        }
+        if (!("reconnects" in $$source)) {
+            this["reconnects"] = 0;
+        }
+        if (!("lastStartupMs" in $$source)) {
+            this["lastStartupMs"] = 0;
+        }
+        if (!("lastOutcome" in $$source)) {
+            this["lastOutcome"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new DictationTelemetry instance from a string or object.
+     */
+    static createFrom($$source: any = {}): DictationTelemetry {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new DictationTelemetry($$parsedSource as Partial<DictationTelemetry>);
     }
 }
 
@@ -834,6 +1027,38 @@ export class FavoriteModel {
 
 export const Folder = store$0.Folder;
 export type Folder = store$0.Folder;
+
+/**
+ * GranolaImportResult reports one Granola import run.
+ */
+export class GranolaImportResult {
+    "imported": number;
+    "skipped": number;
+    "lastId": string;
+
+    /** Creates a new GranolaImportResult instance. */
+    constructor($$source: Partial<GranolaImportResult> = {}) {
+        if (!("imported" in $$source)) {
+            this["imported"] = 0;
+        }
+        if (!("skipped" in $$source)) {
+            this["skipped"] = 0;
+        }
+        if (!("lastId" in $$source)) {
+            this["lastId"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GranolaImportResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GranolaImportResult {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GranolaImportResult($$parsedSource as Partial<GranolaImportResult>);
+    }
+}
 
 /**
  * ICSCalendar is one subscribed ICS feed. The secret URL stays in the
@@ -1001,6 +1226,81 @@ export class LinkPreview {
     static createFrom($$source: any = {}): LinkPreview {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new LinkPreview($$parsedSource as Partial<LinkPreview>);
+    }
+}
+
+/**
+ * MCPConnection is one saved external MCP server.
+ */
+export class MCPConnection {
+    "name": string;
+    "command": string;
+    "env"?: { [_ in string]?: string };
+    "enabledTools"?: string[];
+    "disabledTools"?: string[];
+
+    /** Creates a new MCPConnection instance. */
+    constructor($$source: Partial<MCPConnection> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("command" in $$source)) {
+            this["command"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new MCPConnection instance from a string or object.
+     */
+    static createFrom($$source: any = {}): MCPConnection {
+        const $$createField2_0 = $$createType6;
+        const $$createField3_0 = $$createType2;
+        const $$createField4_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("env" in $$parsedSource) {
+            $$parsedSource["env"] = $$createField2_0($$parsedSource["env"]);
+        }
+        if ("enabledTools" in $$parsedSource) {
+            $$parsedSource["enabledTools"] = $$createField3_0($$parsedSource["enabledTools"]);
+        }
+        if ("disabledTools" in $$parsedSource) {
+            $$parsedSource["disabledTools"] = $$createField4_0($$parsedSource["disabledTools"]);
+        }
+        return new MCPConnection($$parsedSource as Partial<MCPConnection>);
+    }
+}
+
+/**
+ * MCPToolInfo is one tool advertised by an MCP server.
+ */
+export class MCPToolInfo {
+    "name": string;
+    "description": string;
+    "inputSchema": string;
+
+    /** Creates a new MCPToolInfo instance. */
+    constructor($$source: Partial<MCPToolInfo> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("description" in $$source)) {
+            this["description"] = "";
+        }
+        if (!("inputSchema" in $$source)) {
+            this["inputSchema"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new MCPToolInfo instance from a string or object.
+     */
+    static createFrom($$source: any = {}): MCPToolInfo {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new MCPToolInfo($$parsedSource as Partial<MCPToolInfo>);
     }
 }
 
@@ -1201,6 +1501,9 @@ export class Settings {
     "accent": string;
     "fontSize": string;
     "chatWidth": string;
+    "chatPrivateMode": boolean;
+    "autoExportMarkdownDir": string;
+    "mcpConnections": MCPConnection[];
     "dyslexicFont": boolean;
     "highContrast": boolean;
     "reduceMotion": boolean;
@@ -1217,6 +1520,13 @@ export class Settings {
     "dictationHistoryDays": number;
     "dictationSnippets": DictationSnippet[];
     "dictationTone": string;
+    "dictationCleanup": boolean;
+    "dictationDuckAudio": boolean;
+    "dictationKeepAudio": boolean;
+    "dictationKeepAudioMinutes": number;
+    "dictationActivation": string;
+    "dictationOutput": string;
+    "dictationAppFormats": DictationAppFormat[];
 
     /** Creates a new Settings instance. */
     constructor($$source: Partial<Settings> = {}) {
@@ -1313,6 +1623,15 @@ export class Settings {
         if (!("chatWidth" in $$source)) {
             this["chatWidth"] = "";
         }
+        if (!("chatPrivateMode" in $$source)) {
+            this["chatPrivateMode"] = false;
+        }
+        if (!("autoExportMarkdownDir" in $$source)) {
+            this["autoExportMarkdownDir"] = "";
+        }
+        if (!("mcpConnections" in $$source)) {
+            this["mcpConnections"] = [];
+        }
         if (!("dyslexicFont" in $$source)) {
             this["dyslexicFont"] = false;
         }
@@ -1361,6 +1680,27 @@ export class Settings {
         if (!("dictationTone" in $$source)) {
             this["dictationTone"] = "";
         }
+        if (!("dictationCleanup" in $$source)) {
+            this["dictationCleanup"] = false;
+        }
+        if (!("dictationDuckAudio" in $$source)) {
+            this["dictationDuckAudio"] = false;
+        }
+        if (!("dictationKeepAudio" in $$source)) {
+            this["dictationKeepAudio"] = false;
+        }
+        if (!("dictationKeepAudioMinutes" in $$source)) {
+            this["dictationKeepAudioMinutes"] = 0;
+        }
+        if (!("dictationActivation" in $$source)) {
+            this["dictationActivation"] = "";
+        }
+        if (!("dictationOutput" in $$source)) {
+            this["dictationOutput"] = "";
+        }
+        if (!("dictationAppFormats" in $$source)) {
+            this["dictationAppFormats"] = [];
+        }
 
         Object.assign(this, $$source);
     }
@@ -1370,17 +1710,19 @@ export class Settings {
      */
     static createFrom($$source: any = {}): Settings {
         const $$createField3_0 = $$createType2;
-        const $$createField4_0 = $$createType7;
-        const $$createField6_0 = $$createType9;
-        const $$createField8_0 = $$createType11;
+        const $$createField4_0 = $$createType8;
+        const $$createField6_0 = $$createType10;
+        const $$createField8_0 = $$createType12;
         const $$createField11_0 = $$createType2;
-        const $$createField13_0 = $$createType13;
+        const $$createField13_0 = $$createType14;
         const $$createField24_0 = $$createType2;
-        const $$createField25_0 = $$createType15;
+        const $$createField25_0 = $$createType16;
         const $$createField27_0 = $$createType2;
-        const $$createField34_0 = $$createType16;
-        const $$createField36_0 = $$createType2;
-        const $$createField45_0 = $$createType18;
+        const $$createField33_0 = $$createType18;
+        const $$createField37_0 = $$createType19;
+        const $$createField39_0 = $$createType2;
+        const $$createField48_0 = $$createType21;
+        const $$createField56_0 = $$createType23;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("jargon" in $$parsedSource) {
             $$parsedSource["jargon"] = $$createField3_0($$parsedSource["jargon"]);
@@ -1409,14 +1751,20 @@ export class Settings {
         if ("favoriteTemplates" in $$parsedSource) {
             $$parsedSource["favoriteTemplates"] = $$createField27_0($$parsedSource["favoriteTemplates"]);
         }
+        if ("mcpConnections" in $$parsedSource) {
+            $$parsedSource["mcpConnections"] = $$createField33_0($$parsedSource["mcpConnections"]);
+        }
         if ("backup" in $$parsedSource) {
-            $$parsedSource["backup"] = $$createField34_0($$parsedSource["backup"]);
+            $$parsedSource["backup"] = $$createField37_0($$parsedSource["backup"]);
         }
         if ("calendarIds" in $$parsedSource) {
-            $$parsedSource["calendarIds"] = $$createField36_0($$parsedSource["calendarIds"]);
+            $$parsedSource["calendarIds"] = $$createField39_0($$parsedSource["calendarIds"]);
         }
         if ("dictationSnippets" in $$parsedSource) {
-            $$parsedSource["dictationSnippets"] = $$createField45_0($$parsedSource["dictationSnippets"]);
+            $$parsedSource["dictationSnippets"] = $$createField48_0($$parsedSource["dictationSnippets"]);
+        }
+        if ("dictationAppFormats" in $$parsedSource) {
+            $$parsedSource["dictationAppFormats"] = $$createField56_0($$parsedSource["dictationAppFormats"]);
         }
         return new Settings($$parsedSource as Partial<Settings>);
     }
@@ -1485,7 +1833,7 @@ export class StopResult {
      * Creates a new StopResult instance from a string or object.
      */
     static createFrom($$source: any = {}): StopResult {
-        const $$createField0_0 = $$createType19;
+        const $$createField0_0 = $$createType24;
         const $$createField1_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("meeting" in $$parsedSource) {
@@ -1588,17 +1936,22 @@ const $$createType2 = $Create.Array($Create.Any);
 const $$createType3 = ChatSource.createFrom;
 const $$createType4 = $Create.Array($$createType3);
 const $$createType5 = DictationPermissions.createFrom;
-const $$createType6 = Introduction.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = ICSCalendar.createFrom;
-const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = CustomProvider.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = FavoriteModel.createFrom;
-const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = Template.createFrom;
-const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = BackupSettings.createFrom;
-const $$createType17 = DictationSnippet.createFrom;
+const $$createType6 = $Create.Map($Create.Any, $Create.Any);
+const $$createType7 = Introduction.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = ICSCalendar.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = CustomProvider.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = FavoriteModel.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = Template.createFrom;
+const $$createType16 = $Create.Array($$createType15);
+const $$createType17 = MCPConnection.createFrom;
 const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = store$0.MeetingDetail.createFrom;
+const $$createType19 = BackupSettings.createFrom;
+const $$createType20 = DictationSnippet.createFrom;
+const $$createType21 = $Create.Array($$createType20);
+const $$createType22 = DictationAppFormat.createFrom;
+const $$createType23 = $Create.Array($$createType22);
+const $$createType24 = store$0.MeetingDetail.createFrom;

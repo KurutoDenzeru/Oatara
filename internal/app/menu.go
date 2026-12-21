@@ -11,7 +11,7 @@ import (
 // SetupTray creates the system tray. Right click opens the tray menu; a
 // left click does nothing. On macOS the template icon follows the menu
 // bar appearance instead of the app accent.
-func SetupTray(wailsApp *application.App, icon []byte, templateIcon []byte, recording func() bool, onCommand MenuCommandSink) *application.SystemTray {
+func SetupTray(wailsApp *application.App, icon []byte, templateIcon []byte, recording func() bool, upcoming func() []CalendarEvent, onCommand MenuCommandSink) *application.SystemTray {
 	tray := wailsApp.SystemTray.New()
 	if runtime.GOOS == "darwin" && len(templateIcon) > 0 {
 		tray.SetTemplateIcon(templateIcon)
@@ -19,13 +19,13 @@ func SetupTray(wailsApp *application.App, icon []byte, templateIcon []byte, reco
 		tray.SetIcon(icon)
 	}
 	tray.SetTooltip("Oatara")
-	tray.SetMenu(TrayMenu(recording != nil && recording(), onCommand))
+	tray.SetMenu(TrayMenu(recording != nil && recording(), upcoming, onCommand))
 	return tray
 }
 
 // RefreshTrayMenu swaps the tray menu after recording state changes.
-func RefreshTrayMenu(tray *application.SystemTray, recording bool, onCommand MenuCommandSink) {
+func RefreshTrayMenu(tray *application.SystemTray, recording bool, upcoming func() []CalendarEvent, onCommand MenuCommandSink) {
 	if tray != nil {
-		tray.SetMenu(TrayMenu(recording, onCommand))
+		tray.SetMenu(TrayMenu(recording, upcoming, onCommand))
 	}
 }

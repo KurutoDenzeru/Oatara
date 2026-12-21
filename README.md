@@ -1,6 +1,6 @@
 ![Oatara](./docs/banner.webp)
 
-# 🥣 Oatara — Local Meeting Notes
+# 🎙️ Oatara — Local Meeting Notes
 
 [![macOS](https://shieldcn.dev/badge/macOS-14%2B-111111.svg?variant=branded&size=xs&logo=apple)](https://www.apple.com/macos)
 [![Wails](https://shieldcn.dev/badge/Wails-3-eb4969.svg?variant=branded&size=xs&logo=wails)](https://wails.io)

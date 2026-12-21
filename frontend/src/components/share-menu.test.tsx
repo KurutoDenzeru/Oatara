@@ -7,6 +7,8 @@ import { ShareMenu } from "@/components/share-menu"
 const mocks = vi.hoisted(() => ({
   meetingMarkdown: vi.fn(),
   noteMarkdown: vi.fn(),
+  exportMeetingPDF: vi.fn(),
+  exportNotePDF: vi.fn(),
 }))
 
 vi.mock("@/lib/api", () => ({
@@ -14,6 +16,8 @@ vi.mock("@/lib/api", () => ({
     folders: vi.fn(async () => []),
     meetingMarkdown: mocks.meetingMarkdown,
     noteMarkdown: mocks.noteMarkdown,
+    exportMeetingPDF: mocks.exportMeetingPDF,
+    exportNotePDF: mocks.exportNotePDF,
   },
 }))
 
@@ -64,5 +68,15 @@ describe("ShareMenu", () => {
     expect(mocks.noteMarkdown).toHaveBeenCalledWith("n1")
     expect(mocks.meetingMarkdown).not.toHaveBeenCalled()
     expect(writeText).toHaveBeenCalledWith("# Pricing idea\n\nTie it to hours.")
+  })
+
+  it("exports PDF from the share menu", async () => {
+    mocks.exportMeetingPDF.mockResolvedValue("/tmp/design.pdf")
+    render(<ShareMenu target={{ kind: "meeting", id: "m1" }} />)
+    await userEvent.click(
+      screen.getByRole("button", { name: "More share options" })
+    )
+    await userEvent.click(await screen.findByText("Export PDF"))
+    expect(mocks.exportMeetingPDF).toHaveBeenCalledWith("m1")
   })
 })

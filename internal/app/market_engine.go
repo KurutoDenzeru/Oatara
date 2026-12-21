@@ -151,8 +151,11 @@ func ResolveMarketFiles(dir string) (ModelFiles, error) {
 		switch {
 		case strings.Contains(hint, "firered") || strings.Contains(hint, "fire-red"):
 			files.Engine = "firered"
-		case has("joiner"):
+		case has("joiner") || has("joint"):
 			files.Joiner = byRole("joiner")
+			if files.Joiner == "" {
+				files.Joiner = byRole("joint")
+			}
 			files.Engine = "transducer"
 			if strings.Contains(hint, "parakeet") || strings.Contains(hint, "nemo") {
 				files.Engine = "nemo_transducer"

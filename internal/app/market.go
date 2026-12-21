@@ -238,10 +238,6 @@ var curatedMarketIDs = []string{
 	"Qwen/Qwen3-ASR-1.7B",
 }
 
-func marketListed(model AsrMarketModel, downloaded map[string]bool) bool {
-	return model.Runnable || downloaded[model.ID]
-}
-
 // FetchMarket lists trending open-weight ASR models from the Hub.
 // Results come from the local cache when fresh. See market_cache.go.
 func FetchMarket(query *string, root string) ([]AsrMarketModel, error) {
@@ -326,7 +322,7 @@ func fetchMarketFromHub(query *string, root string) ([]AsrMarketModel, error) {
 	}
 	kept := []AsrMarketModel{}
 	for _, model := range market {
-		if marketListed(model, downloaded) {
+		if model.Runnable || downloaded[model.ID] {
 			kept = append(kept, model)
 		}
 	}

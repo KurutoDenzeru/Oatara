@@ -27,6 +27,8 @@ describe("AppShell", () => {
     expect(screen.getByRole("button", { name: "Meetings" })).toHaveClass(
       "bg-sidebar-accent"
     )
+    const newRecording = screen.getByRole("button", { name: /New recording/ })
+    expect(newRecording.parentElement?.className).not.toContain("hidden")
   })
 
   it("navigates when a section is clicked", async () => {
@@ -91,6 +93,13 @@ describe("AppShell", () => {
     expect(screen.getByText("Intelligence")).toBeInTheDocument()
     expect(screen.getByText("Data")).toBeInTheDocument()
     expect(screen.getByText("App")).toBeInTheDocument()
+  })
+
+  it("hides the new recording button on a meeting page", () => {
+    render(<AppShell {...props({ view: { name: "meeting", id: "m1" } })} />)
+
+    const newRecording = screen.getByRole("button", { name: /New recording/ })
+    expect(newRecording.parentElement?.className).toContain("hidden")
   })
 
   it("shows a tooltip on the collapsed rail", async () => {

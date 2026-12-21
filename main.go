@@ -136,9 +136,58 @@ func validNoteAssetName(name string) bool {
 	return true
 }
 
-func withStaticAssets(meetingsRoot, assetsRoot string) application.Middleware {
+func validDictationFileID(id string) bool {
+	if len(id) != 36 {
+		return false
+	}
+	for i := range len(id) {
+		c := id[i]
+		if i == 8 || i == 13 || i == 18 || i == 23 {
+			if c != '-' {
+				return false
+			}
+			continue
+		}
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') && (c < 'A' || c > 'F') {
+			return false
+		}
+	}
+	return true
+}
+
+// dictationAudioMiddleware serves retained and failed dictation audio.
+func dictationAudioMiddleware(dictationRoot string) application.Middleware {
 	return func(next http.Handler) http.Handler {
-		return meetingAudioMiddleware(meetingsRoot)(noteAssetsMiddleware(assetsRoot)(next))
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			id, ok := strings.CutPrefix(r.URL.Path, "/dictation-audio/")
+			if !ok {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if !validDictationFileID(id) {
+				http.NotFound(w, r)
+				return
+			}
+			for _, sub := range []string{"kept", "recovery"} {
+				target := filepath.Join(dictationRoot, sub, id+".wav")
+				info, err := os.Stat(target)
+				if err != nil || info.IsDir() {
+					continue
+				}
+				w.Header().Set("Content-Type", "audio/wav")
+				http.ServeFile(w, r, target)
+				return
+			}
+			http.NotFound(w, r)
+		})
+	}
+}
+
+func withStaticAssets(meetingsRoot, assetsRoot, dictationRoot string) application.Middleware {
+	return func(next http.Handler) http.Handler {
+		return meetingAudioMiddleware(meetingsRoot)(
+			noteAssetsMiddleware(assetsRoot)(dictationAudioMiddleware(dictationRoot)(next)),
+		)
 	}
 }
 
@@ -200,7 +249,7 @@ func main() {
 		},
 		Assets: application.AssetOptions{
 			Handler:    application.AssetFileServerFS(assets),
-			Middleware: withStaticAssets(filepath.Join(dataDir, "meetings"), filepath.Join(dataDir, "note-assets")),
+			Middleware: withStaticAssets(filepath.Join(dataDir, "meetings"), filepath.Join(dataDir, "note-assets"), filepath.Join(dataDir, "dictation")),
 		},
 		Mac: application.MacOptions{
 			// macOS hides the main window on close (tray keeps the app alive),
@@ -637,10 +686,14 @@ func main() {
 	// The tray and the full app menu exist only after onboarding. Until
 	// then the menu bar holds an empty menu and no tray icon shows.
 	var tray *application.SystemTray
+	trayUpcoming := func() []app.CalendarEvent {
+		limit := 6
+		return appState.UpcomingEvents(&limit)
+	}
 	enableChrome := func() {
 		wailsApp.Menu.SetApplicationMenu(app.BuildAppMenu(onMenuCommand))
 		if tray == nil {
-			tray = app.SetupTray(wailsApp, trayColorIcon, trayTemplateIcon, func() bool { return false }, onMenuCommand)
+			tray = app.SetupTray(wailsApp, trayColorIcon, trayTemplateIcon, func() bool { return false }, trayUpcoming, onMenuCommand)
 		}
 	}
 	if needsOnboarding {
@@ -722,7 +775,7 @@ func main() {
 		recording = active
 		syncPill()
 		if tray != nil {
-			app.RefreshTrayMenu(tray, active, onMenuCommand)
+			app.RefreshTrayMenu(tray, active, trayUpcoming, onMenuCommand)
 		}
 	}
 	var shortcutMu sync.Mutex
@@ -748,11 +801,12 @@ func main() {
 		if wailsApp.GlobalShortcut == nil {
 			return fmt.Errorf("Global shortcuts are not supported on this system")
 		}
+		shortcut := next
 		err := wailsApp.GlobalShortcut.Register(next, func() {
 			if mainFocused.Load() {
 				return
 			}
-			appState.ToggleSystemDictation()
+			appState.HandleSystemDictationShortcut(shortcut)
 		})
 		if err != nil {
 			return err

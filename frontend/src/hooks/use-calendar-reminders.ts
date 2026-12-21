@@ -37,10 +37,15 @@ function remember(keys: Set<string>) {
  */
 export function useCalendarReminders(
   settings: Settings | null | undefined,
-  recordingActive: boolean
+  recordingActive: boolean,
+  onRecord?: (event: { id: string; title: string }) => void
 ) {
   const { t } = useTranslation()
   const translate = useRef(t)
+  const record = useRef(onRecord)
+  useEffect(() => {
+    record.current = onRecord
+  }, [onRecord])
   useEffect(() => {
     translate.current = t
   }, [t])
@@ -72,7 +77,14 @@ export function useCalendarReminders(
             title: event.title,
           })
           const body = translate.current("settings.calendarReminderBody")
-          toast(title, { description: body })
+          const action = record.current
+            ? {
+                label: translate.current("settings.calendarReminderRecord"),
+                onClick: () =>
+                  record.current?.({ id: event.id, title: event.title }),
+              }
+            : undefined
+          toast(title, { description: body, action, duration: 20000 })
           remember(seen)
         }
       } catch {

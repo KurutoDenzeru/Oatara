@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -8,6 +8,8 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import type {
   AsrMarketModel,
+  DictationHistoryItem,
+  DictationRecovery,
   FamilyStatus,
   Language,
   Settings,
@@ -34,23 +36,34 @@ const mocks = vi.hoisted(() => ({
   semanticProgress: vi.fn(
     async (_handler: (payload: SemanticProgress) => void) => () => {}
   ),
-  ollamaStatus: vi.fn(),
   testAi: vi.fn(),
   backupFolders: vi.fn(),
   listCrashReports: vi.fn(async () => []),
   backupNow: vi.fn(),
   restoreBackup: vi.fn(),
   microphones: vi.fn(),
+  dictationHistory: vi.fn(async (): Promise<DictationHistoryItem[]> => []),
+  dictationRecoveries: vi.fn(async (): Promise<DictationRecovery[]> => []),
+  retryDictationRecovery:
+    vi.fn<(id: string) => Promise<DictationHistoryItem>>(),
+  discardDictationRecovery: vi.fn(async () => {}),
+  retranscribeDictation: vi.fn<(id: string) => Promise<DictationHistoryItem>>(),
+  dictationTelemetry: vi.fn(async () => ({
+    starts: 3,
+    ready: 2,
+    startupFailures: 1,
+    sessions: 2,
+    successes: 1,
+    failures: 1,
+    reconnects: 0,
+    lastStartupMs: 250,
+    lastOutcome: "ready",
+  })),
 }))
 
 vi.mock("@/lib/api", () => ({
   api: {
     folders: vi.fn(async () => []),
-    mcpConnections: vi.fn(async () => []),
-    mcpConnect: vi.fn(async () => ({})),
-    mcpDisconnect: vi.fn(async () => ({})),
-    mcpSetEnabled: vi.fn(async () => {}),
-    mcpTools: vi.fn(async () => []),
     aiModelsFor: mocks.aiModelsFor,
     models: mocks.models,
     modelsRootPath: mocks.modelsRootPath,
@@ -82,7 +95,6 @@ vi.mock("@/lib/api", () => ({
     addICSCalendar: vi.fn(async () => []),
     removeICSCalendar: vi.fn(async () => []),
     icsFeedStatuses: vi.fn(async () => []),
-    ollamaStatus: mocks.ollamaStatus,
     testAi: mocks.testAi,
     checkUpdate: vi.fn(async () => ({
       current: "0.1.0",
@@ -111,7 +123,12 @@ vi.mock("@/lib/api", () => ({
         secureInput: false,
       },
     })),
-    dictationHistory: vi.fn(async () => []),
+    dictationHistory: mocks.dictationHistory,
+    dictationRecoveries: mocks.dictationRecoveries,
+    retryDictationRecovery: mocks.retryDictationRecovery,
+    discardDictationRecovery: mocks.discardDictationRecovery,
+    retranscribeDictation: mocks.retranscribeDictation,
+    dictationTelemetry: mocks.dictationTelemetry,
     deleteDictationHistory: vi.fn(async () => {}),
     clearDictationHistory: vi.fn(async () => {}),
     requestAccessibilityAccess: vi.fn(async () => true),
@@ -263,6 +280,10 @@ describe("SettingsView", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     window.localStorage.clear()
+    mocks.dictationHistory.mockResolvedValue([])
+    mocks.dictationRecoveries.mockResolvedValue([])
+    mocks.retryDictationRecovery.mockReset()
+    mocks.retranscribeDictation.mockReset()
     mocks.models.mockResolvedValue(models())
     mocks.modelsRootPath.mockResolvedValue(
       "/Users/me/Library/Application Support/oatara/models"
@@ -278,11 +299,6 @@ describe("SettingsView", () => {
       { id: "c2", title: "Family", source: "iCloud", sourceType: "caldav" },
     ])
     mocks.requestCalendarAccess.mockResolvedValue({ state: "granted" })
-    mocks.ollamaStatus.mockResolvedValue({
-      reachable: true,
-      models: ["llama3.2"],
-      detail: "",
-    })
     mocks.testAi.mockResolvedValue("OK")
     mocks.backupFolders.mockResolvedValue([
       {
@@ -316,6 +332,7 @@ describe("SettingsView", () => {
       await screen.findByRole("button", { name: /NVIDIA Parakeet v3/ })
     )
     expect(await screen.findByText(/CC-BY-4.0/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Close" }))
     await userEvent.click(
       await screen.findByRole("button", { name: /Whisper small/ })
     )
@@ -486,6 +503,8 @@ describe("SettingsView", () => {
     await waitFor(() =>
       expect(mocks.uninstallModel).toHaveBeenCalledWith("parakeet")
     )
+
+    await userEvent.click(screen.getByRole("button", { name: "Close" }))
 
     await userEvent.click(
       await screen.findByRole("button", { name: /Whisper small/ })
@@ -667,6 +686,193 @@ describe("SettingsView", () => {
 
     expect(onSave).toHaveBeenCalledWith(
       expect.objectContaining({ aiModel: "qwen2.5:14b" })
+    )
+  })
+
+  it("retries and discards failed dictations", async () => {
+    mocks.dictationRecoveries.mockResolvedValue([
+      {
+        id: "00000000-0000-4000-8000-000000000201",
+        partialText: "first partial words",
+        mode: "system",
+        error: "Model failed",
+        createdAt: "2026-12-18T10:00:00Z",
+        durationMs: 5000,
+      },
+      {
+        id: "00000000-0000-4000-8000-000000000202",
+        partialText: "second partial words",
+        mode: "in_app",
+        error: "Decoder failed",
+        createdAt: "2026-12-18T10:05:00Z",
+        durationMs: 8000,
+      },
+    ])
+    mocks.retryDictationRecovery.mockResolvedValue({
+      id: "h1",
+      text: "Recovered words",
+      mode: "system",
+      createdAt: "2026-12-18T10:06:00Z",
+      durationMs: 5000,
+      hasAudio: false,
+    })
+    setup()
+    await openTab("Dictation")
+    expect(await screen.findByText("first partial words")).toBeInTheDocument()
+    expect(
+      screen.getAllByLabelText("Failed dictation recording")[0]
+    ).toHaveAttribute(
+      "src",
+      "/dictation-audio/00000000-0000-4000-8000-000000000201"
+    )
+
+    await userEvent.click(
+      within(screen.getByText("first partial words").closest("li")!).getByRole(
+        "button",
+        { name: "Retry" }
+      )
+    )
+    await waitFor(() =>
+      expect(mocks.retryDictationRecovery).toHaveBeenCalledWith(
+        "00000000-0000-4000-8000-000000000201"
+      )
+    )
+    expect(await screen.findByText("Recovered words")).toBeInTheDocument()
+    expect(screen.queryByText("first partial words")).toBeNull()
+
+    const second = screen.getByText("second partial words").closest("li")!
+    await userEvent.click(
+      within(second).getByRole("button", { name: "Discard failed dictation" })
+    )
+    await waitFor(() =>
+      expect(mocks.discardDictationRecovery).toHaveBeenCalledWith(
+        "00000000-0000-4000-8000-000000000202"
+      )
+    )
+    expect(screen.queryByText("second partial words")).toBeNull()
+  })
+
+  it("configures dictation cleanup, retention, and re-transcription", async () => {
+    mocks.dictationHistory.mockResolvedValue([
+      {
+        id: "00000000-0000-4000-8000-000000000203",
+        text: "Long dictation text",
+        mode: "system",
+        createdAt: "2026-12-18T10:00:00Z",
+        durationMs: 125000,
+        hasAudio: true,
+      },
+    ])
+    mocks.retranscribeDictation.mockResolvedValue({
+      id: "00000000-0000-4000-8000-000000000203",
+      text: "Updated words",
+      mode: "system",
+      createdAt: "2026-12-18T10:00:00Z",
+      durationMs: 125000,
+      hasAudio: true,
+    })
+    const { onSave } = setup()
+    await openTab("Dictation")
+
+    expect(await screen.findByText("Long dictation text")).toBeInTheDocument()
+    expect(screen.getByLabelText("Dictation recording")).toHaveAttribute(
+      "src",
+      "/dictation-audio/00000000-0000-4000-8000-000000000203"
+    )
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Transcribe again" })
+    )
+    await waitFor(() =>
+      expect(mocks.retranscribeDictation).toHaveBeenCalledWith(
+        "00000000-0000-4000-8000-000000000203"
+      )
+    )
+    expect(await screen.findByText("Updated words")).toBeInTheDocument()
+
+    await userEvent.click(
+      screen.getByRole("switch", { name: /AI cleanup with app context/ })
+    )
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ dictationCleanup: true })
+      )
+    )
+    await userEvent.click(
+      screen.getByRole("switch", { name: /Lower other audio during dictation/ })
+    )
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ dictationDuckAudio: true })
+      )
+    )
+    await userEvent.click(
+      screen.getByRole("switch", { name: /Keep long dictation recordings/ })
+    )
+    expect(
+      await screen.findByLabelText("Keep recordings of at least")
+    ).toHaveValue(5)
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ dictationKeepAudio: true })
+      )
+    )
+  })
+
+  it("configures dictation activation, output, and per-app formatting", async () => {
+    const { onSave } = setup()
+    await openTab("Dictation")
+
+    await userEvent.click(
+      await screen.findByRole("combobox", { name: "Activation" })
+    )
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Hold to talk" })
+    )
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ dictationActivation: "hold" })
+      )
+    )
+
+    await userEvent.click(
+      await screen.findByRole("combobox", { name: "Output" })
+    )
+    await userEvent.click(
+      await screen.findByRole("option", { name: "Save as note" })
+    )
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ dictationOutput: "note" })
+      )
+    )
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Add app rule" })
+    )
+    await userEvent.type(
+      await screen.findByLabelText("App name or bundle id"),
+      "Slack"
+    )
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dictationAppFormats: [{ app: "Slack", style: "sentence" }],
+        })
+      )
+    )
+    expect(await screen.findByText(/Starts 3/)).toBeInTheDocument()
+  })
+
+  it("enables private chat in settings", async () => {
+    const { onSave } = setup()
+    await openTab("Models")
+    await userEvent.click(
+      await screen.findByRole("switch", { name: "Private chat" })
+    )
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ chatPrivateMode: true })
+      )
     )
   })
 

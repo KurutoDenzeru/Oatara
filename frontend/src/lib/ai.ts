@@ -6,6 +6,53 @@ export const CUSTOM_PROVIDERS = [
   { value: "anthropic", labelKey: "settings.aiAnthropic" },
   { value: "gemini", labelKey: "settings.aiGemini" },
   { value: "ollama", labelKey: "settings.aiOllama" },
+  { value: "chatgpt", labelKey: "settings.aiChatGPT" },
+] as const
+
+/** Quick-add API provider presets. */
+export const AI_PROVIDER_PRESETS = [
+  {
+    id: "openai",
+    name: "OpenAI",
+    baseUrl: "https://api.openai.com/v1",
+    shape: "openai" as AiProvider,
+  },
+  {
+    id: "anthropic",
+    name: "Anthropic",
+    baseUrl: "https://api.anthropic.com",
+    shape: "anthropic" as AiProvider,
+  },
+  {
+    id: "openrouter",
+    name: "OpenRouter",
+    baseUrl: "https://openrouter.ai/api/v1",
+    shape: "openai" as AiProvider,
+  },
+  {
+    id: "gemini",
+    name: "Gemini",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+    shape: "gemini" as AiProvider,
+  },
+  {
+    id: "ollama",
+    name: "Ollama",
+    baseUrl: "http://127.0.0.1:11434",
+    shape: "ollama" as AiProvider,
+  },
+  {
+    id: "lmstudio",
+    name: "LM Studio",
+    baseUrl: "http://127.0.0.1:1234/v1",
+    shape: "openai" as AiProvider,
+  },
+  {
+    id: "chatgpt",
+    name: "ChatGPT",
+    baseUrl: "https://chatgpt.com/backend-api/codex/responses",
+    shape: "chatgpt" as AiProvider,
+  },
 ] as const
 
 /** The user's custom endpoints, with a stock entry when none are saved. */

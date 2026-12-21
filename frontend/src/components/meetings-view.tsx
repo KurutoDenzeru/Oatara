@@ -7,9 +7,9 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react"
+import { createPortal } from "react-dom"
 import {
-  ChevronLeft,
-  ChevronRight,
+  FileArchive,
   MoreHorizontal,
   Share2,
   Trash2,
@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next"
 import { MeetingAppMark } from "@/components/brand-icon"
 import { ExpandableSearch } from "@/components/expandable-search"
 import { Highlight } from "@/components/highlight"
+import { ListPagination } from "@/components/list-pagination"
 import { useSelectionToast } from "@/components/selection-toast"
 import { StatusBadge } from "@/components/status-badge"
 import {
@@ -33,6 +34,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   ContextMenu,
@@ -61,7 +63,6 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { useHotkeys } from "@/hooks/use-hotkeys"
 import { useQuery } from "@/hooks/use-query"
 import { toast } from "sonner"
@@ -76,24 +77,25 @@ import type { Language, MeetingListItem } from "@/lib/types"
 interface MeetingsViewProps {
   languages: Language[]
   onOpen: (id: string) => void
-  onRecord: () => void
   /** Show one folder instead of the whole library. */
   folderId?: string
   onCheckedChange?: (ids: string[]) => void
 }
 
-type Filter = "all" | "needs" | "ready"
-
 const PAGE_SIZE = 10
 
 export function MeetingsView(props: MeetingsViewProps) {
-  const { languages, onOpen, onRecord, folderId } = props
+  const { languages, onOpen, folderId } = props
   const { t } = useTranslation()
   const [query, setQuery] = useState("")
-  const [filter, setFilter] = useState<Filter>("all")
   const [highlight, setHighlight] = useState(-1)
   const [page, setPage] = useState(1)
   const searchRef = useRef<HTMLInputElement>(null)
+  const [titlebarEnd, setTitlebarEnd] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- portal target lives in shell DOM, resolved after mount
+    setTitlebarEnd(document.getElementById("titlebar-end"))
+  }, [])
 
   const {
     meetings,
@@ -103,7 +105,6 @@ export function MeetingsView(props: MeetingsViewProps) {
   } = useMeetingsRows({
     query,
     folderId,
-    filter,
     highlight,
   })
   const pageCount = Math.max(1, Math.ceil(allRows.length / PAGE_SIZE))
@@ -174,6 +175,7 @@ export function MeetingsView(props: MeetingsViewProps) {
   const importAudio = async () => {
     const selected = await Dialogs.OpenFile({
       Title: t("meetings.importAudioTitle"),
+      AllowsMultipleSelection: true,
       Filters: [
         {
           DisplayName: "Audio",
@@ -182,30 +184,89 @@ export function MeetingsView(props: MeetingsViewProps) {
         },
       ],
     })
-    const [first] = selected
-    if (typeof first !== "string") {
+    const paths = selected.filter(
+      (entry): entry is string => typeof entry === "string"
+    )
+    if (paths.length === 0) {
       return
     }
     const toastId = toast.loading(t("meetings.importAudioWorking"))
-    try {
-      const detail = await api.importAudio(first)
+    let lastId: string | null = null
+    let failed = 0
+    for (const path of paths) {
+      try {
+        const detail = await api.importAudio(path)
+        lastId = detail.id
+      } catch {
+        failed += 1
+      }
+    }
+    if (lastId) {
       toast.success(t("meetings.importAudioDone"), {
         id: toastId,
-        description: detail.title,
+        description:
+          failed > 0
+            ? `${paths.length - failed} imported, ${failed} failed`
+            : `${paths.length} imported`,
       })
-      onOpen(detail.id)
-    } catch (failure) {
+      onOpen(lastId)
+    } else {
       toast.error(t("meetings.importAudio"), {
         id: toastId,
-        description: String(failure),
+        description: "No files could be imported",
       })
     }
   }
 
+  const importGranola = async () => {
+    const selected = await Dialogs.OpenFile({
+      Title: t("meetings.importGranolaTitle"),
+      AllowsMultipleSelection: true,
+      Filters: [
+        {
+          DisplayName: "Granola export",
+          Pattern: "*.zip;*.csv",
+        },
+      ],
+    })
+    const paths = selected.filter(
+      (entry): entry is string => typeof entry === "string"
+    )
+    if (paths.length === 0) {
+      return
+    }
+    const toastId = toast.loading(t("meetings.importGranolaWorking"))
+    try {
+      const result = await api.importGranola(paths)
+      toast.success(t("meetings.importGranolaDone"), {
+        id: toastId,
+        description: `${result.imported} imported, ${result.skipped} skipped`,
+      })
+      if (result.lastId) {
+        onOpen(result.lastId)
+      }
+    } catch {
+      toast.error(t("meetings.importGranolaFailed"), { id: toastId })
+    }
+  }
+
+  const titlebarCluster = (
+    <ButtonGroup>
+      <Button variant="outline" size="sm" onClick={() => void importAudio()}>
+        <Upload className="size-3.5" strokeWidth={1.75} />
+        {t("meetings.importAudio")}
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => void importGranola()}>
+        <FileArchive className="size-3.5" strokeWidth={1.75} />
+        {t("meetings.importGranola")}
+      </Button>
+    </ButtonGroup>
+  )
+
   return (
     <div className="animate-rise mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-8">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
+      <div className="sticky top-0 z-20 -mx-6 flex items-center justify-between gap-3 bg-background/95 px-6 py-3 backdrop-blur">
+        <div className="flex shrink-0 items-center gap-2.5">
           <h1 className="font-serif text-2xl">{t("meetings.title")}</h1>
           {total > 0 ? (
             <span className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
@@ -213,32 +274,10 @@ export function MeetingsView(props: MeetingsViewProps) {
             </span>
           ) : null}
         </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            className="rounded-full"
-            onClick={() => void importAudio()}
-          >
-            <Upload className="size-4" strokeWidth={1.75} />
-            {t("meetings.importAudio")}
-          </Button>
-          <Button className="rounded-full" onClick={onRecord}>
-            {t("nav.newRecording")}
-          </Button>
-        </div>
-      </div>
-
-      <div className="sticky top-0 z-20 -mx-6 bg-background/95 px-6 pt-1 pb-3 backdrop-blur">
         <MeetingsToolbar
           query={query}
           onQueryChange={(value) => {
             setQuery(value)
-            setPage(1)
-            setHighlight(-1)
-          }}
-          filter={filter}
-          onFilterChange={(value) => {
-            setFilter(value)
             setPage(1)
             setHighlight(-1)
           }}
@@ -258,7 +297,6 @@ export function MeetingsView(props: MeetingsViewProps) {
         highlighted={pageHighlighted}
         checked={checked}
         debounced={debounced}
-        filter={filter}
         previewOf={(meeting) =>
           debounced && meeting.snippet
             ? meeting.snippet
@@ -277,11 +315,10 @@ export function MeetingsView(props: MeetingsViewProps) {
           setDeleteError(null)
           setDeleting(meeting)
         }}
-        onRecord={onRecord}
       />
 
       {allRows.length > PAGE_SIZE ? (
-        <MeetingsPagination
+        <ListPagination
           page={safePage}
           pageCount={pageCount}
           total={allRows.length}
@@ -308,6 +345,7 @@ export function MeetingsView(props: MeetingsViewProps) {
         onOpenChange={(open) => !open && setDeleting(null)}
         onConfirm={confirmDelete}
       />
+      {titlebarEnd ? createPortal(titlebarCluster, titlebarEnd) : null}
     </div>
   )
 }
@@ -495,11 +533,9 @@ function ConfirmDialog(props: {
 function MeetingsToolbar(props: {
   query: string
   onQueryChange: (value: string) => void
-  filter: Filter
-  onFilterChange: (filter: Filter) => void
   searchRef: RefObject<HTMLInputElement | null>
 }) {
-  const { query, onQueryChange, filter, onFilterChange, searchRef } = props
+  const { query, onQueryChange, searchRef } = props
   const { t } = useTranslation()
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -511,32 +547,6 @@ function MeetingsToolbar(props: {
         inputRef={searchRef}
         className="max-w-sm"
       />
-      <ToggleGroup
-        type="single"
-        value={filter}
-        onValueChange={(value) => value && onFilterChange(value as Filter)}
-        size="sm"
-        className="ml-auto rounded-full bg-muted/40 p-1"
-      >
-        <ToggleGroupItem
-          value="all"
-          className="h-9 rounded-full px-4 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
-        >
-          {t("meetings.filterAll")}
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="needs"
-          className="h-9 rounded-full px-4 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
-        >
-          {t("meetings.filterNeeds")}
-        </ToggleGroupItem>
-        <ToggleGroupItem
-          value="ready"
-          className="h-9 rounded-full px-4 text-sm data-[state=on]:bg-primary data-[state=on]:text-primary-foreground data-[state=on]:shadow-sm"
-        >
-          {t("meetings.filterReady")}
-        </ToggleGroupItem>
-      </ToggleGroup>
     </div>
   )
 }
@@ -556,7 +566,6 @@ function MeetingsList(props: {
   highlighted: number
   checked: ReadonlySet<string>
   debounced: string
-  filter: Filter
   previewOf: (meeting: MeetingListItem) => string
   onOpen: (id: string) => void
   onHighlight: (index: number) => void
@@ -564,7 +573,6 @@ function MeetingsList(props: {
   toggleCheckedRange: (id: string, shift: boolean) => void
   copyMarkdown: (id: string) => void
   onDelete: (meeting: MeetingListItem) => void
-  onRecord: () => void
 }) {
   const {
     loading,
@@ -572,7 +580,6 @@ function MeetingsList(props: {
     highlighted,
     checked,
     debounced,
-    filter,
     previewOf,
     onOpen,
     onHighlight,
@@ -580,7 +587,6 @@ function MeetingsList(props: {
     toggleCheckedRange,
     copyMarkdown,
     onDelete,
-    onRecord,
   } = props
   const { t } = useTranslation()
   if (loading) {
@@ -607,21 +613,12 @@ function MeetingsList(props: {
       <Empty className="border-t border-border/70 pt-12">
         <EmptyHeader>
           <EmptyTitle>
-            {debounced || filter !== "all"
-              ? t("meetings.noResults")
-              : t("meetings.empty")}
+            {debounced ? t("meetings.noResults") : t("meetings.empty")}
           </EmptyTitle>
           <EmptyDescription>
-            {debounced || filter !== "all"
-              ? t("meetings.noResultsHint")
-              : t("meetings.emptyHint")}
+            {debounced ? t("meetings.noResultsHint") : t("meetings.emptyHint")}
           </EmptyDescription>
         </EmptyHeader>
-        {!debounced && filter === "all" ? (
-          <Button size="sm" onClick={onRecord}>
-            {t("nav.newRecording")}
-          </Button>
-        ) : null}
       </Empty>
     )
   }
@@ -647,74 +644,6 @@ function MeetingsList(props: {
         ))}
       </ul>
     </>
-  )
-}
-
-function MeetingsPagination(props: {
-  page: number
-  pageCount: number
-  total: number
-  onPageChange: (page: number) => void
-}) {
-  const { page, pageCount, total, onPageChange } = props
-  const { t } = useTranslation()
-  const pages: number[] = []
-  for (let value = 1; value <= pageCount; value++) {
-    if (value === 1 || value === pageCount || Math.abs(value - page) <= 1) {
-      pages.push(value)
-    } else if (pages[pages.length - 1] !== -1) {
-      pages.push(-1)
-    }
-  }
-  return (
-    <nav
-      aria-label={t("meetings.pagination")}
-      className="flex flex-wrap items-center gap-2"
-    >
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={page <= 1}
-        onClick={() => onPageChange(page - 1)}
-        aria-label={t("meetings.previousPage")}
-      >
-        <ChevronLeft className="size-3.5" strokeWidth={1.75} />
-        {t("meetings.previousPage")}
-      </Button>
-      <div className="flex items-center gap-1">
-        {pages.map((value, index) =>
-          value === -1 ? (
-            <span key={`gap-${index}`} className="px-1 text-muted-foreground">
-              …
-            </span>
-          ) : (
-            <Button
-              key={value}
-              size="sm"
-              variant={value === page ? "default" : "ghost"}
-              onClick={() => onPageChange(value)}
-              aria-current={value === page ? "page" : undefined}
-              className="min-w-8 px-2 font-mono tabular-nums"
-            >
-              {value}
-            </Button>
-          )
-        )}
-      </div>
-      <Button
-        size="sm"
-        variant="outline"
-        disabled={page >= pageCount}
-        onClick={() => onPageChange(page + 1)}
-        aria-label={t("meetings.nextPage")}
-      >
-        {t("meetings.nextPage")}
-        <ChevronRight className="size-3.5" strokeWidth={1.75} />
-      </Button>
-      <span className="ml-auto font-mono text-xs text-muted-foreground tabular-nums">
-        {t("meetings.pageOf", { page, total: pageCount, count: total })}
-      </span>
-    </nav>
   )
 }
 
@@ -770,10 +699,9 @@ function languageLabel(languages: Language[], code: string) {
 function useMeetingsRows(props: {
   query: string
   folderId?: string
-  filter: Filter
   highlight: number
 }) {
-  const { query, folderId, filter, highlight } = props
+  const { query, folderId, highlight } = props
   const [debounced, setDebounced] = useState("")
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(query.trim()), 200)
@@ -783,15 +711,7 @@ function useMeetingsRows(props: {
     () => api.listMeetings(debounced, folderId),
     [debounced, folderId]
   )
-  const rows = (meetings.data ?? []).filter((meeting) => {
-    if (filter === "ready") {
-      return meeting.status === "ready"
-    }
-    if (filter === "needs") {
-      return meeting.status !== "ready"
-    }
-    return true
-  })
+  const rows = meetings.data ?? []
   const highlighted = highlight >= 0 && highlight < rows.length ? highlight : -1
   return { meetings, rows, highlighted, debounced }
 }

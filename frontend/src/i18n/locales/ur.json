@@ -141,7 +141,12 @@
     "importAudioWorking": "Importing audio…",
     "importAudioDone": "Audio imported",
     "deletedOne": "Meeting moved to Trash",
-    "deletedMany": "{{count}} meetings moved to Trash"
+    "deletedMany": "{{count}} meetings moved to Trash",
+    "importGranola": "Import Granola",
+    "importGranolaTitle": "Choose Granola ZIP or CSV exports",
+    "importGranolaWorking": "Importing Granola export…",
+    "importGranolaDone": "Granola import finished",
+    "importGranolaFailed": "Granola import failed"
   },
   "status": {
     "failed": "ناکام",
@@ -670,6 +675,7 @@
     "calendarReminder15": "15 منٹ پہلے",
     "calendarReminderTitle": "{{title}} جلد شروع ہوگی",
     "calendarReminderBody": "جلد شروع ہوگی۔ ریکارڈ کرنے کے لیے Oatara کھولیں۔",
+    "calendarReminderRecord": "Record",
     "aiPrivacyLocal": "مقامی فراہم کنندگان میٹنگ متن اس Mac پر رکھتے ہیں۔",
     "aiPrivacyCloud": "کلاؤڈ فراہم کنندگان اپنے سرورز پر میٹنگ متن وصول کرتے ہیں۔",
     "keychainStored": "آپ کی سسٹم کی چین میں محفوظ ہے۔ محفوظ کلید برقرار رکھنے کے لیے خالی چھوڑیں۔",
@@ -695,7 +701,12 @@
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
     "addIntroduction": "Add introduction",
-    "words": "Words"
+    "words": "Words",
+    "dictionaryExport": "Export dictionary",
+    "dictionaryImport": "Import dictionary",
+    "dictionaryExported": "Dictionary exported",
+    "dictionaryImported": "Dictionary imported",
+    "dictionaryImportFailed": "Could not read that dictionary file"
   },
   "common": {
     "cancel": "منسوخ کریں",

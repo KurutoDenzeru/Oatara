@@ -114,11 +114,19 @@ type AppState struct {
 	backupRunning atomic.Bool
 	downloadDone  atomic.Int64
 
-	dictationMu       sync.Mutex
-	dictation         *dictationSession
-	dictationCfgMu    sync.Mutex
-	dictationShortcut string // registration error, empty when healthy
-	historyMu         sync.Mutex
+	dictationMu          sync.Mutex
+	dictation            *dictationSession
+	dictationCfgMu       sync.Mutex
+	dictationShortcut    string // registration error, empty when healthy
+	historyMu            sync.Mutex
+	dictationTelemetryMu sync.Mutex
+	dictationTapMu       sync.Mutex
+	dictationLastTap     time.Time
+	dictationHoldSeq     atomic.Uint64
+	chatPrivateMu        sync.Mutex
+	chatPrivateConvs     []Conversation
+	chatPrivateTurns     map[string][]StoredTurn
+	chatPrivateTurnID    int64
 
 	// ClipboardSet and ClipboardGet are wired by the desktop shell.
 	ClipboardSet func(text string) bool

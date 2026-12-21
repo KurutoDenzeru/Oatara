@@ -141,7 +141,12 @@
     "importAudioWorking": "Importing audio…",
     "importAudioDone": "Audio imported",
     "deletedOne": "Meeting moved to Trash",
-    "deletedMany": "{{count}} meetings moved to Trash"
+    "deletedMany": "{{count}} meetings moved to Trash",
+    "importGranola": "Import Granola",
+    "importGranolaTitle": "Choose Granola ZIP or CSV exports",
+    "importGranolaWorking": "Importing Granola export…",
+    "importGranolaDone": "Granola import finished",
+    "importGranolaFailed": "Granola import failed"
   },
   "status": {
     "failed": "ব্যর্থ",
@@ -670,6 +675,7 @@
     "calendarReminder15": "১৫ মিনিট আগে",
     "calendarReminderTitle": "{{title}} শীঘ্রই শুরু হচ্ছে",
     "calendarReminderBody": "শীঘ্রই শুরু হচ্ছে। রেকর্ড করতে Oatara খুলুন।",
+    "calendarReminderRecord": "Record",
     "aiPrivacyLocal": "স্থানীয় প্রোভাইডার মিটিং পাঠ্য এই Mac-এ রাখে।",
     "aiPrivacyCloud": "ক্লাউড প্রোভাইডার তাদের সার্ভারে মিটিং পাঠ্য পায়।",
     "keychainStored": "আপনার সিস্টেম কীচেইনে সংরক্ষিত। সংরক্ষিত কী রাখতে ফাঁকা রাখুন।",
@@ -695,7 +701,12 @@
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
     "addIntroduction": "Add introduction",
-    "words": "Words"
+    "words": "Words",
+    "dictionaryExport": "Export dictionary",
+    "dictionaryImport": "Import dictionary",
+    "dictionaryExported": "Dictionary exported",
+    "dictionaryImported": "Dictionary imported",
+    "dictionaryImportFailed": "Could not read that dictionary file"
   },
   "common": {
     "cancel": "বাতিল করুন",

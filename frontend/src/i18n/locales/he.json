@@ -141,7 +141,12 @@
     "importAudioWorking": "Importing audio…",
     "importAudioDone": "Audio imported",
     "deletedOne": "Meeting moved to Trash",
-    "deletedMany": "{{count}} meetings moved to Trash"
+    "deletedMany": "{{count}} meetings moved to Trash",
+    "importGranola": "Import Granola",
+    "importGranolaTitle": "Choose Granola ZIP or CSV exports",
+    "importGranolaWorking": "Importing Granola export…",
+    "importGranolaDone": "Granola import finished",
+    "importGranolaFailed": "Granola import failed"
   },
   "status": {
     "failed": "נכשל",
@@ -670,6 +675,7 @@
     "calendarReminder15": "15 דקות לפני",
     "calendarReminderTitle": "{{title}} מתחיל בקרוב",
     "calendarReminderBody": "מתחיל בקרוב. פתח את Oatara להקלטה.",
+    "calendarReminderRecord": "Record",
     "aiPrivacyLocal": "ספקים מקומיים שומרים טקסט פגישות ב-Mac זה.",
     "aiPrivacyCloud": "ספקי ענן מקבלים טקסט פגישות בשרתים שלהם.",
     "keychainStored": "שמור במחזיק המפתחות של המערכת. השאר ריק כדי לשמור את המפתח השמור.",
@@ -695,7 +701,12 @@
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
     "addIntroduction": "Add introduction",
-    "words": "Words"
+    "words": "Words",
+    "dictionaryExport": "Export dictionary",
+    "dictionaryImport": "Import dictionary",
+    "dictionaryExported": "Dictionary exported",
+    "dictionaryImported": "Dictionary imported",
+    "dictionaryImportFailed": "Could not read that dictionary file"
   },
   "common": {
     "cancel": "בטל",

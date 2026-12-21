@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Pencil, Pin, PinOff, Plus, Search, Trash2 } from "lucide-react"
+import { createPortal } from "react-dom"
+import { Pencil, Pin, PinOff, Plus, Trash2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
+import { ExpandableSearch } from "@/components/expandable-search"
+import { ListPagination } from "@/components/list-pagination"
 import { RichNoteEditor } from "@/components/rich-note-editor"
 import { useSelectionToast } from "@/components/selection-toast"
 import {
@@ -39,7 +42,6 @@ import {
   DICTATION_COMMAND_EVENT,
   type DictationCommand,
 } from "@/lib/dictation-commands"
-import { cn } from "@/lib/utils"
 import { formatDate } from "@/lib/format"
 import { favoriteFirst } from "@/lib/suggest-template"
 import type { Note } from "@/lib/types"
@@ -69,22 +71,31 @@ function sortNotes(list: Note[]): Note[] {
 }
 
 const EMPTY_NOTES: Note[] = []
+const PAGE_SIZE = 10
 
 export function NotesView({
   initialNoteId,
   onInitialNoteOpened,
+  backSignal,
+  onDraftChange,
 }: {
   initialNoteId?: string | null
   onInitialNoteOpened?: () => void
+  backSignal?: number
+  onDraftChange?: (open: boolean) => void
 } = {}) {
   const { t, i18n } = useTranslation()
   const [query, setQuery] = useState("")
   const [debounced, setDebounced] = useState("")
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [draft, setDraft] = useState<Note | null>(null)
-  const [mainFocused, setMainFocused] = useState(false)
+  const [titlebarEnd, setTitlebarEnd] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- portal target lives in shell DOM, resolved after mount
+    setTitlebarEnd(document.getElementById("titlebar-end"))
+  }, [])
   const titleRef = useRef<HTMLInputElement>(null)
   const [deleteTargets, setDeleteTargets] = useState<Note[] | null>(null)
+  const [page, setPage] = useState(1)
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
   const lastCheckedRef = useRef<string | null>(null)
   const savedRef = useRef("")
@@ -102,6 +113,10 @@ export function NotesView({
   )
   const templates = useQuery(api.templates, [])
   const list = notes.data ?? EMPTY_NOTES
+  const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE))
+  const safePage = Math.min(Math.max(page, 1), pageCount)
+  const pageStart = (safePage - 1) * PAGE_SIZE
+  const pageRows = list.slice(pageStart, pageStart + PAGE_SIZE)
   const { setData: setNotesData } = notes
   const listRef = useRef<Note[]>([])
   useEffect(() => {
@@ -147,7 +162,7 @@ export function NotesView({
   const select = useCallback(
     (note: Note) => {
       flushDraft()
-      setSelectedId(note.id)
+      setChecked(new Set())
       setDraft(note)
       draftRef.current = note
       savedRef.current = JSON.stringify({
@@ -158,6 +173,27 @@ export function NotesView({
     },
     [flushDraft]
   )
+
+  const closeDraft = useCallback(() => {
+    flushDraft()
+    draftRef.current = null
+    setDraft(null)
+  }, [flushDraft])
+
+  useEffect(() => {
+    onDraftChange?.(draft !== null)
+  }, [draft, onDraftChange])
+
+  const backSignalRef = useRef(backSignal)
+  useEffect(() => {
+    if (backSignalRef.current === backSignal) {
+      return
+    }
+    backSignalRef.current = backSignal
+    if (draftRef.current) {
+      closeDraft()
+    }
+  }, [backSignal, closeDraft])
 
   const toggleChecked = useCallback((id: string) => {
     lastCheckedRef.current = id
@@ -254,7 +290,6 @@ export function NotesView({
           }
           draftRef.current = null
           setDraft(null)
-          setSelectedId(null)
         }
         setChecked((current) => {
           const next = new Set(current)
@@ -416,7 +451,6 @@ export function NotesView({
           return
         }
         setDraft(null)
-        setSelectedId(null)
         toast("Discarded unsaved note changes")
       }
     }
@@ -463,148 +497,170 @@ export function NotesView({
     onCancel: clearChecked,
   })
 
-  return (
-    <div className="animate-rise flex h-full min-h-0">
-      <aside className="flex w-56 shrink-0 flex-col border-r border-border/70 sm:w-80">
-        <div className="space-y-3 px-4 pt-6 pb-3">
-          <div className="flex items-center gap-2.5">
-            <h1 className="font-serif text-2xl">{t("notes.title")}</h1>
-            {list.length > 0 ? (
-              <span className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
-                {list.length}
-              </span>
-            ) : null}
-          </div>
-          <p className="text-xs text-muted-foreground">{t("notes.subtitle")}</p>
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={(event) => {
-                  setQuery(event.target.value)
-                  clearChecked()
-                }}
-                placeholder={t("notes.search")}
-                aria-label={t("notes.search")}
-                className="rounded-full ps-9"
-              />
-            </div>
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    className="shrink-0 rounded-full"
-                    aria-label={t("notes.new")}
-                    onClick={() => void createNote()}
-                  >
-                    <Plus className="size-4" strokeWidth={1.75} />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{t("notes.new")}</TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          </div>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-          {notes.loading ? (
-            <p className="px-3 py-4 text-sm text-muted-foreground">
-              {t("common.loading")}…
-            </p>
-          ) : list.length === 0 ? null : (
-            list.map((note) => (
-              <ContextMenu key={note.id}>
-                <ContextMenuTrigger asChild>
-                  <div
-                    className={cn(
-                      "group flex w-full items-center gap-2 rounded-lg px-3 py-2.5 transition-colors",
-                      note.id === selectedId && !mainFocused
-                        ? "bg-sidebar-accent text-sidebar-accent-foreground"
-                        : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
-                    )}
-                  >
-                    <span
-                      onClickCapture={(event) => {
-                        if (event.shiftKey) {
-                          event.preventDefault()
-                          event.stopPropagation()
-                          toggleCheckedRange(note.id, true)
-                        }
-                      }}
-                    >
-                      <Checkbox
-                        checked={checked.has(note.id)}
-                        onCheckedChange={() => toggleChecked(note.id)}
-                        aria-label={displayTitle(note, t("notes.untitled"))}
-                      />
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => select(note)}
-                      className="flex min-w-0 flex-1 items-start justify-between gap-2 text-left"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-sm font-medium text-foreground">
-                          {displayTitle(note, t("notes.untitled"))}
-                        </span>
-                        <span className="mt-0.5 block text-2xs">
-                          {formatDate(note.updatedAt, i18n.language)}
-                        </span>
-                      </span>
-                      {note.pinned ? (
-                        <Pin className="mt-0.5 size-3.5 shrink-0 text-primary" />
-                      ) : null}
-                    </button>
-                  </div>
-                </ContextMenuTrigger>
-                <ContextMenuContent>
-                  <ContextMenuItem onSelect={() => select(note)}>
-                    {t("notes.open")}
-                  </ContextMenuItem>
-                  <ContextMenuItem
-                    onSelect={() => void setPinned([note], !note.pinned)}
-                  >
-                    {note.pinned ? (
-                      <PinOff className="size-3.5" strokeWidth={1.75} />
-                    ) : (
-                      <Pin className="size-3.5" strokeWidth={1.75} />
-                    )}
-                    {t(note.pinned ? "notes.unpin" : "notes.pin")}
-                  </ContextMenuItem>
-                  <ContextMenuSeparator />
-                  <ContextMenuItem
-                    variant="destructive"
-                    onSelect={() => setDeleteTargets([note])}
-                  >
-                    <Trash2 className="size-3.5" strokeWidth={1.75} />
-                    {t("notes.delete")}
-                  </ContextMenuItem>
-                </ContextMenuContent>
-              </ContextMenu>
-            ))
-          )}
-        </div>
-      </aside>
+  const newNoteButton = (
+    <Button variant="outline" size="sm" onClick={() => void createNote()}>
+      <Plus className="size-3.5" strokeWidth={1.75} />
+      {t("notes.new")}
+    </Button>
+  )
 
-      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- tracks focus in the note editor, not a control */}
-      <section
-        aria-label={t("notes.title")}
-        className="flex min-w-0 flex-1 flex-col"
-        onFocus={() => setMainFocused(true)}
-        onBlur={(event) => {
-          if (
-            !event.currentTarget.contains(event.relatedTarget as Node | null)
-          ) {
-            setMainFocused(false)
-          }
-        }}
-      >
+  return (
+    <>
+      <div className="animate-rise mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col px-6 py-8">
+        {draft ? null : (
+          <section
+            aria-label={t("notes.title")}
+            className="flex min-h-0 flex-1 flex-col gap-5"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <h1 className="font-serif text-2xl">{t("notes.title")}</h1>
+                {list.length > 0 ? (
+                  <span className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
+                    {list.length}
+                  </span>
+                ) : null}
+              </div>
+              <div className="flex min-w-0 items-center gap-2">
+                <ExpandableSearch
+                  value={query}
+                  onChange={(value) => {
+                    setQuery(value)
+                    setPage(1)
+                    clearChecked()
+                  }}
+                  placeholder={t("notes.search")}
+                  ariaLabel={t("notes.search")}
+                />
+                {titlebarEnd ? null : newNoteButton}
+              </div>
+            </div>
+            <p className="-mt-2 text-xs text-muted-foreground">
+              {t("notes.subtitle")}
+            </p>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {notes.loading ? (
+                <p className="py-4 text-sm text-muted-foreground">
+                  {t("common.loading")}…
+                </p>
+              ) : list.length === 0 ? (
+                <div className="flex h-full items-center justify-center py-16 text-center">
+                  <div className="max-w-xs">
+                    <p className="font-serif text-xl">{t("notes.empty")}</p>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      {t("notes.emptyHint")}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                pageRows.map((note) => (
+                  <ContextMenu key={note.id}>
+                    <ContextMenuTrigger asChild>
+                      <div className="group flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-muted-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-foreground">
+                        <span
+                          onClickCapture={(event) => {
+                            if (event.shiftKey) {
+                              event.preventDefault()
+                              event.stopPropagation()
+                              toggleCheckedRange(note.id, true)
+                            }
+                          }}
+                        >
+                          <Checkbox
+                            checked={checked.has(note.id)}
+                            onCheckedChange={() => toggleChecked(note.id)}
+                            aria-label={displayTitle(note, t("notes.untitled"))}
+                          />
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => select(note)}
+                          className="flex min-w-0 flex-1 items-start justify-between gap-2 text-left"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium text-foreground">
+                              {displayTitle(note, t("notes.untitled"))}
+                            </span>
+                            <span className="mt-0.5 block text-2xs">
+                              {formatDate(note.updatedAt, i18n.language)}
+                            </span>
+                          </span>
+                          {note.pinned ? (
+                            <Pin className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                          ) : null}
+                        </button>
+                      </div>
+                    </ContextMenuTrigger>
+                    <ContextMenuContent>
+                      <ContextMenuItem onSelect={() => select(note)}>
+                        {t("notes.open")}
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        onSelect={() => void setPinned([note], !note.pinned)}
+                      >
+                        {note.pinned ? (
+                          <PinOff className="size-3.5" strokeWidth={1.75} />
+                        ) : (
+                          <Pin className="size-3.5" strokeWidth={1.75} />
+                        )}
+                        {t(note.pinned ? "notes.unpin" : "notes.pin")}
+                      </ContextMenuItem>
+                      <ContextMenuSeparator />
+                      <ContextMenuItem
+                        variant="destructive"
+                        onSelect={() => setDeleteTargets([note])}
+                      >
+                        <Trash2 className="size-3.5" strokeWidth={1.75} />
+                        {t("notes.delete")}
+                      </ContextMenuItem>
+                    </ContextMenuContent>
+                  </ContextMenu>
+                ))
+              )}
+            </div>
+            {list.length > PAGE_SIZE ? (
+              <ListPagination
+                page={safePage}
+                pageCount={pageCount}
+                total={list.length}
+                onPageChange={setPage}
+              />
+            ) : null}
+          </section>
+        )}
+
         {draft ? (
-          <>
-            <div className="flex items-center gap-2 px-6 pt-5">
-              <div className="relative w-full max-w-md">
+          <section
+            aria-label={t("notes.title")}
+            className="flex min-w-0 flex-1 flex-col"
+          >
+            <>
+              <div className="flex items-center gap-2">
+                <span className="flex-1" />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t(draft.pinned ? "notes.unpin" : "notes.pin")}
+                  title={t(draft.pinned ? "notes.unpin" : "notes.pin")}
+                  onClick={() => setDraft({ ...draft, pinned: !draft.pinned })}
+                >
+                  {draft.pinned ? (
+                    <PinOff className="size-4" />
+                  ) : (
+                    <Pin className="size-4" />
+                  )}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("notes.delete")}
+                  title={t("notes.delete")}
+                  onClick={() => setDeleteTargets([draft])}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              </div>
+              <div className="relative mt-5 w-full">
                 <Input
                   ref={titleRef}
                   value={draft.title}
@@ -613,7 +669,7 @@ export function NotesView({
                   }
                   placeholder={t("notes.titlePlaceholder")}
                   aria-label={t("notes.titlePlaceholder")}
-                  className="h-9 border-0 bg-transparent px-0 pe-8 font-serif text-xl shadow-none focus-visible:ring-0 dark:bg-transparent"
+                  className="h-11 border-0 bg-transparent px-0 pe-8 font-serif text-3xl shadow-none focus-visible:ring-0 dark:bg-transparent"
                 />
                 <TooltipProvider>
                   <Tooltip>
@@ -634,87 +690,48 @@ export function NotesView({
                   </Tooltip>
                 </TooltipProvider>
               </div>
-              <span className="flex-1" />
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t(draft.pinned ? "notes.unpin" : "notes.pin")}
-                title={t(draft.pinned ? "notes.unpin" : "notes.pin")}
-                onClick={() => setDraft({ ...draft, pinned: !draft.pinned })}
-              >
-                {draft.pinned ? (
-                  <PinOff className="size-4" />
-                ) : (
-                  <Pin className="size-4" />
-                )}
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t("notes.delete")}
-                title={t("notes.delete")}
-                onClick={() => setDeleteTargets(draft ? [draft] : [])}
-              >
-                <Trash2 className="size-4" />
-              </Button>
-            </div>
-            <RichNoteEditor
-              value={draft.body}
-              onChange={(body) => setDraft({ ...draft, body })}
-              placeholder={t("notes.bodyPlaceholder")}
-              slashTemplates={favoriteFirst(templates.data ?? [])}
-              className="rich-editor min-h-0 flex-1 overflow-y-auto px-6 pt-2 pb-10 [&>div]:mx-auto [&>div]:max-w-3xl"
-            />
-          </>
-        ) : (
-          <div className="flex flex-1 items-center justify-center px-6">
-            <div className="max-w-xs text-center">
-              {list.length === 0 ? (
-                <>
-                  <p className="font-serif text-xl">{t("notes.empty")}</p>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    {t("notes.emptyHint")}
-                  </p>
-                </>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {t("notes.emptyHint")}
-                </p>
-              )}
-            </div>
-          </div>
-        )}
-      </section>
+              <RichNoteEditor
+                value={draft.body}
+                onChange={(body) => setDraft({ ...draft, body })}
+                placeholder={t("notes.bodyPlaceholder")}
+                slashTemplates={favoriteFirst(templates.data ?? [])}
+                className="rich-editor min-h-0 flex-1 overflow-y-auto pt-4 pb-10 [&>div]:mx-auto [&>div]:max-w-3xl"
+              />
+            </>
+          </section>
+        ) : null}
 
-      <AlertDialog
-        open={deleteTargets !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDeleteTargets(null)
-          }
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("notes.deleteTitle")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("notes.deleteBody")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                const targets = deleteTargets ?? []
-                setDeleteTargets(null)
-                void trashNotes(targets)
-              }}
-            >
-              {t("notes.delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+        <AlertDialog
+          open={deleteTargets !== null}
+          onOpenChange={(open) => {
+            if (!open) {
+              setDeleteTargets(null)
+            }
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t("notes.deleteTitle")}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {t("notes.deleteBody")}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  const targets = deleteTargets ?? []
+                  setDeleteTargets(null)
+                  void trashNotes(targets)
+                }}
+              >
+                {t("notes.delete")}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      </div>
+      {titlebarEnd ? createPortal(newNoteButton, titlebarEnd) : null}
+    </>
   )
 }

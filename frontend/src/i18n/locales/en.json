@@ -140,6 +140,11 @@
     "importAudioTitle": "Import an audio file",
     "importAudioWorking": "Importing audio…",
     "importAudioDone": "Audio imported",
+    "importGranola": "Import Granola",
+    "importGranolaTitle": "Choose Granola ZIP or CSV exports",
+    "importGranolaWorking": "Importing Granola export…",
+    "importGranolaDone": "Granola import finished",
+    "importGranolaFailed": "Granola import failed",
     "deletedOne": "Meeting moved to Trash",
     "deletedMany": "{{count}} meetings moved to Trash"
   },
@@ -677,6 +682,7 @@
     "calendarReminder15": "15 minutes before",
     "calendarReminderTitle": "{{title}} starts soon",
     "calendarReminderBody": "Starts soon. Open Oatara to record.",
+    "calendarReminderRecord": "Record",
     "aiPrivacyLocal": "Local providers keep meeting text on this Mac.",
     "aiPrivacyCloud": "Cloud providers receive meeting text on their servers.",
     "keychainStored": "Stored in your system keychain. Leave blank to keep the saved key.",
@@ -695,7 +701,12 @@
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
     "addIntroduction": "Add introduction",
-    "words": "Words"
+    "words": "Words",
+    "dictionaryExport": "Export dictionary",
+    "dictionaryImport": "Import dictionary",
+    "dictionaryExported": "Dictionary exported",
+    "dictionaryImported": "Dictionary imported",
+    "dictionaryImportFailed": "Could not read that dictionary file"
   },
   "common": {
     "cancel": "Cancel",

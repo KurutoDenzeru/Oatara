@@ -119,6 +119,48 @@ func WriteMono(path string, sampleRate uint32, samples []float32) error {
 	return mw.finish()
 }
 
+// WAVWriter streams mono PCM to disk as samples arrive. Every Write flushes
+// so a crash leaves a repairable file with at most one chunk missing.
+type WAVWriter struct {
+	mw *monoWriter
+}
+
+// NewWAVWriter creates a WAV file and writes its header immediately.
+func NewWAVWriter(path string, sampleRate uint32) (*WAVWriter, error) {
+	mw, err := newMonoWriter(path, sampleRate)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		_ = mw.f.Close()
+		return nil, err
+	}
+	if err := mw.w.Flush(); err != nil {
+		_ = mw.f.Close()
+		return nil, err
+	}
+	return &WAVWriter{mw: mw}, nil
+}
+
+// Write appends one block of mono samples and flushes it to disk.
+func (w *WAVWriter) Write(samples []float32) error {
+	if w == nil || len(samples) == 0 {
+		return nil
+	}
+	if err := w.mw.write(samples); err != nil {
+		return err
+	}
+	return w.mw.w.Flush()
+}
+
+// Close patches the RIFF sizes and closes the file.
+func (w *WAVWriter) Close() error {
+	if w == nil {
+		return nil
+	}
+	return w.mw.finish()
+}
+
 type wavSpec struct {
 	format   uint16 // 1 PCM int, 3 float
 	channels int

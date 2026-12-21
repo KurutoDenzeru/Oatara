@@ -1,6 +1,12 @@
 package main
 
-import "testing"
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestValidNoteAssetName(t *testing.T) {
 	valid := []string{
@@ -23,6 +29,69 @@ func TestValidNoteAssetName(t *testing.T) {
 	for _, name := range invalid {
 		if validNoteAssetName(name) {
 			t.Errorf("validNoteAssetName(%q) = true, want false", name)
+		}
+	}
+}
+
+func TestValidDictationFileID(t *testing.T) {
+	valid := []string{
+		"00000000-0000-4000-8000-000000000001",
+		"df603f2d-4958-49ae-852c-bb39668a7e55",
+	}
+	for _, id := range valid {
+		if !validDictationFileID(id) {
+			t.Errorf("validDictationFileID(%q) = false, want true", id)
+		}
+	}
+	invalid := []string{
+		"../df603f2d-4958-49ae-852c-bb39668a7e55",
+		"df603f2d-4958-49ae-852c-bb39668a7e55/extra",
+		"df603f2d-4958-49ae-852c-bb39668a7e55.wav",
+		"not-a-uuid",
+		"",
+	}
+	for _, id := range invalid {
+		if validDictationFileID(id) {
+			t.Errorf("validDictationFileID(%q) = true, want false", id)
+		}
+	}
+}
+
+func TestDictationAudioMiddleware(t *testing.T) {
+	root := t.TempDir()
+	keptID := "00000000-0000-4000-8000-000000000011"
+	recoveryID := "00000000-0000-4000-8000-000000000012"
+	for _, dir := range []string{"kept", "recovery"} {
+		if err := os.MkdirAll(filepath.Join(root, dir), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "kept", keptID+".wav"), []byte("RIFF"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "recovery", recoveryID+".wav"), []byte("RIFF"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	handler := dictationAudioMiddleware(root)(http.NotFoundHandler())
+	for _, id := range []string{keptID, recoveryID} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/dictation-audio/"+id, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status = %d, want 200", id, rec.Code)
+		}
+		if got := rec.Header().Get("Content-Type"); got != "audio/wav" {
+			t.Fatalf("%s content type = %q", id, got)
+		}
+	}
+	for _, path := range []string{
+		"/dictation-audio/00000000-0000-4000-8000-000000000013",
+		"/dictation-audio/../" + keptID,
+		"/dictation-audio/not-a-uuid",
+	} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s status = %d, want 404", path, rec.Code)
 		}
 	}
 }

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -83,12 +83,8 @@ describe("AnalyticsTab", () => {
     expect(screen.getByText("Meetings per week")).toBeInTheDocument()
     expect(screen.getAllByText("By weekday").length).toBeGreaterThan(0)
     expect(await screen.findByText("Oatara Crunched")).toBeInTheDocument()
-    await userEvent.click(screen.getByRole("button", { name: "90d" }))
-    await waitFor(async () =>
-      expect(
-        (await screen.findAllByText("Last 90 days")).length
-      ).toBeGreaterThan(0)
-    )
+    expect(screen.getAllByText("All time").length).toBeGreaterThan(0)
+    expect(screen.queryByRole("button", { name: "90d" })).toBeNull()
     expect(screen.getByText("New recording")).toBeInTheDocument()
     expect(mocks.listMeetings).toHaveBeenCalled()
     await userEvent.click(screen.getByRole("button", { name: "Share" }))

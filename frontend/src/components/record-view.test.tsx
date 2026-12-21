@@ -46,11 +46,6 @@ vi.mock("@/lib/api", () => ({
       languages: ["en"],
     })),
     microphones: vi.fn(async () => ["MacBook Pro Microphone"]),
-    mcpConnections: vi.fn(async () => []),
-    mcpConnect: vi.fn(async () => ({})),
-    mcpDisconnect: vi.fn(async () => ({})),
-    mcpSetEnabled: vi.fn(async () => {}),
-    mcpTools: vi.fn(async () => []),
     models: mocks.models,
     languages: vi.fn(async () => [
       {

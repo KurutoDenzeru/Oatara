@@ -65,6 +65,77 @@ func (s *AppState) ExportMeetingCmd(id string) (*string, error) {
 	return &target, nil
 }
 
+// ExportMeetingPDFCmd exports one meeting as PDF through a save dialog.
+func (s *AppState) ExportMeetingPDFCmd(id string) (*string, error) {
+	var detail MeetingDetail
+	err := s.withStore(func(st *Store) error {
+		loaded, err := st.Detail(id)
+		detail = loaded
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	target, err := s.saveDialog(slugify(detail.Title, "meeting")+".pdf", "PDF", "*.pdf")
+	if err != nil {
+		return nil, err
+	}
+	if target == "" {
+		return nil, nil
+	}
+	if err := os.WriteFile(target, BuildSimplePDF(detail.Title, MeetingMarkdown(detail)), 0o644); err != nil {
+		return nil, err
+	}
+	return &target, nil
+}
+
+// ExportNotePDFCmd exports one standalone note as PDF through a save dialog.
+func (s *AppState) ExportNotePDFCmd(id string) (*string, error) {
+	var note Note
+	err := s.withStore(func(st *Store) error {
+		loaded, found, err := st.GetNote(id)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return fmt.Errorf("Note %s does not exist", id)
+		}
+		note = loaded
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	target, err := s.saveDialog(slugify(note.Title, "note")+".pdf", "PDF", "*.pdf")
+	if err != nil {
+		return nil, err
+	}
+	if target == "" {
+		return nil, nil
+	}
+	if err := os.WriteFile(target, BuildSimplePDF(note.Title, NoteMarkdown(note)), 0o644); err != nil {
+		return nil, err
+	}
+	return &target, nil
+}
+
+// ExportAnswerPDFCmd exports one chat answer as PDF through a save dialog.
+func (s *AppState) ExportAnswerPDFCmd(question, answer string) (*string, error) {
+	title := ChatTitle(question)
+	content := fmt.Sprintf("# %s\n\n%s", strings.TrimSpace(question), strings.TrimSpace(answer))
+	target, err := s.saveDialog(slugify(title, "answer")+".pdf", "PDF", "*.pdf")
+	if err != nil {
+		return nil, err
+	}
+	if target == "" {
+		return nil, nil
+	}
+	if err := os.WriteFile(target, BuildSimplePDF("Chat answer", content), 0o644); err != nil {
+		return nil, err
+	}
+	return &target, nil
+}
+
 // ExportMeetingAudioCmd copies the mixed audio file through a save dialog.
 func (s *AppState) ExportMeetingAudioCmd(id string) (*string, error) {
 	var dir, title string

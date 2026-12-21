@@ -116,7 +116,7 @@ func TranscribeGgml(wav, model string, language string, progress func(done, tota
 			return nil, fmt.Errorf("whisper.cpp failed: %v", err)
 		}
 	}
-	ctx.SetThreads(uint(recognitionThreads(4)))
+	ctx.SetThreads(uint(recognitionThreads(8)))
 	ctx.SetBeamSize(5)
 
 	var segments []RawSegment

@@ -19,10 +19,14 @@ import {
   SourcesPopover,
   VoiceButton,
   AttachmentChips,
+  MentionMenu,
   appendAttachments,
-  readTextFiles,
+  meetingMentionIds,
+  readAttachments,
+  stripMeetingMentions,
   type ChatAttachment,
 } from "@/components/chat-extras"
+import { useQuery } from "@/hooks/use-query"
 import {
   applyAnswerToNotes,
   createStandaloneNote,
@@ -80,6 +84,13 @@ export function AskDock({
   const [busy, setBusy] = useState(false)
   const [applying, setApplying] = useState<string | null>(null)
   const [attachments, setAttachments] = useState<ChatAttachment[]>([])
+  const meetingList = useQuery(
+    () =>
+      typeof api.listMeetings === "function"
+        ? api.listMeetings("").catch(() => [])
+        : Promise.resolve([]),
+    []
+  )
   const streamToken = useRef("")
   const [open, setOpen] = useState(false)
   const [answer, setAnswer] = useState<Answer | null>(null)
@@ -259,18 +270,26 @@ export function AskDock({
       )
       try {
         const conversation = dockConversations.current[threadKey] ?? null
+        const mentionIds = meetingMentionIds(fullQuestion)
+        const prompt = stripMeetingMentions(fullQuestion)
+        const selected =
+          mentionIds.length > 0
+            ? mentionIds
+            : activeScope === "selected" && (selectedIds?.length ?? 0) > 0
+              ? selectedIds!
+              : null
         const reply =
-          activeScope === "selected" && (selectedIds?.length ?? 0) > 0
+          selected && selected.length > 0
             ? await api.chatSelectedStream(
-                selectedIds!,
-                fullQuestion,
+                selected,
+                prompt,
                 [],
                 conversation,
                 token
               )
             : await api.chatStream(
                 activeScope === "meeting" ? (meetingId ?? null) : null,
-                fullQuestion,
+                prompt,
                 [],
                 activeScope === "folder" ? (folderId ?? null) : null,
                 conversation,
@@ -545,6 +564,31 @@ export function AskDock({
                       >
                         {t("chat.saveAsNote")}
                       </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 rounded-full px-2.5 text-xs"
+                        disabled={applying !== null}
+                        onClick={() => {
+                          setApplying("pdf")
+                          void api
+                            .exportAnswerPDF(answer.question, answer.answer)
+                            .then((saved) => {
+                              if (saved) {
+                                toast.success("PDF saved", {
+                                  description: saved,
+                                })
+                              }
+                            })
+                            .catch((failure: unknown) =>
+                              setError(String(failure))
+                            )
+                            .finally(() => setApplying(null))
+                        }}
+                      >
+                        Export PDF
+                      </Button>
                     </div>
                   ) : null}
                   {answer.answer && !busy ? (
@@ -591,6 +635,11 @@ export function AskDock({
           </div>
         ) : null}
 
+        <MentionMenu
+          input={input}
+          meetings={meetingList.data ?? []}
+          onPick={(next) => setInput(next)}
+        />
         <AttachmentChips
           attachments={attachments}
           onRemove={(index) =>
@@ -602,11 +651,11 @@ export function AskDock({
             event.preventDefault()
             void ask()
           }}
-          className={`relative flex items-end gap-2 rounded-3xl border border-border p-1.5 pl-4 ${panelOpen ? "bg-card/70" : "bg-card shadow-xl"}`}
+          className="relative flex items-end gap-2 rounded-3xl border border-border/70 bg-popover p-1.5 pl-4 shadow-sm"
         >
           <AttachButton
             onFiles={async (files) => {
-              const read = await readTextFiles(files)
+              const read = await readAttachments(files)
               if (read.length > 0) {
                 setAttachments((prev) => [...prev, ...read])
               }

@@ -113,13 +113,19 @@ func TestMenuBuildersConstruct(t *testing.T) {
 	if menu.ItemAt(0) == nil {
 		t.Fatal("app menu has no items")
 	}
-	tray := TrayMenu(true, onCommand)
+	tray := TrayMenu(true, nil, onCommand)
 	if tray.ItemAt(0) == nil {
 		t.Fatal("tray menu has no items")
 	}
-	stopped := TrayMenu(false, onCommand)
+	stopped := TrayMenu(false, nil, onCommand)
 	// Stop item exists but disabled state is internal; construction must not panic.
 	if stopped == nil {
 		t.Fatal("stopped tray menu nil")
+	}
+	withEvents := TrayMenu(false, func() []CalendarEvent {
+		return []CalendarEvent{{ID: "e1", Title: "Standup", StartsAtMs: 1, EndsAtMs: 2}}
+	}, onCommand)
+	if withEvents == nil {
+		t.Fatal("tray menu with events nil")
 	}
 }

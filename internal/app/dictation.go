@@ -5,11 +5,8 @@ package app
 // and decoded by the same installed engine that runs meeting transcription.
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
-	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -19,6 +16,7 @@ import (
 	"unicode"
 
 	"com.oatara.app/internal/audio"
+	"com.oatara.app/internal/osintegrate"
 )
 
 const (
@@ -30,29 +28,37 @@ const (
 	dictationOverlap         = 0.4
 	dictationPreRoll         = 0.3
 	dictationMaxSamples      = 60 * 60 * dictationFrameRate
+	dictationStartupWarning  = 3 * time.Second
+	dictationStartupTimeout  = 15 * time.Second
 )
 
 // DictationEvent is one state update for the active session.
 type DictationEvent struct {
-	SessionID     string  `json:"sessionId"`
-	Mode          string  `json:"mode"`
-	State         string  `json:"state"` // starting, listening, partial, final, error, stopped, cancelled
-	Text          string  `json:"text,omitempty"`
-	Error         string  `json:"error,omitempty"`
-	Level         float32 `json:"level,omitempty"`
-	Inserted      bool    `json:"inserted,omitempty"`
-	ClipboardOnly bool    `json:"clipboardOnly,omitempty"`
-	Method        string  `json:"method,omitempty"`
+	SessionID     string   `json:"sessionId"`
+	Mode          string   `json:"mode"`
+	State         string   `json:"state"` // starting, listening, level, partial, final, error, stopped, cancelled
+	Text          string   `json:"text,omitempty"`
+	Error         string   `json:"error,omitempty"`
+	Warning       string   `json:"warning,omitempty"`
+	Output        string   `json:"output,omitempty"`
+	Hints         []string `json:"hints,omitempty"`
+	Recovered     bool     `json:"recovered,omitempty"`
+	Level         float32  `json:"level,omitempty"`
+	Inserted      bool     `json:"inserted,omitempty"`
+	ClipboardOnly bool     `json:"clipboardOnly,omitempty"`
+	Method        string   `json:"method,omitempty"`
 }
 
 // DictationResult is the outcome of stopping or cancelling a session.
 type DictationResult struct {
-	Text          string `json:"text"`
-	Mode          string `json:"mode"`
-	Inserted      bool   `json:"inserted"`
-	Method        string `json:"method,omitempty"`
-	ClipboardOnly bool   `json:"clipboardOnly"`
-	Error         string `json:"error,omitempty"`
+	Text          string   `json:"text"`
+	Mode          string   `json:"mode"`
+	Inserted      bool     `json:"inserted"`
+	Method        string   `json:"method,omitempty"`
+	Output        string   `json:"output,omitempty"`
+	Hints         []string `json:"hints,omitempty"`
+	ClipboardOnly bool     `json:"clipboardOnly"`
+	Error         string   `json:"error,omitempty"`
 }
 
 // DictationPermissions is the OS state dictation needs before it starts.
@@ -189,6 +195,9 @@ func (s *AppState) StartDictationCmd(mode string) (DictationStatus, error) {
 	if ps := permissionStatus(); !ps.Microphone && !requestMicrophone() {
 		return DictationStatus{}, fmt.Errorf("Microphone access is denied. Enable it in Settings.")
 	}
+	startedAt := time.Now()
+
+	focus := osintegrate.ActiveFocusContext()
 
 	s.dictationMu.Lock()
 	defer s.dictationMu.Unlock()
@@ -196,33 +205,107 @@ func (s *AppState) StartDictationCmd(mode string) (DictationStatus, error) {
 		return DictationStatus{}, fmt.Errorf("Dictation is already active")
 	}
 	settings = s.currentSettings()
+	overlayShown := false
+	if s.OnDictationActive != nil {
+		s.OnDictationActive(true, mode)
+		overlayShown = true
+	}
+	sessionStarted := false
+	defer func() {
+		if overlayShown && !sessionStarted && s.OnDictationActive != nil {
+			s.OnDictationActive(false, mode)
+		}
+	}()
+	startupDone := &atomic.Bool{}
+	startupTimer := time.AfterFunc(dictationStartupWarning, func() {
+		if !startupDone.Load() {
+			s.emit("dictation:event", DictationEvent{
+				State:   "starting",
+				Mode:    mode,
+				Warning: "Dictation is still starting.",
+			})
+		}
+	})
+	stopStartupTimer := func() {
+		startupDone.Store(true)
+		startupTimer.Stop()
+	}
+	defer stopStartupTimer()
+
 	resolved, err := s.resolveDictationEngine(settings)
 	if err != nil {
+		s.recordDictationStartup(false, "model_unavailable", time.Since(startedAt))
 		return DictationStatus{}, err
 	}
 	language := s.dictationLanguage(settings)
-	s.emit("dictation:event", DictationEvent{State: "starting", Mode: mode})
+	output := settings.DictationOutput
+	if output == "" {
+		output = "paste"
+	}
+	s.emit("dictation:event", DictationEvent{State: "starting", Mode: mode, Output: output})
 	decoder, err := openLiveDecoder(resolved, language)
 	if err != nil {
 		s.emit("dictation:event", DictationEvent{State: "error", Mode: mode, Error: err.Error()})
+		s.recordDictationStartup(false, "decoder_failed", time.Since(startedAt))
 		return DictationStatus{}, err
+	}
+	if time.Since(startedAt) > dictationStartupTimeout {
+		decoder.Close()
+		msg := "Dictation startup timed out."
+		s.emit("dictation:event", DictationEvent{State: "error", Mode: mode, Error: msg})
+		s.recordDictationStartup(false, "timeout", time.Since(startedAt))
+		return DictationStatus{}, fmt.Errorf("%s", msg)
 	}
 	stream, err := audio.OpenMicStream(settings.MicDevice)
 	if err != nil {
 		decoder.Close()
 		msg := "Cannot open microphone: " + err.Error()
 		s.emit("dictation:event", DictationEvent{State: "error", Mode: mode, Error: msg})
+		s.recordDictationStartup(false, "microphone_failed", time.Since(startedAt))
 		return DictationStatus{}, fmt.Errorf("%s", msg)
 	}
-	session := newDictationSession(newUUIDv4(), mode, language, settings, decoder, stream, func(ev DictationEvent) {
+	if time.Since(startedAt) > dictationStartupTimeout {
+		stream.Close()
+		decoder.Close()
+		msg := "Dictation startup timed out."
+		s.emit("dictation:event", DictationEvent{State: "error", Mode: mode, Error: msg})
+		s.recordDictationStartup(false, "timeout", time.Since(startedAt))
+		return DictationStatus{}, fmt.Errorf("%s", msg)
+	}
+	sessionID := newUUIDv4()
+	createdAt := nowRFC3339()
+	writer, err := s.startPendingDictationAudio(sessionID, mode, language, createdAt, focus)
+	if err != nil {
+		stream.Close()
+		decoder.Close()
+		msg := "Cannot save dictation audio: " + err.Error()
+		s.emit("dictation:event", DictationEvent{State: "error", Mode: mode, Error: msg})
+		s.recordDictationStartup(false, "storage_failed", time.Since(startedAt))
+		return DictationStatus{}, fmt.Errorf("%s", msg)
+	}
+	session := newDictationSession(sessionID, mode, language, settings, decoder, stream, func(ev DictationEvent) {
+		if ev.State == "listening" && strings.Contains(strings.ToLower(ev.Warning), "reconnected") {
+			s.recordDictationReconnect()
+		}
 		s.emit("dictation:event", ev)
 	})
-	s.dictation = session
-	if s.OnDictationActive != nil {
-		s.OnDictationActive(true, mode)
+	session.audio = writer
+	session.createdAt = createdAt
+	session.focus = focus
+	if settings.DictationDuckAudio {
+		s.recorderMu.Lock()
+		meetingActive := s.recorder != nil
+		s.recorderMu.Unlock()
+		if !meetingActive {
+			session.unduck = osintegrate.DuckOutput()
+		}
 	}
+	s.dictation = session
+	sessionStarted = true
 	go session.run()
-	s.emit("dictation:event", DictationEvent{SessionID: session.id, Mode: mode, State: "listening"})
+	stopStartupTimer()
+	s.emit("dictation:event", DictationEvent{SessionID: session.id, Mode: mode, State: "listening", Output: output})
+	s.recordDictationStartup(true, "ready", time.Since(startedAt))
 	return s.dictationStatusWith(settings, session), nil
 }
 
@@ -250,18 +333,11 @@ func (s *AppState) dictationStatusWith(settings Settings, session *dictationSess
 
 // ToggleSystemDictation starts or stops system-wide dictation from the shortcut.
 func (s *AppState) ToggleSystemDictation() {
-	s.dictationMu.Lock()
-	active := s.dictation != nil && s.dictation.mode == "system"
-	s.dictationMu.Unlock()
-	if active {
-		if _, err := s.StopDictationCmd(); err != nil {
-			s.emit("dictation:event", DictationEvent{Mode: "system", State: "error", Error: err.Error()})
-		}
+	if s.systemDictationActive() {
+		s.stopSystemDictation()
 		return
 	}
-	if _, err := s.StartDictationCmd("system"); err != nil {
-		s.emit("dictation:event", DictationEvent{Mode: "system", State: "error", Error: err.Error()})
-	}
+	s.startSystemDictation()
 }
 
 // StopDictationCmd ends capture, decodes the tail, and inserts system text.
@@ -278,30 +354,62 @@ func (s *AppState) StopDictationCmd() (DictationResult, error) {
 	session.stream.Close()
 	text, err := session.result()
 	session.decoder.Close()
+	session.restoreOutput()
 	if s.OnDictationActive != nil {
 		s.OnDictationActive(false, session.mode)
 	}
 	if err != nil {
-		s.emit("dictation:event", DictationEvent{SessionID: session.id, Mode: session.mode, State: "error", Error: err.Error()})
+		recovered := false
+		if session.audioErr == nil && session.sampleCount > 0 {
+			recovered = s.saveDictationRecovery(session, err.Error()) == nil
+		}
+		if !recovered {
+			s.removeDictationPending(session.id)
+		}
+		s.emit("dictation:event", DictationEvent{
+			SessionID: session.id,
+			Mode:      session.mode,
+			State:     "error",
+			Error:     err.Error(),
+			Recovered: recovered,
+		})
+		s.recordDictationSession(false)
 		return DictationResult{}, err
 	}
+	hints := DictationCorrectionHints(text, session.settings)
 	text = session.finalizeText(text)
-	tone := strings.TrimSpace(session.settings.DictationTone)
-	if text != "" && tone != "" && !strings.EqualFold(tone, "default") {
-		// AI tone matching is optional; a provider failure keeps the raw text.
-		if refined, toneErr := s.TransformTextCmd(text, "tone", tone); toneErr == nil && refined != "" {
+	if text != "" {
+		if refined, refineErr := refineDictationText(session.settings, text, session.focus); refineErr == nil && refined != "" {
 			text = refined
 		}
+		text = ApplyAppFormatting(text, session.focus, session.settings.DictationAppFormats)
 	}
-	s.emit("dictation:event", DictationEvent{SessionID: session.id, Mode: session.mode, State: "final", Text: text})
 	if text != "" && session.settings.DictationHistory {
-		s.addDictationHistory(text, session.mode)
+		keepAudio := session.settings.DictationKeepAudio && session.durationMs() >= dictationKeepThresholdMs(session.settings)
+		_, _ = s.addDictationHistory(text, session.mode, session.durationMs(), keepAudio, session.id)
+	} else {
+		s.removeDictationPending(session.id)
 	}
-	result := DictationResult{Text: text, Mode: session.mode}
-	if session.mode == "system" && text != "" {
+	result := DictationResult{Text: text, Mode: session.mode, Output: "paste", Hints: hints}
+	if text != "" && session.settings.DictationOutput == "note" {
+		if _, noteErr := s.saveDictationNote(text); noteErr == nil {
+			result = DictationResult{
+				Text: text, Mode: session.mode, Inserted: true,
+				Method: "note", Output: "note", Hints: hints,
+			}
+		}
+	}
+	if result.Output != "note" && session.mode == "system" && text != "" {
 		result = s.insertSystemText(text)
 		result.Mode = session.mode
+		result.Output = "paste"
+		result.Hints = hints
 	}
+	s.recordDictationSession(true)
+	s.emit("dictation:event", DictationEvent{
+		SessionID: session.id, Mode: session.mode, State: "final",
+		Text: text, Output: result.Output, Hints: hints,
+	})
 	s.emit("dictation:event", DictationEvent{
 		SessionID:     session.id,
 		Mode:          session.mode,
@@ -311,6 +419,8 @@ func (s *AppState) StopDictationCmd() (DictationResult, error) {
 		Inserted:      result.Inserted,
 		ClipboardOnly: result.ClipboardOnly,
 		Method:        result.Method,
+		Output:        result.Output,
+		Hints:         hints,
 	})
 	return result, nil
 }
@@ -328,6 +438,8 @@ func (s *AppState) CancelDictationCmd() error {
 	session.wait()
 	session.stream.Close()
 	session.decoder.Close()
+	session.restoreOutput()
+	s.removeDictationPending(session.id)
 	if s.OnDictationActive != nil {
 		s.OnDictationActive(false, session.mode)
 	}
@@ -378,6 +490,11 @@ type dictationSession struct {
 	decoder   liveDecoder
 	stream    *audio.MicStream
 	emitEvent func(DictationEvent)
+	createdAt string
+	focus     osintegrate.FocusContext
+	audio     *audio.WAVWriter
+	unduck    func()
+	output    string
 
 	stopCh     chan struct{}
 	stopOnce   sync.Once
@@ -391,6 +508,11 @@ type dictationSession struct {
 
 	// Worker-owned state.
 	now           func() time.Time
+	startedAt     time.Time
+	sawChunk      bool
+	warnedNoAudio bool
+	audioErr      error
+	sampleCount   int64
 	resampler     *audio.StreamResampler
 	resamplerRate uint32
 	pcmBuf        []float32
@@ -405,8 +527,8 @@ type dictationSession struct {
 	silenceFrames int
 	lastDecode    time.Time
 	lastLevel     time.Time
-	noiseFloor    float32
 	lastDecodeErr error
+	vad           *audio.SpeechDetector
 
 	decodeMu    sync.Mutex
 	partialCh   chan dictationPartialResult
@@ -416,12 +538,16 @@ type dictationSession struct {
 }
 
 func newDictationSession(id, mode, language string, settings Settings, decoder liveDecoder, stream *audio.MicStream, emit func(DictationEvent)) *dictationSession {
+	output := settings.DictationOutput
+	if output == "" {
+		output = "paste"
+	}
 	return &dictationSession{
 		id: id, mode: mode, language: language, settings: settings,
-		decoder: decoder, stream: stream, emitEvent: emit,
+		decoder: decoder, stream: stream, emitEvent: emit, output: output,
 		stopCh: make(chan struct{}), workerDone: make(chan struct{}),
 		partialCh: make(chan dictationPartialResult, 1),
-		now:       time.Now, noiseFloor: 0.002,
+		now:       time.Now, vad: audio.NewSpeechDetector(),
 	}
 }
 
@@ -440,6 +566,9 @@ func (s *dictationSession) emit(ev DictationEvent) {
 	}
 	ev.SessionID = s.id
 	ev.Mode = s.mode
+	if ev.Output == "" {
+		ev.Output = s.output
+	}
 	s.emitEvent(ev)
 }
 
@@ -449,18 +578,69 @@ func (s *dictationSession) result() (string, error) {
 	return s.final, s.finalErr
 }
 
+func (s *dictationSession) durationMs() int64 {
+	if s.sampleCount <= 0 {
+		return 0
+	}
+	return s.sampleCount * 1000 / int64(dictationFrameRate)
+}
+
+func (s *dictationSession) partialText() string {
+	if s.partial != "" {
+		return s.partial
+	}
+	return s.committed
+}
+
+func (s *dictationSession) restoreOutput() {
+	if s.unduck != nil {
+		s.unduck()
+		s.unduck = nil
+	}
+}
+
+func (s *dictationSession) checkCaptureHealth() {
+	if s.sawChunk || s.warnedNoAudio || s.startedAt.IsZero() {
+		return
+	}
+	if s.now().Sub(s.startedAt) < dictationStartupWarning {
+		return
+	}
+	s.warnedNoAudio = true
+	s.emit(DictationEvent{State: "listening", Warning: "Microphone is still starting."})
+}
+
 func (s *dictationSession) run() {
-	defer close(s.workerDone)
+	defer func() {
+		if s.audio != nil {
+			_ = s.audio.Close()
+		}
+		close(s.workerDone)
+	}()
+	s.startedAt = s.now()
+	var chunks <-chan audio.Chunk
+	var notices <-chan string
+	if s.stream != nil {
+		chunks = s.stream.Chunks()
+		notices = s.stream.Notices()
+	}
 	ticker := time.NewTicker(60 * time.Millisecond)
 	defer ticker.Stop()
 	for {
 		select {
-		case chunk := <-s.stream.Chunks():
+		case chunk := <-chunks:
 			s.handleChunk(chunk)
+		case notice := <-notices:
+			warning := notice
+			if strings.Contains(strings.ToLower(notice), "reconnected") {
+				warning = ""
+			}
+			s.emit(DictationEvent{State: "listening", Warning: warning})
 		case result := <-s.partialCh:
 			s.handlePartial(result)
 		case <-ticker.C:
 			s.pollDecode()
+			s.checkCaptureHealth()
 		case <-s.stopCh:
 			s.drainChunks()
 			if s.resampler != nil {
@@ -489,6 +669,9 @@ func (s *dictationSession) run() {
 }
 
 func (s *dictationSession) drainChunks() {
+	if s.stream == nil {
+		return
+	}
 	for {
 		select {
 		case chunk := <-s.stream.Chunks():
@@ -502,6 +685,13 @@ func (s *dictationSession) drainChunks() {
 func (s *dictationSession) handleChunk(chunk audio.Chunk) {
 	if len(chunk.Samples) == 0 {
 		return
+	}
+	if !s.sawChunk {
+		s.sawChunk = true
+		if s.warnedNoAudio {
+			s.warnedNoAudio = false
+			s.emit(DictationEvent{State: "listening"})
+		}
 	}
 	samples := chunk.Samples
 	if s.resampler == nil {
@@ -526,17 +716,23 @@ func (s *dictationSession) push16k(samples []float32) {
 	if len(samples) == 0 {
 		return
 	}
+	s.sampleCount += int64(len(samples))
+	if s.audio != nil && s.audioErr == nil {
+		if err := s.audio.Write(samples); err != nil {
+			s.audioErr = err
+		}
+	}
 	s.frameBuf = append(s.frameBuf, samples...)
 	for len(s.frameBuf) >= dictationFrameSamples {
 		frame := s.frameBuf[:dictationFrameSamples]
-		rms := audio.RMSLevel(frame)
-		s.handleFrame(frame, rms)
+		s.handleFrame(frame)
 		copy(s.frameBuf, s.frameBuf[dictationFrameSamples:])
 		s.frameBuf = s.frameBuf[:len(s.frameBuf)-dictationFrameSamples]
 	}
 }
 
-func (s *dictationSession) handleFrame(frame []float32, rms float32) {
+func (s *dictationSession) handleFrame(frame []float32) {
+	rms, threshold, voiced := s.vad.Analyze(frame)
 	now := s.now()
 	bits := math.Float32bits(rms)
 	s.levelBits.Store(bits)
@@ -544,27 +740,13 @@ func (s *dictationSession) handleFrame(frame []float32, rms float32) {
 		s.lastLevel = now
 		s.emit(DictationEvent{State: "level", Level: rms})
 	}
-
-	threshold := s.noiseFloor * 4
-	if threshold < 0.008 {
-		threshold = 0.008
-	}
-	if threshold > 0.04 {
-		threshold = 0.04
-	}
-	if rms >= threshold {
+	if voiced {
 		s.sawVoice = true
 	}
 
 	if !s.speech {
-		if rms < 0.05 {
-			s.noiseFloor = s.noiseFloor*0.98 + rms*0.02
-			if s.noiseFloor < 0.0005 {
-				s.noiseFloor = 0.0005
-			}
-		}
 		s.segment = append(s.segment, frame...)
-		if rms >= threshold {
+		if voiced {
 			s.voicedFrames++
 		} else {
 			s.voicedFrames = 0
@@ -813,123 +995,4 @@ func replaceFold(text, old, new string) string {
 		return text
 	}
 	return re.ReplaceAllStringFunc(text, func(string) string { return new })
-}
-
-// DictationHistoryItem is one retained transcript.
-type DictationHistoryItem struct {
-	ID        string `json:"id"`
-	Text      string `json:"text"`
-	Mode      string `json:"mode"`
-	CreatedAt string `json:"createdAt"`
-}
-
-func (s *AppState) dictationHistoryPath() string {
-	return filepath.Join(s.DataDir, "dictation-history.json")
-}
-
-func (s *AppState) pruneDictationHistory(items []DictationHistoryItem, settings Settings) []DictationHistoryItem {
-	days := settings.DictationHistoryDays
-	if days <= 0 {
-		days = 30
-	}
-	cutoff := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
-	out := items[:0]
-	for _, item := range items {
-		at, err := time.Parse(time.RFC3339, item.CreatedAt)
-		if err == nil && at.Before(cutoff) {
-			continue
-		}
-		out = append(out, item)
-	}
-	if len(out) > 500 {
-		out = out[len(out)-500:]
-	}
-	return out
-}
-
-func (s *AppState) loadDictationHistory(settings Settings) []DictationHistoryItem {
-	data, err := os.ReadFile(s.dictationHistoryPath())
-	if err != nil {
-		return []DictationHistoryItem{}
-	}
-	var items []DictationHistoryItem
-	if err := json.Unmarshal(data, &items); err != nil {
-		return []DictationHistoryItem{}
-	}
-	return s.pruneDictationHistory(items, settings)
-}
-
-func (s *AppState) saveDictationHistory(items []DictationHistoryItem) error {
-	if err := os.MkdirAll(s.DataDir, 0o700); err != nil {
-		return err
-	}
-	data, err := json.MarshalIndent(items, "", "  ")
-	if err != nil {
-		return err
-	}
-	path := s.dictationHistoryPath()
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
-}
-
-func (s *AppState) addDictationHistory(text, mode string) {
-	if strings.TrimSpace(text) == "" {
-		return
-	}
-	s.historyMu.Lock()
-	defer s.historyMu.Unlock()
-	settings := s.currentSettings()
-	items := s.loadDictationHistory(settings)
-	items = append(items, DictationHistoryItem{
-		ID: newUUIDv4(), Text: text, Mode: mode, CreatedAt: nowRFC3339(),
-	})
-	items = s.pruneDictationHistory(items, settings)
-	_ = s.saveDictationHistory(items)
-}
-
-// ListDictationHistoryCmd returns retained transcripts, newest first.
-func (s *AppState) ListDictationHistoryCmd() []DictationHistoryItem {
-	s.historyMu.Lock()
-	defer s.historyMu.Unlock()
-	settings := s.currentSettings()
-	items := s.loadDictationHistory(settings)
-	for i, j := 0, len(items)-1; i < j; i, j = i+1, j-1 {
-		items[i], items[j] = items[j], items[i]
-	}
-	return items
-}
-
-// DeleteDictationHistoryCmd removes one retained transcript.
-func (s *AppState) DeleteDictationHistoryCmd(id string) error {
-	s.historyMu.Lock()
-	defer s.historyMu.Unlock()
-	settings := s.currentSettings()
-	items := s.loadDictationHistory(settings)
-	out := items[:0]
-	for _, item := range items {
-		if item.ID != id {
-			out = append(out, item)
-		}
-	}
-	return s.saveDictationHistory(out)
-}
-
-// ClearDictationHistoryCmd removes every retained transcript.
-func (s *AppState) ClearDictationHistoryCmd() error {
-	s.historyMu.Lock()
-	defer s.historyMu.Unlock()
-	return s.saveDictationHistory([]DictationHistoryItem{})
-}
-
-// RecoverDictation removes stale temporary clips and expired history on start.
-func (s *AppState) RecoverDictation() {
-	_ = os.RemoveAll(filepath.Join(s.DataDir, "dictation"))
-	s.historyMu.Lock()
-	defer s.historyMu.Unlock()
-	settings := s.currentSettings()
-	items := s.loadDictationHistory(settings)
-	_ = s.saveDictationHistory(items)
 }

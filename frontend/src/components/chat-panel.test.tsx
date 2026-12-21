@@ -25,11 +25,6 @@ vi.mock("@/lib/api", () => ({
     renameChatConversation: vi.fn(async () => undefined),
     cancelChat: vi.fn(async () => undefined),
     dictate: vi.fn(async () => ""),
-    mcpConnections: vi.fn(async () => []),
-    mcpConnect: vi.fn(async () => ({})),
-    mcpDisconnect: vi.fn(async () => ({})),
-    mcpSetEnabled: vi.fn(async () => {}),
-    mcpTools: vi.fn(async () => []),
   },
 }))
 
@@ -99,6 +94,31 @@ describe("ChatPanel conversations", () => {
     await waitFor(() => expect(mocks.chatStream).toHaveBeenCalledTimes(2))
     // The adopted id rides on the second call; without it history fragments.
     expect(mocks.chatStream.mock.calls[1][4]).toBe("c1")
+  })
+
+  it("toggles ghost mode into a private in-memory thread", async () => {
+    mocks.chatStream
+      .mockResolvedValueOnce(answer("Temp reply.", "private-1"))
+      .mockResolvedValueOnce(answer("Temp follow-up.", "private-1"))
+    renderPanel()
+
+    const toggle = await screen.findByRole("button", { name: "Ghost mode" })
+    await userEvent.click(toggle)
+    expect(toggle).toHaveAttribute("aria-pressed", "true")
+    expect(
+      await screen.findByText(
+        "Private mode. Chats stay in memory and are not saved."
+      )
+    ).toBeInTheDocument()
+    const input = screen.getByLabelText("What did we decide about the launch?")
+    await userEvent.type(input, "Temporary question{Enter}")
+    await waitFor(() => expect(mocks.chatStream).toHaveBeenCalledTimes(1))
+    expect(mocks.chatStream.mock.calls[0][4]).toBe("private-new")
+    expect(await screen.findByText("Temp reply.")).toBeInTheDocument()
+
+    await userEvent.type(input, "Follow up{Enter}")
+    await waitFor(() => expect(mocks.chatStream).toHaveBeenCalledTimes(2))
+    expect(mocks.chatStream.mock.calls[1][4]).toBe("private-1")
   })
 
   it("replays the saved thread of the newest conversation", async () => {

@@ -141,7 +141,12 @@
     "importAudioWorking": "Importing audio…",
     "importAudioDone": "Audio imported",
     "deletedOne": "Meeting moved to Trash",
-    "deletedMany": "{{count}} meetings moved to Trash"
+    "deletedMany": "{{count}} meetings moved to Trash",
+    "importGranola": "Import Granola",
+    "importGranolaTitle": "Choose Granola ZIP or CSV exports",
+    "importGranolaWorking": "Importing Granola export…",
+    "importGranolaDone": "Granola import finished",
+    "importGranolaFailed": "Granola import failed"
   },
   "status": {
     "failed": "Помилка",
@@ -670,6 +675,7 @@
     "calendarReminder15": "За 15 хвилин",
     "calendarReminderTitle": "{{title}} незабаром почнеться",
     "calendarReminderBody": "Незабаром почнеться. Відкрийте Oatara для запису.",
+    "calendarReminderRecord": "Record",
     "aiPrivacyLocal": "Локальні провайдери зберігають текст нарад на цьому Mac.",
     "aiPrivacyCloud": "Хмарні провайдери отримують текст нарад на своїх серверах.",
     "keychainStored": "Збережено у системному сховищі ключів. Залиште порожнім, щоб зберегти ключ.",
@@ -695,7 +701,12 @@
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
     "addIntroduction": "Add introduction",
-    "words": "Words"
+    "words": "Words",
+    "dictionaryExport": "Export dictionary",
+    "dictionaryImport": "Import dictionary",
+    "dictionaryExported": "Dictionary exported",
+    "dictionaryImported": "Dictionary imported",
+    "dictionaryImportFailed": "Could not read that dictionary file"
   },
   "common": {
     "cancel": "Скасувати",

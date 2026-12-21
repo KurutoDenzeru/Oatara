@@ -447,6 +447,8 @@ func complete(s Settings, messages []chatMessage) (string, error) {
 		return ResponsesChat(s, messages)
 	case "anthropic":
 		return AnthropicChat(s, messages)
+	case "chatgpt":
+		return ChatGPTResponsesChat(s, messages, nil)
 	case "gemini":
 		return GeminiChat(s, messages)
 	case "acp":
@@ -645,6 +647,8 @@ func streamAnswer(s Settings, messages []chatMessage, onDelta DeltaSink, onTrace
 			return "", err
 		}
 		return readSSE(resp.Body, pickAnthropic, onDelta)
+	case "chatgpt":
+		return ChatGPTResponsesChat(s, messages, onDelta)
 	case "gemini":
 		model := strings.TrimSpace(s.AIModel)
 		url := fmt.Sprintf("%s/models/%s:streamGenerateContent?alt=sse&key=%s", geminiRoot(route.baseURL), model, strings.TrimSpace(route.apiKey))
@@ -747,6 +751,8 @@ func Models(s Settings) []AiModel {
 			out = append(out, AiModel{ID: model.ID, Name: model.Name})
 		}
 		return out
+	case "chatgpt":
+		return chatGPTModels()
 	case "openai", "openaiResponses":
 		root := strings.TrimSuffix(base, "/chat/completions")
 		root = strings.TrimSuffix(root, "/responses")

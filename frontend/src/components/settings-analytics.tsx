@@ -43,9 +43,6 @@ import {
 import type { MeetingListItem } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-const PERIODS = [30, 90, 120] as const
-type Period = (typeof PERIODS)[number]
-
 const DAY_MS = 86_400_000
 
 /** Personal usage dashboard: period cards, weekly and weekday charts, platforms. */
@@ -53,7 +50,6 @@ export function AnalyticsTab() {
   const { t, i18n } = useTranslation()
   const stats = useQuery(api.stats, [])
   const meetings = useQuery(() => api.listMeetings(""), [])
-  const [period, setPeriod] = useState<Period>(30)
   const [now] = useState(() => Date.now())
   const [shareOpen, setShareOpen] = useState(false)
   const [titlebarEnd, setTitlebarEnd] = useState<HTMLElement | null>(null)
@@ -64,12 +60,12 @@ export function AnalyticsTab() {
 
   const directLabel = t("record.capture")
   const derived = useMemo(
-    () => derive(meetings.data ?? [], period, now, directLabel),
-    [meetings.data, period, now, directLabel]
+    () => derive(meetings.data ?? [], now, directLabel),
+    [meetings.data, now, directLabel]
   )
 
   const totals = stats.data
-  const periodLabel = t("settings.analyticsPeriod", { days: period })
+  const periodLabel = t("settings.analyticsAllTime")
   const number = (value: number) =>
     new Intl.NumberFormat(i18n.language).format(value)
   const languageName = (code: string) => {
@@ -205,25 +201,6 @@ export function AnalyticsTab() {
             <span className="font-mono text-2xs tracking-[0.2em] text-muted-foreground uppercase">
               {periodLabel}
             </span>
-            <span className="flex-1" />
-            <div className="flex items-center rounded-full border border-border/70 bg-background/60 p-0.5">
-              {PERIODS.map((days) => (
-                <button
-                  key={days}
-                  type="button"
-                  aria-pressed={period === days}
-                  onClick={() => setPeriod(days)}
-                  className={cn(
-                    "rounded-full px-2.5 py-1 font-mono text-2xs tabular-nums transition-colors",
-                    period === days
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {days}d
-                </button>
-              ))}
-            </div>
           </div>
           <h2 className="mt-4 font-serif text-4xl leading-[1.05] sm:text-5xl">
             {t("settings.analyticsHeroTitle")}
@@ -613,33 +590,22 @@ function BarChart({
   )
 }
 
-function derive(
-  meetings: MeetingListItem[],
-  days: Period,
-  now: number,
-  directLabel: string
-) {
-  const cutoff = now - days * DAY_MS
-  const inPeriod = meetings.filter((meeting) => {
-    const started = Date.parse(meeting.startedAt)
-    return Number.isFinite(started) && started >= cutoff && started <= now
-  })
-  const periodMs = inPeriod.reduce(
-    (sum, meeting) => sum + meeting.durationMs,
-    0
+function derive(meetings: MeetingListItem[], now: number, directLabel: string) {
+  const timed = meetings.filter((meeting) =>
+    Number.isFinite(Date.parse(meeting.startedAt))
   )
-  const longestMs = inPeriod.reduce(
+  const periodMs = timed.reduce((sum, meeting) => sum + meeting.durationMs, 0)
+  const longestMs = timed.reduce(
     (max, meeting) => Math.max(max, meeting.durationMs),
     0
   )
-  const longestMeeting = inPeriod.reduce<MeetingListItem | null>(
+  const longestMeeting = timed.reduce<MeetingListItem | null>(
     (max, meeting) =>
       max === null || meeting.durationMs > max.durationMs ? meeting : max,
     null
   )
-  const timestamps = meetings
+  const timestamps = timed
     .map((meeting) => Date.parse(meeting.startedAt))
-    .filter(Number.isFinite)
     .sort((a, b) => b - a)
   let streakWeeks = 0
   if (timestamps.length > 0) {
@@ -657,13 +623,18 @@ function derive(
     }
   }
 
-  const weekCount = Math.ceil(days / 7)
+  const earliest =
+    timestamps.length > 0 ? timestamps[timestamps.length - 1] : now
+  const weekCount =
+    timestamps.length > 0
+      ? Math.max(1, Math.ceil((now - earliest) / (7 * DAY_MS)))
+      : 0
   const weeks = Array.from({ length: weekCount }, (_, index) => {
-    const from = cutoff + index * 7 * DAY_MS
+    const from = earliest + index * 7 * DAY_MS
     const to = from + 7 * DAY_MS
     return {
       from,
-      count: inPeriod.filter((meeting) => {
+      count: timed.filter((meeting) => {
         const started = Date.parse(meeting.startedAt)
         return started >= from && started < to
       }).length,
@@ -671,14 +642,14 @@ function derive(
   })
 
   const weekdayCounts = [0, 0, 0, 0, 0, 0, 0]
-  for (const meeting of inPeriod) {
+  for (const meeting of timed) {
     const day = new Date(Date.parse(meeting.startedAt)).getDay()
     weekdayCounts[day === 0 ? 6 : day - 1] += 1
   }
 
   const platformCounts = new Map<string, number>()
   const languageCounts = new Map<string, number>()
-  for (const meeting of inPeriod) {
+  for (const meeting of timed) {
     const app = meeting.app ?? directLabel
     platformCounts.set(app, (platformCounts.get(app) ?? 0) + 1)
     if (meeting.language) {
@@ -694,10 +665,10 @@ function derive(
   )
 
   return {
-    periodCount: inPeriod.length,
+    periodCount: timed.length,
     periodMs,
     longestMs,
-    averageMs: inPeriod.length > 0 ? periodMs / inPeriod.length : 0,
+    averageMs: timed.length > 0 ? periodMs / timed.length : 0,
     longestMeeting,
     streakWeeks,
     weeks,

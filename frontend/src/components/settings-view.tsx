@@ -45,6 +45,7 @@ import { Group } from "@/components/settings-group"
 import { SettingsTemplatesTab } from "@/components/settings-templates"
 import { SettingsDictationTab } from "@/components/settings-dictation"
 import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
 import {
   Tooltip,
   TooltipContent,
@@ -853,6 +854,96 @@ export function SettingsView({
                           </Button>
                         </div>
                       </Field>
+                      <ButtonGroup className="pt-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            const payload = JSON.stringify(
+                              {
+                                jargon: draft.jargon ?? [],
+                                introductions: draft.introductions ?? [],
+                                dictationSnippets:
+                                  draft.dictationSnippets ?? [],
+                              },
+                              null,
+                              2
+                            )
+                            void api
+                              .saveText(
+                                "oatara-dictionary.json",
+                                payload,
+                                "json"
+                              )
+                              .then((path) => {
+                                if (path) {
+                                  toast.success(
+                                    t("settings.dictionaryExported")
+                                  )
+                                }
+                              })
+                              .catch(() =>
+                                toast.error(
+                                  t("settings.dictionaryImportFailed")
+                                )
+                              )
+                          }}
+                        >
+                          <FileDown className="size-3.5" strokeWidth={1.75} />
+                          {t("settings.dictionaryExport")}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            const input = document.createElement("input")
+                            input.type = "file"
+                            input.accept = ".json"
+                            input.onchange = () => {
+                              const file = input.files?.[0]
+                              if (!file) return
+                              const reader = new FileReader()
+                              reader.onload = () => {
+                                try {
+                                  const parsed = JSON.parse(
+                                    reader.result as string
+                                  )
+                                  setDraft({
+                                    ...draft,
+                                    jargon: Array.isArray(parsed.jargon)
+                                      ? parsed.jargon
+                                      : draft.jargon,
+                                    introductions: Array.isArray(
+                                      parsed.introductions
+                                    )
+                                      ? parsed.introductions
+                                      : draft.introductions,
+                                    dictationSnippets: Array.isArray(
+                                      parsed.dictationSnippets
+                                    )
+                                      ? parsed.dictationSnippets
+                                      : draft.dictationSnippets,
+                                  })
+                                  toast.success(
+                                    t("settings.dictionaryImported")
+                                  )
+                                } catch {
+                                  toast.error(
+                                    t("settings.dictionaryImportFailed")
+                                  )
+                                }
+                              }
+                              reader.readAsText(file)
+                            }
+                            input.click()
+                          }}
+                        >
+                          <Upload className="size-3.5" strokeWidth={1.75} />
+                          {t("settings.dictionaryImport")}
+                        </Button>
+                      </ButtonGroup>
                       <Field>
                         <FieldLabel>{t("settings.introductions")}</FieldLabel>
                         <FieldDescription>
@@ -1380,6 +1471,25 @@ export function SettingsView({
                           </span>
                         ) : null}
                       </div>
+
+                      <label className="flex items-start justify-between gap-4 border-t border-border/60 pt-4">
+                        <span>
+                          <span className="block text-sm font-medium">
+                            Private chat
+                          </span>
+                          <span className="block text-xs leading-relaxed text-muted-foreground">
+                            Keep chats in memory only. No conversation history
+                            is written to disk.
+                          </span>
+                        </span>
+                        <Switch
+                          aria-label="Private chat"
+                          checked={draft.chatPrivateMode ?? false}
+                          onCheckedChange={(value) =>
+                            void saveImmediate({ chatPrivateMode: value })
+                          }
+                        />
+                      </label>
                     </div>
                   </Group>
                 </div>
@@ -2303,6 +2413,51 @@ export function SettingsView({
                     <p className="mt-3 text-2xs leading-relaxed text-muted-foreground">
                       {t("settings.backupNote")}
                     </p>
+                  </Group>
+                  <Group
+                    title="Automatic Markdown export"
+                    description="Write a Markdown copy of each finished meeting to a folder."
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input
+                        readOnly
+                        value={draft.autoExportMarkdownDir ?? ""}
+                        placeholder="Choose a folder"
+                        aria-label="Automatic Markdown export folder"
+                        className="min-w-48 flex-1 font-mono text-xs"
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          const selected = await Dialogs.OpenFile({
+                            Title: "Choose automatic export folder",
+                            CanChooseDirectories: true,
+                            CanCreateDirectories: true,
+                          })
+                          const [first] = selected
+                          if (typeof first === "string") {
+                            setDraft({
+                              ...draft,
+                              autoExportMarkdownDir: first,
+                            })
+                          }
+                        }}
+                      >
+                        Choose folder
+                      </Button>
+                      {draft.autoExportMarkdownDir ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            setDraft({ ...draft, autoExportMarkdownDir: "" })
+                          }
+                        >
+                          Clear
+                        </Button>
+                      ) : null}
+                    </div>
                   </Group>
                   <Group
                     title={t("settings.exportAllTitle")}

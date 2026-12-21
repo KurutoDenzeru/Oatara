@@ -48,7 +48,7 @@ func marketCacheKey(query, root string) string {
 
 func marketCachePath(root, query string) string {
 	sum := sha256.Sum256([]byte(strings.TrimSpace(query)))
-	name := "asr-market-" + hex.EncodeToString(sum[:8]) + ".json"
+	name := "asr-market-v2-" + hex.EncodeToString(sum[:8]) + ".json"
 	return filepath.Join(root, "cache", name)
 }
 

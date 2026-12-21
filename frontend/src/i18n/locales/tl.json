@@ -141,7 +141,12 @@
     "importAudioWorking": "Importing audio…",
     "importAudioDone": "Audio imported",
     "deletedOne": "Meeting moved to Trash",
-    "deletedMany": "{{count}} meetings moved to Trash"
+    "deletedMany": "{{count}} meetings moved to Trash",
+    "importGranola": "Import Granola",
+    "importGranolaTitle": "Choose Granola ZIP or CSV exports",
+    "importGranolaWorking": "Importing Granola export…",
+    "importGranolaDone": "Granola import finished",
+    "importGranolaFailed": "Granola import failed"
   },
   "status": {
     "failed": "Bigo",
@@ -670,6 +675,7 @@
     "calendarReminder15": "15 minuto bago",
     "calendarReminderTitle": "Magsisimula na ang {{title}}",
     "calendarReminderBody": "Magsisimula na. Buksan ang Oatara para mag-record.",
+    "calendarReminderRecord": "Record",
     "aiPrivacyLocal": "Pinananatili ng mga lokal na provider ang teksto ng pulong sa Mac na ito.",
     "aiPrivacyCloud": "Tinatanggap ng mga cloud provider ang teksto ng pulong sa kanilang mga server.",
     "keychainStored": "Naka-save sa system keychain mo. Iwanan na blangko para manatili ang naka-save na key.",
@@ -695,7 +701,12 @@
     "introPhrase": "Spoken phrase",
     "introName": "Speaker name",
     "addIntroduction": "Add introduction",
-    "words": "Words"
+    "words": "Words",
+    "dictionaryExport": "Export dictionary",
+    "dictionaryImport": "Import dictionary",
+    "dictionaryExported": "Dictionary exported",
+    "dictionaryImported": "Dictionary imported",
+    "dictionaryImportFailed": "Could not read that dictionary file"
   },
   "common": {
     "cancel": "Kanselahin",

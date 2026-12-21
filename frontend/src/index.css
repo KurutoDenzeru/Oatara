@@ -424,15 +424,9 @@ html[data-motion="reduce"] *::after {
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
-  :where(
-    a,
-    button,
-    input,
-    select,
-    textarea,
-    summary,
-    [tabindex]
-  ):focus-visible {
+  :where(a, button, select, summary, [tabindex]):not(.rich-editor):not(
+      .ask-composer
+    ):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
@@ -453,9 +447,9 @@ body,
 }
 
 /* Keyboard focus stays visible even over utility classes such as outline-none. */
-:where(a, button, input, select, textarea, summary, [tabindex]):not(
-    .ask-composer
-  ):not(.rich-editor):focus-visible {
+::where(a, button, select, summary, [tabindex]):not(.ask-composer):not(
+    .rich-editor
+  ):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }

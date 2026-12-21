@@ -152,24 +152,30 @@ func ModelInstalled(dir string, family Family) bool {
 	return err == nil
 }
 
-// recognitionThreads leaves headroom on low-end machines so capture and UI
-// stay responsive; a two-core device gets one worker thread.
+// recognitionThreads leaves one core for capture and UI.
 func recognitionThreads(limit int) int {
-	n := runtime.NumCPU()
+	n := runtime.NumCPU() - 1
 	if n < 1 {
 		n = 1
 	}
-	n = (n + 1) / 2
 	if n > limit {
 		n = limit
 	}
 	return n
 }
 
+// recognizerProviders prefers the platform GPU and falls back to CPU.
+func recognizerProviders() []string {
+	if runtime.GOOS == "darwin" {
+		return []string{"coreml", "cpu"}
+	}
+	return []string{"cuda", "cpu"}
+}
+
 func buildRecognizerConfig(files ModelFiles, family Family, language string) sherpa_onnx.OfflineRecognizerConfig {
 	config := sherpa_onnx.OfflineRecognizerConfig{}
 	config.ModelConfig.Tokens = files.Tokens
-	config.ModelConfig.NumThreads = recognitionThreads(2)
+	config.ModelConfig.NumThreads = recognitionThreads(8)
 
 	// Market-detected engines override the family switch.
 	if files.Engine != "" {
@@ -227,8 +233,15 @@ type recognizerHandle struct {
 }
 
 func openRecognizer(files ModelFiles, family Family, language string) (*recognizerHandle, error) {
-	config := buildRecognizerConfig(files, family, language)
-	recognizer := sherpa_onnx.NewOfflineRecognizer(&config)
+	var recognizer *sherpa_onnx.OfflineRecognizer
+	for _, provider := range recognizerProviders() {
+		config := buildRecognizerConfig(files, family, language)
+		config.ModelConfig.Provider = provider
+		recognizer = sherpa_onnx.NewOfflineRecognizer(&config)
+		if recognizer != nil {
+			break
+		}
+	}
 	if recognizer == nil {
 		return nil, fmt.Errorf("sherpa-onnx could not load the %s model", family.Label())
 	}

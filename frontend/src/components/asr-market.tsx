@@ -27,6 +27,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -171,6 +172,8 @@ function matchesFamily(family: string, model: AsrMarketModel): boolean {
       return name.includes("moonshine-tiny")
     case "qwen3_asr":
       return name.includes("qwen3-asr") || name.includes("qwen3_asr")
+    case "paraformer":
+      return name.includes("paraformer")
     default:
       return false
   }
@@ -178,7 +181,7 @@ function matchesFamily(family: string, model: AsrMarketModel): boolean {
 
 /** Vendors with a cached brand mark in AiModelMark. Others keep the avatar. */
 const VENDOR_HINT =
-  /openai|whisper|gpt|codex|nvidia|nemotron|parakeet|canary|qwen|alibaba|mistral|meta|llama|google|gemini|deepseek|anthropic|claude|moonshot|kimi|minimax|glm|z-ai|zhipu|grok|xai|perplexity|hugging|ollama|lmstudio|cohere/
+  /openai|whisper|gpt|codex|nvidia|nemotron|parakeet|canary|qwen|alibaba|mistral|voxtral|meta|llama|google|gemini|deepseek|anthropic|claude|moonshot|kimi|minimax|glm|z-ai|zhipu|grok|xai|perplexity|hugging|ollama|lmstudio|cohere/
 
 function hasVendorMark(id: string): boolean {
   return VENDOR_HINT.test(id.toLowerCase())
@@ -234,6 +237,7 @@ const FAMILY_RANK: string[] = [
   "whisper_tiny",
   "parakeet_v2",
   "moonshine_tiny",
+  "paraformer",
 ]
 
 function parentRank(entry: Entry): number {
@@ -632,6 +636,12 @@ export function AsrModelsList({
       ? null
       : (entries.find((entry) => entryKey(entry) === selectedKey) ?? null)
 
+  const dialogMarket = selectedEntry
+    ? selectedEntry.kind === "local"
+      ? selectedEntry.market
+      : selectedEntry.model
+    : null
+
   const compactRow = (entry: Entry) => {
     const marketModel = entry.kind === "local" ? entry.market : entry.model
     const title =
@@ -698,6 +708,149 @@ export function AsrModelsList({
     )
   }
 
+  const detailAction = (entry: Entry) => (
+    <div className="flex flex-wrap items-center gap-2">
+      {entry.kind === "local" ? (
+        entry.family.installed ? (
+          onUninstall ? (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={uninstallingFamily === entry.family.family}
+              onClick={() => onUninstall(entry.family)}
+            >
+              {uninstallingFamily === entry.family.family ? (
+                <>
+                  <Loader2
+                    className="size-3.5 animate-spin"
+                    strokeWidth={1.75}
+                  />
+                  {t("settings.asrUninstalling")}
+                </>
+              ) : (
+                t("settings.uninstall")
+              )}
+            </Button>
+          ) : (
+            <Badge variant="secondary" className="gap-1 text-2xs">
+              <CheckCircle2 className="size-3" strokeWidth={2} />
+              {t("settings.modelInstalled")}
+            </Badge>
+          )
+        ) : installing?.family === entry.family.id && installing.total > 0 ? (
+          <div className="flex items-center gap-2">
+            <div className="w-36">
+              <Progress
+                value={Math.round((installing.done / installing.total) * 100)}
+              />
+            </div>
+            <Button
+              size="icon-sm"
+              variant="outline"
+              aria-label={
+                pausedFamilies.has(entry.family.family)
+                  ? t("settings.asrResume")
+                  : t("settings.asrPause")
+              }
+              title={
+                pausedFamilies.has(entry.family.family)
+                  ? t("settings.asrResume")
+                  : t("settings.asrPause")
+              }
+              onClick={() => void toggleFamilyPause(entry.family)}
+            >
+              {pausedFamilies.has(entry.family.family) ? (
+                <Play className="size-3.5" strokeWidth={1.75} />
+              ) : (
+                <Pause className="size-3.5" strokeWidth={1.75} />
+              )}
+            </Button>
+          </div>
+        ) : (
+          <Button
+            size="sm"
+            disabled={installing !== null}
+            onClick={() => onInstall(entry.family.family)}
+          >
+            <Download className="size-3.5" strokeWidth={1.75} />
+            {t("settings.install")}
+          </Button>
+        )
+      ) : removingId === entry.model.id ? (
+        <span className="flex items-center gap-1.5 text-xs font-medium">
+          <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
+          {t("settings.asrUninstalling")}
+        </span>
+      ) : downloaded.has(entry.model.id) ? (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => setConfirmRemove(entry.model)}
+        >
+          <Trash2 className="size-3.5" strokeWidth={1.75} />
+          {t("settings.asrRemove")}
+        </Button>
+      ) : marketProgress?.id === entry.model.id ? (
+        <div className="flex items-center gap-2">
+          <div className="min-w-36 flex-1">
+            <div className="space-y-1">
+              <p className="text-2xs text-muted-foreground tabular-nums">
+                {pausedIds.has(entry.model.id)
+                  ? t("settings.asrPaused")
+                  : (downloadEta(
+                      marketProgress.done,
+                      marketProgress.total,
+                      marketProgress.speedBps
+                    ) ?? "")}
+                {speedLabel(marketProgress.speedBps)
+                  ? ` · ${speedLabel(marketProgress.speedBps)}`
+                  : ""}
+              </p>
+              <Progress
+                value={
+                  marketProgress.total > 0
+                    ? Math.min(
+                        100,
+                        Math.round(
+                          (marketProgress.done / marketProgress.total) * 100
+                        )
+                      )
+                    : null
+                }
+              />
+            </div>
+          </div>
+          <Button
+            size="icon-sm"
+            variant="outline"
+            aria-label={
+              pausedIds.has(entry.model.id)
+                ? t("settings.asrResume")
+                : t("settings.asrPause")
+            }
+            title={
+              pausedIds.has(entry.model.id)
+                ? t("settings.asrResume")
+                : t("settings.asrPause")
+            }
+            onClick={() => void togglePause(entry.model)}
+          >
+            {pausedIds.has(entry.model.id) ? (
+              <Play className="size-3.5" strokeWidth={1.75} />
+            ) : (
+              <Pause className="size-3.5" strokeWidth={1.75} />
+            )}
+          </Button>
+        </div>
+      ) : (
+        <Button size="sm" onClick={() => void downloadModel(entry.model)}>
+          <Download className="size-3.5" strokeWidth={1.75} />
+          {t("settings.asrDownload")}
+        </Button>
+      )}
+    </div>
+  )
+
   const detailPane = (entry: Entry) => {
     const marketModel = entry.kind === "local" ? entry.market : entry.model
     const title =
@@ -715,8 +868,25 @@ export function AsrModelsList({
     const updated = marketModel ? formatUpdated(marketModel) : null
     return (
       <div className="space-y-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+        <div className="flex items-start gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-muted/40 text-muted-foreground">
+            {entry.kind === "local" ? (
+              <ModelMark family={entry.family.family} className="size-5" />
+            ) : hasVendorMark(entry.model.id) ? (
+              <AiModelMark id={entry.model.id} className="size-5" />
+            ) : (
+              <Avatar className="size-7">
+                <AvatarImage
+                  src={entry.model.avatarUrl}
+                  alt={entry.model.author}
+                />
+                <AvatarFallback className="text-xs">
+                  {entry.model.author.slice(0, 1).toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+            )}
+          </span>
+          <div className="min-w-0 flex-1">
             <h3 className="truncate text-base font-medium">{title}</h3>
             {entry.kind === "local" &&
             recommendedFamily !== null &&
@@ -731,16 +901,6 @@ export function AsrModelsList({
               </p>
             ) : null}
           </div>
-          {marketModel ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => open(marketModel.url)}
-            >
-              <ExternalLink className="size-3.5" strokeWidth={1.75} />
-              {t("settings.asrView")}
-            </Button>
-          ) : null}
         </div>
         {marketModel ? (
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
@@ -777,6 +937,11 @@ export function AsrModelsList({
           <span className="rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-xs">
             {t("settings.asrEngine")} · {engineOf(entry)}
           </span>
+          {size > 0 ? (
+            <span className="rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-xs tabular-nums">
+              {formatBytes(size)}
+            </span>
+          ) : null}
           {marketModel ? (
             <button
               type="button"
@@ -787,165 +952,6 @@ export function AsrModelsList({
               <ExternalLink className="size-3" strokeWidth={1.75} />
             </button>
           ) : null}
-        </div>
-        <div className="space-y-2 border-t border-border/60 pt-4">
-          <p className="text-xs font-medium">
-            {t("settings.asrDownloadOptions")}
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            {size > 0 ? (
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {formatBytes(size)}
-              </span>
-            ) : null}
-            <span className="flex-1" />
-            {entry.kind === "local" ? (
-              entry.family.installed ? (
-                onUninstall ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={uninstallingFamily === entry.family.family}
-                    onClick={() => onUninstall(entry.family)}
-                  >
-                    {uninstallingFamily === entry.family.family ? (
-                      <>
-                        <Loader2
-                          className="size-3.5 animate-spin"
-                          strokeWidth={1.75}
-                        />
-                        {t("settings.asrUninstalling")}
-                      </>
-                    ) : (
-                      t("settings.uninstall")
-                    )}
-                  </Button>
-                ) : (
-                  <Badge variant="secondary" className="gap-1 text-2xs">
-                    <CheckCircle2 className="size-3" strokeWidth={2} />
-                    {t("settings.modelInstalled")}
-                  </Badge>
-                )
-              ) : installing?.family === entry.family.id &&
-                installing.total > 0 ? (
-                <div className="flex items-center gap-2">
-                  <div className="w-36">
-                    <Progress
-                      value={Math.round(
-                        (installing.done / installing.total) * 100
-                      )}
-                    />
-                  </div>
-                  <Button
-                    size="icon-sm"
-                    variant="outline"
-                    aria-label={
-                      pausedFamilies.has(entry.family.family)
-                        ? t("settings.asrResume")
-                        : t("settings.asrPause")
-                    }
-                    title={
-                      pausedFamilies.has(entry.family.family)
-                        ? t("settings.asrResume")
-                        : t("settings.asrPause")
-                    }
-                    onClick={() => void toggleFamilyPause(entry.family)}
-                  >
-                    {pausedFamilies.has(entry.family.family) ? (
-                      <Play className="size-3.5" strokeWidth={1.75} />
-                    ) : (
-                      <Pause className="size-3.5" strokeWidth={1.75} />
-                    )}
-                  </Button>
-                </div>
-              ) : (
-                <Button
-                  size="sm"
-                  disabled={installing !== null}
-                  onClick={() => onInstall(entry.family.family)}
-                >
-                  <Download className="size-3.5" strokeWidth={1.75} />
-                  {t("settings.install")}
-                </Button>
-              )
-            ) : removingId === entry.model.id ? (
-              <span className="flex items-center gap-1.5 text-xs font-medium">
-                <Loader2 className="size-3.5 animate-spin" strokeWidth={1.75} />
-                {t("settings.asrUninstalling")}
-              </span>
-            ) : downloaded.has(entry.model.id) ? (
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => setConfirmRemove(entry.model)}
-              >
-                <Trash2 className="size-3.5" strokeWidth={1.75} />
-                {t("settings.asrRemove")}
-              </Button>
-            ) : marketProgress?.id === entry.model.id ? (
-              <div className="flex items-center gap-2">
-                <div className="min-w-36 flex-1">
-                  <div className="space-y-1">
-                    <p className="text-2xs text-muted-foreground tabular-nums">
-                      {pausedIds.has(entry.model.id)
-                        ? t("settings.asrPaused")
-                        : (downloadEta(
-                            marketProgress.done,
-                            marketProgress.total,
-                            marketProgress.speedBps
-                          ) ?? "")}
-                      {speedLabel(marketProgress.speedBps)
-                        ? ` · ${speedLabel(marketProgress.speedBps)}`
-                        : ""}
-                    </p>
-                    <Progress
-                      value={
-                        marketProgress.total > 0
-                          ? Math.min(
-                              100,
-                              Math.round(
-                                (marketProgress.done / marketProgress.total) *
-                                  100
-                              )
-                            )
-                          : null
-                      }
-                    />
-                  </div>
-                </div>
-                <Button
-                  size="icon-sm"
-                  variant="outline"
-                  aria-label={
-                    pausedIds.has(entry.model.id)
-                      ? t("settings.asrResume")
-                      : t("settings.asrPause")
-                  }
-                  title={
-                    pausedIds.has(entry.model.id)
-                      ? t("settings.asrResume")
-                      : t("settings.asrPause")
-                  }
-                  onClick={() => void togglePause(entry.model)}
-                >
-                  {pausedIds.has(entry.model.id) ? (
-                    <Play className="size-3.5" strokeWidth={1.75} />
-                  ) : (
-                    <Pause className="size-3.5" strokeWidth={1.75} />
-                  )}
-                </Button>
-              </div>
-            ) : entry.model.runnable ? (
-              <Button size="sm" onClick={() => void downloadModel(entry.model)}>
-                <Download className="size-3.5" strokeWidth={1.75} />
-                {t("settings.asrDownload")}
-              </Button>
-            ) : (
-              <span className="text-xs text-muted-foreground">
-                {t("settings.asrDownloadOnly")}
-              </span>
-            )}
-          </div>
         </div>
       </div>
     )
@@ -1107,18 +1113,41 @@ export function AsrModelsList({
               </div>
             ) : null}
           </div>
-          {selectedEntry ? (
-            <div className="mt-4 min-w-0 border-t border-border/60 pt-4">
-              {detailPane(selectedEntry)}
-            </div>
-          ) : null}
         </div>
       </div>
 
+      <Dialog
+        open={selectedEntry !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setSelectedKey(null)
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-2xl">
+          {selectedEntry ? detailPane(selectedEntry) : null}
+          <DialogFooter className="sm:justify-between">
+            {dialogMarket ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => open(dialogMarket.url)}
+              >
+                <ExternalLink className="size-3.5" strokeWidth={1.75} />
+                {t("settings.asrView")}
+              </Button>
+            ) : (
+              <span />
+            )}
+            {selectedEntry ? detailAction(selectedEntry) : null}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <AlertDialog
         open={confirmRemove !== null}
-        onOpenChange={(open) => {
-          if (!open) {
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
             setConfirmRemove(null)
           }
         }}

@@ -29,6 +29,7 @@ export interface DictationState {
   partial: string
   level: number
   error: string | null
+  warning: string | null
   lastEvent: DictationEvent | null
   refresh: () => Promise<void>
   start: (mode?: "in_app" | "system") => Promise<void>
@@ -44,6 +45,7 @@ export function useDictationState(): DictationState {
   const [partial, setPartial] = useState("")
   const [level, setLevel] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [warning, setWarning] = useState<string | null>(null)
   const [lastEvent, setLastEvent] = useState<DictationEvent | null>(null)
   const silenceTimer = useRef<number | undefined>(undefined)
 
@@ -73,10 +75,12 @@ export function useDictationState(): DictationState {
           setActive(true)
           setPartial("")
           setError(null)
+          setWarning(payload.warning ?? null)
           break
         case "listening":
           setActive(true)
           setError(null)
+          setWarning(payload.warning ?? null)
           break
         case "level":
           setLevel(payload.level ?? 0)
@@ -89,12 +93,14 @@ export function useDictationState(): DictationState {
         case "error":
           setActive(false)
           setLevel(0)
+          setWarning(null)
           setError(payload.error ?? "Dictation failed")
           void refresh()
           break
         case "stopped":
           setActive(false)
           setLevel(0)
+          setWarning(null)
           setError(payload.error ?? null)
           void refresh()
           break
@@ -103,6 +109,7 @@ export function useDictationState(): DictationState {
           setLevel(0)
           setPartial("")
           setError(null)
+          setWarning(null)
           void refresh()
           break
       }
@@ -131,6 +138,7 @@ export function useDictationState(): DictationState {
   const start = useCallback(
     async (nextMode: "in_app" | "system" = "in_app") => {
       setError(null)
+      setWarning(null)
       const next = await api.startDictation(nextMode)
       setStatus(next)
       setActive(true)
@@ -144,6 +152,7 @@ export function useDictationState(): DictationState {
     silenceTimer.current = undefined
     const result = await api.stopDictation()
     setActive(false)
+    setWarning(null)
     void refresh()
     return result
   }, [refresh])
@@ -155,6 +164,7 @@ export function useDictationState(): DictationState {
     setActive(false)
     setPartial("")
     setError(null)
+    setWarning(null)
     void refresh()
   }, [refresh])
 
@@ -165,6 +175,7 @@ export function useDictationState(): DictationState {
     partial,
     level,
     error,
+    warning,
     lastEvent,
     refresh,
     start,
@@ -188,6 +199,10 @@ export function useDictationController(
   const sessionTarget = useRef<HTMLElement | null>(null)
   const liveInsertion = useRef<DictationInsertion | null>(null)
   const liveTarget = useRef<HTMLElement | null>(null)
+  const warned = useRef("")
+  const holdActive = useRef(false)
+  const holdReleased = useRef(false)
+  const lastTap = useRef(0)
 
   useEffect(() => {
     const onFocusIn = (event: FocusEvent) => {
@@ -264,16 +279,51 @@ export function useDictationController(
         return
       }
       if (payload.state === "starting") {
+        warned.current = ""
         clearLive()
+        if (payload.output === "note") {
+          sessionTarget.current = null
+          return
+        }
         sessionTarget.current = editable()
+        if (payload.warning) {
+          warned.current = payload.warning
+          toast(payload.warning)
+        }
+        return
+      }
+      if (payload.state === "listening") {
+        if (payload.warning) {
+          if (warned.current !== payload.warning) {
+            warned.current = payload.warning
+            toast(payload.warning)
+          }
+        } else {
+          warned.current = ""
+        }
         return
       }
       if (payload.state === "cancelled" || payload.state === "stopped") {
+        warned.current = ""
         clearLive()
         sessionTarget.current = null
         return
       }
+      if (payload.state === "error") {
+        warned.current = ""
+        clearLive()
+        sessionTarget.current = null
+        if (payload.recovered) {
+          toast.error(
+            `${payload.error ?? "Dictation failed"}. Recording saved in Settings.`
+          )
+        }
+        return
+      }
       if (payload.state === "partial") {
+        if (payload.output === "note") {
+          return
+        }
         const text = payload.text?.trim()
         if (text) {
           applyLive(text)
@@ -282,6 +332,17 @@ export function useDictationController(
       }
       if (payload.state !== "final" || !payload.text?.trim()) {
         return
+      }
+      if (payload.output === "note") {
+        clearLive()
+        sessionTarget.current = null
+        toast.success("Dictation saved to Notes")
+        return
+      }
+      if (payload.hints?.length) {
+        toast("Corrections applied", {
+          description: payload.hints.join(" · "),
+        })
       }
       const text = payload.text.trim()
       const command = parseDictationCommand(text)
@@ -335,6 +396,29 @@ export function useDictationController(
     if (!settings) {
       return
     }
+    const activation = settings.dictationActivation ?? "toggle"
+    const startWithError = () => {
+      void start("in_app").catch((failure: unknown) => {
+        holdActive.current = false
+        toast.error(String(failure).replace(/^RuntimeError:\s*/, ""))
+      })
+    }
+    const startHold = () => {
+      holdActive.current = true
+      holdReleased.current = false
+      void start("in_app")
+        .then(() => {
+          if (holdReleased.current) {
+            holdReleased.current = false
+            return stop()
+          }
+          return undefined
+        })
+        .catch((failure: unknown) => {
+          holdActive.current = false
+          toast.error(String(failure).replace(/^RuntimeError:\s*/, ""))
+        })
+    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) {
         return
@@ -357,6 +441,34 @@ export function useDictationController(
         return
       }
       event.preventDefault()
+      if (event.repeat) {
+        return
+      }
+      if (activation === "hold") {
+        if (active || holdActive.current) {
+          return
+        }
+        startHold()
+        return
+      }
+      if (activation === "double_tap") {
+        if (active) {
+          if (mode === "in_app") {
+            void stop()
+          } else {
+            void cancel()
+          }
+          return
+        }
+        const now = performance.now()
+        if (lastTap.current > 0 && now - lastTap.current <= 400) {
+          lastTap.current = 0
+          startWithError()
+        } else {
+          lastTap.current = now
+        }
+        return
+      }
       if (active) {
         if (mode === "in_app") {
           void stop()
@@ -365,12 +477,32 @@ export function useDictationController(
         }
         return
       }
-      void start("in_app").catch((failure: unknown) => {
-        toast.error(String(failure).replace(/^RuntimeError:\s*/, ""))
-      })
+      startWithError()
+    }
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (!holdActive.current) {
+        return
+      }
+      holdActive.current = false
+      holdReleased.current = true
+      event.preventDefault()
+      void stop().catch(() => {})
+    }
+    const onBlur = () => {
+      if (holdActive.current) {
+        holdActive.current = false
+        holdReleased.current = true
+        void stop().catch(() => {})
+      }
     }
     window.addEventListener("keydown", onKeyDown, true)
-    return () => window.removeEventListener("keydown", onKeyDown, true)
+    window.addEventListener("keyup", onKeyUp, true)
+    window.addEventListener("blur", onBlur)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true)
+      window.removeEventListener("keyup", onKeyUp, true)
+      window.removeEventListener("blur", onBlur)
+    }
   }, [settings, platform, active, mode, start, stop, cancel])
 
   return dictation

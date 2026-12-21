@@ -15,7 +15,13 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { ACP_AGENTS, CUSTOM_PROVIDERS, customProvidersOf } from "@/lib/ai"
+import { ChatGPTAccount } from "@/components/chatgpt-account"
+import {
+  ACP_AGENTS,
+  AI_PROVIDER_PRESETS,
+  CUSTOM_PROVIDERS,
+  customProvidersOf,
+} from "@/lib/ai"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import type { AiProvider, CustomProvider, Settings } from "@/lib/types"
@@ -101,9 +107,28 @@ export function AiProviderFields({
     }
   }
 
-  const addProvider = (preset?: { name: string; baseUrl: string }) => {
+  const addProvider = (preset?: {
+    name: string
+    baseUrl: string
+    shape?: AiProvider
+  }) => {
+    if (preset) {
+      const existing = providers.find(
+        (entry) =>
+          entry.name === preset.name && entry.baseUrl === preset.baseUrl
+      )
+      if (existing) {
+        selectProvider(existing)
+        return
+      }
+    }
     const entry: CustomProvider = preset
-      ? { ...blankProvider(), name: preset.name, baseUrl: preset.baseUrl }
+      ? {
+          ...blankProvider(),
+          name: preset.name,
+          baseUrl: preset.baseUrl,
+          shape: preset.shape ?? "openai",
+        }
       : blankProvider()
     onChange({
       ...draft,
@@ -235,7 +260,12 @@ export function AiProviderFields({
                     <SelectContent>
                       {CUSTOM_PROVIDERS.map((option) => (
                         <SelectItem key={option.value} value={option.value}>
-                          {t(option.labelKey)}
+                          {t(option.labelKey, {
+                            defaultValue:
+                              option.value === "chatgpt"
+                                ? "ChatGPT"
+                                : option.labelKey,
+                          })}
                         </SelectItem>
                       ))}
                       <SelectItem value="system-one">System One</SelectItem>
@@ -251,38 +281,48 @@ export function AiProviderFields({
                     <Trash2 className="size-3.5" strokeWidth={1.75} />
                   </Button>
                 </div>
-                <Field>
-                  <FieldLabel htmlFor={id(`base-url-${entry.id}`)}>
-                    {t("settings.aiBaseUrl")}
-                  </FieldLabel>
-                  <Input
-                    id={id(`base-url-${entry.id}`)}
-                    value={entry.baseUrl}
-                    onChange={(event) =>
-                      patchProvider(entry, { baseUrl: event.target.value })
-                    }
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor={id(`api-key-${entry.id}`)}>
-                    {t("settings.aiApiKey")}
-                  </FieldLabel>
-                  <Input
-                    id={id(`api-key-${entry.id}`)}
-                    type="password"
-                    autoComplete="off"
-                    value={entry.apiKey}
-                    onChange={(event) =>
-                      patchProvider(entry, { apiKey: event.target.value })
-                    }
-                  />
-                  <FieldDescription>
-                    {t("settings.aiApiKeyHint")}
-                  </FieldDescription>
-                  <FieldDescription>
-                    {t("settings.keychainStored")}
-                  </FieldDescription>
-                </Field>
+                {entry.shape === "chatgpt" ? (
+                  <ChatGPTAccount />
+                ) : (
+                  <>
+                    <Field>
+                      <FieldLabel htmlFor={id(`base-url-${entry.id}`)}>
+                        {t("settings.aiBaseUrl")}
+                      </FieldLabel>
+                      <Input
+                        id={id(`base-url-${entry.id}`)}
+                        value={entry.baseUrl}
+                        onChange={(event) =>
+                          patchProvider(entry, {
+                            baseUrl: event.target.value,
+                          })
+                        }
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor={id(`api-key-${entry.id}`)}>
+                        {t("settings.aiApiKey")}
+                      </FieldLabel>
+                      <Input
+                        id={id(`api-key-${entry.id}`)}
+                        type="password"
+                        autoComplete="off"
+                        value={entry.apiKey}
+                        onChange={(event) =>
+                          patchProvider(entry, {
+                            apiKey: event.target.value,
+                          })
+                        }
+                      />
+                      <FieldDescription>
+                        {t("settings.aiApiKeyHint")}
+                      </FieldDescription>
+                      <FieldDescription>
+                        {t("settings.keychainStored")}
+                      </FieldDescription>
+                    </Field>
+                  </>
+                )}
                 <Button
                   size="sm"
                   variant={isActive ? "default" : "outline"}
@@ -298,6 +338,16 @@ export function AiProviderFields({
           })}
 
           <div className="flex flex-wrap gap-2">
+            {AI_PROVIDER_PRESETS.map((preset) => (
+              <Button
+                key={preset.id}
+                size="sm"
+                variant="outline"
+                onClick={() => addProvider(preset)}
+              >
+                {preset.name}
+              </Button>
+            ))}
             <Button size="sm" variant="outline" onClick={() => addProvider()}>
               <Plus className="size-3.5" strokeWidth={1.75} />
               {t("settings.customAdd")}

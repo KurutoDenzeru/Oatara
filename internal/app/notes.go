@@ -84,6 +84,7 @@ func (s *AppState) runSummary(id string, templateID *string) (MeetingDetail, err
 	}
 	s.refreshSemantics(id)
 	s.emit("summary:done", map[string]any{"meetingId": id})
+	s.autoExportMeetingMarkdown(detail)
 	return detail, nil
 }
 

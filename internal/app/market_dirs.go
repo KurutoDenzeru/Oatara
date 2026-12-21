@@ -41,6 +41,8 @@ func matchesFamily(family Family, name string) bool {
 		return strings.Contains(name, "moonshine-tiny")
 	case FamilyQwen3Asr:
 		return strings.Contains(name, "qwen3-asr") || strings.Contains(name, "qwen3_asr")
+	case FamilyParaformer:
+		return strings.Contains(name, "paraformer")
 	}
 	return false
 }

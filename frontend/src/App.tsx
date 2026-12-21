@@ -158,6 +158,8 @@ function DesktopApp() {
   const [dataVersion, setDataVersion] = useState(0)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const [pendingNoteId, setPendingNoteId] = useState<string | null>(null)
+  const [noteDraftOpen, setNoteDraftOpen] = useState(false)
+  const [noteBackSignal, setNoteBackSignal] = useState(0)
   const [focusTitle, setFocusTitle] = useState(0)
   const [collapsed, setCollapsed] = useState(
     () => window.localStorage.getItem(SIDEBAR_KEY) === "collapsed"
@@ -220,7 +222,6 @@ function DesktopApp() {
     }
   }, [settings.data])
 
-  useCalendarReminders(settings.data, recording.status.active)
   useDictationController(
     settings.data ?? null,
     os ?? (navigator.userAgent.includes("Mac") ? "darwin" : "other")
@@ -350,7 +351,12 @@ function DesktopApp() {
     }
   }, [navigate, view.name])
 
+  const notesDraftOpen = view.name === "notes" && noteDraftOpen
   const goBack = useCallback(() => {
+    if (view.name === "notes" && notesDraftOpen) {
+      setNoteBackSignal((count) => count + 1)
+      return
+    }
     const previous = history[history.length - 1]
     if (!previous) {
       return
@@ -359,9 +365,42 @@ function DesktopApp() {
     setView(previous)
     setPaletteOpen(false)
     setShortcutsOpen(false)
-  }, [history])
+  }, [history, notesDraftOpen, view.name])
   const { start: startRecording } = recording
+
   const meetingSettings = settings.data
+  const recordCalendarEvent = useCallback(
+    (event: { id: string; title: string }) => {
+      void api.upcomingEvents(12).then(
+        (events) => {
+          const found = events.find((entry) => entry.id === event.id)
+          const title = found?.title ?? event.title
+          void startRecording({
+            title,
+            app: found?.calendar ?? null,
+            language: meetingSettings?.meetingLanguage ?? null,
+            mic: meetingSettings?.recordMic ?? true,
+            system: meetingSettings?.recordSystem ?? true,
+          }).then(
+            (started) => {
+              if (started) {
+                toast.success(title)
+              }
+            },
+            () => {}
+          )
+        },
+        () => {}
+      )
+    },
+    [meetingSettings, startRecording]
+  )
+  useCalendarReminders(
+    settings.data,
+    recording.status.active,
+    recordCalendarEvent
+  )
+
   const autoStartRef = useRef(false)
   const promptedRef = useRef<string | null>(null)
   const autoStartAppRef = useRef<string | null>(null)
@@ -589,8 +628,40 @@ function DesktopApp() {
     setOnboardingDismissed(false)
   }, [saveSettings, settings.data])
 
+  const recordEventFromMenu = useCallback(
+    (id: string) => {
+      const eventId = id.slice("record-event:".length)
+      void api.upcomingEvents(12).then(
+        (events) => {
+          const found = events.find((entry) => entry.id === eventId)
+          const title = found?.title ?? "Meeting"
+          void startRecording({
+            title,
+            app: found?.calendar ?? null,
+            language: settings.data?.meetingLanguage ?? null,
+            mic: settings.data?.recordMic ?? true,
+            system: settings.data?.recordSystem ?? true,
+          }).then(
+            (started) => {
+              if (started) {
+                toast.success(title)
+              }
+            },
+            () => {}
+          )
+        },
+        () => {}
+      )
+    },
+    [settings.data, startRecording]
+  )
+
   const handleMenu = useCallback(
     (id: string) => {
+      if (id.startsWith("record-event:")) {
+        recordEventFromMenu(id)
+        return
+      }
       switch (id) {
         case "new-recording":
           newRecording()
@@ -664,6 +735,7 @@ function DesktopApp() {
     [
       navigate,
       newRecording,
+      recordEventFromMenu,
       recording.status.active,
       stopAndOpen,
       t,
@@ -782,8 +854,12 @@ function DesktopApp() {
         recordingActive={recording.status.active}
         recordingMeetingId={recording.status.meetingId}
         onQuickRecord={() => void quickRecord()}
-        backView={history[history.length - 1] ?? null}
-        canGoBack={history.length > 0}
+        backView={
+          notesDraftOpen
+            ? { name: "notes" }
+            : (history[history.length - 1] ?? null)
+        }
+        canGoBack={history.length > 0 || notesDraftOpen}
         onGoBack={goBack}
         onOpenNotes={() => navigate({ name: "notes" })}
         selectedIds={selectedIds}
@@ -834,7 +910,6 @@ function DesktopApp() {
               <MeetingsView
                 languages={languages.data ?? []}
                 onOpen={(id) => setView({ name: "meeting", id })}
-                onRecord={newRecording}
                 folderId={view.folderId}
                 onCheckedChange={setSelectedIds}
               />
@@ -844,6 +919,8 @@ function DesktopApp() {
               <NotesView
                 initialNoteId={pendingNoteId}
                 onInitialNoteOpened={() => setPendingNoteId(null)}
+                backSignal={noteBackSignal}
+                onDraftChange={setNoteDraftOpen}
               />
             ) : null}
 

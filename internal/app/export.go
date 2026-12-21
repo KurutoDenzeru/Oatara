@@ -4,6 +4,8 @@ package app
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -219,4 +221,16 @@ func NotesCSV(notes []Note) string {
 		out.WriteString("\n")
 	}
 	return out.String()
+}
+
+func (s *AppState) autoExportMeetingMarkdown(detail MeetingDetail) {
+	dir := strings.TrimSpace(s.currentSettings().AutoExportMarkdownDir)
+	if dir == "" {
+		return
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return
+	}
+	name := slugify(detail.Title, "meeting") + ".md"
+	_ = os.WriteFile(filepath.Join(dir, name), []byte(MeetingMarkdown(detail)), 0o644)
 }

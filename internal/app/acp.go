@@ -469,16 +469,20 @@ func (c *acpConnection) request(ctx context.Context, method string, params any) 
 	}
 }
 
-func (c *acpConnection) open(ctx context.Context, cwd string) (acpSession, error) {
+func (c *acpConnection) open(ctx context.Context, cwd string, mcpServers ...[]any) (acpSession, error) {
 	if _, err := c.request(ctx, "initialize", map[string]any{
 		"protocolVersion":    1,
 		"clientCapabilities": map[string]any{},
 	}); err != nil {
 		return acpSession{}, err
 	}
+	servers := []any{}
+	if len(mcpServers) > 0 && mcpServers[0] != nil {
+		servers = mcpServers[0]
+	}
 	raw, err := c.request(ctx, "session/new", map[string]any{
 		"cwd":        cwd,
-		"mcpServers": []any{},
+		"mcpServers": servers,
 	})
 	if err != nil {
 		return acpSession{}, err
@@ -546,14 +550,19 @@ func AcpPrompt(command, cwd, system, body string, model, effort *string) (string
 // AcpPromptStream sends one prompt with streamed fragments. A failed saved
 // model retries once with the agent default, without streaming the retry.
 func AcpPromptStream(command, cwd, system, body string, model, effort *string, sink DeltaSink, trace TraceSink) (string, error) {
-	answer, err := acpPromptOnce(command, cwd, system, body, model, effort, sink, trace)
+	return AcpPromptWithMCP(command, cwd, system, body, model, effort, nil, sink, trace)
+}
+
+// AcpPromptWithMCP sends one prompt with selected MCP servers on the session.
+func AcpPromptWithMCP(command, cwd, system, body string, model, effort *string, mcpServers []any, sink DeltaSink, trace TraceSink) (string, error) {
+	answer, err := acpPromptOnce(command, cwd, system, body, model, effort, mcpServers, sink, trace)
 	if err != nil && model != nil && err.Error() == acpEmptyAnswer {
-		return acpPromptOnce(command, cwd, system, body, nil, effort, nil, nil)
+		return acpPromptOnce(command, cwd, system, body, nil, effort, mcpServers, nil, nil)
 	}
 	return answer, err
 }
 
-func acpPromptOnce(command, cwd, system, body string, model, effort *string, sink DeltaSink, trace TraceSink) (string, error) {
+func acpPromptOnce(command, cwd, system, body string, model, effort *string, mcpServers []any, sink DeltaSink, trace TraceSink) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), acpPromptTimeout)
 	defer cancel()
 	conn, err := startAcpProcess(command)
@@ -564,7 +573,7 @@ func acpPromptOnce(command, cwd, system, body string, model, effort *string, sin
 	conn.sink = sink
 	conn.trace = trace
 
-	session, err := conn.open(ctx, cwd)
+	session, err := conn.open(ctx, cwd, mcpServers)
 	if err != nil {
 		return "", fmt.Errorf("ACP agent failed: %w", err)
 	}

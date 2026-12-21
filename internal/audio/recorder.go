@@ -34,6 +34,8 @@ type RecordingOptions struct {
 	LiveClose func()
 	// OnSystemLost fires when the system capture stream dies mid-session.
 	OnSystemLost func(string)
+	// OnMicLost fires when the microphone disconnects or reconnects.
+	OnMicLost func(string)
 }
 
 // Recording is the outcome of a finished session.
@@ -179,7 +181,7 @@ func runRecorder(options RecordingOptions, r *Recorder) (Recording, error) {
 	var stopMic func()
 	micStarted := false
 	if options.Mic {
-		stopFn, err := startMicCapture(tx, r.levels, options.MicDevice)
+		stopFn, err := startMicCapture(tx, r.levels, options.MicDevice, options.OnMicLost)
 		if err != nil {
 			if !options.System {
 				return Recording{}, err
@@ -274,11 +276,11 @@ func runRecorder(options RecordingOptions, r *Recorder) (Recording, error) {
 				stopMic()
 				stopMic = nil
 			}
-			stopFn, err := startMicCapture(tx, r.levels, device)
+			stopFn, err := startMicCapture(tx, r.levels, device, options.OnMicLost)
 			if err != nil {
 				warnings = append(warnings, err.Error())
 				if currentMicDevice != nil {
-					if fallback, fallbackErr := startMicCapture(tx, r.levels, currentMicDevice); fallbackErr == nil {
+					if fallback, fallbackErr := startMicCapture(tx, r.levels, currentMicDevice, options.OnMicLost); fallbackErr == nil {
 						stopMic = fallback
 					}
 				}
@@ -337,6 +339,11 @@ drain:
 	durationMs := duration * 1000 / wavRate
 
 	warnings = append(warnings, normalizeSources(rec.micPath, rec.systemPath)...)
+	if rec.micPath != nil && rec.systemPath != nil {
+		if _, err := CancelEchoFile(*rec.micPath, *rec.systemPath); err != nil {
+			warnings = append(warnings, fmt.Sprintf("Echo cancellation: %s", err))
+		}
+	}
 
 	if _, err := MixFiles(rec.micPath, rec.systemPath, mixedPath, mixGain); err != nil {
 		return Recording{}, err
