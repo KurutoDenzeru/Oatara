@@ -12,21 +12,177 @@ executors:
   linux:
     docker:
       - image: cimg/node:26
+    resource_class: medium
+  go_linux:
+    docker:
+      - image: cimg/go:1.27.5
+    resource_class: medium
+
   macos:
     macos:
       xcode: 27.3.0
     resource_class: m4pro.medium
+  windows:
+    machine:
+      image: windows-server-2022-gui:current
+    resource_class: windows.medium
 
 commands:
   install_bun:
-    description: Install Bun and expose it to later steps.
+    description: Install pinned Bun and expose it to later steps.
     steps:
       - run:
           name: Install Bun
           command: |
-            curl -fsSL https://bun.sh/install | bash -s "bun-v1.4.5"
+            curl -fsSL https://bun.sh/install | bash -s "bun-v1.5.0"
+            export BUN_INSTALL="$HOME/.bun"
+            export PATH="$BUN_INSTALL/bin:$PATH"
             echo 'export BUN_INSTALL="$HOME/.bun"' >> "$BASH_ENV"
             echo 'export PATH="$BUN_INSTALL/bin:$PATH"' >> "$BASH_ENV"
+            bun --version
+
+  install_go:
+    description: Install pinned Go on macOS into ~/go-sdk.
+    parameters:
+      archive:
+        type: string
+    steps:
+      - run:
+          name: Install Go
+          command: |
+            if [ ! -x "$HOME/go-sdk/bin/go" ]; then
+              curl -fsSL "https://go.dev/dl/go<< parameters.archive >>.tar.gz" -o /tmp/go.tar.gz
+              mkdir -p "$HOME/go-sdk"
+              tar -C "$HOME/go-sdk" --strip-components=1 -xzf /tmp/go.tar.gz
+              rm -f /tmp/go.tar.gz
+            fi
+            echo 'export PATH="$HOME/go-sdk/bin:$PATH"' >> "$BASH_ENV"
+            "$HOME/go-sdk/bin/go" version
+
+  install_wails:
+    description: Install Wails CLI when the cache misses.
+    steps:
+      - run:
+          name: Install Wails CLI
+          command: |
+            export PATH="$HOME/go/bin:$PATH"
+            if ! command -v wails3 >/dev/null 2>&1; then
+              go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+            fi
+            echo 'export PATH="$HOME/go/bin:$PATH"' >> "$BASH_ENV"
+            wails3 version
+
+  restore_build_caches:
+    description: Restore Go and whisper caches shared by release jobs.
+    parameters:
+      os:
+        type: string
+      arch:
+        type: string
+    steps:
+      - restore_cache:
+          keys:
+            - go-mod-v1-{{ checksum "go.sum" }}
+            - go-mod-v1-
+      - restore_cache:
+          keys:
+            - go-build-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "go.sum" }}
+            - go-build-v1-<< parameters.os >>-<< parameters.arch >>-
+      - restore_cache:
+          keys:
+            - wails3-v3.1.0-<< parameters.os >>-<< parameters.arch >>-v1
+      - restore_cache:
+          keys:
+            - whisper-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "scripts/build-whisper.sh" }}-{{ checksum "third_party/whisper.cpp/CMakeLists.txt" }}
+            - whisper-v1-<< parameters.os >>-<< parameters.arch >>-
+
+  save_build_caches:
+    description: Persist Go and whisper caches after a release build.
+    parameters:
+      os:
+        type: string
+      arch:
+        type: string
+      go_mod_cache:
+        type: string
+      go_build_cache:
+        type: string
+      wails_bin:
+        type: string
+    steps:
+      - save_cache:
+          key: go-mod-v1-{{ checksum "go.sum" }}
+          paths:
+            - << parameters.go_mod_cache >>
+      - save_cache:
+          key: go-build-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "go.sum" }}
+          paths:
+            - << parameters.go_build_cache >>
+      - save_cache:
+          key: wails3-v3.1.0-<< parameters.os >>-<< parameters.arch >>-v1
+          paths:
+            - << parameters.wails_bin >>
+      - save_cache:
+          key: whisper-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "scripts/build-whisper.sh" }}-{{ checksum "third_party/whisper.cpp/CMakeLists.txt" }}
+          paths:
+            - third_party/whisper.cpp/build_go
+
+  publish_github_release:
+    description: Upload bin/Oatara-* assets to the tagged GitHub release.
+    parameters:
+      shell:
+        type: string
+        default: /bin/bash
+    steps:
+      - run:
+          name: Publish GitHub release assets
+          shell: << parameters.shell >>
+          command: |
+            set -eo pipefail
+            if [ -z "${CIRCLE_TAG:-}" ]; then
+              echo "No Git tag; skipping GitHub Release publish."
+              exit 0
+            fi
+            GH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+            if [ -z "$GH_TOKEN" ]; then
+              echo "GH_TOKEN is not set in CircleCI project settings."
+              exit 1
+            fi
+            export GH_TOKEN
+            if ! command -v gh >/dev/null 2>&1; then
+              GH_VERSION=2.108.0
+              case "$(uname -s)" in
+                Darwin) GH_OS=macOS ;;
+                Linux) GH_OS=linux ;;
+                MINGW*|MSYS*) GH_OS=windows ;;
+                *) echo "Unsupported OS for gh install: $(uname -s)"; exit 1 ;;
+              esac
+              GH_ARCH="$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')"
+              GH_DIR="$HOME/.local/bin"
+              mkdir -p "$GH_DIR"
+              GH_ASSET="gh_${GH_VERSION}_${GH_OS}_${GH_ARCH}"
+              if [ "$GH_OS" = "windows" ] || [ "$GH_OS" = "macOS" ]; then
+                curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/${GH_ASSET}.zip" -o /tmp/gh.zip
+                unzip -qo /tmp/gh.zip -d /tmp/gh
+                if [ "$GH_OS" = "windows" ]; then
+                  cp "/tmp/gh/${GH_ASSET}/bin/gh.exe" "$GH_DIR/gh.exe"
+                else
+                  cp "/tmp/gh/${GH_ASSET}/bin/gh" "$GH_DIR/gh"
+                fi
+              else
+                curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/${GH_ASSET}.tar.gz" | tar -xz -C /tmp
+                cp "/tmp/${GH_ASSET}/bin/gh" "$GH_DIR/gh"
+              fi
+              export PATH="$GH_DIR:$PATH"
+            fi
+            shopt -s nullglob
+            assets=(bin/Oatara-*)
+            if [ ${#assets[@]} -eq 0 ]; then
+              echo "No release assets found in bin/."
+              exit 1
+            fi
+            REPO="${CIRCLE_PROJECT_USERNAME}/${CIRCLE_PROJECT_REPONAME}"
+            gh release upload "$CIRCLE_TAG" "${assets[@]}" --repo "$REPO" --clobber
 
 jobs:
   frontend:
@@ -53,6 +209,68 @@ jobs:
           name: Build
           command: bun run build
 
+  go:
+    executor: go_linux
+    environment:
+      CGO_ENABLED: "1"
+    steps:
+      - checkout
+      - run:
+          name: Check out submodules
+          command: git submodule update --init --recursive
+      - restore_build_caches:
+          os: linux
+          arch: amd64
+      - run:
+          name: Install CMake
+          command: |
+            if ! command -v cmake >/dev/null 2>&1; then
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends cmake
+            fi
+      - run:
+          name: Vet and test Go code
+          command: |
+            source ./scripts/build-whisper.sh
+            go vet .
+            go test .
+      - save_build_caches:
+          os: linux
+          arch: amd64
+          go_mod_cache: ~/go/pkg/mod
+          go_build_cache: ~/.cache/go-build
+          wails_bin: ~/go/bin
+
+  release_init:
+    executor: go_linux
+    steps:
+      - checkout
+      - run:
+          name: Create GitHub release
+          command: |
+            if [ -z "${CIRCLE_TAG:-}" ]; then
+              echo "No Git tag; skipping release init."
+              exit 0
+            fi
+            GH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+            if [ -z "$GH_TOKEN" ]; then
+              echo "GH_TOKEN is not set in CircleCI project settings."
+              exit 1
+            fi
+            REPO="${CIRCLE_PROJECT_USERNAME}/${CIRCLE_PROJECT_REPONAME}"
+            if curl -fsS -o /dev/null -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/releases/tags/$CIRCLE_TAG"; then
+              echo "Release $CIRCLE_TAG already exists."
+              exit 0
+            fi
+            curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/json" \
+              -d "{\"tag_name\":\"$CIRCLE_TAG\",\"name\":\"Oatara $CIRCLE_TAG\",\"generate_release_notes\":true}" \
+              "https://api.github.com/repos/$REPO/releases" >/dev/null
+            echo "Created release $CIRCLE_TAG."
+
   release_macos:
     executor: macos
     environment:
@@ -62,25 +280,22 @@ jobs:
       - run:
           name: Check out submodules
           command: git submodule update --init --recursive
+      - restore_cache:
+          keys:
+            - gosdk-1.27.5-darwin-arm64
+      - restore_build_caches:
+          os: macos
+          arch: arm64
       - run:
           name: Install CMake
           command: |
             if ! command -v cmake >/dev/null 2>&1; then
               brew install cmake
             fi
+      - install_go:
+          archive: 1.27.5.darwin-arm64
       - install_bun
-      - run:
-          name: Install Go
-          command: |
-            curl -fsSL https://go.dev/dl/go1.27.5.darwin-arm64.tar.gz -o /tmp/go.tar.gz
-            mkdir -p "$HOME/go-sdk"
-            tar -C "$HOME/go-sdk" --strip-components=1 -xzf /tmp/go.tar.gz
-            echo 'export PATH="$HOME/go-sdk/bin:$PATH"' >> "$BASH_ENV"
-      - run:
-          name: Install Wails CLI
-          command: |
-            echo 'export PATH="$PATH:$(go env GOPATH)/bin"' >> "$BASH_ENV"
-            go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+      - install_wails
       - run:
           name: Install frontend dependencies
           command: bun install --frozen-lockfile
@@ -90,6 +305,17 @@ jobs:
             source ./scripts/build-whisper.sh
             wails3 build
             wails3 package
+      - save_cache:
+          key: gosdk-1.27.5-darwin-arm64
+          paths:
+            - ~/go-sdk
+      - save_build_caches:
+          os: macos
+          arch: arm64
+          go_mod_cache: ~/go/pkg/mod
+          go_build_cache: ~/Library/Caches/go-build
+          wails_bin: ~/go/bin
+
       - when:
           condition: << pipeline.parameters.sign >>
           steps:
@@ -135,36 +361,210 @@ jobs:
       - run:
           name: Archive app
           command: |
-            ARCHIVE="bin/Oatara-${CIRCLE_TAG:-dev}.zip"
+            TAG="${CIRCLE_TAG:-dev}"
+            ARCHIVE="bin/Oatara-${TAG}-macos-arm64.zip"
             rm -f "$ARCHIVE"
             ditto -c -k --keepParent bin/oatara.app "$ARCHIVE"
-      - run:
-          name: Publish GitHub release
-          command: |
-            if [ -z "${CIRCLE_TAG:-}" ]; then
-              echo "No Git tag; skipping GitHub Release publish."
-              exit 0
-            fi
-            GH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
-            if [ -z "$GH_TOKEN" ]; then
-              echo "GH_TOKEN is not set in CircleCI project settings."
-              exit 1
-            fi
-            export GH_TOKEN
-            if ! command -v gh >/dev/null 2>&1; then
-              brew install gh
-              export PATH="$(brew --prefix)/bin:$PATH"
-            fi
-            REPO="${CIRCLE_PROJECT_USERNAME}/${CIRCLE_PROJECT_REPONAME}"
-            ASSET="bin/Oatara-${CIRCLE_TAG}.zip"
-            if gh release view "$CIRCLE_TAG" --repo "$REPO" >/dev/null 2>&1; then
-              gh release upload "$CIRCLE_TAG" "$ASSET" --repo "$REPO" --clobber
-            else
-              gh release create "$CIRCLE_TAG" "$ASSET" --repo "$REPO" --title "Oatara ${CIRCLE_TAG}" --generate-notes
-            fi
+      - publish_github_release
       - store_artifacts:
           path: bin
           destination: macos-app
+
+  release_linux:
+    executor: go_linux
+    environment:
+      CGO_ENABLED: "1"
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+    steps:
+      - checkout
+      - run:
+          name: Check out submodules
+          command: git submodule update --init --recursive
+      - restore_build_caches:
+          os: linux
+          arch: amd64
+      - run:
+          name: Install system dependencies
+          command: |
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends \
+              build-essential cmake pkg-config patchelf curl unzip wget zstd \
+              libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev desktop-file-utils
+      - install_bun
+      - run:
+          name: Check Go version
+          command: go version
+      - install_wails
+      - run:
+          name: Install frontend dependencies
+          command: bun install --frozen-lockfile
+      - run:
+          name: Build and package app
+          command: |
+            source ./scripts/build-whisper.sh
+            wails3 build
+            wails3 package
+      - save_build_caches:
+          os: linux
+          arch: amd64
+          go_mod_cache: ~/go/pkg/mod
+          go_build_cache: ~/.cache/go-build
+          wails_bin: ~/go/bin
+
+      - run:
+          name: Stage Linux release assets
+          command: |
+            TAG="${CIRCLE_TAG:-dev}"
+            tar -C bin -czf "bin/Oatara-${TAG}-linux-amd64.tar.gz" \
+              oatara libonnxruntime.so libsherpa-onnx-c-api.so libsherpa-onnx-cxx-api.so
+            cp bin/oatara-x86_64.AppImage "bin/Oatara-${TAG}-linux-amd64.AppImage"
+            cp bin/oatara.deb "bin/Oatara-${TAG}-linux-amd64.deb"
+            cp bin/oatara.rpm "bin/Oatara-${TAG}-linux-amd64.rpm"
+            cp bin/oatara.pkg.tar.zst "bin/Oatara-${TAG}-linux-amd64.pkg.tar.zst"
+      - publish_github_release
+      - store_artifacts:
+          path: bin
+          destination: linux-build
+
+  release_windows:
+    executor: windows
+    environment:
+      CGO_ENABLED: "1"
+    steps:
+      - checkout
+      - run:
+          name: Check out submodules
+          shell: bash.exe
+          command: |
+            set -eo pipefail
+            git submodule update --init --recursive
+      - restore_cache:
+          keys:
+            - gosdk-1.27.5-windows-amd64
+      - restore_cache:
+          keys:
+            - msys2-v1
+      - restore_build_caches:
+          os: windows
+          arch: amd64
+      - run:
+          name: Install Go
+          shell: powershell.exe
+          command: |
+            $ErrorActionPreference = 'Stop'
+            $go = Join-Path $env:USERPROFILE 'go-sdk\go\bin\go.exe'
+            if (-not (Test-Path $go)) {
+              $ProgressPreference = 'SilentlyContinue'
+              Invoke-WebRequest -Uri 'https://go.dev/dl/go1.27.5.windows-amd64.zip' -OutFile "$env:TEMP\go.zip"
+              Expand-Archive "$env:TEMP\go.zip" -DestinationPath (Join-Path $env:USERPROFILE 'go-sdk') -Force
+              Remove-Item "$env:TEMP\go.zip" -Force
+            }
+            & $go version
+      - run:
+          name: Install MSYS2
+          shell: powershell.exe
+          command: |
+            $ErrorActionPreference = 'Stop'
+            if (-not (Test-Path 'C:\msys64\usr\bin\bash.exe')) {
+              choco install msys2 -y --no-progress --params "/NoUpdate /InstallDir:C:\msys64"
+            }
+            C:\msys64\usr\bin\bash.exe -lc "pacman-key --init && pacman-key --populate msys2 && pacman -Sy --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-pkg-config mingw-w64-x86_64-cmake mingw-w64-x86_64-make"
+      - save_cache:
+          key: msys2-v1
+          paths:
+            - C:\msys64
+      - run:
+          name: Install NSIS
+          shell: powershell.exe
+          command: |
+            $ErrorActionPreference = 'Stop'
+            if (-not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) {
+              choco install nsis -y --no-progress
+            }
+      - run:
+          name: Install Bun
+          shell: powershell.exe
+          command: |
+            $ErrorActionPreference = 'Stop'
+            $bun = Join-Path $env:USERPROFILE '.bun\bin\bun.exe'
+            if (-not (Test-Path $bun)) {
+              iex "& { $(irm https://bun.sh/install.ps1) } -Version 1.5.0 -NoPathUpdate"
+            }
+            & $bun --version
+      - run:
+          name: Install Wails CLI
+          shell: bash.exe
+          command: |
+            set -eo pipefail
+            export PATH="/c/msys64/mingw64/bin:$HOME/go-sdk/go/bin:$HOME/go/bin:$PATH"
+            if ! command -v wails3 >/dev/null 2>&1; then
+              go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+            fi
+            go version
+            wails3 version
+      - run:
+          name: Install frontend dependencies
+          shell: bash.exe
+          command: |
+            set -eo pipefail
+            export PATH="$HOME/.bun/bin:$PATH"
+            bun install --frozen-lockfile
+      - run:
+          name: Build and package app
+          shell: bash.exe
+          command: |
+            set -eo pipefail
+            export PATH="/c/msys64/mingw64/bin:$HOME/go-sdk/go/bin:$HOME/go/bin:$HOME/.bun/bin:/c/Program Files (x86)/NSIS:$PATH"
+            source ./scripts/build-whisper.sh
+            wails3 build
+            wails3 package
+      - save_cache:
+          key: gosdk-1.27.5-windows-amd64
+          paths:
+            - ~/go-sdk
+      - save_build_caches:
+          os: windows
+          arch: amd64
+          go_mod_cache: ~/go/pkg/mod
+          go_build_cache: ~/AppData/Local/go-build
+          wails_bin: ~/go/bin
+      - when:
+          condition: << pipeline.parameters.sign >>
+          steps:
+            - run:
+                name: Sign exe and installer
+                shell: powershell.exe
+                command: |
+                  $ErrorActionPreference = 'Stop'
+                  if (-not $env:WINDOWS_PFX_BASE64 -or -not $env:WINDOWS_PFX_PASSWORD) {
+                    Write-Host 'Signing secrets are not set; skipping signing.'
+                    exit 0
+                  }
+                  $pfx = Join-Path $env:TEMP 'signing.pfx'
+                  [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_PFX_BASE64))
+                  $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName -Descending | Select-Object -First 1
+                  $files = @('bin\oatara.exe')
+                  $files += Get-ChildItem 'bin\*-installer.exe' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+                  foreach ($file in $files) {
+                    & $signtool.FullName sign /fd SHA256 /f $pfx /p $env:WINDOWS_PFX_PASSWORD /tr http://timestamp.digicert.com /td SHA256 $file
+                    if ($LASTEXITCODE -ne 0) { throw "signtool failed for $file" }
+                  }
+                  Remove-Item $pfx -Force
+      - run:
+          name: Stage Windows release assets
+          shell: powershell.exe
+          command: |
+            $ErrorActionPreference = 'Stop'
+            $tag = if ($env:CIRCLE_TAG) { $env:CIRCLE_TAG } else { 'dev' }
+            Compress-Archive -Path 'bin\oatara.exe', 'bin\*.dll' -DestinationPath "bin\Oatara-$tag-windows-amd64.zip" -Force
+            $installer = Get-ChildItem 'bin\*-installer.exe' | Select-Object -First 1
+            if (-not $installer) { throw 'Windows installer was not created.' }
+            Copy-Item $installer.FullName "bin\Oatara-$tag-windows-amd64-installer.exe" -Force
+      - publish_github_release:
+          shell: bash.exe
+      - store_artifacts:
+          path: bin
+          destination: windows-build
 
 workflows:
   ci:
@@ -174,7 +574,22 @@ workflows:
           filters:
             tags:
               ignore: /.*/
+      - go
   release:
     when: pipeline.parameters.run_release or (pipeline.git.tag matches /^v/)
     jobs:
-      - release_macos
+      - frontend
+      - go
+      - release_init:
+          requires:
+            - frontend
+            - go
+      - release_macos:
+          requires:
+            - release_init
+      - release_linux:
+          requires:
+            - release_init
+      - release_windows:
+          requires:
+            - release_init

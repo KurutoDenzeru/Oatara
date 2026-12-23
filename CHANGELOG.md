@@ -11,7 +11,12 @@ Audio stays on-device: microphone plus system capture, local speech
 recognition, speaker separation, and AI notes through an ACP agent or a
 local model. No bot joins the meeting, and no audio leaves your machine.
 
-## [Unreleased]
+## [0.1.0] - 2026-12-24
+
+First release. Oatara is a local-first meeting notes app for macOS, Windows,
+and Linux. Audio stays on-device: microphone plus system capture, local speech
+recognition, speaker separation, and AI notes through an ACP agent or a local
+model. No bot joins the meeting, and no audio leaves your machine.
 
 ### Added
 
