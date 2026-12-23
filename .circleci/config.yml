@@ -232,7 +232,9 @@ jobs:
           name: Install system dependencies
           command: |
             sudo apt-get update
-            sudo apt-get install -y --no-install-recommends cmake pkg-config
+            sudo apt-get install -y --no-install-recommends \
+              build-essential cmake pkg-config patchelf \
+              libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev
       - run:
           name: Vet and test Go code
           command: |
