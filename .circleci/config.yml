@@ -95,6 +95,9 @@ commands:
           keys:
             - whisper-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "scripts/build-whisper.sh" }}-{{ checksum "third_party/whisper.cpp/CMakeLists.txt" }}
             - whisper-v1-<< parameters.os >>-<< parameters.arch >>-
+      - restore_cache:
+          keys:
+            - whisper-build-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "scripts/build-whisper.sh" }}
 
   save_build_caches:
     description: Persist Go and whisper caches after a release build.
@@ -124,6 +127,10 @@ commands:
             - << parameters.wails_bin >>
       - save_cache:
           key: whisper-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "scripts/build-whisper.sh" }}-{{ checksum "third_party/whisper.cpp/CMakeLists.txt" }}
+          paths:
+            - third_party/whisper.cpp/build_go
+      - save_cache:
+          key: whisper-build-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "scripts/build-whisper.sh" }}
           paths:
             - third_party/whisper.cpp/build_go
 
@@ -222,18 +229,18 @@ jobs:
           os: linux
           arch: amd64
       - run:
-          name: Install CMake
+          name: Install system dependencies
           command: |
-            if ! command -v cmake >/dev/null 2>&1; then
-              sudo apt-get update
-              sudo apt-get install -y --no-install-recommends cmake
-            fi
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends cmake pkg-config
       - run:
           name: Vet and test Go code
           command: |
+            set -eo pipefail
             source ./scripts/build-whisper.sh
             go vet .
             go test .
+
       - save_build_caches:
           os: linux
           arch: amd64
