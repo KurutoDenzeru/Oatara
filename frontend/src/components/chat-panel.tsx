@@ -601,39 +601,41 @@ export function ChatPanel({
   const revision = `${thread.length}:${thread.at(-1)?.content.length ?? 0}:${trace.length}:${busy ? 1 : 0}`
 
   const headerActions = (
-    <ButtonGroup>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => setShowHistory(true)}
-          >
-            <History className="size-3.5" strokeWidth={1.75} />
-            {t("chat.history")}
-            {conversations.length > 0 ? (
-              <span className="text-2xs tabular-nums opacity-70">
-                {conversations.length}
-              </span>
-            ) : null}
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{t("chat.historyTitle")}</TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label={t("chat.new")}
-            onClick={startConversation}
-          >
-            <Plus className="size-3.5" strokeWidth={2} />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>{t("chat.new")}</TooltipContent>
-      </Tooltip>
+    <div className="flex items-center gap-1.5">
+      <ButtonGroup>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => setShowHistory(true)}
+            >
+              <History className="size-3.5" strokeWidth={1.75} />
+              {t("chat.history")}
+              {conversations.length > 0 ? (
+                <span className="text-2xs tabular-nums opacity-70">
+                  {conversations.length}
+                </span>
+              ) : null}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t("chat.historyTitle")}</TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label={t("chat.new")}
+              onClick={startConversation}
+            >
+              <Plus className="size-3.5" strokeWidth={2} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t("chat.new")}</TooltipContent>
+        </Tooltip>
+      </ButtonGroup>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
@@ -653,7 +655,7 @@ export function ChatPanel({
         </TooltipTrigger>
         <TooltipContent>{ghostLabel}</TooltipContent>
       </Tooltip>
-    </ButtonGroup>
+    </div>
   )
 
   return (

@@ -1,6 +1,6 @@
 module com.oatara.app
 
-go 1.26.0
+go 1.27.0
 
 require (
 	github.com/gen2brain/malgo v0.11.28
@@ -11,8 +11,8 @@ require (
 	github.com/mewkiz/flac v1.0.14
 	github.com/wailsapp/wails/v3 v3.1.0
 	github.com/yalue/onnxruntime_go v1.38.0
-	github.com/zalando/go-keyring v0.2.8
-	golang.org/x/crypto v0.61.0
+	github.com/zalando/go-keyring v0.2.9
+	golang.org/x/crypto v0.62.0
 	golang.org/x/sys v0.51.0
 	golang.org/x/text v0.45.0
 	modernc.org/sqlite v1.64.0

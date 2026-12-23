@@ -11,6 +11,17 @@ git push origin v0.1.0
 CircleCI runs the `release` workflow for `v*` tags. It creates the GitHub
 Release once, then builds each platform in parallel.
 
+| Platform        | Assets                                                                         |
+| --------------- | ------------------------------------------------------------------------------ |
+| macOS (arm64)   | `Oatara-<tag>-macos-arm64.zip`                                                 |
+| Windows (amd64) | `Oatara-<tag>-windows-amd64.zip`, `Oatara-<tag>-windows-amd64-installer.exe`   |
+| Linux (amd64)   | `Oatara-<tag>-linux-amd64.AppImage`, `.deb`, `.rpm`, `.pkg.tar.zst`, `.tar.gz` |
+
+The macOS job signs and notarizes `oatara.app` when the Apple secrets exist.
+The Windows job signs `oatara.exe` and the NSIS installer when the Windows
+signing secrets exist. Linux packages stay unsigned. A rerun replaces the
+existing assets.
+
 Add a `GH_TOKEN` environment variable in CircleCI project settings. Use a
 fine-grained token with `Contents: write` access to this repository.
 

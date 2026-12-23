@@ -108,6 +108,8 @@ export interface AppShellProps {
   canGoBack?: boolean
   onGoBack?: () => void
   selectedIds?: string[]
+  /** Public platform name from the Go shell: macos, windows, or linux. */
+  platform?: string
   children: ReactNode
 }
 
@@ -225,9 +227,13 @@ export function AppShell({
   backView,
   onOpenNotes,
   selectedIds,
+  platform,
   children,
 }: AppShellProps) {
   const { t } = useTranslation()
+  // macOS draws its own controls over the window. Windows and Linux keep the
+  // native title bar, so the page toolbar moves into the main pane.
+  const isMac = platform !== "windows" && platform !== "linux"
   const mainRef = useRef<HTMLElement>(null)
   const firstView = useRef(true)
   const viewKey =
@@ -509,11 +515,34 @@ export function AppShell({
 
   const activeFolder = view.name === "meetings" ? (view.folderId ?? null) : null
 
+  const hasTitlebarEnd =
+    view.name === "meeting" ||
+    view.name === "meetings" ||
+    view.name === "notes" ||
+    view.name === "chat" ||
+    view.name === "settings"
+
+  const backButton = (
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-8 gap-1 rounded-full px-2.5"
+      aria-label={t("common.back")}
+      title={t("common.back")}
+      disabled={recordingActive || !canGoBack}
+      onClick={onGoBack}
+    >
+      <ChevronLeft className="size-4" strokeWidth={1.75} />
+      {backIcon}
+    </Button>
+  )
+
   return (
     <TooltipProvider delayDuration={220}>
       <div
         className={cn(
-          "flex h-svh w-full flex-col overflow-hidden rounded-[10px] text-foreground",
+          "flex h-svh w-full flex-col overflow-hidden text-foreground",
+          isMac && "rounded-[10px]",
           // Glass: the OS material sits behind a readable veil. Classic: opaque.
           material ? "bg-background/80" : "bg-background"
         )}
@@ -528,49 +557,39 @@ export function AppShell({
         >
           {t("common.skipToContent", { defaultValue: "Skip to main content" })}
         </a>
-        {/* One window bar across the app. The left inset holds the traffic lights. */}
-        <header
-          data-wails-drag-region
-          className="flex h-11 shrink-0 items-center gap-2 pr-3 pl-[84px]"
-        />
-        {view.name !== "record" ? (
-          <div
-            className={cn(
-              "pointer-events-none -mt-11 flex h-11 shrink-0 items-center",
-              collapsed ? "ps-[6.25rem]" : "ps-[16.75rem]"
-            )}
-          >
-            <Button
-              variant="outline"
-              size="sm"
-              className="pointer-events-auto h-8 gap-1 rounded-full px-2.5"
-              aria-label={t("common.back")}
-              title={t("common.back")}
-              disabled={recordingActive || !canGoBack}
-              onClick={onGoBack}
-            >
-              <ChevronLeft className="size-4" strokeWidth={1.75} />
-              {backIcon}
-            </Button>
-          </div>
-        ) : null}
-        {view.name === "meeting" ||
-        view.name === "meetings" ||
-        view.name === "notes" ||
-        view.name === "chat" ||
-        view.name === "settings" ? (
-          <div className="pointer-events-none -mt-11 flex h-11 shrink-0 items-center justify-end pr-3">
-            <div
-              id="titlebar-end"
-              className="pointer-events-auto flex items-center gap-1.5"
+        {/* macOS: one drag bar across the app. The left inset holds the traffic lights. */}
+        {isMac ? (
+          <>
+            <header
+              data-wails-drag-region
+              className="flex h-11 shrink-0 items-center gap-2 pr-3 pl-[84px]"
             />
-          </div>
+            {view.name !== "record" ? (
+              <div
+                className={cn(
+                  "pointer-events-none -mt-11 flex h-11 shrink-0 items-center",
+                  collapsed ? "ps-[6.25rem]" : "ps-[16.75rem]"
+                )}
+              >
+                {backButton}
+              </div>
+            ) : null}
+            {hasTitlebarEnd ? (
+              <div className="pointer-events-none -mt-11 flex h-11 shrink-0 items-center justify-end pr-3">
+                <div
+                  id="titlebar-end"
+                  className="pointer-events-auto flex items-center gap-1.5"
+                />
+              </div>
+            ) : null}
+          </>
         ) : null}
 
         <div className="flex min-h-0 flex-1">
           <aside
             className={cn(
-              "-mt-11 flex shrink-0 flex-col border-e border-sidebar-border/70 pt-11 transition-[width] duration-200",
+              "flex shrink-0 flex-col border-e border-sidebar-border/70 transition-[width] duration-200",
+              isMac && "-mt-11 pt-11",
               collapsed ? "w-22" : "w-64"
             )}
           >
@@ -1217,6 +1236,15 @@ export function AppShell({
             aria-label={t("nav.label")}
             className="flex min-w-0 flex-1 flex-col"
           >
+            {!isMac && view.name !== "record" ? (
+              <div className="flex h-11 shrink-0 items-center gap-2 px-3">
+                {backButton}
+                <div
+                  id="titlebar-end"
+                  className="ml-auto flex items-center gap-1.5"
+                />
+              </div>
+            ) : null}
             {/* The page inset starts below the title bar and to the right of
                 the rail, so both read as window chrome, not as content. */}
             <div className="relative flex min-h-0 flex-1 flex-col">

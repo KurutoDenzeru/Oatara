@@ -117,4 +117,35 @@ describe("AppShell", () => {
     await userEvent.click(screen.getByRole("button", { name: "Search" }))
     expect(onPalette).toHaveBeenCalled()
   })
+
+  it("keeps the macOS drag bar and inset sidebar", () => {
+    render(
+      <AppShell {...props({ platform: "macos", view: { name: "chat" } })} />
+    )
+
+    expect(document.querySelector("[data-wails-drag-region]")).not.toBeNull()
+    expect(document.getElementById("titlebar-end")?.closest("main")).toBeNull()
+    expect(document.querySelector("aside")?.className).toContain("-mt-11")
+  })
+
+  it("moves the page toolbar into the main pane on Windows", () => {
+    render(
+      <AppShell {...props({ platform: "windows", view: { name: "chat" } })} />
+    )
+
+    expect(document.querySelector("[data-wails-drag-region]")).toBeNull()
+    expect(
+      document.getElementById("titlebar-end")?.closest("main")
+    ).not.toBeNull()
+    expect(document.querySelector("aside")?.className).not.toContain("-mt-11")
+  })
+
+  it("skips the page toolbar on the Linux record view", () => {
+    render(
+      <AppShell {...props({ platform: "linux", view: { name: "record" } })} />
+    )
+
+    expect(document.querySelector("[data-wails-drag-region]")).toBeNull()
+    expect(document.getElementById("titlebar-end")).toBeNull()
+  })
 })

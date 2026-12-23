@@ -863,6 +863,7 @@ function DesktopApp() {
         onGoBack={goBack}
         onOpenNotes={() => navigate({ name: "notes" })}
         selectedIds={selectedIds}
+        platform={os ?? "unknown"}
       >
         <div key={dataVersion} className="contents">
           <Suspense
