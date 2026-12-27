@@ -1257,6 +1257,28 @@ export function SettingsView({
                       </p>
                     </div>
                   </Group>
+                  <Group
+                    title={t("settings.chatGroup", { defaultValue: "Chat" })}
+                  >
+                    <label className="flex items-start justify-between gap-4">
+                      <span>
+                        <span className="block text-sm font-medium">
+                          Private chat
+                        </span>
+                        <span className="block text-xs leading-relaxed text-muted-foreground">
+                          Keep chats in memory only. No conversation history is
+                          written to disk.
+                        </span>
+                      </span>
+                      <Switch
+                        aria-label="Private chat"
+                        checked={draft.chatPrivateMode ?? false}
+                        onCheckedChange={(value) =>
+                          void saveImmediate({ chatPrivateMode: value })
+                        }
+                      />
+                    </label>
+                  </Group>
                 </div>
               ) : null}
 
@@ -1471,25 +1493,6 @@ export function SettingsView({
                           </Button>
                         }
                       />
-
-                      <label className="flex items-start justify-between gap-4 border-t border-border/60 pt-4">
-                        <span>
-                          <span className="block text-sm font-medium">
-                            Private chat
-                          </span>
-                          <span className="block text-xs leading-relaxed text-muted-foreground">
-                            Keep chats in memory only. No conversation history
-                            is written to disk.
-                          </span>
-                        </span>
-                        <Switch
-                          aria-label="Private chat"
-                          checked={draft.chatPrivateMode ?? false}
-                          onCheckedChange={(value) =>
-                            void saveImmediate({ chatPrivateMode: value })
-                          }
-                        />
-                      </label>
                     </div>
                   </Group>
                 </div>

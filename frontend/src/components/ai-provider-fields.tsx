@@ -105,8 +105,8 @@ export function AiProviderFields({
   const activeAgent = activeAgentId
     ? ACP_AGENTS.find((agent) => agent.id === activeAgentId)
     : undefined
-  const agent = selectedAgent ?? activeAgent
-  const apiProvider = selectedApi ?? activeApi
+  const agent = selectedAgent ?? (!selectedApi ? activeAgent : undefined)
+  const apiProvider = selectedApi ?? (agent ? undefined : activeApi)
   const agentConfig = agent ? (draft.acpAgents?.[agent.id] ?? {}) : undefined
   const agentCommand = agent
     ? agentConfig?.command?.trim() || agent.command
@@ -966,11 +966,35 @@ export function AiProviderFields({
               </div>
             ) : null}
 
-            {moreAgents.length > 0 ? (
-              <div className="space-y-3">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-sm font-medium">
                   {t("settings.moreAgents", { defaultValue: "More agents" })}
                 </p>
+                <ButtonGroup>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8"
+                    onClick={() => addAgent("custom")}
+                  >
+                    {t("settings.customAcp", {
+                      defaultValue: "Custom ACP command",
+                    })}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8"
+                    onClick={() => addApi()}
+                  >
+                    {t("settings.customApi", {
+                      defaultValue: "Custom API endpoint",
+                    })}
+                  </Button>
+                </ButtonGroup>
+              </div>
+              {moreAgents.length > 0 ? (
                 <div className="divide-y divide-border/60 overflow-hidden rounded-xl border border-border/70">
                   {moreAgents.map((entry) => {
                     const added =
@@ -1011,8 +1035,8 @@ export function AiProviderFields({
                     )
                   })}
                 </div>
-              </div>
-            ) : null}
+              ) : null}
+            </div>
 
             {apiPresets.length > 0 ? (
               <div className="space-y-3">
@@ -1054,34 +1078,6 @@ export function AiProviderFields({
                 </div>
               </div>
             ) : null}
-
-            <div className="space-y-3">
-              <p className="text-sm font-medium">
-                {t("settings.manualSetup", {
-                  defaultValue: "Manual setup",
-                })}
-              </p>
-              <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-                <Button
-                  variant="outline"
-                  className="h-10 justify-center rounded-xl px-4"
-                  onClick={() => addAgent("custom")}
-                >
-                  {t("settings.customAcp", {
-                    defaultValue: "Custom ACP command",
-                  })}
-                </Button>
-                <Button
-                  variant="outline"
-                  className="h-10 justify-center rounded-xl px-4"
-                  onClick={() => addApi()}
-                >
-                  {t("settings.customApi", {
-                    defaultValue: "Custom API endpoint",
-                  })}
-                </Button>
-              </div>
-            </div>
           </div>
         </DialogContent>
       </Dialog>

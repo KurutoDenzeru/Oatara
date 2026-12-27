@@ -612,6 +612,24 @@ describe("SettingsView", () => {
     )
   })
 
+  it("shows the selected API provider after selecting an ACP agent", async () => {
+    setup()
+    await openTab("Models")
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Add provider" })
+    )
+    const piButtons = await screen.findAllByRole("button", {
+      name: /Pi coding agent over ACP/,
+    })
+    await userEvent.click(piButtons[0])
+    expect(await screen.findByLabelText("Command")).toBeInTheDocument()
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Custom provider/ })
+    )
+    expect(await screen.findByLabelText("API base URL")).toBeInTheDocument()
+    expect(screen.queryByLabelText("Command")).toBeNull()
+  })
+
   it("configures a custom ACP command with environment variables", async () => {
     const { onSave } = setup()
     await openTab("Models")
@@ -926,7 +944,7 @@ describe("SettingsView", () => {
 
   it("enables private chat in settings", async () => {
     const { onSave } = setup()
-    await openTab("Models")
+    await openTab("General")
     await userEvent.click(
       await screen.findByRole("switch", { name: "Private chat" })
     )
