@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   models: vi.fn(),
   detectAgents: vi.fn(),
   permissions: vi.fn(),
+  calendarStatus: vi.fn(),
   microphones: vi.fn(),
   modelProgress: vi.fn(),
   modelDone: vi.fn(),
@@ -39,7 +40,7 @@ vi.mock("@/lib/api", () => ({
     downloadMarketModel: mocks.downloadMarketModel,
     removeMarketModel: mocks.removeMarketModel,
     openUrl: vi.fn(async () => {}),
-    calendarStatus: vi.fn(async () => ({ state: "granted" })),
+    calendarStatus: mocks.calendarStatus,
     requestCalendarAccess: vi.fn(async () => ({ state: "granted" })),
     openCalendarSettings: vi.fn(async () => {}),
     testAi: mocks.testAi,
@@ -195,6 +196,7 @@ describe("Onboarding", () => {
       screenRecording: true,
       microphoneDevice: true,
     })
+    mocks.calendarStatus.mockResolvedValue({ state: "granted" })
     mocks.microphones.mockResolvedValue(["MacBook Pro Mic"])
     mocks.modelProgress.mockResolvedValue(() => {})
     mocks.modelDone.mockResolvedValue(() => {})
@@ -283,5 +285,18 @@ describe("Onboarding", () => {
     await userEvent.click(screen.getByRole("button", { name: "Continue" }))
     expect(screen.queryByRole("button", { name: "Test" })).toBeNull()
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled()
+  }, 15000)
+
+  it("refreshes calendar access after returning from System Settings", async () => {
+    let state = "denied"
+    mocks.calendarStatus.mockImplementation(async () => ({ state }))
+    setup()
+    await advance(4)
+    expect(
+      await screen.findByRole("button", { name: "Open System Settings" })
+    ).toBeInTheDocument()
+    state = "granted"
+    window.dispatchEvent(new Event("focus"))
+    expect(await screen.findByText("Calendar connected")).toBeInTheDocument()
   }, 15000)
 })

@@ -64,6 +64,7 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
   const permissions = useQuery(api.permissions, [])
   const microphones = useQuery(api.microphones, [])
   const calendar = useQuery(api.calendarStatus, [])
+  const reloadCalendar = calendar.reload
   const [calendarBusy, setCalendarBusy] = useState(false)
 
   const connectCalendar = useCallback(async () => {
@@ -113,14 +114,29 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
     }
   }, [step, reloadModels])
   useEffect(() => {
-    const refetch = () => reloadModels()
+    const refetch = () => {
+      reloadModels()
+      reloadCalendar()
+    }
     window.addEventListener("focus", refetch)
     document.addEventListener("visibilitychange", refetch)
     return () => {
       window.removeEventListener("focus", refetch)
       document.removeEventListener("visibilitychange", refetch)
     }
-  }, [reloadModels])
+  }, [reloadCalendar, reloadModels])
+  useEffect(() => {
+    if (step !== 4) {
+      return
+    }
+    reloadCalendar()
+    const timer = window.setInterval(() => {
+      if (calendar.data?.state !== "granted") {
+        reloadCalendar()
+      }
+    }, 1500)
+    return () => window.clearInterval(timer)
+  }, [calendar.data?.state, reloadCalendar, step])
   // Show the OS prompt on arrival instead of waiting for a click. macOS only
   // ever asks once, so this is exactly the moment it should happen.
   // Show the agents this Mac can already run. Nothing is downloaded here.

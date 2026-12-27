@@ -210,6 +210,8 @@ export function SettingsView({
   const enrolled = useQuery(api.enrolledSpeakers, [])
   const calendar = useQuery(api.calendarStatus, [])
   const calendarList = useQuery(api.calendarCalendars, [])
+  const reloadCalendar = calendar.reload
+  const reloadCalendarList = calendarList.reload
   const modelsPath = useQuery(api.modelsRootPath, [])
   const microphones = useQuery(api.microphones, [])
   const version = useQuery(api.appVersion, [])
@@ -302,6 +304,34 @@ export function SettingsView({
     window.addEventListener(TAB_STORAGE_KEY, onTab)
     return () => window.removeEventListener(TAB_STORAGE_KEY, onTab)
   }, [])
+
+  useEffect(() => {
+    if (tab !== "calendar") {
+      return
+    }
+    const refetch = () => {
+      reloadCalendar()
+      reloadCalendarList()
+    }
+    reloadCalendar()
+    const timer = window.setInterval(() => {
+      if (calendar.data?.state !== "granted") {
+        reloadCalendar()
+      }
+    }, 1500)
+    window.addEventListener("focus", refetch)
+    document.addEventListener("visibilitychange", refetch)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener("focus", refetch)
+      document.removeEventListener("visibilitychange", refetch)
+    }
+  }, [calendar.data?.state, reloadCalendar, reloadCalendarList, tab])
+  useEffect(() => {
+    if (tab === "calendar" && calendar.data?.state === "granted") {
+      reloadCalendarList()
+    }
+  }, [calendar.data?.state, reloadCalendarList, tab])
 
   useEffect(() => {
     const unlisten = events.modelProgress((payload) => {
