@@ -201,7 +201,7 @@ func AskWithMCP(s Settings, system string, history []ChatTurn, question string, 
 	route := s.aiRoute()
 	if route.shape == "acp" {
 		if route.agentCommand == "" {
-			return "", fmt.Errorf("Choose an agent in Settings.")
+			return "", fmt.Errorf("Configure an ACP agent in Settings.")
 		}
 		messages, err := askMessages(system+mcpToolPromptNote(connections), history, question)
 		if err != nil {
@@ -218,6 +218,7 @@ func AskWithMCP(s Settings, system string, history []ChatTurn, question string, 
 			acpMCPPayload(connections),
 			onDelta,
 			nil,
+			route.agentEnv...,
 		)
 	}
 	runtime, err := startMCPRuntime(connections)

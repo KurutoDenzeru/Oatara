@@ -26,7 +26,6 @@ import { Switch } from "@/components/ui/switch"
 import { useQuery } from "@/hooks/use-query"
 import {
   ACP_AGENTS,
-  TOP_AGENT_IDS,
   applyAgentSelection,
   applyProviderSelection,
 } from "@/lib/ai"
@@ -123,32 +122,29 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
   }, [reloadModels])
   // Show the OS prompt on arrival instead of waiting for a click. macOS only
   // ever asks once, so this is exactly the moment it should happen.
-  // Prefer the agents this Mac can already run. Nothing is downloaded here.
+  // Show the agents this Mac can already run. Nothing is downloaded here.
   useEffect(() => {
     let alive = true
-    api.detectAgents(ACP_AGENTS.map((agent) => agent.detect)).then(
+    const detectable = ACP_AGENTS.filter((agent) => agent.detect)
+    api.detectAgents(detectable.map((agent) => agent.detect)).then(
       (flags) => {
         if (!alive) {
           return
         }
         const found: Record<string, boolean> = {}
-        ACP_AGENTS.forEach((agent, index) => {
+        detectable.forEach((agent, index) => {
           found[agent.id] = flags[index] === true
         })
         setDraft((current) => {
           if (current.agentsConfigured) {
             return current
           }
-          const installedIds = ACP_AGENTS.filter(
-            (agent) => found[agent.id]
-          ).map((agent) => agent.id)
-          const enabled =
-            installedIds.length > 0 ? installedIds : [...TOP_AGENT_IDS]
           return {
             ...current,
-            enabledAgents: enabled,
+            enabledAgents: detectable
+              .filter((agent) => found[agent.id])
+              .map((agent) => agent.id),
             agentsConfigured: false,
-            activeAgentId: current.activeAgentId || enabled[0],
           }
         })
       },

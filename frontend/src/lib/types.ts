@@ -407,6 +407,18 @@ export interface Introduction {
   name: string
 }
 
+export interface AcpEnvVar {
+  key: string
+  value: string
+}
+
+export interface AcpAgentConfig {
+  name?: string
+  command?: string
+  args?: string[]
+  env?: AcpEnvVar[]
+}
+
 export interface Settings {
   uiLanguage: string
   meetingLanguage: string
@@ -423,6 +435,8 @@ export interface Settings {
   activeAgentId?: string
   /** Agent ids the model picker offers. */
   enabledAgents?: string[]
+  /** Per-agent launch overrides. */
+  acpAgents?: Record<string, AcpAgentConfig>
   /** True once the user touched the toggles, even to turn every agent off. */
   agentsConfigured?: boolean
   /** Models starred in the picker. */

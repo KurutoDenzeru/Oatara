@@ -26,16 +26,16 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { Slider } from "@/components/ui/slider"
-import { ACP_AGENTS, customProvidersOf, visibleAgents } from "@/lib/ai"
+import {
+  ACP_AGENTS,
+  customProvidersOf,
+  providerMarkKind,
+  visibleAgents,
+} from "@/lib/ai"
 import { api } from "@/lib/api"
 import { displayShortcut } from "@/lib/shortcut"
 import { cn } from "@/lib/utils"
-import type {
-  AiModel,
-  CustomProvider,
-  FavoriteModel,
-  Settings,
-} from "@/lib/types"
+import type { AiModel, FavoriteModel, Settings } from "@/lib/types"
 
 type Source =
   | { kind: "provider"; provider: string }
@@ -43,27 +43,6 @@ type Source =
 
 /** Fallback levels when the provider names no reasoning control. */
 const EFFORTS = ["low", "medium", "high"]
-
-function providerMarkFor(
-  entry: CustomProvider
-): Parameters<typeof ProviderMark>[0]["provider"] {
-  switch (entry.name.trim().toLowerCase()) {
-    case "openai":
-      return "openai"
-    case "anthropic":
-      return "anthropic"
-    case "gemini":
-      return "gemini"
-    case "ollama":
-      return "ollama"
-    case "lm studio":
-      return "lmStudio"
-    case "chatgpt":
-      return "chatgpt"
-    default:
-      return "custom"
-  }
-}
 
 function sourceKey(source: Source): string {
   return source.kind === "provider"
@@ -261,8 +240,9 @@ export function ModelPanel({
 
   const sourceLabel = (source: Source) =>
     source.kind === "agent"
-      ? (ACP_AGENTS.find((agent) => agent.id === source.agent)?.label ??
-        source.agent)
+      ? settings.acpAgents?.[source.agent]?.name ||
+        ACP_AGENTS.find((agent) => agent.id === source.agent)?.label ||
+        source.agent
       : (providers.find((entry) => entry.id === source.provider)?.name ??
         source.provider)
 
@@ -602,7 +582,7 @@ export function ModelPanel({
                     { kind: "provider", provider: entry.id },
                     entry.name || entry.id,
                     <ProviderMark
-                      provider={providerMarkFor(entry)}
+                      provider={providerMarkKind(entry)}
                       className="size-4"
                     />
                   )
@@ -613,10 +593,12 @@ export function ModelPanel({
             {enabledAgents.map((agent) =>
               railItem(
                 { kind: "agent", agent: agent.id },
-                agent.label,
+                settings.acpAgents?.[agent.id]?.name || agent.label,
                 <CliPresetMark
                   agent={agent.id}
-                  command={agent.command}
+                  command={
+                    settings.acpAgents?.[agent.id]?.command || agent.command
+                  }
                   className="size-4"
                 />
               )

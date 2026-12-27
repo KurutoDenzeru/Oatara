@@ -1408,7 +1408,6 @@ export function SettingsView({
                       <AiProviderFields
                         draft={draft}
                         onChange={setDraft}
-                        onAgentToggle={(patch) => void saveImmediate(patch)}
                         idPrefix="settings"
                         headerAccessory={
                           <ModelPanel

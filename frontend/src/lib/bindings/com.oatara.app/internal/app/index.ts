@@ -7,6 +7,8 @@ export {
 };
 
 export {
+    AcpAgentConfig,
+    AcpEnvVar,
     AcpModel,
     AiCatalog,
     AiModel,

@@ -64,6 +64,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/api", () => ({
   api: {
     folders: vi.fn(async () => []),
+    detectAgents: vi.fn(async () => []),
     aiModelsFor: mocks.aiModelsFor,
     models: mocks.models,
     modelsRootPath: mocks.modelsRootPath,
@@ -589,6 +590,60 @@ describe("SettingsView", () => {
     expect(
       await screen.findByDisplayValue("https://api.typesafe.ai/v1")
     ).toBeInTheDocument()
+  })
+
+  it("adds a built-in ACP agent from the provider picker", async () => {
+    const { onSave } = setup()
+    await openTab("Models")
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Add provider" })
+    )
+    await userEvent.click(
+      await screen.findByRole("button", { name: /OpenAI Codex over ACP/ })
+    )
+    expect(await screen.findByLabelText("Command")).toBeInTheDocument()
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          activeAgentId: "codex",
+          enabledAgents: expect.arrayContaining(["codex"]),
+        })
+      )
+    )
+  })
+
+  it("configures a custom ACP command with environment variables", async () => {
+    const { onSave } = setup()
+    await openTab("Models")
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Add provider" })
+    )
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Custom ACP command" })
+    )
+    const command = await screen.findByLabelText("Command")
+    await userEvent.type(command, "npx -y my-acp")
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Add variable" })
+    )
+    await userEvent.type(screen.getByLabelText("Variable name"), "MY_KEY")
+    await userEvent.type(screen.getByLabelText("Variable value"), "secret")
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Use for AI Notes" })
+    )
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          activeAgentId: "custom",
+          acpAgents: expect.objectContaining({
+            custom: expect.objectContaining({
+              command: "npx -y my-acp",
+              env: [{ key: "MY_KEY", value: "secret" }],
+            }),
+          }),
+        })
+      )
+    )
   })
 
   it("tests a custom OpenAI-compatible provider", async () => {

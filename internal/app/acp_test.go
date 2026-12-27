@@ -172,6 +172,59 @@ func TestAcpEmptyAnswerRetriesWithDefaultModel(t *testing.T) {
 	}
 }
 
+func TestAcpAgentConfigOverrides(t *testing.T) {
+	s := Settings{
+		ActiveAgentID: "codex",
+		EnabledAgents: []string{"codex"},
+		AcpAgents: map[string]AcpAgentConfig{
+			"codex": {
+				Command: "my-codex",
+				Args:    []string{"app-server", "two words"},
+				Env: []AcpEnvVar{
+					{Key: "CODEX_HOME", Value: "/tmp/codex"},
+					{Key: "", Value: "skip"},
+				},
+			},
+		},
+	}
+	if got := s.acpAgentCommandLine("codex"); got != `my-codex app-server "two words"` {
+		t.Fatalf("command = %q", got)
+	}
+	route := s.aiRoute()
+	if route.shape != "acp" || route.agentCommand != `my-codex app-server "two words"` {
+		t.Fatalf("route = %+v", route)
+	}
+	if len(route.agentEnv) != 1 || route.agentEnv[0] != "CODEX_HOME=/tmp/codex" {
+		t.Fatalf("env = %v", route.agentEnv)
+	}
+
+	custom := Settings{
+		ActiveAgentID: "custom",
+		EnabledAgents: []string{"custom"},
+		AcpAgents: map[string]AcpAgentConfig{
+			"custom": {Command: "npx -y custom-acp"},
+		},
+	}
+	if got := custom.aiRoute().agentCommand; got != "npx -y custom-acp" {
+		t.Fatalf("custom command = %q", got)
+	}
+}
+
+func TestAcpPromptReceivesConfigEnv(t *testing.T) {
+	command := writeFakeAgent(t)
+	counter := filepath.Join(t.TempDir(), "count.txt")
+	if _, err := AcpPrompt(command, t.TempDir(), "sys", "body", nil, nil, "FAKE_AGENT_COUNT="+counter); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(counter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(data)) != "1" {
+		t.Fatalf("agent runs = %q, want 1", data)
+	}
+}
+
 func TestResolveAcpCommand(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "fakeagent")

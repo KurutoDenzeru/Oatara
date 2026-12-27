@@ -171,7 +171,10 @@ func augmentedAcpPath() string {
 }
 
 func resolveAcpWith(command string, dirs []string) string {
-	parts := strings.SplitN(command, " ", 2)
+	parts, err := splitCommandLine(command)
+	if err != nil || len(parts) == 0 {
+		return command
+	}
 	binary := strings.TrimSpace(parts[0])
 	if binary == "" {
 		return command
@@ -179,27 +182,25 @@ func resolveAcpWith(command string, dirs []string) string {
 	if strings.Contains(binary, "/") {
 		return command
 	}
-	rest := ""
-	if len(parts) > 1 {
-		rest = strings.TrimSpace(parts[1])
-	}
+	resolved := ""
 	for _, dir := range dirs {
 		candidate := filepath.Join(dir, binary)
 		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			if rest == "" {
-				return candidate
-			}
-			return candidate + " " + rest
+			resolved = candidate
+			break
 		}
 	}
-	return command
+	if resolved == "" {
+		return command
+	}
+	return joinCommandLine(resolved, parts[1:])
 }
 
 // AcpCommandInstalled reports whether the first token resolves to a file.
 func AcpCommandInstalled(command string) bool {
 	resolved := ResolveAcpCommand(command)
-	fields := strings.Fields(resolved)
-	if len(fields) == 0 {
+	fields, err := splitCommandLine(resolved)
+	if err != nil || len(fields) == 0 {
 		return false
 	}
 	first := fields[0]
@@ -261,23 +262,49 @@ type acpConnection struct {
 	trace       TraceSink
 }
 
-func startAcpProcess(command string) (*acpConnection, error) {
-	resolved := ResolveAcpCommand(command)
-	fields := strings.Fields(resolved)
-	if len(fields) == 0 {
+func mergeAcpEnv(extra []string) []string {
+	values := map[string]string{}
+	order := []string{}
+	set := func(key, value string) {
+		if _, ok := values[key]; !ok {
+			order = append(order, key)
+		}
+		values[key] = value
+	}
+	for _, entry := range os.Environ() {
+		key, value, ok := strings.Cut(entry, "=")
+		if ok {
+			set(key, value)
+		}
+	}
+	set("PATH", augmentedAcpPath())
+	for _, entry := range extra {
+		key, value, ok := strings.Cut(entry, "=")
+		if ok && key != "" {
+			set(key, value)
+		}
+	}
+	env := make([]string, 0, len(order))
+	for _, key := range order {
+		env = append(env, key+"="+values[key])
+	}
+	return env
+}
+
+func startAcpProcess(command string, extraEnv ...string) (*acpConnection, error) {
+	parts, err := splitCommandLine(command)
+	if err != nil {
+		return nil, err
+	}
+	if len(parts) == 0 {
 		return nil, fmt.Errorf("ACP command is empty")
 	}
-	cmd := exec.Command(fields[0], fields[1:]...)
-	cmd.Env = append(os.Environ(), "PATH="+augmentedAcpPath())
-	// Replace PATH instead of appending a duplicate entry.
-	env := []string{}
-	for _, entry := range os.Environ() {
-		if strings.HasPrefix(entry, "PATH=") {
-			continue
-		}
-		env = append(env, entry)
+	binary := resolveAcpWith(parts[0], acpSearchDirs())
+	if binary == "" {
+		return nil, fmt.Errorf("ACP command is empty")
 	}
-	cmd.Env = append(env, "PATH="+augmentedAcpPath())
+	cmd := exec.Command(binary, parts[1:]...)
+	cmd.Env = mergeAcpEnv(extraEnv)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err
@@ -505,10 +532,10 @@ func (c *acpConnection) setConfigOption(ctx context.Context, sessionID, configID
 }
 
 // AcpModels reads the model list from one agent session.
-func AcpModels(command, cwd string) ([]AcpModel, error) {
+func AcpModels(command, cwd string, env ...string) ([]AcpModel, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), acpModelsTimeout)
 	defer cancel()
-	conn, err := startAcpProcess(command)
+	conn, err := startAcpProcess(command, env...)
 	if err != nil {
 		return nil, err
 	}
@@ -521,10 +548,10 @@ func AcpModels(command, cwd string) ([]AcpModel, error) {
 }
 
 // AcpCatalogFull reads models and reasoning levels from one session.
-func AcpCatalogFull(command, cwd string) (AiCatalog, error) {
+func AcpCatalogFull(command, cwd string, env ...string) (AiCatalog, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), acpModelsTimeout)
 	defer cancel()
-	conn, err := startAcpProcess(command)
+	conn, err := startAcpProcess(command, env...)
 	if err != nil {
 		return AiCatalog{}, err
 	}
@@ -543,29 +570,29 @@ func AcpCatalogFull(command, cwd string) (AiCatalog, error) {
 }
 
 // AcpPrompt sends one prompt and returns the whole answer.
-func AcpPrompt(command, cwd, system, body string, model, effort *string) (string, error) {
-	return AcpPromptStream(command, cwd, system, body, model, effort, nil, nil)
+func AcpPrompt(command, cwd, system, body string, model, effort *string, env ...string) (string, error) {
+	return AcpPromptStream(command, cwd, system, body, model, effort, nil, nil, env...)
 }
 
 // AcpPromptStream sends one prompt with streamed fragments. A failed saved
 // model retries once with the agent default, without streaming the retry.
-func AcpPromptStream(command, cwd, system, body string, model, effort *string, sink DeltaSink, trace TraceSink) (string, error) {
-	return AcpPromptWithMCP(command, cwd, system, body, model, effort, nil, sink, trace)
+func AcpPromptStream(command, cwd, system, body string, model, effort *string, sink DeltaSink, trace TraceSink, env ...string) (string, error) {
+	return AcpPromptWithMCP(command, cwd, system, body, model, effort, nil, sink, trace, env...)
 }
 
 // AcpPromptWithMCP sends one prompt with selected MCP servers on the session.
-func AcpPromptWithMCP(command, cwd, system, body string, model, effort *string, mcpServers []any, sink DeltaSink, trace TraceSink) (string, error) {
-	answer, err := acpPromptOnce(command, cwd, system, body, model, effort, mcpServers, sink, trace)
+func AcpPromptWithMCP(command, cwd, system, body string, model, effort *string, mcpServers []any, sink DeltaSink, trace TraceSink, env ...string) (string, error) {
+	answer, err := acpPromptOnce(command, cwd, system, body, model, effort, mcpServers, sink, trace, env...)
 	if err != nil && model != nil && err.Error() == acpEmptyAnswer {
-		return acpPromptOnce(command, cwd, system, body, nil, effort, mcpServers, nil, nil)
+		return acpPromptOnce(command, cwd, system, body, nil, effort, mcpServers, nil, nil, env...)
 	}
 	return answer, err
 }
 
-func acpPromptOnce(command, cwd, system, body string, model, effort *string, mcpServers []any, sink DeltaSink, trace TraceSink) (string, error) {
+func acpPromptOnce(command, cwd, system, body string, model, effort *string, mcpServers []any, sink DeltaSink, trace TraceSink, env ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), acpPromptTimeout)
 	defer cancel()
-	conn, err := startAcpProcess(command)
+	conn, err := startAcpProcess(command, env...)
 	if err != nil {
 		return "", err
 	}

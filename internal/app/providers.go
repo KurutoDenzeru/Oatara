@@ -453,10 +453,10 @@ func complete(s Settings, messages []chatMessage) (string, error) {
 		return GeminiChat(s, messages)
 	case "acp":
 		if route.agentCommand == "" {
-			return "", fmt.Errorf("Choose an agent in Settings.")
+			return "", fmt.Errorf("Configure an ACP agent in Settings.")
 		}
 		system, body := SystemAndBody(messages)
-		return AcpPrompt(route.agentCommand, AcpWorkdir(), system, body, optionalField(s.AIModel), optionalField(s.ThinkingEffort))
+		return AcpPrompt(route.agentCommand, AcpWorkdir(), system, body, optionalField(s.AIModel), optionalField(s.ThinkingEffort), route.agentEnv...)
 	default:
 		return OpenAICompatible(route.baseURL, route.apiKey, s.AIModel, messages)
 	}
@@ -669,14 +669,14 @@ func streamAnswer(s Settings, messages []chatMessage, onDelta DeltaSink, onTrace
 		return responsesChatStream(s, messages, onDelta)
 	case "acp":
 		if route.agentCommand == "" {
-			return "", fmt.Errorf("Choose an agent in Settings.")
+			return "", fmt.Errorf("Configure an ACP agent in Settings.")
 		}
 		system, body := SystemAndBody(messages)
 		var trace TraceSink
 		if onTrace != nil {
 			trace = *onTrace
 		}
-		return AcpPromptStream(route.agentCommand, AcpWorkdir(), system, body, optionalField(s.AIModel), optionalField(s.ThinkingEffort), onDelta, trace)
+		return AcpPromptStream(route.agentCommand, AcpWorkdir(), system, body, optionalField(s.AIModel), optionalField(s.ThinkingEffort), onDelta, trace, route.agentEnv...)
 	default:
 		return "", fmt.Errorf("Unknown AI provider: %s", route.shape)
 	}
@@ -703,7 +703,7 @@ func Catalog(s Settings) AiCatalog {
 		if route.agentCommand == "" {
 			return AiCatalog{Models: []AcpModel{}, Efforts: []string{}, CurrentEffort: ""}
 		}
-		catalog, err := AcpCatalogFull(route.agentCommand, AcpWorkdir())
+		catalog, err := AcpCatalogFull(route.agentCommand, AcpWorkdir(), route.agentEnv...)
 		if err != nil {
 			return AiCatalog{Models: []AcpModel{}, Efforts: []string{}, CurrentEffort: ""}
 		}
@@ -742,7 +742,7 @@ func Models(s Settings) []AiModel {
 		if route.agentCommand == "" {
 			return []AiModel{}
 		}
-		models, err := AcpModels(route.agentCommand, AcpWorkdir())
+		models, err := AcpModels(route.agentCommand, AcpWorkdir(), route.agentEnv...)
 		if err != nil {
 			return []AiModel{}
 		}

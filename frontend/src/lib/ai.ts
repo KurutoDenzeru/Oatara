@@ -118,87 +118,136 @@ export function applyAgentSelection(
  * prompt travels inside the protocol instead of on argv.
  */
 export const ACP_AGENTS = [
-  { id: "pi", label: "Pi", command: "npx -y pi-acp", detect: "pi" },
   {
     id: "codex",
     label: "Codex",
     command: "npx -y @agentclientprotocol/codex-acp",
     detect: "codex",
+    description: "OpenAI Codex over ACP.",
   },
   {
     id: "claude",
     label: "Claude Code",
     command: "npx -y @agentclientprotocol/claude-agent-acp",
     detect: "claude",
-  },
-  { id: "omp", label: "Oh My Pi", command: "omp acp", detect: "omp" },
-  {
-    id: "deepseek",
-    label: "DeepSeek Harness",
-    command: "dsh --profile acp",
-    detect: "dsh",
-  },
-  {
-    id: "opencode",
-    label: "OpenCode",
-    command: "opencode acp",
-    detect: "opencode",
-  },
-  {
-    id: "antigravity",
-    label: "Antigravity",
-    command: "agy acp",
-    detect: "agy",
-  },
-  {
-    id: "copilot",
-    label: "GitHub Copilot",
-    command: "npx -y @github/copilot --acp",
-    detect: "copilot",
-  },
-  {
-    id: "cursor",
-    label: "Cursor",
-    command: "cursor-agent acp",
-    detect: "cursor-agent",
-  },
-  {
-    id: "qwen",
-    label: "Qwen Code",
-    command: "npx -y @qwen-code/qwen-code --acp --experimental-skills",
-    detect: "qwen",
-  },
-  {
-    id: "cline",
-    label: "Cline",
-    command: "npx -y cline --acp",
-    detect: "cline",
-  },
-  { id: "amp", label: "Amp", command: "amp-acp", detect: "amp" },
-  {
-    id: "kimi",
-    label: "Kimi Code",
-    command: "npx -y @moonshot-ai/kimi-code acp",
-    detect: "kimi",
-  },
-  {
-    id: "minimax",
-    label: "MiniMax Code",
-    command: "npx -y @minimax-ai/code-acp acp",
-    detect: "minimax",
-  },
-  {
-    id: "mistral",
-    label: "Mistral Vibe",
-    command: "vibe-acp",
-    detect: "vibe-acp",
+    description: "Anthropic Claude Code over ACP.",
   },
   {
     id: "grok",
     label: "Grok Build",
     command: "npx -y @xai-official/grok agent stdio",
     detect: "grok",
+    description: "xAI Grok Build over ACP.",
   },
+  {
+    id: "opencode",
+    label: "OpenCode",
+    command: "opencode acp",
+    detect: "opencode",
+    description: "OpenCode agent over ACP.",
+  },
+  {
+    id: "copilot",
+    label: "GitHub Copilot",
+    command: "npx -y @github/copilot --acp",
+    detect: "copilot",
+    description: "GitHub Copilot over ACP.",
+  },
+  {
+    id: "antigravity",
+    label: "Antigravity",
+    command: "agy acp",
+    detect: "agy",
+    description: "Google Antigravity over ACP.",
+  },
+  {
+    id: "pi",
+    label: "Pi",
+    command: "npx -y pi-acp",
+    detect: "pi",
+    description: "Pi coding agent over ACP.",
+  },
+  {
+    id: "omp",
+    label: "Oh My Pi",
+    command: "omp acp",
+    detect: "omp",
+    description: "Oh My Pi coding agent over ACP.",
+  },
+  {
+    id: "deepseek",
+    label: "DeepSeek Harness",
+    command: "dsh --profile acp",
+    detect: "dsh",
+    description: "DeepSeek coding agent over ACP.",
+  },
+  {
+    id: "cursor",
+    label: "Cursor",
+    command: "cursor-agent acp",
+    detect: "cursor-agent",
+    description: "Cursor agent over ACP.",
+  },
+  {
+    id: "qwen",
+    label: "Qwen Code",
+    command: "npx -y @qwen-code/qwen-code --acp --experimental-skills",
+    detect: "qwen",
+    description: "Qwen Code over ACP.",
+  },
+  {
+    id: "cline",
+    label: "Cline",
+    command: "npx -y cline --acp",
+    detect: "cline",
+    description: "Cline coding agent over ACP.",
+  },
+  {
+    id: "amp",
+    label: "Amp",
+    command: "amp-acp",
+    detect: "amp",
+    description: "Amp coding agent over ACP.",
+  },
+  {
+    id: "kimi",
+    label: "Kimi Code",
+    command: "npx -y @moonshot-ai/kimi-code acp",
+    detect: "kimi",
+    description: "Kimi Code over ACP.",
+  },
+  {
+    id: "minimax",
+    label: "MiniMax Code",
+    command: "npx -y @minimax-ai/code-acp acp",
+    detect: "minimax",
+    description: "MiniMax Code over ACP.",
+  },
+  {
+    id: "mistral",
+    label: "Mistral Vibe",
+    command: "vibe-acp",
+    detect: "vibe-acp",
+    description: "Mistral Vibe over ACP.",
+  },
+  {
+    id: "custom",
+    label: "Custom ACP",
+    command: "",
+    detect: "",
+    description: "Run any local ACP-compatible command.",
+  },
+] as const
+
+/** Built-in agents shown first in the provider picker. */
+export const BUILTIN_AGENT_IDS = [
+  "codex",
+  "claude",
+  "grok",
+  "opencode",
+  "copilot",
+  "antigravity",
+  "pi",
 ] as const
 
 /** Agents the user switched on. The saved list is the only source. */
@@ -208,11 +257,31 @@ export function visibleAgents(
   return ACP_AGENTS.filter((agent) => enabled?.includes(agent.id))
 }
 
-/** Shown first when nothing is installed yet. */
-export const TOP_AGENT_IDS = [
-  "pi",
-  "codex",
-  "claude",
-  "omp",
-  "deepseek",
-] as const
+/** Brand mark kind for an API provider entry. */
+export function providerMarkKind(
+  entry: CustomProvider
+):
+  | "openai"
+  | "anthropic"
+  | "gemini"
+  | "ollama"
+  | "lmStudio"
+  | "chatgpt"
+  | "custom" {
+  switch (entry.name.trim().toLowerCase()) {
+    case "openai":
+      return "openai"
+    case "anthropic":
+      return "anthropic"
+    case "gemini":
+      return "gemini"
+    case "ollama":
+      return "ollama"
+    case "lm studio":
+      return "lmStudio"
+    case "chatgpt":
+      return "chatgpt"
+    default:
+      return "custom"
+  }
+}

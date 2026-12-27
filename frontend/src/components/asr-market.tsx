@@ -58,6 +58,7 @@ import {
 } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Combobox } from "@/components/ui/combobox"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   DropdownMenu,
@@ -1205,12 +1206,6 @@ export function AsrModelsList({
             ? t("settings.asrSortRecent")
             : t("settings.asrSortBest")
 
-  const selectedLanguageLabel =
-    languageFilter === "all"
-      ? t("settings.asrAllLanguages", { defaultValue: "All languages" })
-      : (languageOptions.find((language) => language.code === languageFilter)
-          ?.label ?? languageFilter.toUpperCase())
-
   // The dialog list scrolls. Pagination state is gone.
 
   const refresh = () => {
@@ -2087,52 +2082,41 @@ export function AsrModelsList({
                     />
                   </div>
                   <div className="flex shrink-0 items-center overflow-hidden rounded-full border border-border">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-9 shrink-0 rounded-none px-3 text-xs"
-                        >
-                          <Languages className="size-3.5" strokeWidth={1.75} />
-                          {selectedLanguageLabel}
-                          <ChevronDown
-                            className="size-3.5"
-                            strokeWidth={1.75}
-                          />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent
-                        align="end"
-                        className="max-h-72 w-56 overflow-y-auto"
-                      >
-                        <DropdownMenuLabel>
-                          {t("settings.asrLanguages")}
-                        </DropdownMenuLabel>
-                        <DropdownMenuRadioGroup
-                          value={languageFilter}
-                          onValueChange={(value) => {
-                            setLanguageFilter(value)
-                            setSelectedKey(null)
-                            setVisibleCount(15)
-                          }}
-                        >
-                          <DropdownMenuRadioItem value="all">
-                            {t("settings.asrAllLanguages", {
-                              defaultValue: "All languages",
-                            })}
-                          </DropdownMenuRadioItem>
-                          {languageOptions.map((language) => (
-                            <DropdownMenuRadioItem
-                              key={language.code}
-                              value={language.code}
-                            >
-                              {language.label}
-                            </DropdownMenuRadioItem>
-                          ))}
-                        </DropdownMenuRadioGroup>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <Combobox
+                      value={languageFilter}
+                      onChange={(value) => {
+                        setLanguageFilter(value)
+                        setSelectedKey(null)
+                        setVisibleCount(15)
+                      }}
+                      aria-label={t("settings.asrLanguages")}
+                      className="h-9 w-auto shrink-0 rounded-none border-0 bg-transparent px-3 text-xs shadow-none hover:bg-accent"
+                      contentClassName="min-w-56"
+                      options={[
+                        {
+                          value: "all",
+                          label: t("settings.asrAllLanguages", {
+                            defaultValue: "All languages",
+                          }),
+                          icon: (
+                            <Languages
+                              className="size-3.5"
+                              strokeWidth={1.75}
+                            />
+                          ),
+                        },
+                        ...languageOptions.map((language) => ({
+                          value: language.code,
+                          label: language.label,
+                          icon: (
+                            <Languages
+                              className="size-3.5"
+                              strokeWidth={1.75}
+                            />
+                          ),
+                        })),
+                      ]}
+                    />
                     <span aria-hidden className="h-5 w-px bg-border" />
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>

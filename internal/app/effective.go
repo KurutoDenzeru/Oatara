@@ -8,6 +8,7 @@ type aiRoute struct {
 	baseURL      string
 	apiKey       string
 	agentCommand string
+	agentEnv     []string
 }
 
 func (s Settings) activeCustomProvider() *CustomProvider {
@@ -24,7 +25,11 @@ func (s Settings) activeCustomProvider() *CustomProvider {
 
 func (s Settings) aiRoute() aiRoute {
 	if id := s.ActiveAgentID; id != "" {
-		return aiRoute{shape: "acp", agentCommand: acpAgentCommand(id)}
+		return aiRoute{
+			shape:        "acp",
+			agentCommand: s.acpAgentCommandLine(id),
+			agentEnv:     s.acpAgentEnv(id),
+		}
 	}
 	if entry := s.activeCustomProvider(); entry != nil {
 		shape := entry.Shape

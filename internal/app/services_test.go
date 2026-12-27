@@ -17,6 +17,14 @@ func TestSettingsRoundTripMasksSecrets(t *testing.T) {
 	next := defaultSettings()
 	next.UILanguage = "fr"
 	next.CustomProviders[0].APIKey = "key-custom"
+	next.AcpAgents = map[string]AcpAgentConfig{
+		"codex": {
+			Command: "codex app-server",
+			Env: []AcpEnvVar{
+				{Key: "OPENAI_API_KEY", Value: "sk-acp-secret"},
+			},
+		},
+	}
 	got, err := svc.SaveSettings(next)
 	if err != nil {
 		t.Fatal(err)
@@ -27,11 +35,14 @@ func TestSettingsRoundTripMasksSecrets(t *testing.T) {
 	if got.CustomProviders[0].APIKey != secretPreserve {
 		t.Fatalf("custom key leaked: %q", got.CustomProviders[0].APIKey)
 	}
+	if got.AcpAgents["codex"].Env[0].Value != secretPreserve {
+		t.Fatalf("agent env leaked: %q", got.AcpAgents["codex"].Env[0].Value)
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(raw) == "" || contains(string(raw), "sk-test-secret") {
+	if string(raw) == "" || contains(string(raw), "sk-test-secret") || contains(string(raw), "sk-acp-secret") {
 		t.Fatal("secret value written to settings.json")
 	}
 	fresh := NewSettingsService(path)
@@ -40,6 +51,9 @@ func TestSettingsRoundTripMasksSecrets(t *testing.T) {
 	fresh.mu.Unlock()
 	if full.CustomProviders[0].APIKey != "key-custom" {
 		t.Fatalf("hydrated custom key = %q", full.CustomProviders[0].APIKey)
+	}
+	if full.AcpAgents["codex"].Env[0].Value != "sk-acp-secret" {
+		t.Fatalf("hydrated agent env = %q", full.AcpAgents["codex"].Env[0].Value)
 	}
 }
 

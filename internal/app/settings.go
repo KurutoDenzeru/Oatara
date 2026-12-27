@@ -38,6 +38,20 @@ type CustomProvider struct {
 	Shape   string `json:"shape"`
 }
 
+// AcpEnvVar is one environment variable passed to an ACP agent process.
+type AcpEnvVar struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// AcpAgentConfig overrides how one ACP agent starts.
+type AcpAgentConfig struct {
+	Name    string      `json:"name,omitempty"`
+	Command string      `json:"command,omitempty"`
+	Args    []string    `json:"args,omitempty"`
+	Env     []AcpEnvVar `json:"env,omitempty"`
+}
+
 // DictationSnippet maps a spoken phrase to expanded text.
 type DictationSnippet struct {
 	Trigger   string `json:"trigger"`
@@ -104,62 +118,63 @@ type Introduction struct {
 }
 
 type Settings struct {
-	UILanguage                string               `json:"uiLanguage"`
-	MeetingLanguage           string               `json:"meetingLanguage"`
-	SummaryLanguage           string               `json:"summaryLanguage"`
-	Jargon                    []string             `json:"jargon"`
-	Introductions             []Introduction       `json:"introductions"`
-	ForceFamily               *string              `json:"forceFamily"`
-	ICSCalendars              []ICSCalendar        `json:"icsCalendars"`
-	AIModel                   string               `json:"aiModel"`
-	CustomProviders           []CustomProvider     `json:"customProviders"`
-	ActiveCustomProviderID    *string              `json:"activeCustomProviderId"`
-	ActiveAgentID             string               `json:"activeAgentId"`
-	EnabledAgents             []string             `json:"enabledAgents"`
-	AgentsConfigured          bool                 `json:"agentsConfigured"`
-	FavoriteModels            []FavoriteModel      `json:"favoriteModels"`
-	ThinkingEffort            string               `json:"thinkingEffort"`
-	RecordMic                 bool                 `json:"recordMic"`
-	RecordSystem              bool                 `json:"recordSystem"`
-	AutoRecord                bool                 `json:"autoRecord"`
-	MicDevice                 *string              `json:"micDevice"`
-	ConsentSeen               bool                 `json:"consentSeen"`
-	Onboarded                 bool                 `json:"onboarded"`
-	LiveTranscript            bool                 `json:"liveTranscript"`
-	TranscriptQA              bool                 `json:"transcriptQA"`
-	CaptureSharedScreens      bool                 `json:"captureSharedScreens"`
-	CapturePausedApps         []string             `json:"capturePausedApps"`
-	Templates                 []Template           `json:"templates"`
-	DefaultTemplate           string               `json:"defaultTemplate"`
-	FavoriteTemplates         []string             `json:"favoriteTemplates"`
-	Accent                    string               `json:"accent"`
-	FontSize                  string               `json:"fontSize"`
-	ChatPrivateMode           bool                 `json:"chatPrivateMode"`
-	AutoExportMarkdownDir     string               `json:"autoExportMarkdownDir"`
-	MCPConnections            []MCPConnection      `json:"mcpConnections"`
-	DyslexicFont              bool                 `json:"dyslexicFont"`
-	HighContrast              bool                 `json:"highContrast"`
-	ReduceMotion              bool                 `json:"reduceMotion"`
-	Backup                    BackupSettings       `json:"backup"`
-	CalendarEnabled           bool                 `json:"calendarEnabled"`
-	CalendarIDs               []string             `json:"calendarIds"`
-	CalendarReminderMinutes   int64                `json:"calendarReminderMinutes"`
-	TrashRetentionDays        int                  `json:"trashRetentionDays"`
-	DictationMode             string               `json:"dictationMode"`
-	DictationShortcut         string               `json:"dictationShortcut"`
-	DictationLanguage         string               `json:"dictationLanguage"`
-	DictationFamily           *string              `json:"dictationFamily"`
-	DictationHistory          bool                 `json:"dictationHistory"`
-	DictationHistoryDays      int                  `json:"dictationHistoryDays"`
-	DictationSnippets         []DictationSnippet   `json:"dictationSnippets"`
-	DictationTone             string               `json:"dictationTone"`
-	DictationCleanup          bool                 `json:"dictationCleanup"`
-	DictationDuckAudio        bool                 `json:"dictationDuckAudio"`
-	DictationKeepAudio        bool                 `json:"dictationKeepAudio"`
-	DictationKeepAudioMinutes int                  `json:"dictationKeepAudioMinutes"`
-	DictationActivation       string               `json:"dictationActivation"`
-	DictationOutput           string               `json:"dictationOutput"`
-	DictationAppFormats       []DictationAppFormat `json:"dictationAppFormats"`
+	UILanguage                string                    `json:"uiLanguage"`
+	MeetingLanguage           string                    `json:"meetingLanguage"`
+	SummaryLanguage           string                    `json:"summaryLanguage"`
+	Jargon                    []string                  `json:"jargon"`
+	Introductions             []Introduction            `json:"introductions"`
+	ForceFamily               *string                   `json:"forceFamily"`
+	ICSCalendars              []ICSCalendar             `json:"icsCalendars"`
+	AIModel                   string                    `json:"aiModel"`
+	CustomProviders           []CustomProvider          `json:"customProviders"`
+	ActiveCustomProviderID    *string                   `json:"activeCustomProviderId"`
+	ActiveAgentID             string                    `json:"activeAgentId"`
+	EnabledAgents             []string                  `json:"enabledAgents"`
+	AgentsConfigured          bool                      `json:"agentsConfigured"`
+	AcpAgents                 map[string]AcpAgentConfig `json:"acpAgents,omitempty"`
+	FavoriteModels            []FavoriteModel           `json:"favoriteModels"`
+	ThinkingEffort            string                    `json:"thinkingEffort"`
+	RecordMic                 bool                      `json:"recordMic"`
+	RecordSystem              bool                      `json:"recordSystem"`
+	AutoRecord                bool                      `json:"autoRecord"`
+	MicDevice                 *string                   `json:"micDevice"`
+	ConsentSeen               bool                      `json:"consentSeen"`
+	Onboarded                 bool                      `json:"onboarded"`
+	LiveTranscript            bool                      `json:"liveTranscript"`
+	TranscriptQA              bool                      `json:"transcriptQA"`
+	CaptureSharedScreens      bool                      `json:"captureSharedScreens"`
+	CapturePausedApps         []string                  `json:"capturePausedApps"`
+	Templates                 []Template                `json:"templates"`
+	DefaultTemplate           string                    `json:"defaultTemplate"`
+	FavoriteTemplates         []string                  `json:"favoriteTemplates"`
+	Accent                    string                    `json:"accent"`
+	FontSize                  string                    `json:"fontSize"`
+	ChatPrivateMode           bool                      `json:"chatPrivateMode"`
+	AutoExportMarkdownDir     string                    `json:"autoExportMarkdownDir"`
+	MCPConnections            []MCPConnection           `json:"mcpConnections"`
+	DyslexicFont              bool                      `json:"dyslexicFont"`
+	HighContrast              bool                      `json:"highContrast"`
+	ReduceMotion              bool                      `json:"reduceMotion"`
+	Backup                    BackupSettings            `json:"backup"`
+	CalendarEnabled           bool                      `json:"calendarEnabled"`
+	CalendarIDs               []string                  `json:"calendarIds"`
+	CalendarReminderMinutes   int64                     `json:"calendarReminderMinutes"`
+	TrashRetentionDays        int                       `json:"trashRetentionDays"`
+	DictationMode             string                    `json:"dictationMode"`
+	DictationShortcut         string                    `json:"dictationShortcut"`
+	DictationLanguage         string                    `json:"dictationLanguage"`
+	DictationFamily           *string                   `json:"dictationFamily"`
+	DictationHistory          bool                      `json:"dictationHistory"`
+	DictationHistoryDays      int                       `json:"dictationHistoryDays"`
+	DictationSnippets         []DictationSnippet        `json:"dictationSnippets"`
+	DictationTone             string                    `json:"dictationTone"`
+	DictationCleanup          bool                      `json:"dictationCleanup"`
+	DictationDuckAudio        bool                      `json:"dictationDuckAudio"`
+	DictationKeepAudio        bool                      `json:"dictationKeepAudio"`
+	DictationKeepAudioMinutes int                       `json:"dictationKeepAudioMinutes"`
+	DictationActivation       string                    `json:"dictationActivation"`
+	DictationOutput           string                    `json:"dictationOutput"`
+	DictationAppFormats       []DictationAppFormat      `json:"dictationAppFormats"`
 }
 
 func defaultSettings() Settings {
@@ -253,6 +268,22 @@ func extractSecrets(s Settings) Settings {
 	for i := range out.CustomProviders {
 		out.CustomProviders[i].APIKey = ""
 	}
+	if len(s.AcpAgents) > 0 {
+		out.AcpAgents = make(map[string]AcpAgentConfig, len(s.AcpAgents))
+		for id, cfg := range s.AcpAgents {
+			env := append([]AcpEnvVar{}, cfg.Env...)
+			for i := range env {
+				key := strings.TrimSpace(env[i].Key)
+				if key == "" {
+					continue
+				}
+				store("acp-env-"+id+"-"+key, env[i].Value)
+				env[i].Value = ""
+			}
+			cfg.Env = env
+			out.AcpAgents[id] = cfg
+		}
+	}
 	return out
 }
 
@@ -269,6 +300,18 @@ func HydrateSecrets(s *Settings) {
 	fill(&s.Backup.Passphrase, "backup-passphrase")
 	for i := range s.CustomProviders {
 		fill(&s.CustomProviders[i].APIKey, "custom-provider-"+s.CustomProviders[i].ID)
+	}
+	for id, cfg := range s.AcpAgents {
+		env := append([]AcpEnvVar{}, cfg.Env...)
+		for i := range env {
+			key := strings.TrimSpace(env[i].Key)
+			if key == "" {
+				continue
+			}
+			fill(&env[i].Value, "acp-env-"+id+"-"+key)
+		}
+		cfg.Env = env
+		s.AcpAgents[id] = cfg
 	}
 	// Older builds stored one flat key. Move it to the stock provider on
 	// first load; the next save deletes the legacy account.
@@ -296,6 +339,17 @@ func masked(s Settings) Settings {
 	mark(&out.Backup.Passphrase)
 	for i := range out.CustomProviders {
 		mark(&out.CustomProviders[i].APIKey)
+	}
+	if len(s.AcpAgents) > 0 {
+		out.AcpAgents = make(map[string]AcpAgentConfig, len(s.AcpAgents))
+		for id, cfg := range s.AcpAgents {
+			env := append([]AcpEnvVar{}, cfg.Env...)
+			for i := range env {
+				mark(&env[i].Value)
+			}
+			cfg.Env = env
+			out.AcpAgents[id] = cfg
+		}
 	}
 	return out
 }
@@ -529,15 +583,50 @@ func normalizeProviders(s *Settings, raw map[string]any) {
 	if legacyACP == "" {
 		legacyACP = rawString(raw, "aiCliCommand")
 	}
+	if s.AcpAgents != nil {
+		for id, cfg := range s.AcpAgents {
+			cfg.Name = strings.TrimSpace(cfg.Name)
+			cfg.Command = strings.TrimSpace(cfg.Command)
+			args := make([]string, 0, len(cfg.Args))
+			for _, arg := range cfg.Args {
+				if arg != "" {
+					args = append(args, arg)
+				}
+			}
+			cfg.Args = args
+			env := make([]AcpEnvVar, 0, len(cfg.Env))
+			for _, pair := range cfg.Env {
+				if strings.TrimSpace(pair.Key) != "" {
+					env = append(env, pair)
+				}
+			}
+			cfg.Env = env
+			s.AcpAgents[id] = cfg
+		}
+	}
 	if s.ActiveAgentID == "" && legacyProvider == "acp" {
 		id := acpAgentIDForCommand(legacyACP)
 		if id == "" {
-			id = "claude"
+			if strings.TrimSpace(legacyACP) != "" {
+				id = "custom"
+				if s.AcpAgents == nil {
+					s.AcpAgents = map[string]AcpAgentConfig{}
+				}
+				s.AcpAgents["custom"] = AcpAgentConfig{
+					Name:    "Custom ACP",
+					Command: strings.TrimSpace(legacyACP),
+				}
+			} else {
+				id = "claude"
+			}
 		}
 		s.ActiveAgentID = id
 	}
-	if s.ActiveAgentID != "" && acpAgentCommand(s.ActiveAgentID) == "" {
+	if s.ActiveAgentID != "" && s.acpAgentCommandLine(s.ActiveAgentID) == "" {
 		s.ActiveAgentID = ""
+	}
+	if s.ActiveAgentID != "" && !containsString(s.EnabledAgents, s.ActiveAgentID) {
+		s.EnabledAgents = append(s.EnabledAgents, s.ActiveAgentID)
 	}
 	if len(s.CustomProviders) == 0 {
 		shape := legacyProvider

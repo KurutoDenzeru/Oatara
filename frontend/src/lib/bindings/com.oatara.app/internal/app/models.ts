@@ -16,6 +16,66 @@ import * as osintegrate$0 from "../osintegrate/models.js";
 import * as store$0 from "../store/models.js";
 
 /**
+ * AcpAgentConfig overrides how one ACP agent starts.
+ */
+export class AcpAgentConfig {
+    "name"?: string;
+    "command"?: string;
+    "args"?: string[];
+    "env"?: AcpEnvVar[];
+
+    /** Creates a new AcpAgentConfig instance. */
+    constructor($$source: Partial<AcpAgentConfig> = {}) {
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AcpAgentConfig instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AcpAgentConfig {
+        const $$createField2_0 = $$createType0;
+        const $$createField3_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("args" in $$parsedSource) {
+            $$parsedSource["args"] = $$createField2_0($$parsedSource["args"]);
+        }
+        if ("env" in $$parsedSource) {
+            $$parsedSource["env"] = $$createField3_0($$parsedSource["env"]);
+        }
+        return new AcpAgentConfig($$parsedSource as Partial<AcpAgentConfig>);
+    }
+}
+
+/**
+ * AcpEnvVar is one environment variable passed to an ACP agent process.
+ */
+export class AcpEnvVar {
+    "key": string;
+    "value": string;
+
+    /** Creates a new AcpEnvVar instance. */
+    constructor($$source: Partial<AcpEnvVar> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("value" in $$source)) {
+            this["value"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AcpEnvVar instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AcpEnvVar {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new AcpEnvVar($$parsedSource as Partial<AcpEnvVar>);
+    }
+}
+
+/**
  * AcpModel is one model a session offers.
  */
 export class AcpModel {
@@ -70,8 +130,8 @@ export class AiCatalog {
      * Creates a new AiCatalog instance from a string or object.
      */
     static createFrom($$source: any = {}): AiCatalog {
-        const $$createField0_0 = $$createType1;
-        const $$createField1_0 = $$createType2;
+        const $$createField0_0 = $$createType4;
+        const $$createField1_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("models" in $$parsedSource) {
             $$parsedSource["models"] = $$createField0_0($$parsedSource["models"]);
@@ -198,9 +258,9 @@ export class AsrMarketModel {
      * Creates a new AsrMarketModel instance from a string or object.
      */
     static createFrom($$source: any = {}): AsrMarketModel {
-        const $$createField14_0 = $$createType2;
-        const $$createField22_0 = $$createType3;
-        const $$createField23_0 = $$createType3;
+        const $$createField14_0 = $$createType0;
+        const $$createField22_0 = $$createType5;
+        const $$createField23_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("languages" in $$parsedSource) {
             $$parsedSource["languages"] = $$createField14_0($$parsedSource["languages"]);
@@ -283,9 +343,9 @@ export class AsrModelDetails {
      * Creates a new AsrModelDetails instance from a string or object.
      */
     static createFrom($$source: any = {}): AsrModelDetails {
-        const $$createField6_0 = $$createType2;
-        const $$createField7_0 = $$createType2;
-        const $$createField12_0 = $$createType5;
+        const $$createField6_0 = $$createType0;
+        const $$createField7_0 = $$createType0;
+        const $$createField12_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("tags" in $$parsedSource) {
             $$parsedSource["tags"] = $$createField6_0($$parsedSource["tags"]);
@@ -373,7 +433,7 @@ export class AsrRecommendation {
      * Creates a new AsrRecommendation instance from a string or object.
      */
     static createFrom($$source: any = {}): AsrRecommendation {
-        const $$createField8_0 = $$createType6;
+        const $$createField8_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hardware" in $$parsedSource) {
             $$parsedSource["hardware"] = $$createField8_0($$parsedSource["hardware"]);
@@ -537,7 +597,7 @@ export class ChatAnswer {
      * Creates a new ChatAnswer instance from a string or object.
      */
     static createFrom($$source: any = {}): ChatAnswer {
-        const $$createField1_0 = $$createType8;
+        const $$createField1_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("sources" in $$parsedSource) {
             $$parsedSource["sources"] = $$createField1_0($$parsedSource["sources"]);
@@ -597,7 +657,7 @@ export class ChatSkillResult {
      * Creates a new ChatSkillResult instance from a string or object.
      */
     static createFrom($$source: any = {}): ChatSkillResult {
-        const $$createField1_0 = $$createType8;
+        const $$createField1_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Sources" in $$parsedSource) {
             $$parsedSource["Sources"] = $$createField1_0($$parsedSource["Sources"]);
@@ -955,7 +1015,7 @@ export class DictationResult {
      * Creates a new DictationResult instance from a string or object.
      */
     static createFrom($$source: any = {}): DictationResult {
-        const $$createField5_0 = $$createType2;
+        const $$createField5_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hints" in $$parsedSource) {
             $$parsedSource["hints"] = $$createField5_0($$parsedSource["hints"]);
@@ -1033,7 +1093,7 @@ export class DictationStatus {
      * Creates a new DictationStatus instance from a string or object.
      */
     static createFrom($$source: any = {}): DictationStatus {
-        const $$createField10_0 = $$createType9;
+        const $$createField10_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("permissions" in $$parsedSource) {
             $$parsedSource["permissions"] = $$createField10_0($$parsedSource["permissions"]);
@@ -1175,9 +1235,9 @@ export class FamilyStatus {
      * Creates a new FamilyStatus instance from a string or object.
      */
     static createFrom($$source: any = {}): FamilyStatus {
-        const $$createField8_0 = $$createType2;
-        const $$createField12_0 = $$createType3;
-        const $$createField13_0 = $$createType3;
+        const $$createField8_0 = $$createType0;
+        const $$createField12_0 = $$createType5;
+        const $$createField13_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("languages" in $$parsedSource) {
             $$parsedSource["languages"] = $$createField8_0($$parsedSource["languages"]);
@@ -1501,9 +1561,9 @@ export class MCPConnection {
      * Creates a new MCPConnection instance from a string or object.
      */
     static createFrom($$source: any = {}): MCPConnection {
-        const $$createField2_0 = $$createType10;
-        const $$createField3_0 = $$createType2;
-        const $$createField4_0 = $$createType2;
+        const $$createField2_0 = $$createType12;
+        const $$createField3_0 = $$createType0;
+        const $$createField4_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("env" in $$parsedSource) {
             $$parsedSource["env"] = $$createField2_0($$parsedSource["env"]);
@@ -1589,7 +1649,7 @@ export class OllamaStatus {
      * Creates a new OllamaStatus instance from a string or object.
      */
     static createFrom($$source: any = {}): OllamaStatus {
-        const $$createField1_0 = $$createType2;
+        const $$createField1_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("models" in $$parsedSource) {
             $$parsedSource["models"] = $$createField1_0($$parsedSource["models"]);
@@ -1729,6 +1789,7 @@ export class Settings {
     "activeAgentId": string;
     "enabledAgents": string[];
     "agentsConfigured": boolean;
+    "acpAgents"?: { [_ in string]?: AcpAgentConfig };
     "favoriteModels": FavoriteModel[];
     "thinkingEffort": string;
     "recordMic": boolean;
@@ -1951,20 +2012,21 @@ export class Settings {
      * Creates a new Settings instance from a string or object.
      */
     static createFrom($$source: any = {}): Settings {
-        const $$createField3_0 = $$createType2;
-        const $$createField4_0 = $$createType12;
-        const $$createField6_0 = $$createType14;
-        const $$createField8_0 = $$createType16;
-        const $$createField11_0 = $$createType2;
-        const $$createField13_0 = $$createType18;
-        const $$createField24_0 = $$createType2;
-        const $$createField25_0 = $$createType20;
-        const $$createField27_0 = $$createType2;
-        const $$createField32_0 = $$createType22;
-        const $$createField36_0 = $$createType23;
-        const $$createField38_0 = $$createType2;
-        const $$createField47_0 = $$createType25;
-        const $$createField55_0 = $$createType27;
+        const $$createField3_0 = $$createType0;
+        const $$createField4_0 = $$createType14;
+        const $$createField6_0 = $$createType16;
+        const $$createField8_0 = $$createType18;
+        const $$createField11_0 = $$createType0;
+        const $$createField13_0 = $$createType20;
+        const $$createField14_0 = $$createType22;
+        const $$createField25_0 = $$createType0;
+        const $$createField26_0 = $$createType24;
+        const $$createField28_0 = $$createType0;
+        const $$createField33_0 = $$createType26;
+        const $$createField37_0 = $$createType27;
+        const $$createField39_0 = $$createType0;
+        const $$createField48_0 = $$createType29;
+        const $$createField56_0 = $$createType31;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("jargon" in $$parsedSource) {
             $$parsedSource["jargon"] = $$createField3_0($$parsedSource["jargon"]);
@@ -1981,32 +2043,35 @@ export class Settings {
         if ("enabledAgents" in $$parsedSource) {
             $$parsedSource["enabledAgents"] = $$createField11_0($$parsedSource["enabledAgents"]);
         }
+        if ("acpAgents" in $$parsedSource) {
+            $$parsedSource["acpAgents"] = $$createField13_0($$parsedSource["acpAgents"]);
+        }
         if ("favoriteModels" in $$parsedSource) {
-            $$parsedSource["favoriteModels"] = $$createField13_0($$parsedSource["favoriteModels"]);
+            $$parsedSource["favoriteModels"] = $$createField14_0($$parsedSource["favoriteModels"]);
         }
         if ("capturePausedApps" in $$parsedSource) {
-            $$parsedSource["capturePausedApps"] = $$createField24_0($$parsedSource["capturePausedApps"]);
+            $$parsedSource["capturePausedApps"] = $$createField25_0($$parsedSource["capturePausedApps"]);
         }
         if ("templates" in $$parsedSource) {
-            $$parsedSource["templates"] = $$createField25_0($$parsedSource["templates"]);
+            $$parsedSource["templates"] = $$createField26_0($$parsedSource["templates"]);
         }
         if ("favoriteTemplates" in $$parsedSource) {
-            $$parsedSource["favoriteTemplates"] = $$createField27_0($$parsedSource["favoriteTemplates"]);
+            $$parsedSource["favoriteTemplates"] = $$createField28_0($$parsedSource["favoriteTemplates"]);
         }
         if ("mcpConnections" in $$parsedSource) {
-            $$parsedSource["mcpConnections"] = $$createField32_0($$parsedSource["mcpConnections"]);
+            $$parsedSource["mcpConnections"] = $$createField33_0($$parsedSource["mcpConnections"]);
         }
         if ("backup" in $$parsedSource) {
-            $$parsedSource["backup"] = $$createField36_0($$parsedSource["backup"]);
+            $$parsedSource["backup"] = $$createField37_0($$parsedSource["backup"]);
         }
         if ("calendarIds" in $$parsedSource) {
-            $$parsedSource["calendarIds"] = $$createField38_0($$parsedSource["calendarIds"]);
+            $$parsedSource["calendarIds"] = $$createField39_0($$parsedSource["calendarIds"]);
         }
         if ("dictationSnippets" in $$parsedSource) {
-            $$parsedSource["dictationSnippets"] = $$createField47_0($$parsedSource["dictationSnippets"]);
+            $$parsedSource["dictationSnippets"] = $$createField48_0($$parsedSource["dictationSnippets"]);
         }
         if ("dictationAppFormats" in $$parsedSource) {
-            $$parsedSource["dictationAppFormats"] = $$createField55_0($$parsedSource["dictationAppFormats"]);
+            $$parsedSource["dictationAppFormats"] = $$createField56_0($$parsedSource["dictationAppFormats"]);
         }
         return new Settings($$parsedSource as Partial<Settings>);
     }
@@ -2075,8 +2140,8 @@ export class StopResult {
      * Creates a new StopResult instance from a string or object.
      */
     static createFrom($$source: any = {}): StopResult {
-        const $$createField0_0 = $$createType28;
-        const $$createField1_0 = $$createType2;
+        const $$createField0_0 = $$createType32;
+        const $$createField1_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("meeting" in $$parsedSource) {
             $$parsedSource["meeting"] = $$createField0_0($$parsedSource["meeting"]);
@@ -2172,32 +2237,36 @@ export class UpdateCheck {
 }
 
 // Private type creation functions
-const $$createType0 = AcpModel.createFrom;
-const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = $Create.Array($Create.Any);
-const $$createType3 = $Create.Map($Create.Any, $Create.Any);
-const $$createType4 = AsrModelFile.createFrom;
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = HardwareProfile.createFrom;
-const $$createType7 = ChatSource.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = DictationPermissions.createFrom;
-const $$createType10 = $Create.Map($Create.Any, $Create.Any);
-const $$createType11 = Introduction.createFrom;
-const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = ICSCalendar.createFrom;
+const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = AcpEnvVar.createFrom;
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = AcpModel.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = $Create.Map($Create.Any, $Create.Any);
+const $$createType6 = AsrModelFile.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = HardwareProfile.createFrom;
+const $$createType9 = ChatSource.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = DictationPermissions.createFrom;
+const $$createType12 = $Create.Map($Create.Any, $Create.Any);
+const $$createType13 = Introduction.createFrom;
 const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = CustomProvider.createFrom;
+const $$createType15 = ICSCalendar.createFrom;
 const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = FavoriteModel.createFrom;
+const $$createType17 = CustomProvider.createFrom;
 const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = Template.createFrom;
-const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = MCPConnection.createFrom;
+const $$createType19 = AcpAgentConfig.createFrom;
+const $$createType20 = $Create.Map($Create.Any, $$createType19);
+const $$createType21 = FavoriteModel.createFrom;
 const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = BackupSettings.createFrom;
-const $$createType24 = DictationSnippet.createFrom;
-const $$createType25 = $Create.Array($$createType24);
-const $$createType26 = DictationAppFormat.createFrom;
-const $$createType27 = $Create.Array($$createType26);
-const $$createType28 = store$0.MeetingDetail.createFrom;
+const $$createType23 = Template.createFrom;
+const $$createType24 = $Create.Array($$createType23);
+const $$createType25 = MCPConnection.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = BackupSettings.createFrom;
+const $$createType28 = DictationSnippet.createFrom;
+const $$createType29 = $Create.Array($$createType28);
+const $$createType30 = DictationAppFormat.createFrom;
+const $$createType31 = $Create.Array($$createType30);
+const $$createType32 = store$0.MeetingDetail.createFrom;
