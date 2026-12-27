@@ -3,8 +3,15 @@ import { Check, Plus, Search, Trash2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 
 import { CliPresetMark, ProviderMark } from "@/components/brand-icon"
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
 import { Combobox } from "@/components/ui/combobox"
 import {
   Dialog,
@@ -49,6 +56,7 @@ export function AiProviderFields({
   idPrefix,
   headerAccessory,
   testAction,
+  testStatus,
 }: {
   draft: Settings
   onChange: (next: Settings) => void
@@ -58,6 +66,8 @@ export function AiProviderFields({
   headerAccessory?: ReactNode
   /** Right-side header slot. Settings passes the provider Test control. */
   testAction?: ReactNode
+  /** Test result shown beside the model selector. */
+  testStatus?: ReactNode
 }) {
   const { t } = useTranslation()
   const [installed, setInstalled] = useState<Record<string, boolean>>({})
@@ -409,36 +419,40 @@ export function AiProviderFields({
           ? t("settings.providerInstalled", { defaultValue: "Installed" })
           : t("settings.providerChecking", { defaultValue: "Checking…" })
 
+  const addProviderButton = (
+    <Button
+      size="sm"
+      variant="outline"
+      className="h-9 rounded-full px-3.5"
+      onClick={() => setDialogOpen(true)}
+    >
+      <Plus className="size-4" strokeWidth={1.75} />
+      {t("settings.addProvider", { defaultValue: "Add provider" })}
+    </Button>
+  )
+
   return (
     <div className="flex flex-col gap-6">
       {headerAccessory || testAction ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          {headerAccessory ? (
-            <div className="min-w-0">{headerAccessory}</div>
-          ) : null}
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            {headerAccessory ? (
+              <div className="min-w-0">{headerAccessory}</div>
+            ) : null}
+            {testStatus}
+          </div>
           {testAction ? (
-            <div className="flex shrink-0 flex-wrap items-center gap-3">
+            <ButtonGroup>
+              {addProviderButton}
               {testAction}
-            </div>
-          ) : null}
+            </ButtonGroup>
+          ) : (
+            addProviderButton
+          )}
         </div>
       ) : null}
       <div className="grid items-start gap-6 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
-        <aside className="flex min-w-0 flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="text-sm font-medium">
-              {t("settings.providers", { defaultValue: "Providers" })}
-            </h3>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-9 rounded-xl px-3.5"
-              onClick={() => setDialogOpen(true)}
-            >
-              <Plus className="size-4" strokeWidth={1.75} />
-              {t("settings.addProvider", { defaultValue: "Add provider" })}
-            </Button>
-          </div>
+        <aside className="flex min-w-0 flex-col">
           <ScrollArea className="max-h-[28rem] rounded-2xl border border-border/70 bg-card/30 shadow-sm [&_[data-slot=scroll-area-viewport]]:max-h-[28rem]">
             {entries.map((entry) => (
               <button
@@ -610,95 +624,114 @@ export function AiProviderFields({
                 </FieldDescription>
               </Field>
 
-              <Field className="gap-3 border-t border-border/60 pt-6">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <FieldLabel>
-                    {t("settings.environmentVariables", {
-                      defaultValue: "Environment variables",
-                    })}
-                  </FieldLabel>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-8 w-fit rounded-lg px-3"
-                    onClick={() =>
-                      patchAgent(agent.id, {
-                        env: [
-                          ...(agentConfig?.env ?? []),
-                          { key: "", value: "" },
-                        ],
-                      })
-                    }
-                  >
-                    <Plus className="size-3.5" strokeWidth={1.75} />
-                    {t("settings.addVariable", {
-                      defaultValue: "Add variable",
-                    })}
-                  </Button>
-                </div>
-                <div className="space-y-3">
-                  {(agentConfig?.env ?? []).map((pair, index) => (
-                    <div
-                      key={index}
-                      className="space-y-2 rounded-xl border border-border/60 bg-background/40 p-3"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Input
-                          value={pair.key}
-                          onChange={(event) => {
-                            const env = [...(agentConfig?.env ?? [])]
-                            env[index] = { ...pair, key: event.target.value }
-                            patchAgent(agent.id, { env })
-                          }}
-                          placeholder="KEY"
-                          aria-label={t("settings.variableKey", {
-                            defaultValue: "Variable name",
-                          })}
-                          className="h-9 min-w-0 flex-1 font-mono text-xs"
-                        />
+              <Accordion
+                type="single"
+                collapsible
+                className="border-t border-border/60 pt-2"
+              >
+                <AccordionItem value="environment" className="border-b-0">
+                  <AccordionTrigger className="py-4 hover:no-underline">
+                    <span className="flex items-center gap-2">
+                      {t("settings.environmentVariables", {
+                        defaultValue: "Environment variables",
+                      })}
+                      <span className="text-xs font-normal text-muted-foreground tabular-nums">
+                        {(agentConfig?.env ?? []).length}
+                      </span>
+                    </span>
+                  </AccordionTrigger>
+                  <AccordionContent className="pb-2">
+                    <div className="space-y-3">
+                      <div className="flex justify-end">
                         <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          className="size-9 shrink-0 rounded-lg"
-                          aria-label={t("settings.removeVariable", {
-                            defaultValue: "Remove variable",
-                          })}
+                          size="sm"
+                          variant="outline"
+                          className="h-8 w-fit rounded-lg px-3"
                           onClick={() =>
                             patchAgent(agent.id, {
-                              env: (agentConfig?.env ?? []).filter(
-                                (_, position) => position !== index
-                              ),
+                              env: [
+                                ...(agentConfig?.env ?? []),
+                                { key: "", value: "" },
+                              ],
                             })
                           }
                         >
-                          <Trash2 className="size-4" strokeWidth={1.75} />
+                          <Plus className="size-3.5" strokeWidth={1.75} />
+                          {t("settings.addVariable", {
+                            defaultValue: "Add variable",
+                          })}
                         </Button>
                       </div>
-                      <Input
-                        type="password"
-                        autoComplete="off"
-                        value={pair.value}
-                        onChange={(event) => {
-                          const env = [...(agentConfig?.env ?? [])]
-                          env[index] = { ...pair, value: event.target.value }
-                          patchAgent(agent.id, { env })
-                        }}
-                        placeholder="value"
-                        aria-label={t("settings.variableValue", {
-                          defaultValue: "Variable value",
+                      {(agentConfig?.env ?? []).map((pair, index) => (
+                        <div
+                          key={index}
+                          className="space-y-2 rounded-xl border border-border/60 bg-background/40 p-3"
+                        >
+                          <div className="flex items-center gap-2">
+                            <Input
+                              value={pair.key}
+                              onChange={(event) => {
+                                const env = [...(agentConfig?.env ?? [])]
+                                env[index] = {
+                                  ...pair,
+                                  key: event.target.value,
+                                }
+                                patchAgent(agent.id, { env })
+                              }}
+                              placeholder="KEY"
+                              aria-label={t("settings.variableKey", {
+                                defaultValue: "Variable name",
+                              })}
+                              className="h-9 min-w-0 flex-1 font-mono text-xs"
+                            />
+                            <Button
+                              size="icon-sm"
+                              variant="ghost"
+                              className="size-9 shrink-0 rounded-lg"
+                              aria-label={t("settings.removeVariable", {
+                                defaultValue: "Remove variable",
+                              })}
+                              onClick={() =>
+                                patchAgent(agent.id, {
+                                  env: (agentConfig?.env ?? []).filter(
+                                    (_, position) => position !== index
+                                  ),
+                                })
+                              }
+                            >
+                              <Trash2 className="size-4" strokeWidth={1.75} />
+                            </Button>
+                          </div>
+                          <Input
+                            type="password"
+                            autoComplete="off"
+                            value={pair.value}
+                            onChange={(event) => {
+                              const env = [...(agentConfig?.env ?? [])]
+                              env[index] = {
+                                ...pair,
+                                value: event.target.value,
+                              }
+                              patchAgent(agent.id, { env })
+                            }}
+                            placeholder="value"
+                            aria-label={t("settings.variableValue", {
+                              defaultValue: "Variable value",
+                            })}
+                            className="h-9 w-full font-mono text-xs"
+                          />
+                        </div>
+                      ))}
+                      <FieldDescription>
+                        {t("settings.environmentVariablesHint", {
+                          defaultValue:
+                            "Set each time this provider starts, for example an API key or base URL.",
                         })}
-                        className="h-9 w-full font-mono text-xs"
-                      />
+                      </FieldDescription>
                     </div>
-                  ))}
-                </div>
-                <FieldDescription>
-                  {t("settings.environmentVariablesHint", {
-                    defaultValue:
-                      "Set each time this provider starts, for example an API key or base URL.",
-                  })}
-                </FieldDescription>
-              </Field>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
             </div>
           ) : apiProvider ? (
             <div className="flex flex-col gap-6">

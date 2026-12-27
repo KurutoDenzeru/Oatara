@@ -623,6 +623,12 @@ describe("SettingsView", () => {
     )
     const command = await screen.findByLabelText("Command")
     await userEvent.type(command, "npx -y my-acp")
+    expect(
+      screen.queryByRole("button", { name: "Add variable" })
+    ).not.toBeInTheDocument()
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Environment variables/ })
+    )
     await userEvent.click(
       await screen.findByRole("button", { name: "Add variable" })
     )
