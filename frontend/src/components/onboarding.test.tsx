@@ -274,21 +274,14 @@ describe("Onboarding", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled()
   }, 15000)
 
-  it("continues after an ASR model is installed and tests the AI provider", async () => {
+  it("continues after an ASR model is installed and an AI provider exists", async () => {
     setup()
     await advance(2)
     expect(screen.queryByRole("button", { name: "Test" })).toBeNull()
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled()
 
     await userEvent.click(screen.getByRole("button", { name: "Continue" }))
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled()
-    await userEvent.click(screen.getByRole("button", { name: "Test" }))
-    expect(mocks.testAi).toHaveBeenCalled()
-    expect(mocks.toastSuccess).toHaveBeenCalledWith("Answered", {
-      description: "OK",
-    })
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled()
-    )
+    expect(screen.queryByRole("button", { name: "Test" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled()
   }, 15000)
 })

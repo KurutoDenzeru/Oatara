@@ -2020,7 +2020,7 @@ export function AsrModelsList({
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="space-y-5">
+      <div className={hideHeader ? "space-y-0" : "space-y-5"}>
         <div>
           {hideHeader ? null : (
             <div className="px-1 pb-1">
@@ -2039,7 +2039,10 @@ export function AsrModelsList({
           )}
           <div className="flex min-w-0 flex-col">
             {listLoading ? (
-              <div className="mt-4 space-y-3" aria-busy="true">
+              <div
+                className={hideHeader ? "space-y-3" : "mt-4 space-y-3"}
+                aria-busy="true"
+              >
                 <div className="flex items-center gap-2">
                   <Skeleton className="size-9 shrink-0 rounded-full" />
                   <Skeleton className="h-9 w-64 max-w-full rounded-full" />
@@ -2071,7 +2074,13 @@ export function AsrModelsList({
               </div>
             ) : (
               <div className="flex min-w-0 flex-col">
-                <div className="mt-4 flex items-center gap-2">
+                <div
+                  className={
+                    hideHeader
+                      ? "flex items-center gap-2"
+                      : "mt-4 flex items-center gap-2"
+                  }
+                >
                   <div className="flex min-w-0 flex-1 items-center">
                     <ExpandableSearch
                       value={filter}

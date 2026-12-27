@@ -4,9 +4,7 @@ import {
   BadgeCheck,
   Check,
   Mic,
-  Loader2,
   Languages,
-  FlaskConical,
   ListChecks,
   MonitorSpeaker,
   ShieldCheck,
@@ -101,10 +99,6 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
     done: number
     total: number
   } | null>(null)
-  const [testingAi, setTestingAi] = useState(false)
-  const [aiTest, setAiTest] = useState<{ ok: boolean; text: string } | null>(
-    null
-  )
   const [skipOpen, setSkipOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -216,23 +210,6 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
     [models, t]
   )
 
-  const runAiTest = useCallback(async () => {
-    setTestingAi(true)
-    setAiTest(null)
-    try {
-      const answer = await api.testAi(draft)
-      setAiTest({ ok: true, text: `${t("settings.aiTestOk")}: ${answer}` })
-      toast.success(t("settings.aiTestOk"), { description: answer })
-    } catch (failure) {
-      setAiTest({ ok: false, text: String(failure) })
-      toast.error(t("settings.aiTestFailed"), {
-        description: String(failure),
-      })
-    } finally {
-      setTestingAi(false)
-    }
-  }, [draft, t])
-
   const finish = useCallback(
     async (extra: Partial<Settings>) => {
       setBusy(true)
@@ -251,8 +228,19 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
   )
 
   const hasInstalledModel = (models.data ?? []).some((entry) => entry.installed)
-  const testingStep = testingAi
-  const passedStep = aiTest?.ok === true
+  const activeAgent = draft.activeAgentId
+    ? ACP_AGENTS.find((agent) => agent.id === draft.activeAgentId)
+    : undefined
+  const activeAgentCommand = activeAgent
+    ? draft.acpAgents?.[activeAgent.id]?.command?.trim() || activeAgent.command
+    : ""
+  const hasApiProvider = (draft.customProviders ?? []).some(
+    (provider) =>
+      provider.baseUrl.trim() !== "" || provider.apiKey.trim() !== ""
+  )
+  const hasAiProvider = activeAgent
+    ? Boolean(activeAgentCommand)
+    : hasApiProvider
 
   return (
     <div className="flex max-h-[92svh] min-h-0 flex-col bg-background">
@@ -532,7 +520,6 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
                   settings={draft}
                   triggerClassName="h-8 gap-1.5 rounded-full border border-input bg-transparent px-3.5 text-xs hover:bg-accent/60"
                   onSelect={async ({ agent, provider, modelId }) => {
-                    setAiTest(null)
                     setDraft(
                       agent
                         ? applyAgentSelection(draft, agent, modelId)
@@ -662,9 +649,9 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
           {t("onboarding.back")}
         </Button>
         <div className="flex items-center gap-3">
-          {step === 2 ? (
+          {step === 2 || step === 3 ? (
             <Button
-              disabled={!hasInstalledModel}
+              disabled={step === 2 ? !hasInstalledModel : !hasAiProvider}
               onClick={() =>
                 setStep((current) =>
                   Math.min(STEP_KEYS.length - 1, current + 1)
@@ -673,37 +660,6 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
             >
               {t("onboarding.continue")}
             </Button>
-          ) : step === 3 ? (
-            <div className="flex items-center overflow-hidden rounded-full bg-primary text-primary-foreground">
-              <Button
-                variant="ghost"
-                className="h-9 rounded-none border-r border-primary-foreground/25 px-4 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
-                disabled={testingStep}
-                onClick={() => void runAiTest()}
-              >
-                {testingStep ? (
-                  <Loader2
-                    className="size-3.5 animate-spin"
-                    strokeWidth={1.75}
-                  />
-                ) : (
-                  <FlaskConical className="size-3.5" strokeWidth={1.75} />
-                )}
-                {t("settings.aiTest")}
-              </Button>
-              <Button
-                variant="ghost"
-                className="h-9 rounded-none px-4 text-primary-foreground hover:bg-primary-foreground/10 hover:text-primary-foreground"
-                disabled={!passedStep}
-                onClick={() =>
-                  setStep((current) =>
-                    Math.min(STEP_KEYS.length - 1, current + 1)
-                  )
-                }
-              >
-                {t("onboarding.continue")}
-              </Button>
-            </div>
           ) : step === 5 ? (
             <Button
               disabled={!consent || busy}
