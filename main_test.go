@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"com.oatara.app/internal/audio"
 )
 
 func TestValidNoteAssetName(t *testing.T) {
@@ -54,6 +56,38 @@ func TestValidDictationFileID(t *testing.T) {
 		if validDictationFileID(id) {
 			t.Errorf("validDictationFileID(%q) = true, want false", id)
 		}
+	}
+}
+
+func TestMeetingAudioMiddlewareTranscodesFlac(t *testing.T) {
+	root := t.TempDir()
+	id := "00000000-0000-4000-8000-000000000021"
+	dir := filepath.Join(root, id)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wav := filepath.Join(dir, "mixed.wav")
+	samples := make([]float32, 1600)
+	for i := range samples {
+		samples[i] = 0.25
+	}
+	if err := audio.WriteMono(wav, 16000, samples); err != nil {
+		t.Fatal(err)
+	}
+	if converted, err := audio.ConvertWavToFlac(wav); err != nil || !converted {
+		t.Fatalf("convert = %v, %v", converted, err)
+	}
+	handler := meetingAudioMiddleware(root)(http.NotFoundHandler())
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/meeting-audio/"+id, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "audio/wav" {
+		t.Fatalf("content type = %q, want audio/wav", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "mixed.playback.wav")); err != nil {
+		t.Fatalf("playback cache missing: %v", err)
 	}
 }
 

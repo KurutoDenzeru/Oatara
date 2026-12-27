@@ -131,6 +131,14 @@ export class AsrMarketModel {
     "runnable": boolean;
     "languages": string[];
     "engine": string;
+    "benchmarkWer"?: number | null;
+    "benchmarkSpeed"?: number | null;
+    "benchmarkModel"?: string;
+    "displayName"?: string;
+    "description"?: string;
+    "streaming"?: boolean;
+    "benchmarkAccuracy"?: { [_ in string]?: number };
+    "benchmarkSeconds"?: { [_ in string]?: number };
 
     /** Creates a new AsrMarketModel instance. */
     constructor($$source: Partial<AsrMarketModel> = {}) {
@@ -191,11 +199,186 @@ export class AsrMarketModel {
      */
     static createFrom($$source: any = {}): AsrMarketModel {
         const $$createField14_0 = $$createType2;
+        const $$createField22_0 = $$createType3;
+        const $$createField23_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("languages" in $$parsedSource) {
             $$parsedSource["languages"] = $$createField14_0($$parsedSource["languages"]);
         }
+        if ("benchmarkAccuracy" in $$parsedSource) {
+            $$parsedSource["benchmarkAccuracy"] = $$createField22_0($$parsedSource["benchmarkAccuracy"]);
+        }
+        if ("benchmarkSeconds" in $$parsedSource) {
+            $$parsedSource["benchmarkSeconds"] = $$createField23_0($$parsedSource["benchmarkSeconds"]);
+        }
         return new AsrMarketModel($$parsedSource as Partial<AsrMarketModel>);
+    }
+}
+
+/**
+ * AsrModelDetails is the richer payload fetched when a model dialog opens.
+ */
+export class AsrModelDetails {
+    "id": string;
+    "author": string;
+    "name": string;
+    "pipelineTag": string;
+    "library"?: string;
+    "license": string;
+    "tags": string[];
+    "languages": string[];
+    "downloads": number;
+    "likes": number;
+    "createdAt": string | null;
+    "lastModified": string | null;
+    "files": AsrModelFile[];
+    "readme": string;
+
+    /** Creates a new AsrModelDetails instance. */
+    constructor($$source: Partial<AsrModelDetails> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("author" in $$source)) {
+            this["author"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("pipelineTag" in $$source)) {
+            this["pipelineTag"] = "";
+        }
+        if (!("license" in $$source)) {
+            this["license"] = "";
+        }
+        if (!("tags" in $$source)) {
+            this["tags"] = [];
+        }
+        if (!("languages" in $$source)) {
+            this["languages"] = [];
+        }
+        if (!("downloads" in $$source)) {
+            this["downloads"] = 0;
+        }
+        if (!("likes" in $$source)) {
+            this["likes"] = 0;
+        }
+        if (!("createdAt" in $$source)) {
+            this["createdAt"] = null;
+        }
+        if (!("lastModified" in $$source)) {
+            this["lastModified"] = null;
+        }
+        if (!("files" in $$source)) {
+            this["files"] = [];
+        }
+        if (!("readme" in $$source)) {
+            this["readme"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AsrModelDetails instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AsrModelDetails {
+        const $$createField6_0 = $$createType2;
+        const $$createField7_0 = $$createType2;
+        const $$createField12_0 = $$createType5;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("tags" in $$parsedSource) {
+            $$parsedSource["tags"] = $$createField6_0($$parsedSource["tags"]);
+        }
+        if ("languages" in $$parsedSource) {
+            $$parsedSource["languages"] = $$createField7_0($$parsedSource["languages"]);
+        }
+        if ("files" in $$parsedSource) {
+            $$parsedSource["files"] = $$createField12_0($$parsedSource["files"]);
+        }
+        return new AsrModelDetails($$parsedSource as Partial<AsrModelDetails>);
+    }
+}
+
+/**
+ * AsrModelFile is one repo file shown in the detail dialog.
+ */
+export class AsrModelFile {
+    "name": string;
+    "size": number;
+
+    /** Creates a new AsrModelFile instance. */
+    constructor($$source: Partial<AsrModelFile> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("size" in $$source)) {
+            this["size"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AsrModelFile instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AsrModelFile {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new AsrModelFile($$parsedSource as Partial<AsrModelFile>);
+    }
+}
+
+/**
+ * AsrRecommendation points at the best currently available entry.
+ */
+export class AsrRecommendation {
+    "kind": string;
+    "family"?: string;
+    "marketId"?: string;
+    "title": string;
+    "wer": number;
+    "speed": number;
+    "benchmark"?: string;
+    "language"?: string;
+    "hardware": HardwareProfile;
+    "fits": boolean;
+    "memoryBytes"?: number;
+    "role"?: string;
+
+    /** Creates a new AsrRecommendation instance. */
+    constructor($$source: Partial<AsrRecommendation> = {}) {
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("wer" in $$source)) {
+            this["wer"] = 0;
+        }
+        if (!("speed" in $$source)) {
+            this["speed"] = 0;
+        }
+        if (!("hardware" in $$source)) {
+            this["hardware"] = (new HardwareProfile());
+        }
+        if (!("fits" in $$source)) {
+            this["fits"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AsrRecommendation instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AsrRecommendation {
+        const $$createField8_0 = $$createType6;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("hardware" in $$parsedSource) {
+            $$parsedSource["hardware"] = $$createField8_0($$parsedSource["hardware"]);
+        }
+        return new AsrRecommendation($$parsedSource as Partial<AsrRecommendation>);
     }
 }
 
@@ -354,7 +537,7 @@ export class ChatAnswer {
      * Creates a new ChatAnswer instance from a string or object.
      */
     static createFrom($$source: any = {}): ChatAnswer {
-        const $$createField1_0 = $$createType4;
+        const $$createField1_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("sources" in $$parsedSource) {
             $$parsedSource["sources"] = $$createField1_0($$parsedSource["sources"]);
@@ -414,7 +597,7 @@ export class ChatSkillResult {
      * Creates a new ChatSkillResult instance from a string or object.
      */
     static createFrom($$source: any = {}): ChatSkillResult {
-        const $$createField1_0 = $$createType4;
+        const $$createField1_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("Sources" in $$parsedSource) {
             $$parsedSource["Sources"] = $$createField1_0($$parsedSource["Sources"]);
@@ -850,7 +1033,7 @@ export class DictationStatus {
      * Creates a new DictationStatus instance from a string or object.
      */
     static createFrom($$source: any = {}): DictationStatus {
-        const $$createField10_0 = $$createType5;
+        const $$createField10_0 = $$createType9;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("permissions" in $$parsedSource) {
             $$parsedSource["permissions"] = $$createField10_0($$parsedSource["permissions"]);
@@ -943,12 +1126,17 @@ export class FamilyStatus {
     "id": string;
     "family": Family;
     "label": string;
+    "installedLabel"?: string;
     "license": string;
     "installed": boolean;
     "sizeBytes": number;
     "diskBytes": number;
     "languages": string[];
     "engine": string;
+    "description"?: string;
+    "streaming"?: boolean;
+    "benchmarkAccuracy"?: { [_ in string]?: number };
+    "benchmarkSeconds"?: { [_ in string]?: number };
 
     /** Creates a new FamilyStatus instance. */
     constructor($$source: Partial<FamilyStatus> = {}) {
@@ -987,10 +1175,18 @@ export class FamilyStatus {
      * Creates a new FamilyStatus instance from a string or object.
      */
     static createFrom($$source: any = {}): FamilyStatus {
-        const $$createField7_0 = $$createType2;
+        const $$createField8_0 = $$createType2;
+        const $$createField12_0 = $$createType3;
+        const $$createField13_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("languages" in $$parsedSource) {
-            $$parsedSource["languages"] = $$createField7_0($$parsedSource["languages"]);
+            $$parsedSource["languages"] = $$createField8_0($$parsedSource["languages"]);
+        }
+        if ("benchmarkAccuracy" in $$parsedSource) {
+            $$parsedSource["benchmarkAccuracy"] = $$createField12_0($$parsedSource["benchmarkAccuracy"]);
+        }
+        if ("benchmarkSeconds" in $$parsedSource) {
+            $$parsedSource["benchmarkSeconds"] = $$createField13_0($$parsedSource["benchmarkSeconds"]);
         }
         return new FamilyStatus($$parsedSource as Partial<FamilyStatus>);
     }
@@ -1057,6 +1253,56 @@ export class GranolaImportResult {
     static createFrom($$source: any = {}): GranolaImportResult {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new GranolaImportResult($$parsedSource as Partial<GranolaImportResult>);
+    }
+}
+
+/**
+ * HardwareProfile is the machine information used for ASR fit checks.
+ */
+export class HardwareProfile {
+    "os": string;
+    "arch": string;
+    "cpu": string;
+    "cpuCores": number;
+    "memoryTotalBytes": number;
+    "memoryAvailableBytes": number;
+    "gpu"?: string;
+    "gpuAccelerated": boolean;
+    "accelerator"?: string;
+
+    /** Creates a new HardwareProfile instance. */
+    constructor($$source: Partial<HardwareProfile> = {}) {
+        if (!("os" in $$source)) {
+            this["os"] = "";
+        }
+        if (!("arch" in $$source)) {
+            this["arch"] = "";
+        }
+        if (!("cpu" in $$source)) {
+            this["cpu"] = "";
+        }
+        if (!("cpuCores" in $$source)) {
+            this["cpuCores"] = 0;
+        }
+        if (!("memoryTotalBytes" in $$source)) {
+            this["memoryTotalBytes"] = 0;
+        }
+        if (!("memoryAvailableBytes" in $$source)) {
+            this["memoryAvailableBytes"] = 0;
+        }
+        if (!("gpuAccelerated" in $$source)) {
+            this["gpuAccelerated"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new HardwareProfile instance from a string or object.
+     */
+    static createFrom($$source: any = {}): HardwareProfile {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new HardwareProfile($$parsedSource as Partial<HardwareProfile>);
     }
 }
 
@@ -1255,7 +1501,7 @@ export class MCPConnection {
      * Creates a new MCPConnection instance from a string or object.
      */
     static createFrom($$source: any = {}): MCPConnection {
-        const $$createField2_0 = $$createType6;
+        const $$createField2_0 = $$createType10;
         const $$createField3_0 = $$createType2;
         const $$createField4_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
@@ -1500,7 +1746,6 @@ export class Settings {
     "favoriteTemplates": string[];
     "accent": string;
     "fontSize": string;
-    "chatWidth": string;
     "chatPrivateMode": boolean;
     "autoExportMarkdownDir": string;
     "mcpConnections": MCPConnection[];
@@ -1620,9 +1865,6 @@ export class Settings {
         if (!("fontSize" in $$source)) {
             this["fontSize"] = "";
         }
-        if (!("chatWidth" in $$source)) {
-            this["chatWidth"] = "";
-        }
         if (!("chatPrivateMode" in $$source)) {
             this["chatPrivateMode"] = false;
         }
@@ -1710,19 +1952,19 @@ export class Settings {
      */
     static createFrom($$source: any = {}): Settings {
         const $$createField3_0 = $$createType2;
-        const $$createField4_0 = $$createType8;
-        const $$createField6_0 = $$createType10;
-        const $$createField8_0 = $$createType12;
+        const $$createField4_0 = $$createType12;
+        const $$createField6_0 = $$createType14;
+        const $$createField8_0 = $$createType16;
         const $$createField11_0 = $$createType2;
-        const $$createField13_0 = $$createType14;
+        const $$createField13_0 = $$createType18;
         const $$createField24_0 = $$createType2;
-        const $$createField25_0 = $$createType16;
+        const $$createField25_0 = $$createType20;
         const $$createField27_0 = $$createType2;
-        const $$createField33_0 = $$createType18;
-        const $$createField37_0 = $$createType19;
-        const $$createField39_0 = $$createType2;
-        const $$createField48_0 = $$createType21;
-        const $$createField56_0 = $$createType23;
+        const $$createField32_0 = $$createType22;
+        const $$createField36_0 = $$createType23;
+        const $$createField38_0 = $$createType2;
+        const $$createField47_0 = $$createType25;
+        const $$createField55_0 = $$createType27;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("jargon" in $$parsedSource) {
             $$parsedSource["jargon"] = $$createField3_0($$parsedSource["jargon"]);
@@ -1752,19 +1994,19 @@ export class Settings {
             $$parsedSource["favoriteTemplates"] = $$createField27_0($$parsedSource["favoriteTemplates"]);
         }
         if ("mcpConnections" in $$parsedSource) {
-            $$parsedSource["mcpConnections"] = $$createField33_0($$parsedSource["mcpConnections"]);
+            $$parsedSource["mcpConnections"] = $$createField32_0($$parsedSource["mcpConnections"]);
         }
         if ("backup" in $$parsedSource) {
-            $$parsedSource["backup"] = $$createField37_0($$parsedSource["backup"]);
+            $$parsedSource["backup"] = $$createField36_0($$parsedSource["backup"]);
         }
         if ("calendarIds" in $$parsedSource) {
-            $$parsedSource["calendarIds"] = $$createField39_0($$parsedSource["calendarIds"]);
+            $$parsedSource["calendarIds"] = $$createField38_0($$parsedSource["calendarIds"]);
         }
         if ("dictationSnippets" in $$parsedSource) {
-            $$parsedSource["dictationSnippets"] = $$createField48_0($$parsedSource["dictationSnippets"]);
+            $$parsedSource["dictationSnippets"] = $$createField47_0($$parsedSource["dictationSnippets"]);
         }
         if ("dictationAppFormats" in $$parsedSource) {
-            $$parsedSource["dictationAppFormats"] = $$createField56_0($$parsedSource["dictationAppFormats"]);
+            $$parsedSource["dictationAppFormats"] = $$createField55_0($$parsedSource["dictationAppFormats"]);
         }
         return new Settings($$parsedSource as Partial<Settings>);
     }
@@ -1833,7 +2075,7 @@ export class StopResult {
      * Creates a new StopResult instance from a string or object.
      */
     static createFrom($$source: any = {}): StopResult {
-        const $$createField0_0 = $$createType24;
+        const $$createField0_0 = $$createType28;
         const $$createField1_0 = $$createType2;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("meeting" in $$parsedSource) {
@@ -1933,25 +2175,29 @@ export class UpdateCheck {
 const $$createType0 = AcpModel.createFrom;
 const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = $Create.Array($Create.Any);
-const $$createType3 = ChatSource.createFrom;
-const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = DictationPermissions.createFrom;
-const $$createType6 = $Create.Map($Create.Any, $Create.Any);
-const $$createType7 = Introduction.createFrom;
+const $$createType3 = $Create.Map($Create.Any, $Create.Any);
+const $$createType4 = AsrModelFile.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = HardwareProfile.createFrom;
+const $$createType7 = ChatSource.createFrom;
 const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = ICSCalendar.createFrom;
-const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = CustomProvider.createFrom;
+const $$createType9 = DictationPermissions.createFrom;
+const $$createType10 = $Create.Map($Create.Any, $Create.Any);
+const $$createType11 = Introduction.createFrom;
 const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = FavoriteModel.createFrom;
+const $$createType13 = ICSCalendar.createFrom;
 const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = Template.createFrom;
+const $$createType15 = CustomProvider.createFrom;
 const $$createType16 = $Create.Array($$createType15);
-const $$createType17 = MCPConnection.createFrom;
+const $$createType17 = FavoriteModel.createFrom;
 const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = BackupSettings.createFrom;
-const $$createType20 = DictationSnippet.createFrom;
-const $$createType21 = $Create.Array($$createType20);
-const $$createType22 = DictationAppFormat.createFrom;
-const $$createType23 = $Create.Array($$createType22);
-const $$createType24 = store$0.MeetingDetail.createFrom;
+const $$createType19 = Template.createFrom;
+const $$createType20 = $Create.Array($$createType19);
+const $$createType21 = MCPConnection.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = BackupSettings.createFrom;
+const $$createType24 = DictationSnippet.createFrom;
+const $$createType25 = $Create.Array($$createType24);
+const $$createType26 = DictationAppFormat.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = store$0.MeetingDetail.createFrom;

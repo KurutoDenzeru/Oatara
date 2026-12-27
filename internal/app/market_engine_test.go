@@ -42,6 +42,11 @@ func TestResolveMarketFilesEngines(t *testing.T) {
 			engine: "nemo_transducer",
 		},
 		{
+			repo:   "bobNight/parakeet-unified-en-0.6b-onnx",
+			files:  []string{"encoder.int8.onnx", "decoder_joint.int8.onnx", "vocab.txt"},
+			engine: "nemo_transducer",
+		},
+		{
 			repo:   "openai/whisper-small",
 			files:  []string{"encoder.onnx", "decoder.onnx", "tokens.txt"},
 			engine: "whisper",
@@ -70,11 +75,125 @@ func TestResolveMarketFilesEngines(t *testing.T) {
 	}
 }
 
-func TestResolveMarketFilesRejectsSafetensorsOnly(t *testing.T) {
+func TestResolveMarketFilesResolvesTransformersRepo(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "market", "someone", "some-model")
 	touchModelFiles(t, dir, "model.safetensors", "config.json")
+	files, err := ResolveMarketFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files.Engine != "transformers" || files.Dir != dir {
+		t.Fatalf("files = %+v", files)
+	}
+}
+
+func TestMarketEngineLabelTransformers(t *testing.T) {
+	model := hubModelFixture([]string{"license:mit"}, "")
+	model.Siblings = []hubSibling{{Rfilename: "config.json"}, {Rfilename: "model.safetensors"}}
+	converted, ok := toMarketModel(model)
+	if !ok {
+		t.Fatal("model rejected")
+	}
+	if converted.Engine != "Transformers" || !converted.Runnable {
+		t.Fatalf("model = %+v", converted)
+	}
+}
+
+func TestResolveMarketFilesResolvesGGUFRepo(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "market", "someone", "whisper-gguf")
+	touchModelFiles(t, dir, "whisper-large-v3-q4_k_m.gguf")
+	files, err := ResolveMarketFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files.Engine != "gguf" || files.Dir != dir {
+		t.Fatalf("files = %+v", files)
+	}
+}
+
+func TestResolveMarketFilesResolvesNeMoRepo(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "market", "nvidia", "parakeet-unified-en-0.6b")
+	touchModelFiles(t, dir, "parakeet-unified-en-0.6b.nemo")
+	files, err := ResolveMarketFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files.Engine != "nemo" || files.Dir != dir {
+		t.Fatalf("files = %+v", files)
+	}
+}
+
+func TestResolveMarketFilesResolvesNewEngines(t *testing.T) {
+	cases := []struct {
+		repo   string
+		files  []string
+		engine string
+	}{
+		{
+			repo:   "Systran/faster-whisper-small",
+			files:  []string{"model.bin", "config.json", "tokenizer.json"},
+			engine: "ctranslate2",
+		},
+		{
+			repo:   "nvidia/parakeet-ckpt",
+			files:  []string{"parakeet.ckpt"},
+			engine: "nemo",
+		},
+		{
+			repo:   "openvino/whisper-small-int8-ov",
+			files:  []string{"config.json", "openvino_encoder_model.xml", "openvino_encoder_model.bin"},
+			engine: "openvino",
+		},
+		{
+			repo:   "onnx-community/whisper-small",
+			files:  []string{"config.json", "onnx/encoder_model.onnx", "onnx/decoder_model_merged.onnx"},
+			engine: "onnx_generic",
+		},
+	}
+	root := t.TempDir()
+	for _, tc := range cases {
+		dir := filepath.Join(root, "market", filepath.FromSlash(tc.repo))
+		touchModelFiles(t, dir, tc.files...)
+		files, err := ResolveMarketFiles(dir)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.repo, err)
+		}
+		if files.Engine != tc.engine || files.Dir != dir {
+			t.Fatalf("%s: files = %+v, want engine %q", tc.repo, files, tc.engine)
+		}
+	}
+}
+
+func TestResolveMarketFilesRejectsFilesOnlyExports(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "market", "apple", "coreml-whisper")
+	touchModelFiles(t, dir, "Whisper.mlpackage/Data/model.mlmodel")
 	if _, err := ResolveMarketFiles(dir); err == nil {
-		t.Fatal("safetensors-only repo resolved")
+		t.Fatal("CoreML export resolved as runnable")
+	}
+}
+
+func TestResolveMarketFilesResolvesMLXRepo(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "market", "mlx-community", "whisper-large-v3")
+	touchModelFiles(t, dir, "config.json", "model.safetensors")
+	files, err := ResolveMarketFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files.Engine != "mlx" || files.Dir != dir {
+		t.Fatalf("files = %+v", files)
+	}
+}
+
+func TestMarketEngineLabelMLX(t *testing.T) {
+	model := hubModelFixture([]string{"license:mit"}, "")
+	model.ID = "mlx-community/whisper-large-v3"
+	model.Siblings = []hubSibling{{Rfilename: "config.json"}, {Rfilename: "model.safetensors"}}
+	converted, ok := toMarketModel(model)
+	if !ok {
+		t.Fatal("model rejected")
+	}
+	if converted.Engine != "MLX" || !converted.Runnable {
+		t.Fatalf("model = %+v", converted)
 	}
 }
 

@@ -342,8 +342,6 @@
     "asrCardTitle": "ASR",
     "asrSort": "並び替え",
     "asrSortBest": "ベストマッチ",
-    "asrSortDownloads": "ダウンロード数順",
-    "asrSortLikes": "いいね数順",
     "asrSortRecent": "最近更新",
     "asrOnlyInstallable": "Oatara がインストールできるモデルのみ表示",
     "asrInstalledOnly": "インストール済みのみ",

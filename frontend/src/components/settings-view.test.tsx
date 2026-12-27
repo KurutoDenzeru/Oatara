@@ -77,6 +77,9 @@ vi.mock("@/lib/api", () => ({
     deleteTemplate: vi.fn(async () => []),
     setTemplateFavorite: vi.fn(async () => []),
     asrMarket: mocks.asrMarket,
+    asrRecommendation: vi.fn(async () => null),
+    asrRecommendations: vi.fn(async () => []),
+    asrModelDetails: vi.fn(async () => null),
     refreshAsrMarket: mocks.refreshAsrMarket,
     calendarStatus: mocks.calendarStatus,
     requestCalendarAccess: mocks.requestCalendarAccess,
@@ -186,7 +189,6 @@ const SETTINGS: Settings = {
   liveTranscript: true,
   accent: "ink",
   fontSize: "default",
-  chatWidth: "narrow",
   dyslexicFont: false,
   highContrast: false,
   reduceMotion: false,
@@ -322,7 +324,7 @@ describe("SettingsView", () => {
     })
   })
 
-  it("lists model families with their license state", async () => {
+  it("lists model families with their engine badge", async () => {
     setup()
     await openTab("Models")
     expect(
@@ -331,14 +333,12 @@ describe("SettingsView", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: /NVIDIA Parakeet v3/ })
     )
-    expect(await screen.findByText(/CC-BY-4.0/)).toBeInTheDocument()
+    expect((await screen.findAllByText("ONNX")).length).toBeGreaterThan(0)
     await userEvent.click(screen.getByRole("button", { name: "Close" }))
     await userEvent.click(
       await screen.findByRole("button", { name: /Whisper small/ })
     )
-    expect(
-      await screen.findByText(/MIT \(OpenAI Whisper\)/)
-    ).toBeInTheDocument()
+    expect((await screen.findAllByText("GGML")).length).toBeGreaterThan(0)
   })
 
   it("chooses a dictation model independently from the speech model", async () => {

@@ -56,6 +56,12 @@ func openLiveDecoder(resolved resolvedEngine, language string) (liveDecoder, err
 	if resolved.files == nil {
 		return nil, fmt.Errorf("No speech model installed. Install one in Settings.")
 	}
+	if resolved.files.Engine == "nemo" {
+		return newNemoLiveDecoder(resolved.files.Dir, language)
+	}
+	if isSidecarEngine(resolved.files.Engine) {
+		return nil, fmt.Errorf("Live transcription is unavailable for this model engine. Install an ONNX or GGML model for live transcription.")
+	}
 	live, err := OpenLiveSession(*resolved.files, resolved.family, language)
 	if err != nil {
 		return nil, err

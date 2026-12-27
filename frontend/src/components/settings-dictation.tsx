@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import {
   AlertCircle,
   Copy,
@@ -11,19 +11,13 @@ import {
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
+import { ModelMark } from "@/components/brand-icon"
 import { Group } from "@/components/settings-group"
 import { Button } from "@/components/ui/button"
 import { Combobox } from "@/components/ui/combobox"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { useQuery } from "@/hooks/use-query"
 import { api } from "@/lib/api"
@@ -197,24 +191,32 @@ export function SettingsDictationTab({
   const recoveryItems = recoveries.data ?? []
   const stats = telemetry.data
   const modelOverride = draft.dictationFamily ?? null
-  const currentModel = modelOverride ?? "auto"
   const installedModels = models.filter((model) => model.installed)
+  const currentModel =
+    modelOverride &&
+    installedModels.some((model) => model.family === modelOverride)
+      ? modelOverride
+      : (installedModels[0]?.family ?? "auto")
   const currentShortcut = draft.dictationShortcut || "CmdOrCtrl+Shift+Space"
   const currentShortcutKeys = shortcutKeys(currentShortcut)
   const modelOptions = installedModels.map((model) => ({
     value: model.family,
-    label: model.label,
+    label: model.installedLabel ?? model.label,
+    icon: <ModelMark family={model.family} className="size-3.5" />,
   }))
-  if (
-    modelOverride &&
-    !modelOptions.some((option) => option.value === modelOverride)
-  ) {
-    const known = models.find((model) => model.family === modelOverride)
-    modelOptions.push({
-      value: modelOverride,
-      label: `${known?.label ?? modelOverride} (not installed)`,
+
+  useEffect(() => {
+    if (!modelOverride) {
+      return
+    }
+    if (installedModels.some((model) => model.family === modelOverride)) {
+      return
+    }
+    onDraft({
+      ...draft,
+      dictationFamily: installedModels[0]?.family ?? null,
     })
-  }
+  }, [draft, installedModels, modelOverride, onDraft])
 
   return (
     <div className="flex flex-col gap-4">
@@ -226,24 +228,22 @@ export function SettingsDictationTab({
           <div className="space-y-5">
             <Field>
               <FieldLabel htmlFor="dictation-mode">Dictation mode</FieldLabel>
-              <Select
+              <Combobox
+                id="dictation-mode"
                 value={draft.dictationMode ?? "system"}
-                onValueChange={(value) =>
+                onChange={(value) =>
                   onDraft({
                     ...draft,
                     dictationMode: value as Settings["dictationMode"],
                   })
                 }
-              >
-                <SelectTrigger id="dictation-mode" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="off">Off</SelectItem>
-                  <SelectItem value="in_app">In app only</SelectItem>
-                  <SelectItem value="system">System-wide</SelectItem>
-                </SelectContent>
-              </Select>
+                options={[
+                  { value: "off", label: "Off" },
+                  { value: "in_app", label: "In app only" },
+                  { value: "system", label: "System-wide" },
+                ]}
+                aria-label="Dictation mode"
+              />
               <FieldDescription>
                 System-wide dictates into other apps while Oatara is in the
                 background.
@@ -259,9 +259,7 @@ export function SettingsDictationTab({
                   onDraft({
                     ...draft,
                     dictationFamily: value
-                      ? (installedModels[0]?.family ??
-                        draft.forceFamily ??
-                        null)
+                      ? (installedModels[0]?.family ?? null)
                       : null,
                   })
                 }
@@ -272,26 +270,18 @@ export function SettingsDictationTab({
                 <FieldLabel htmlFor="dictation-model">
                   Dictation model
                 </FieldLabel>
-                <Select
+                <Combobox
+                  id="dictation-model"
                   value={currentModel}
-                  onValueChange={(value) =>
+                  onChange={(value) =>
                     onDraft({
                       ...draft,
                       dictationFamily: value as Family,
                     })
                   }
-                >
-                  <SelectTrigger id="dictation-model" className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {modelOptions.map((option) => (
-                      <SelectItem key={option.value} value={option.value}>
-                        {option.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  options={modelOptions}
+                  aria-label="Dictation model"
+                />
                 <FieldDescription>
                   Installed models run locally on this device.
                 </FieldDescription>
@@ -373,27 +363,26 @@ export function SettingsDictationTab({
 
             <Field className="border-t border-border/60 pt-4">
               <FieldLabel htmlFor="dictation-activation">Activation</FieldLabel>
-              <Select
+              <Combobox
+                id="dictation-activation"
                 value={draft.dictationActivation ?? "toggle"}
-                onValueChange={(value) =>
+                onChange={(value) =>
                   onDraft({
                     ...draft,
                     dictationActivation:
                       value as Settings["dictationActivation"],
                   })
                 }
-              >
-                <SelectTrigger id="dictation-activation" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="toggle">Press to toggle</SelectItem>
-                  <SelectItem value="hold">Hold to talk</SelectItem>
-                  <SelectItem value="double_tap">
-                    Double-tap to start hands-free
-                  </SelectItem>
-                </SelectContent>
-              </Select>
+                options={[
+                  { value: "toggle", label: "Press to toggle" },
+                  { value: "hold", label: "Hold to talk" },
+                  {
+                    value: "double_tap",
+                    label: "Double-tap to start hands-free",
+                  },
+                ]}
+                aria-label="Activation"
+              />
               <FieldDescription>
                 Hold works in Oatara and system-wide on macOS with Input
                 Monitoring. Double-tap works everywhere.
@@ -402,23 +391,21 @@ export function SettingsDictationTab({
 
             <Field className="border-t border-border/60 pt-4">
               <FieldLabel htmlFor="dictation-output">Output</FieldLabel>
-              <Select
+              <Combobox
+                id="dictation-output"
                 value={draft.dictationOutput ?? "paste"}
-                onValueChange={(value) =>
+                onChange={(value) =>
                   onDraft({
                     ...draft,
                     dictationOutput: value as Settings["dictationOutput"],
                   })
                 }
-              >
-                <SelectTrigger id="dictation-output" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="paste">Paste at cursor</SelectItem>
-                  <SelectItem value="note">Save as note</SelectItem>
-                </SelectContent>
-              </Select>
+                options={[
+                  { value: "paste", label: "Paste at cursor" },
+                  { value: "note", label: "Save as note" },
+                ]}
+                aria-label="Output"
+              />
               <FieldDescription>
                 Voice notes save the transcript as a standalone note instead of
                 pasting.
@@ -449,26 +436,24 @@ export function SettingsDictationTab({
 
             <Field className="border-t border-border/60 pt-4">
               <FieldLabel htmlFor="dictation-tone">AI tone</FieldLabel>
-              <Select
+              <Combobox
+                id="dictation-tone"
                 value={draft.dictationTone || "default"}
-                onValueChange={(value) =>
+                onChange={(value) =>
                   onDraft({
                     ...draft,
                     dictationTone: value === "default" ? "" : value,
                   })
                 }
-              >
-                <SelectTrigger id="dictation-tone" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="default">Keep raw transcript</SelectItem>
-                  <SelectItem value="professional">Professional</SelectItem>
-                  <SelectItem value="casual">Casual</SelectItem>
-                  <SelectItem value="friendly">Friendly</SelectItem>
-                  <SelectItem value="concise">Concise</SelectItem>
-                </SelectContent>
-              </Select>
+                options={[
+                  { value: "default", label: "Keep raw transcript" },
+                  { value: "professional", label: "Professional" },
+                  { value: "casual", label: "Casual" },
+                  { value: "friendly", label: "Friendly" },
+                  { value: "concise", label: "Concise" },
+                ]}
+                aria-label="AI tone"
+              />
               <FieldDescription>
                 Optional. Uses your configured AI provider. If it is
                 unavailable, dictation keeps the raw transcript.
@@ -661,9 +646,9 @@ export function SettingsDictationTab({
                 }
                 className="flex-1 font-mono text-xs"
               />
-              <Select
+              <Combobox
                 value={format.style}
-                onValueChange={(value) =>
+                onChange={(value) =>
                   onDraft({
                     ...draft,
                     dictationAppFormats: appFormats.map((item, itemIndex) =>
@@ -676,17 +661,15 @@ export function SettingsDictationTab({
                     ),
                   })
                 }
-              >
-                <SelectTrigger aria-label="Formatting style" className="w-44">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="sentence">Sentence case</SelectItem>
-                  <SelectItem value="lower">lowercase</SelectItem>
-                  <SelectItem value="upper">UPPERCASE</SelectItem>
-                  <SelectItem value="raw">Keep as spoken</SelectItem>
-                </SelectContent>
-              </Select>
+                options={[
+                  { value: "sentence", label: "Sentence case" },
+                  { value: "lower", label: "lowercase" },
+                  { value: "upper", label: "UPPERCASE" },
+                  { value: "raw", label: "Keep as spoken" },
+                ]}
+                aria-label="Formatting style"
+                className="w-44"
+              />
               <button
                 type="button"
                 aria-label={t("common.delete")}

@@ -342,8 +342,6 @@
     "asrCardTitle": "ASR",
     "asrSort": "정렬 기준",
     "asrSortBest": "최상의 일치",
-    "asrSortDownloads": "다운로드 수",
-    "asrSortLikes": "좋아요 수",
     "asrSortRecent": "최근 업데이트됨",
     "asrOnlyInstallable": "Oatara가 설치할 수 있는 모델만 포함",
     "asrInstalledOnly": "설치됨만",

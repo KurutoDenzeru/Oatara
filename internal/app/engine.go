@@ -49,6 +49,7 @@ type ModelFiles struct {
 	CachedDecoder string
 	ConvFrontend  string
 	Tokenizer     string
+	Dir           string
 	Engine        string
 }
 
@@ -255,9 +256,31 @@ func (h *recognizerHandle) Close() {
 	}
 }
 
+func isSidecarEngine(engine string) bool {
+	switch engine {
+	case "transformers", "mlx", "gguf", "nemo", "ctranslate2", "onnx_generic", "openvino":
+		return true
+	}
+	return false
+}
+
 // Transcribe decodes a mono 16 kHz WAV. Progress receives (done, total)
 // chunk counts.
 func Transcribe(wav string, files ModelFiles, family Family, language string, progress func(done, total uint32)) ([]RawSegment, error) {
+	switch files.Engine {
+	case "transformers":
+		return TranscribeTransformers(wav, files.Dir, language, progress)
+	case "gguf":
+		return TranscribeGGUF(wav, files.Dir, language, progress)
+	case "mlx":
+		return TranscribeMLX(wav, files.Dir, language, progress)
+	case "nemo":
+		return TranscribeNeMo(wav, files.Dir, language, progress)
+	case "ctranslate2":
+		return TranscribeCT2(wav, files.Dir, language, progress)
+	case "onnx_generic", "openvino":
+		return TranscribeOptimum(wav, files.Dir, language, files.Engine, progress)
+	}
 	sampleRate, samples, err := readMonoAudio(wav)
 	if err != nil {
 		return nil, err

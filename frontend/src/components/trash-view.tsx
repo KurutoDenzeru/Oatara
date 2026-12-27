@@ -9,6 +9,7 @@ import {
   Trash2,
 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { ExpandableSearch } from "@/components/expandable-search"
@@ -99,7 +100,12 @@ export function TrashView() {
   const [bulkBusy, setBulkBusy] = useState(false)
   const [emptyOpen, setEmptyOpen] = useState(false)
   const [emptyBusy, setEmptyBusy] = useState(false)
+  const [titlebarEnd, setTitlebarEnd] = useState<HTMLElement | null>(null)
   const lastCheckedRef = useRef<string | null>(null)
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- portal target lives in shell DOM, resolved after mount
+    setTitlebarEnd(document.getElementById("titlebar-end"))
+  }, [])
   const toggleChecked = (item: TrashedItem, shift: boolean) => {
     const key = keyOf(item)
     const anchor = lastCheckedRef.current
@@ -239,6 +245,18 @@ export function TrashView() {
     }
   }
 
+  const emptyTrashButton = (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={totalCount === 0 || emptyBusy}
+      onClick={() => setEmptyOpen(true)}
+    >
+      <Trash2 className="size-3.5" strokeWidth={1.75} />
+      {t("trash.emptyTrash")}
+    </Button>
+  )
+
   useSelectionToast({
     id: "selection-trash",
     message:
@@ -282,15 +300,6 @@ export function TrashView() {
               </span>
             ) : null}
             <span className="flex-1" />
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={totalCount === 0 || emptyBusy}
-              onClick={() => setEmptyOpen(true)}
-            >
-              <Trash2 className="size-3.5" strokeWidth={1.75} />
-              {t("trash.emptyTrash")}
-            </Button>
             <ExpandableSearch
               value={query}
               onChange={(value) => {
@@ -301,6 +310,7 @@ export function TrashView() {
               ariaLabel={t("meetings.search")}
               className="max-w-56"
             />
+            {titlebarEnd ? null : emptyTrashButton}
           </div>
           <p className="mt-1 max-w-[60ch] text-sm text-muted-foreground">
             {t("trash.hint")}
@@ -475,6 +485,7 @@ export function TrashView() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {titlebarEnd ? createPortal(emptyTrashButton, titlebarEnd) : null}
       <AlertDialog open={emptyOpen} onOpenChange={setEmptyOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

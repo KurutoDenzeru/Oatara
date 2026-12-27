@@ -30,22 +30,30 @@ var openLicenses = []string{
 
 // AsrMarketModel is one browsable Hub repo.
 type AsrMarketModel struct {
-	ID            string   `json:"id"`
-	Author        string   `json:"author"`
-	Name          string   `json:"name"`
-	Downloads     uint64   `json:"downloads"`
-	Likes         uint64   `json:"likes"`
-	License       string   `json:"license"`
-	Library       *string  `json:"library"`
-	LastModified  *string  `json:"lastModified"`
-	CreatedAt     *string  `json:"createdAt"`
-	TrendingScore *float64 `json:"trendingScore"`
-	URL           string   `json:"url"`
-	SizeBytes     uint64   `json:"sizeBytes"`
-	AvatarURL     string   `json:"avatarUrl"`
-	Runnable      bool     `json:"runnable"`
-	Languages     []string `json:"languages"`
-	Engine        string   `json:"engine"`
+	ID                string             `json:"id"`
+	Author            string             `json:"author"`
+	Name              string             `json:"name"`
+	Downloads         uint64             `json:"downloads"`
+	Likes             uint64             `json:"likes"`
+	License           string             `json:"license"`
+	Library           *string            `json:"library"`
+	LastModified      *string            `json:"lastModified"`
+	CreatedAt         *string            `json:"createdAt"`
+	TrendingScore     *float64           `json:"trendingScore"`
+	URL               string             `json:"url"`
+	SizeBytes         uint64             `json:"sizeBytes"`
+	AvatarURL         string             `json:"avatarUrl"`
+	Runnable          bool               `json:"runnable"`
+	Languages         []string           `json:"languages"`
+	Engine            string             `json:"engine"`
+	BenchmarkWER      *float64           `json:"benchmarkWer,omitempty"`
+	BenchmarkSpeed    *float64           `json:"benchmarkSpeed,omitempty"`
+	BenchmarkModel    string             `json:"benchmarkModel,omitempty"`
+	DisplayName       string             `json:"displayName,omitempty"`
+	Description       string             `json:"description,omitempty"`
+	Streaming         bool               `json:"streaming,omitempty"`
+	BenchmarkAccuracy map[string]float64 `json:"benchmarkAccuracy,omitempty"`
+	BenchmarkSeconds  map[string]float64 `json:"benchmarkSeconds,omitempty"`
 }
 
 type hubSibling struct {
@@ -100,43 +108,198 @@ func isGated(gated json.RawMessage) bool {
 	return true
 }
 
-// marketRunnable reports whether sherpa-onnx can run this repo layout.
-// Safetensors repos stay downloadable references only.
-func marketRunnable(siblings []hubSibling) bool {
-	base := func(name string) string {
-		name = strings.ToLower(name)
-		if idx := strings.LastIndex(name, "/"); idx >= 0 {
-			return name[idx+1:]
-		}
-		return name
+func hubBaseName(name string) string {
+	name = strings.ToLower(name)
+	if idx := strings.LastIndex(name, "/"); idx >= 0 {
+		return name[idx+1:]
 	}
-	hasOnnx := func(needle string) bool {
-		for _, sibling := range siblings {
-			name := base(sibling.Rfilename)
-			if strings.HasSuffix(name, ".onnx") && strings.Contains(name, needle) {
-				return true
-			}
-		}
-		return false
-	}
-	hasTokens := false
-	hasGgml := false
+	return name
+}
+
+func transformersWeightName(name string) bool {
+	return strings.HasSuffix(name, ".safetensors") ||
+		name == "pytorch_model.bin" ||
+		(strings.HasPrefix(name, "pytorch_model-") && strings.HasSuffix(name, ".bin")) ||
+		strings.HasSuffix(name, ".pt") ||
+		strings.HasSuffix(name, ".pth") ||
+		strings.HasSuffix(name, ".h5") ||
+		strings.HasSuffix(name, ".msgpack")
+}
+
+func ggufModelName(name string) bool {
+	return strings.HasSuffix(name, ".gguf") && !strings.Contains(name, "mmproj")
+}
+
+func nemoModelName(name string) bool {
+	return strings.HasSuffix(name, ".nemo") || strings.HasSuffix(name, ".ckpt")
+}
+
+type hubFormats struct {
+	ggml        bool
+	gguf        bool
+	nemo        bool
+	ctranslate2 bool
+	openvino    bool
+	onnx        bool
+	config      bool
+	weights     bool
+	safetensors bool
+	export      bool
+	hasTokens   bool
+	onnxEncoder bool
+	onnxDecoder bool
+	onnxModel   bool
+}
+
+func detectHubFormats(siblings []hubSibling) hubFormats {
+	var f hubFormats
+	hasModelBin := false
+	hasCT2Sidecar := false
+	hasXML, hasBIN := false, false
+	hasCoreML, hasTorchScript := false, false
+	hasTFLite, hasQNN, hasNCNN, hasMNN, hasPaddle, hasTensorRT := false, false, false, false, false, false
 	for _, sibling := range siblings {
-		name := base(sibling.Rfilename)
+		raw := strings.ToLower(sibling.Rfilename)
+		name := hubBaseName(raw)
 		if strings.HasSuffix(name, ".txt") && strings.Contains(name, "token") {
-			hasTokens = true
+			f.hasTokens = true
 		}
 		if strings.HasPrefix(name, "ggml") && strings.HasSuffix(name, ".bin") {
-			hasGgml = true
+			f.ggml = true
+		}
+		if name == "config.json" {
+			f.config = true
+		}
+		if name == "model.bin" {
+			hasModelBin = true
+		}
+		if strings.HasSuffix(name, ".json") && (strings.Contains(name, "tokenizer") || strings.Contains(name, "vocabulary")) {
+			hasCT2Sidecar = true
+		}
+		if strings.HasSuffix(name, ".txt") && strings.Contains(name, "vocabulary") {
+			hasCT2Sidecar = true
+		}
+		if strings.HasSuffix(name, ".xml") {
+			hasXML = true
+		}
+		if strings.HasSuffix(name, ".bin") {
+			hasBIN = true
+		}
+		if transformersWeightName(name) {
+			f.weights = true
+			if strings.HasSuffix(name, ".safetensors") {
+				f.safetensors = true
+			}
+		}
+		if ggufModelName(name) {
+			f.gguf = true
+		}
+		if nemoModelName(name) {
+			f.nemo = true
+		}
+		if strings.HasSuffix(name, ".onnx") {
+			f.onnx = true
+			if strings.Contains(name, "encoder") {
+				f.onnxEncoder = true
+			}
+			if strings.Contains(name, "decoder") {
+				f.onnxDecoder = true
+			}
+			if strings.Contains(name, "model") {
+				f.onnxModel = true
+			}
+		}
+		switch {
+		case strings.Contains(raw, ".mlmodel") || strings.Contains(raw, ".mlpackage"):
+			hasCoreML = true
+		case strings.HasSuffix(name, ".pt") || strings.HasSuffix(name, ".pth"):
+			hasTorchScript = true
+		case strings.HasSuffix(name, ".tflite"):
+			hasTFLite = true
+		case strings.HasSuffix(name, ".qnn") || strings.Contains(raw, "qnn_context_binary"):
+			hasQNN = true
+		case strings.HasSuffix(name, ".param"):
+			hasNCNN = true
+		case strings.HasSuffix(name, ".mnn"):
+			hasMNN = true
+		case strings.HasSuffix(name, ".pdmodel") || strings.HasSuffix(name, ".pdiparams"):
+			hasPaddle = true
+		case strings.HasSuffix(name, ".engine") || strings.HasSuffix(name, ".plan") || strings.HasSuffix(name, ".trt"):
+			hasTensorRT = true
 		}
 	}
-	if hasGgml {
+	f.ctranslate2 = hasModelBin && hasCT2Sidecar && !hasQNN && !hasTensorRT && !hasNCNN && !hasMNN && !hasPaddle && !hasTFLite
+	f.openvino = hasXML && hasBIN
+	f.export = hasCoreML || hasTFLite || hasQNN || hasNCNN || hasMNN || hasPaddle || hasTensorRT || (hasTorchScript && !f.config)
+	return f
+}
+
+func isRemoteAPIModel(model hubModel) bool {
+	id := strings.ToLower(model.ID)
+	for _, vendor := range []string{
+		"assemblyai", "deepgram", "elevenlabs", "speechmatics", "soniox", "gladia",
+		"bytedance-seed/seed-asr", "seed-asr", "seed_asr", "amazon/nova",
+	} {
+		if strings.Contains(id, vendor) {
+			return true
+		}
+	}
+	for _, tag := range model.Tags {
+		switch strings.ToLower(tag) {
+		case "remote", "api", "remote-api", "inference-api":
+			return true
+		}
+	}
+	return false
+}
+
+func isDiarizationModel(model hubModel) bool {
+	id := strings.ToLower(model.ID)
+	for _, hint := range []string{"diarization", "diarize", "pyannote", "speaker-segmentation"} {
+		if strings.Contains(id, hint) {
+			return true
+		}
+	}
+	for _, tag := range model.Tags {
+		lower := strings.ToLower(tag)
+		if strings.Contains(lower, "diarization") || strings.Contains(lower, "speaker-diar") {
+			return true
+		}
+	}
+	return false
+}
+
+// marketRunnable reports whether one of Oatara's local engines can run this
+// repo layout: sherpa-onnx, generic ONNX/OpenVINO, GGML, GGUF, NeMo,
+// Transformers, or CTranslate2.
+func marketRunnable(siblings []hubSibling) bool {
+	f := detectHubFormats(siblings)
+	if f.ggml || f.gguf || f.nemo || f.ctranslate2 {
 		return true
 	}
-	if !hasTokens {
+	if f.openvino && f.config {
+		return true
+	}
+	if f.config && f.weights {
+		return true
+	}
+	if f.onnx && f.config {
+		return true
+	}
+	if !f.hasTokens {
 		return false
 	}
-	return (hasOnnx("encoder") && hasOnnx("decoder")) || hasOnnx("model")
+	return (f.onnxEncoder && f.onnxDecoder) || f.onnxModel
+}
+
+// marketFilesOnly lists recognized export, remote, and diarization repos
+// even though Oatara has no local engine for them yet.
+func marketFilesOnly(engine string) bool {
+	switch engine {
+	case "ONNX", "OpenVINO", "CTranslate2", "NeMo", "Export", "Remote API", "Diarization":
+		return true
+	}
+	return false
 }
 
 // languagesOf reads Hub card metadata first, then language tags.
@@ -153,23 +316,36 @@ func languagesOf(model hubModel) []string {
 	return languages
 }
 
-// engineLabelOf names the weight format a repo ships.
-func engineLabelOf(siblings []hubSibling) string {
-	engine := "Other"
-	for _, sibling := range siblings {
-		name := strings.ToLower(sibling.Rfilename)
-		switch {
-		case strings.HasPrefix(name, "ggml") && strings.HasSuffix(name, ".bin"):
-			return "GGML"
-		case strings.HasSuffix(name, ".onnx"):
-			engine = "ONNX"
-		case engine == "Other" && strings.HasSuffix(name, ".safetensors"):
-			engine = "Safetensors"
-		case engine == "Other" && strings.HasSuffix(name, ".gguf"):
-			engine = "GGUF"
-		}
+// engineLabelOf names the weight format a repo ships. Related export
+// formats collapse into Export so the market filter stays short.
+func engineLabelOf(model hubModel) string {
+	f := detectHubFormats(model.Siblings)
+	switch {
+	case f.ggml:
+		return "GGML"
+	case f.nemo:
+		return "NeMo"
+	case f.ctranslate2:
+		return "CTranslate2"
+	case f.gguf:
+		return "GGUF"
+	case f.openvino:
+		return "OpenVINO"
+	case isDiarizationModel(model) && !f.config:
+		return "Diarization"
+	case f.onnx:
+		return "ONNX"
+	case f.config && f.weights:
+		return "Transformers"
+	case f.export:
+		return "Export"
+	case f.safetensors:
+		return "Safetensors"
+	case isRemoteAPIModel(model):
+		return "Remote API"
+	default:
+		return "Other"
 	}
-	return engine
 }
 
 func toMarketModel(model hubModel) (AsrMarketModel, bool) {
@@ -177,6 +353,14 @@ func toMarketModel(model hubModel) (AsrMarketModel, bool) {
 		return AsrMarketModel{}, false
 	}
 	license := licenseOf(model.Tags)
+	if license == "" && strings.HasPrefix(strings.ToLower(model.ID), "nvidia/") {
+		for _, tag := range model.Tags {
+			if tag == "license:other" {
+				license = "other"
+				break
+			}
+		}
+	}
 	if license == "" {
 		return AsrMarketModel{}, false
 	}
@@ -193,7 +377,11 @@ func toMarketModel(model hubModel) (AsrMarketModel, bool) {
 			sizeBytes += *sibling.Lfs.Size
 		}
 	}
-	return AsrMarketModel{
+	engine := engineLabelOf(model)
+	if engine == "Transformers" && strings.Contains(strings.ToLower(model.ID), "mlx") {
+		engine = "MLX"
+	}
+	converted := AsrMarketModel{
 		ID:            model.ID,
 		Author:        author,
 		Name:          name,
@@ -209,8 +397,31 @@ func toMarketModel(model hubModel) (AsrMarketModel, bool) {
 		AvatarURL:     hubPage + "/api/avatars/" + author,
 		Runnable:      marketRunnable(model.Siblings),
 		Languages:     languagesOf(model),
-		Engine:        engineLabelOf(model.Siblings),
-	}, true
+		Engine:        engine,
+	}
+	applyCatalogMetadata(&converted)
+	return converted, true
+}
+
+// applyCatalogMetadata copies the current catalog row onto a Hub model.
+func applyCatalogMetadata(model *AsrMarketModel) {
+	model.DisplayName = ""
+	model.Description = ""
+	model.Streaming = false
+	model.BenchmarkAccuracy = nil
+	model.BenchmarkSeconds = nil
+	catalog, ok := catalogForMarket(*model)
+	if !ok {
+		return
+	}
+	model.DisplayName = catalog.Name
+	model.Description = catalog.Description
+	model.Streaming = catalog.SupportsStreaming
+	model.BenchmarkAccuracy = catalogAccuracyMap(catalog)
+	model.BenchmarkSeconds = catalogSecondsMap(catalog)
+	if model.SizeBytes == 0 && catalog.Size > 0 {
+		model.SizeBytes = catalog.Size
+	}
 }
 
 func sortMarketTrending(models []AsrMarketModel) {
@@ -236,6 +447,20 @@ var curatedMarketIDs = []string{
 	"CohereLabs/cohere-transcribe-03-2026",
 	"nvidia/canary-180m-flash",
 	"Qwen/Qwen3-ASR-1.7B",
+	"mistralai/Voxtral-Mini-4B-Realtime-2602",
+	"nvidia/parakeet-unified-en-0.6b",
+	"nvidia/nemotron-3.5-asr-streaming-0.6b",
+	"nvidia/parakeet-tdt-0.6b-v3",
+	"nvidia/parakeet-tdt-0.6b-v2",
+	"nvidia/canary-1b-v2",
+	"nvidia/stt_en_fastconformer_transducer_large",
+	"bobNight/parakeet-unified-en-0.6b-onnx",
+	"handy-computer/cohere-transcribe-2.0-gguf",
+	"handy-computer/cohere-transcribe-arabic-07-2026-gguf",
+	"handy-computer/parakeet-ultra-gguf",
+	"handy-computer/whisper-large-v3-gguf",
+	"handy-computer/gigaam-v4-e2e-rnnt-gguf",
+	"salesforce-sovereign-intelligence/SOV-Transcribe-1",
 }
 
 // FetchMarket lists trending open-weight ASR models from the Hub.
@@ -251,6 +476,7 @@ func fetchMarketFromHub(query *string, root string) ([]AsrMarketModel, error) {
 	params.Set("pipeline_tag", "automatic-speech-recognition")
 	params.Set("limit", "1000")
 	params.Set("full", "true")
+	params.Set("blobs", "true")
 	if query != nil && strings.TrimSpace(*query) != "" {
 		params.Set("search", strings.TrimSpace(*query))
 	}
@@ -272,48 +498,46 @@ func fetchMarketFromHub(query *string, root string) ([]AsrMarketModel, error) {
 			market = append(market, converted)
 		}
 	}
-	seen := map[string]bool{}
-	for _, model := range market {
-		seen[model.ID] = true
+	// Curated repos fetch per-model blobs too: the list endpoint omits file
+	// sizes, and hardware fit needs the real weight footprint.
+	seen := map[string]int{}
+	for i, model := range market {
+		seen[model.ID] = i
 	}
-	// Missing curated repos fetch in parallel, capped at four at once.
-	// Results land in curated order, so the listing stays stable.
-	var missing []string
-	for _, id := range curatedMarketIDs {
-		if !seen[id] {
-			missing = append(missing, id)
-		}
-	}
-	if len(missing) > 0 {
-		found := make([]*AsrMarketModel, len(missing))
-		sem := make(chan struct{}, 4)
-		var wg sync.WaitGroup
-		for i, id := range missing {
-			wg.Add(1)
-			go func(index int, repo string) {
-				defer wg.Done()
-				sem <- struct{}{}
-				defer func() { <-sem }()
-				curatedResp, err := client.Get(hubAPI + "/" + repo + "?full=true")
-				if err != nil {
-					return
-				}
-				var model hubModel
-				decodeErr := json.NewDecoder(curatedResp.Body).Decode(&model)
-				curatedResp.Body.Close()
-				if decodeErr != nil || curatedResp.StatusCode/100 != 2 {
-					return
-				}
-				if converted, ok := toMarketModel(model); ok {
-					found[index] = &converted
-				}
-			}(i, id)
-		}
-		wg.Wait()
-		for _, model := range found {
-			if model != nil {
-				market = append(market, *model)
+	found := make([]*AsrMarketModel, len(curatedMarketIDs))
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for i, id := range curatedMarketIDs {
+		wg.Add(1)
+		go func(index int, repo string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			curatedResp, err := client.Get(hubAPI + "/" + repo + "?full=true&blobs=true")
+			if err != nil {
+				return
 			}
+			var model hubModel
+			decodeErr := json.NewDecoder(curatedResp.Body).Decode(&model)
+			curatedResp.Body.Close()
+			if decodeErr != nil || curatedResp.StatusCode/100 != 2 {
+				return
+			}
+			if converted, ok := toMarketModel(model); ok {
+				found[index] = &converted
+			}
+		}(i, id)
+	}
+	wg.Wait()
+	for _, model := range found {
+		if model == nil {
+			continue
+		}
+		if index, ok := seen[model.ID]; ok {
+			market[index] = *model
+		} else {
+			seen[model.ID] = len(market)
+			market = append(market, *model)
 		}
 	}
 	downloaded := map[string]bool{}
@@ -322,7 +546,7 @@ func fetchMarketFromHub(query *string, root string) ([]AsrMarketModel, error) {
 	}
 	kept := []AsrMarketModel{}
 	for _, model := range market {
-		if model.Runnable || downloaded[model.ID] {
+		if model.Runnable || marketFilesOnly(model.Engine) || downloaded[model.ID] {
 			kept = append(kept, model)
 		}
 	}

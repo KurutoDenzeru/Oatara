@@ -93,9 +93,10 @@ const char *oataraCaptureWindow(unsigned int windowID, int maxWidth, unsigned ch
 				config.width = (NSUInteger)lround(width);
 				config.height = (NSUInteger)lround(height);
 			}
-			[SCScreenshotManager captureImageWithFilter:filter
-				configuration:config
-				completionHandler:^(CGImageRef image, NSError *capError) {
+			if (@available(macOS 14.0, *)) {
+				[SCScreenshotManager captureImageWithFilter:filter
+					configuration:config
+					completionHandler:^(CGImageRef image, NSError *capError) {
 					@autoreleasepool {
 						if (capError != nil || image == NULL) {
 							NSString *seq;
@@ -124,6 +125,10 @@ const char *oataraCaptureWindow(unsigned int windowID, int maxWidth, unsigned ch
 						dispatch_semaphore_signal(sem);
 					}
 				}];
+			} else {
+				errMsg = strdup("Window snapshots need macOS 14 or newer");
+				dispatch_semaphore_signal(sem);
+			}
 		}
 	}];
 	dispatch_semaphore_wait(sem, DISPATCH_TIME_FOREVER);

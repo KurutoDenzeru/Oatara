@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite --config frontend/vite.config.ts",
     "build": "tsc -b frontend && vite build --config frontend/vite.config.ts",
+    "build:dev": "tsc -b frontend && vite build --config frontend/vite.config.ts --minify false --mode development",
     "lint": "oxlint .",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",

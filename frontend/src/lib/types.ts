@@ -39,12 +39,17 @@ export interface FamilyStatus {
   id: string
   family: Family
   label: string
+  installedLabel?: string
   license: string
   installed: boolean
   sizeBytes: number
   diskBytes: number
   languages: string[]
   engine: string
+  description?: string
+  streaming?: boolean
+  benchmarkAccuracy?: Record<string, number>
+  benchmarkSeconds?: Record<string, number>
 }
 
 export interface AsrMarketModel {
@@ -64,6 +69,63 @@ export interface AsrMarketModel {
   runnable: boolean
   languages: string[]
   engine: string
+  benchmarkWer?: number
+  benchmarkSpeed?: number
+  benchmarkModel?: string
+  displayName?: string
+  description?: string
+  streaming?: boolean
+  benchmarkAccuracy?: Record<string, number>
+  benchmarkSeconds?: Record<string, number>
+}
+
+export interface AsrHardware {
+  os: string
+  arch: string
+  cpu: string
+  cpuCores: number
+  memoryTotalBytes: number
+  memoryAvailableBytes: number
+  gpu?: string
+  gpuAccelerated: boolean
+  accelerator?: string
+}
+
+export interface AsrRecommendation {
+  kind: "family" | "market"
+  family?: Family
+  marketId?: string
+  title: string
+  wer: number
+  speed: number
+  benchmark?: string
+  language?: string
+  hardware: AsrHardware
+  fits: boolean
+  memoryBytes?: number
+  role?: "recommended" | "faster" | "accurate" | string
+}
+
+export interface AsrModelFile {
+  name: string
+  size: number
+}
+
+export interface AsrModelDetails {
+  id: string
+  author: string
+  name: string
+  pipelineTag: string
+  library?: string
+  license: string
+  tags: string[]
+  languages: string[]
+  downloads: number
+  likes: number
+  createdAt: string | null
+  lastModified: string | null
+  files: AsrModelFile[]
+  readme: string
 }
 
 export interface MeetingListItem {
@@ -382,8 +444,6 @@ export interface Settings {
   favoriteTemplates?: string[]
   accent: string
   fontSize: string
-  /** Chat transcript width: narrow keeps lines readable, wide fills the page. */
-  chatWidth: "narrow" | "wide"
   chatPrivateMode?: boolean
   autoExportMarkdownDir?: string
   dyslexicFont: boolean

@@ -15,14 +15,8 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Combobox } from "@/components/ui/combobox"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { api } from "@/lib/api"
 import { favoriteFirst } from "@/lib/suggest-template"
@@ -150,26 +144,19 @@ export function SettingsTemplatesTab({
               <FieldLabel htmlFor="default-template">
                 {t("settings.defaultTemplate")}
               </FieldLabel>
-              <Select
+              <Combobox
+                id="default-template"
                 value={draft.defaultTemplate || "standard"}
-                onValueChange={(value) =>
+                onChange={(value) =>
                   onDraft({ ...draft, defaultTemplate: value })
                 }
-              >
-                <SelectTrigger
-                  id="default-template"
-                  className="w-full max-w-xs"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {favoriteFirst(templates).map((template) => (
-                    <SelectItem key={template.id} value={template.id}>
-                      {template.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                options={favoriteFirst(templates).map((template) => ({
+                  value: template.id,
+                  label: template.name,
+                }))}
+                aria-label={t("settings.defaultTemplate")}
+                className="max-w-xs"
+              />
               <FieldDescription>
                 {t("settings.defaultTemplateHint")}
               </FieldDescription>

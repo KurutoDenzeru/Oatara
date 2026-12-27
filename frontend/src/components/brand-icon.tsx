@@ -4,6 +4,7 @@ import {
   siAlibabacloud,
   siAnthropic,
   siDeepseek,
+  siGoogle,
   siGooglegemini,
   siBox,
   siDiscord,
@@ -30,6 +31,14 @@ import {
   siZoom,
   type SimpleIcon,
 } from "simple-icons"
+import awsLogo from "@/assets/brands/aws.svg?url"
+import cohereLogo from "@/assets/brands/cohere.svg?url"
+import deepgramLogo from "@/assets/brands/deepgram.svg?url"
+import elevenlabsLogo from "@/assets/brands/elevenlabs.svg?url"
+import microsoftLogo from "@/assets/brands/microsoft.svg?url"
+import openaiLogo from "@/assets/brands/openai.svg?url"
+import salesforceLogo from "@/assets/brands/salesforce.svg?url"
+import speechmaticsLogo from "@/assets/brands/speechmatics.svg?url"
 import {
   AudioLines,
   CalendarDays,
@@ -65,6 +74,31 @@ export function BrandIcon({
     >
       <path d={icon.path} />
     </svg>
+  )
+}
+
+/** Full-colour brand asset for vendors Simple Icons no longer ships. */
+export function BrandLogo({
+  url,
+  className,
+  invertOnDark = false,
+}: {
+  url: string
+  className?: string
+  invertOnDark?: boolean
+}) {
+  return (
+    <img
+      src={url}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      className={cn(
+        "size-4 shrink-0 object-contain",
+        invertOnDark && "dark:invert",
+        className
+      )}
+    />
   )
 }
 
@@ -123,7 +157,7 @@ export function ModelMark({
   if (family === "parakeet" || family === "parakeet_v2") {
     return <BrandIcon icon={siNvidia} className={className} />
   }
-  if (family === "sense_voice") {
+  if (family === "sense_voice" || family === "paraformer") {
     return <BrandIcon icon={siAlibabacloud} className={className} />
   }
   if (family === "canary_flash") {
@@ -141,10 +175,10 @@ export function ModelMark({
     family === "whisper_turbo" ||
     family === "distil_whisper"
   ) {
-    return <MaskedBrand url={BRAND_ICON_URLS.openai} className={className} />
+    return <BrandLogo url={openaiLogo} className={className} invertOnDark />
   }
   if (family === "cohere_transcribe" || family === "cohere_nano") {
-    return <CohereMark className={className} />
+    return <BrandLogo url={cohereLogo} className={className} />
   }
   return (
     <AudioLines
@@ -181,22 +215,6 @@ export function MaskedBrand({
   )
 }
 
-/** Cohere mark: three-dot glyph from the Cohere logo, drawn in currentColor. */
-function CohereMark({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden
-      className={cn("size-4 shrink-0", className)}
-    >
-      <circle cx="6.5" cy="17.5" r="3.2" />
-      <circle cx="10.2" cy="9.9" r="3.8" />
-      <circle cx="17.6" cy="14.6" r="2.7" />
-    </svg>
-  )
-}
-
 /** A model's vendor when the id hints at one, otherwise a neutral spark. */
 const has =
   (...needles: string[]) =>
@@ -213,22 +231,58 @@ const AI_MODEL_MARKS: {
       /(^|\/)(gpt|chatgpt|davinci)/.test(key) ||
       /(^|\/|[-_])o[1-9](-|\/|$)/.test(key),
     mark: (className) => (
-      <MaskedBrand url={BRAND_ICON_URLS.openai} className={className} />
+      <BrandLogo url={openaiLogo} className={className} invertOnDark />
     ),
   },
   {
     test: has("cohere"),
-    mark: (className) => <CohereMark className={className} />,
+    mark: (className) => <BrandLogo url={cohereLogo} className={className} />,
+  },
+  {
+    test: has("salesforce", "sov-transcribe"),
+    mark: (className) => (
+      <BrandLogo url={salesforceLogo} className={className} />
+    ),
+  },
+  {
+    test: has("microsoft", "azure", "mai-transcribe"),
+    mark: (className) => (
+      <BrandLogo url={microsoftLogo} className={className} />
+    ),
+  },
+  {
+    test: has("amazon", "aws", "nova"),
+    mark: (className) => <BrandLogo url={awsLogo} className={className} />,
+  },
+  {
+    test: has("deepgram"),
+    mark: (className) => <BrandLogo url={deepgramLogo} className={className} />,
+  },
+  {
+    test: has("elevenlabs"),
+    mark: (className) => (
+      <BrandLogo url={elevenlabsLogo} className={className} />
+    ),
+  },
+  {
+    test: has("speechmatics"),
+    mark: (className) => (
+      <BrandLogo url={speechmaticsLogo} className={className} />
+    ),
   },
   {
     test: has("claude", "anthropic"),
     mark: (className) => <BrandIcon icon={siAnthropic} className={className} />,
   },
   {
-    test: has("gemini", "google"),
+    test: has("gemini"),
     mark: (className) => (
       <BrandIcon icon={siGooglegemini} className={className} />
     ),
+  },
+  {
+    test: has("google"),
+    mark: (className) => <BrandIcon icon={siGoogle} className={className} />,
   },
   {
     test: has("deepseek"),
@@ -331,6 +385,7 @@ export function ProviderMark({
     | "lmStudio"
     | "chatgpt"
     | "acp"
+    | "custom"
   className?: string
 }) {
   if (provider === "ollama") {
@@ -355,6 +410,15 @@ export function ProviderMark({
   if (provider === "acp") {
     return (
       <Terminal
+        className={cn("size-4 shrink-0", className)}
+        strokeWidth={1.75}
+        aria-hidden
+      />
+    )
+  }
+  if (provider === "custom") {
+    return (
+      <Cloud
         className={cn("size-4 shrink-0", className)}
         strokeWidth={1.75}
         aria-hidden

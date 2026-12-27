@@ -71,4 +71,4 @@ Implement in this order:
 
 - Static review only. Checked source and README, with no app runtime QA or upstream build.
 - Feature lists can drift from release behavior on either side.
-- ASR Market runs ONNX models with sherpa-onnx metadata and GGML Whisper. Safetensors, QNN, and custom ONNX exports without metadata stay files-only.
+- ASR Market runs ONNX models with sherpa-onnx metadata or generic Optimum, OpenVINO IR through Optimum Intel, GGML Whisper, GGUF repos through transcribe.cpp, NeMo `.nemo` archives and `.ckpt` checkpoints through nemo_toolkit, CTranslate2/faster-whisper repos through faster-whisper, MLX repos through mlx-audio, and Safetensors/PyTorch repos through the Transformers sidecar. CoreML, TorchScript without config, TFLite, QNN, NCNN, MNN, PaddlePaddle, TensorRT, remote API-only repos, and diarization-only repos list as files-only.

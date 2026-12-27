@@ -520,13 +520,14 @@ export function AppShell({
     view.name === "meetings" ||
     view.name === "notes" ||
     view.name === "chat" ||
-    view.name === "settings"
+    view.name === "settings" ||
+    view.name === "trash"
 
   const backButton = (
     <Button
       variant="outline"
       size="sm"
-      className="h-8 gap-1 rounded-full px-2.5"
+      className="pointer-events-auto h-8 gap-1 rounded-full px-2.5"
       aria-label={t("common.back")}
       title={t("common.back")}
       disabled={recordingActive || !canGoBack}

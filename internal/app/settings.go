@@ -134,7 +134,6 @@ type Settings struct {
 	FavoriteTemplates         []string             `json:"favoriteTemplates"`
 	Accent                    string               `json:"accent"`
 	FontSize                  string               `json:"fontSize"`
-	ChatWidth                 string               `json:"chatWidth"`
 	ChatPrivateMode           bool                 `json:"chatPrivateMode"`
 	AutoExportMarkdownDir     string               `json:"autoExportMarkdownDir"`
 	MCPConnections            []MCPConnection      `json:"mcpConnections"`
@@ -193,7 +192,6 @@ func defaultSettings() Settings {
 		FavoriteTemplates:         []string{},
 		Accent:                    "sage",
 		FontSize:                  "default",
-		ChatWidth:                 "narrow",
 		ChatPrivateMode:           false,
 		AutoExportMarkdownDir:     "",
 		MCPConnections:            []MCPConnection{},

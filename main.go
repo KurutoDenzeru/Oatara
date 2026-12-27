@@ -48,7 +48,7 @@ func init() {
 func meetingAudioMiddleware(meetingsRoot string) application.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ws: wss: https://api.github.com; media-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+			w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
 			id, ok := strings.CutPrefix(r.URL.Path, "/meeting-audio/")
 			if !ok || id == "" || strings.ContainsAny(id, "/\\") || id == "." || id == ".." {
 				next.ServeHTTP(w, r)
@@ -68,12 +68,13 @@ func meetingAudioMiddleware(meetingsRoot string) application.Middleware {
 				func() {
 					playbackTranscodeMu.Lock()
 					defer playbackTranscodeMu.Unlock()
-					info, statErr := os.Stat(target)
-					stale := statErr != nil
-					if !stale {
-						if cacheInfo, err := os.Stat(cache); err == nil && !cacheInfo.ModTime().Before(info.ModTime()) {
-							stale = false
-						}
+					info, err := os.Stat(target)
+					if err != nil {
+						return
+					}
+					stale := true
+					if cacheInfo, err := os.Stat(cache); err == nil && !cacheInfo.ModTime().Before(info.ModTime()) {
+						stale = false
 					}
 					if stale {
 						tmp := cache + ".tmp"

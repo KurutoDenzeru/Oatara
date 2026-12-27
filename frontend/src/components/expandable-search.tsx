@@ -17,6 +17,7 @@ export function ExpandableSearch({
   ariaLabel,
   inputRef,
   onEnter,
+  fill = false,
   className,
 }: {
   value: string
@@ -25,6 +26,7 @@ export function ExpandableSearch({
   ariaLabel: string
   inputRef?: RefObject<HTMLInputElement | null>
   onEnter?: (shift: boolean) => void
+  fill?: boolean
   className?: string
 }) {
   const { t } = useTranslation()
@@ -64,7 +66,11 @@ export function ExpandableSearch({
       ref={wrapRef}
       className={cn(
         "relative flex h-9 shrink-0 items-center overflow-hidden rounded-full border border-border/60 bg-muted/60 transition-[width,max-width,border-color,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-        open ? "w-full max-w-[min(22rem,72vw)] min-w-0 sm:max-w-sm" : "w-9",
+        open
+          ? fill
+            ? "w-full min-w-0"
+            : "w-full max-w-[min(22rem,72vw)] min-w-0 sm:max-w-sm"
+          : "w-9",
         open && "border-primary/40 bg-background",
         className
       )}

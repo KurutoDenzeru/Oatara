@@ -23,6 +23,8 @@ vi.mock("@/lib/api", () => ({
     chatTruncate: mocks.chatTruncate,
     deleteChatConversation: mocks.deleteChatConversation,
     renameChatConversation: vi.fn(async () => undefined),
+    pinChatConversation: vi.fn(async () => undefined),
+    setChatFolder: vi.fn(async () => undefined),
     cancelChat: vi.fn(async () => undefined),
     dictate: vi.fn(async () => ""),
   },
@@ -79,6 +81,9 @@ describe("ChatPanel conversations", () => {
       .mockResolvedValueOnce(answer("Second reply.", "c1"))
     renderPanel()
 
+    await userEvent.click(
+      await screen.findByRole("button", { name: "New chat" })
+    )
     const input = await screen.findByLabelText(
       "What did we decide about the launch?"
     )
@@ -102,9 +107,12 @@ describe("ChatPanel conversations", () => {
       .mockResolvedValueOnce(answer("Temp follow-up.", "private-1"))
     renderPanel()
 
-    const toggle = await screen.findByRole("button", { name: "Ghost mode" })
-    await userEvent.click(toggle)
-    expect(toggle).toHaveAttribute("aria-pressed", "true")
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Ghost mode" })
+    )
+    expect(
+      await screen.findByRole("button", { name: "Ghost mode" })
+    ).toHaveAttribute("aria-pressed", "true")
     expect(
       await screen.findByText(
         "Private mode. Chats stay in memory and are not saved."
@@ -121,7 +129,7 @@ describe("ChatPanel conversations", () => {
     expect(mocks.chatStream.mock.calls[1][4]).toBe("private-1")
   })
 
-  it("replays the saved thread of the newest conversation", async () => {
+  it("replays a saved thread chosen from the history list", async () => {
     mocks.chatConversations.mockResolvedValue([
       created,
       { ...created, id: "c2", title: "Older question" },
@@ -146,6 +154,9 @@ describe("ChatPanel conversations", () => {
     ])
     renderPanel()
 
+    await userEvent.click(
+      await screen.findByRole("button", { name: /What did we ship\?/ })
+    )
     expect(
       await screen.findByText("The beta shipped Friday.")
     ).toBeInTheDocument()
@@ -176,6 +187,9 @@ describe("ChatPanel conversations", () => {
     mocks.chatStream.mockResolvedValue(answer("Next answer.", "c1"))
     renderPanel()
 
+    await userEvent.click(
+      await screen.findByRole("button", { name: /What did we ship\?/ })
+    )
     expect(
       await screen.findByText("The beta shipped Friday.")
     ).toBeInTheDocument()
@@ -205,6 +219,9 @@ describe("ChatPanel conversations", () => {
     ])
     renderPanel()
 
+    await userEvent.click(
+      await screen.findByRole("button", { name: /What did we ship\?/ })
+    )
     expect(await screen.findByText("Old question")).toBeInTheDocument()
     await userEvent.click(screen.getByRole("button", { name: /New chat/ }))
     // Draft mode is empty, even though a conversation exists to fall back to.
@@ -234,6 +251,9 @@ describe("ChatPanel conversations", () => {
     mocks.chatStream.mockResolvedValue(answer("Fresh answer.", "c1"))
     renderPanel()
 
+    await userEvent.click(
+      await screen.findByRole("button", { name: /What did we ship\?/ })
+    )
     await screen.findByText("The beta shipped Friday.")
     // Both turns carry a retry button; the first belongs to the question.
     await userEvent.click(screen.getAllByRole("button", { name: "Retry" })[0])
@@ -273,6 +293,9 @@ describe("ChatPanel conversations", () => {
     ])
     renderPanel()
 
+    await userEvent.click(
+      await screen.findByRole("button", { name: /What did we ship\?/ })
+    )
     await screen.findByText("The beta shipped Friday.")
     await userEvent.click(screen.getByRole("button", { name: "Edit" }))
 
@@ -318,6 +341,9 @@ describe("ChatPanel conversations", () => {
     ])
     renderPanel()
 
+    await userEvent.click(
+      await screen.findByRole("button", { name: /What did we ship\?/ })
+    )
     await screen.findByText("The beta shipped Friday.")
     await userEvent.click(screen.getByRole("button", { name: "Edit" }))
     await userEvent.click(screen.getByRole("button", { name: /New chat/ }))
@@ -325,14 +351,23 @@ describe("ChatPanel conversations", () => {
     expect(mocks.chatTruncate).not.toHaveBeenCalled()
   })
 
-  it("lists saved conversations with the current one marked", async () => {
+  it("lists saved chats on the page without a History button", async () => {
     mocks.chatConversations.mockResolvedValue([created])
     renderPanel()
 
+    expect(
+      await screen.findByRole("heading", { name: "Chat" })
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByRole("button", { name: /What did we ship\?/ })
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /^History/ })).toBeNull()
+
     await userEvent.click(
-      await screen.findByRole("button", { name: /^History/ })
+      screen.getByRole("button", { name: /What did we ship\?/ })
     )
-    const row = await screen.findByRole("button", { name: "What did we ship?" })
-    await waitFor(() => expect(row).toHaveAttribute("aria-current", "true"))
+    expect(
+      await screen.findByLabelText("What did we decide about the launch?")
+    ).toBeInTheDocument()
   })
 })

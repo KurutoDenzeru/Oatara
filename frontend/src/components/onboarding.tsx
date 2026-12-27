@@ -23,13 +23,6 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Combobox } from "@/components/ui/combobox"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { useQuery } from "@/hooks/use-query"
 import {
   ACP_AGENTS,
@@ -455,34 +448,32 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
                   <FieldLabel htmlFor="onboarding-mic">
                     {t("settings.microphone")}
                   </FieldLabel>
-                  <Select
+                  <Combobox
+                    id="onboarding-mic"
                     value={
                       draft.micDevice &&
                       (microphones.data ?? []).includes(draft.micDevice)
                         ? draft.micDevice
                         : "default"
                     }
-                    onValueChange={(value) =>
+                    onChange={(value) =>
                       setDraft({
                         ...draft,
                         micDevice: value === "default" ? null : value,
                       })
                     }
-                  >
-                    <SelectTrigger id="onboarding-mic" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="default">
-                        {t("settings.systemDefault")}
-                      </SelectItem>
-                      {(microphones.data ?? []).map((name) => (
-                        <SelectItem key={name} value={name}>
-                          {name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    options={[
+                      {
+                        value: "default",
+                        label: t("settings.systemDefault"),
+                      },
+                      ...(microphones.data ?? []).map((name) => ({
+                        value: name,
+                        label: name,
+                      })),
+                    ]}
+                    aria-label={t("settings.microphone")}
+                  />
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="onboarding-language">
@@ -526,9 +517,11 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
 
             <AsrModelsList
               families={models.data ?? []}
+              loading={models.loading}
               installing={installing}
               onInstall={(target) => void install(target)}
-              recommendedFamily={family}
+              language={draft.meetingLanguage}
+              languages={languages}
             />
 
             <p className="text-xs text-muted-foreground">

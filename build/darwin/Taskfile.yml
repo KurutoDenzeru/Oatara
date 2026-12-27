@@ -226,6 +226,8 @@ tasks:
       - >-
         cp "{{.BIN_DIR}}/{{.APP_NAME}}"
         "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
+      # Legacy local run command: ./bin/muesli.
+      - ln -sfn "{{.APP_NAME}}" "{{.BIN_DIR}}/muesli"
       - cp build/darwin/Info.plist "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents"
       - cp build/darwin/icons.icns "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources/icons.icns"
       - cp build/darwin/Assets.car "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources/Assets.car"

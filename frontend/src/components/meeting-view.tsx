@@ -377,10 +377,6 @@ export function MeetingView({
     },
     [settingsQuery.data, t]
   )
-  const languageLabelOf = (code: string) =>
-    code === "auto"
-      ? t("meeting.languageAuto")
-      : (languages.find((entry) => entry.code === code)?.label ?? code)
   const applyRecordingLanguage = useCallback(
     async (code: string) => {
       const current = settingsQuery.data
@@ -1264,50 +1260,45 @@ export function MeetingView({
                         <RefreshCw className="size-3.5" strokeWidth={1.75} />
                       </Button>
                     </Tip>
-                    <DropdownMenu>
-                      <Tip label={t("meeting.chooseTemplate")}>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            variant="outline"
-                            size="icon-sm"
-                            disabled={busy || summarizing}
-                            aria-label={t("meeting.chooseTemplate")}
-                          >
-                            <ChevronDown className="size-3.5" strokeWidth={2} />
-                          </Button>
-                        </DropdownMenuTrigger>
-                      </Tip>
-                      <DropdownMenuContent align="end" className="min-w-56">
-                        {suggestedTemplate ? (
-                          <>
-                            <DropdownMenuItem
-                              disabled={busy}
-                              onSelect={() =>
-                                void run("summarize", suggestedTemplate.id)
-                              }
-                            >
-                              <Sparkles
-                                className="size-3.5"
-                                strokeWidth={1.75}
-                              />
-                              {t("meeting.suggestedTemplate", {
-                                name: suggestedTemplate.name,
-                              })}
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                          </>
-                        ) : null}
-                        {sortedTemplates.map((template) => (
-                          <DropdownMenuItem
-                            key={template.id}
-                            disabled={busy}
-                            onSelect={() => void run("summarize", template.id)}
-                          >
-                            {template.name}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                    <Combobox
+                      value=""
+                      onChange={(value) => {
+                        if (value) {
+                          void run("summarize", value)
+                        }
+                      }}
+                      placeholder={t("meeting.chooseTemplate")}
+                      aria-label={t("meeting.chooseTemplate")}
+                      disabled={busy || summarizing}
+                      className="h-7 w-auto rounded-full px-2.5 text-xs"
+                      contentClassName="min-w-60"
+                      options={[
+                        ...(suggestedTemplate
+                          ? [
+                              {
+                                value: suggestedTemplate.id,
+                                label: t("meeting.suggestedTemplate", {
+                                  name: suggestedTemplate.name,
+                                }),
+                                icon: (
+                                  <Sparkles
+                                    className="size-3.5"
+                                    strokeWidth={1.75}
+                                  />
+                                ),
+                              },
+                            ]
+                          : []),
+                        ...sortedTemplates
+                          .filter(
+                            (template) => template.id !== suggestedTemplate?.id
+                          )
+                          .map((template) => ({
+                            value: template.id,
+                            label: template.name,
+                          })),
+                      ]}
+                    />
                   </ButtonGroup>
                 ) : null}
                 <div
@@ -1379,52 +1370,32 @@ export function MeetingView({
                 </div>
               </span>
               {detail.status === "recording" ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-9 gap-1.5 rounded-full border-primary/40 bg-primary/10 px-3.5"
-                      aria-label={t("settings.meetingLanguage")}
-                    >
-                      <Languages className="size-3.5" strokeWidth={1.75} />
-                      {languageLabelOf(detail.language)}
-                      <ChevronDown className="size-3.5" strokeWidth={2} />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="min-w-52">
-                    <DropdownMenuLabel>
-                      {t("settings.meetingLanguage")}
-                    </DropdownMenuLabel>
-                    <DropdownMenuCheckboxItem
-                      checked={detail.language === "auto"}
-                      onCheckedChange={() =>
-                        void applyRecordingLanguage("auto")
-                      }
-                    >
-                      {t("meeting.languageAuto")}
-                    </DropdownMenuCheckboxItem>
-                    {languages.map((entry) => (
-                      <DropdownMenuCheckboxItem
-                        key={entry.code}
-                        checked={detail.language === entry.code}
-                        onCheckedChange={() =>
-                          void applyRecordingLanguage(entry.code)
-                        }
-                      >
-                        <span>
-                          {entry.label}
-                          {entry.quality === "high" ? (
-                            <span className="text-muted-foreground">
-                              {" "}
-                              ({t("record.bestQuality")})
-                            </span>
-                          ) : null}
-                        </span>
-                      </DropdownMenuCheckboxItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <Combobox
+                  value={detail.language}
+                  onChange={(value) => void applyRecordingLanguage(value)}
+                  aria-label={t("settings.meetingLanguage")}
+                  className="h-9 w-auto max-w-48 justify-start gap-1.5 rounded-full border-primary/40 bg-primary/10 px-3.5"
+                  options={[
+                    {
+                      value: "auto",
+                      label: t("meeting.languageAuto"),
+                      icon: (
+                        <Languages className="size-3.5" strokeWidth={1.75} />
+                      ),
+                    },
+                    ...languages.map((entry) => ({
+                      value: entry.code,
+                      label: entry.label,
+                      hint:
+                        entry.quality === "high"
+                          ? t("record.bestQuality")
+                          : undefined,
+                      icon: (
+                        <Languages className="size-3.5" strokeWidth={1.75} />
+                      ),
+                    })),
+                  ]}
+                />
               ) : null}
               {variant === "transcript" ? (
                 <span className="flex min-w-0 flex-1 items-center gap-2">

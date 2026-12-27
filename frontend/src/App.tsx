@@ -160,6 +160,8 @@ function DesktopApp() {
   const [pendingNoteId, setPendingNoteId] = useState<string | null>(null)
   const [noteDraftOpen, setNoteDraftOpen] = useState(false)
   const [noteBackSignal, setNoteBackSignal] = useState(0)
+  const [chatThreadOpen, setChatThreadOpen] = useState(false)
+  const [chatBackSignal, setChatBackSignal] = useState(0)
   const [focusTitle, setFocusTitle] = useState(0)
   const [collapsed, setCollapsed] = useState(
     () => window.localStorage.getItem(SIDEBAR_KEY) === "collapsed"
@@ -352,9 +354,14 @@ function DesktopApp() {
   }, [navigate, view.name])
 
   const notesDraftOpen = view.name === "notes" && noteDraftOpen
+  const chatThreadActive = view.name === "chat" && chatThreadOpen
   const goBack = useCallback(() => {
     if (view.name === "notes" && notesDraftOpen) {
       setNoteBackSignal((count) => count + 1)
+      return
+    }
+    if (view.name === "chat" && chatThreadActive) {
+      setChatBackSignal((count) => count + 1)
       return
     }
     const previous = history[history.length - 1]
@@ -365,7 +372,7 @@ function DesktopApp() {
     setView(previous)
     setPaletteOpen(false)
     setShortcutsOpen(false)
-  }, [history, notesDraftOpen, view.name])
+  }, [chatThreadActive, history, notesDraftOpen, view.name])
   const { start: startRecording } = recording
 
   const meetingSettings = settings.data
@@ -857,9 +864,11 @@ function DesktopApp() {
         backView={
           notesDraftOpen
             ? { name: "notes" }
-            : (history[history.length - 1] ?? null)
+            : chatThreadActive
+              ? { name: "chat" }
+              : (history[history.length - 1] ?? null)
         }
-        canGoBack={history.length > 0 || notesDraftOpen}
+        canGoBack={history.length > 0 || notesDraftOpen || chatThreadActive}
         onGoBack={goBack}
         onOpenNotes={() => navigate({ name: "notes" })}
         selectedIds={selectedIds}
@@ -948,11 +957,7 @@ function DesktopApp() {
 
             {settings.data && view.name === "trash" ? <TrashView /> : null}
             {settings.data && view.name === "chat" ? (
-              <div
-                className={`animate-rise mx-auto flex h-full min-h-0 w-full flex-col px-6 py-8 ${
-                  settings.data.chatWidth === "wide" ? "max-w-5xl" : "max-w-3xl"
-                }`}
-              >
+              <div className="animate-rise mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col px-6 py-8">
                 <div className="min-h-0 flex-1">
                   <ChatPanel
                     fill
@@ -960,6 +965,8 @@ function DesktopApp() {
                     onSettings={saveSettings}
                     onOpenSource={(id) => navigate({ name: "meeting", id })}
                     onOpenNotes={() => navigate({ name: "notes" })}
+                    backSignal={chatBackSignal}
+                    onThreadChange={setChatThreadOpen}
                   />
                 </div>
               </div>

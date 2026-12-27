@@ -348,7 +348,7 @@ func Supports(family Family, code string) bool {
 		return true
 	}
 	switch family {
-	case FamilyCohereTranscribe:
+	case FamilyCohereTranscribe, FamilyCohereNano:
 		return containsCode(CohereLangs, code)
 	case FamilyCanaryFlash:
 		return containsCode(CanaryLangs, code)
@@ -398,15 +398,20 @@ func CanaryLanguage(code string) string {
 }
 
 type FamilyStatus struct {
-	ID        string   `json:"id"`
-	Family    Family   `json:"family"`
-	Label     string   `json:"label"`
-	License   string   `json:"license"`
-	Installed bool     `json:"installed"`
-	SizeBytes uint64   `json:"sizeBytes"`
-	DiskBytes uint64   `json:"diskBytes"`
-	Languages []string `json:"languages"`
-	Engine    string   `json:"engine"`
+	ID                string             `json:"id"`
+	Family            Family             `json:"family"`
+	Label             string             `json:"label"`
+	InstalledLabel    string             `json:"installedLabel,omitempty"`
+	License           string             `json:"license"`
+	Installed         bool               `json:"installed"`
+	SizeBytes         uint64             `json:"sizeBytes"`
+	DiskBytes         uint64             `json:"diskBytes"`
+	Languages         []string           `json:"languages"`
+	Engine            string             `json:"engine"`
+	Description       string             `json:"description,omitempty"`
+	Streaming         bool               `json:"streaming,omitempty"`
+	BenchmarkAccuracy map[string]float64 `json:"benchmarkAccuracy,omitempty"`
+	BenchmarkSeconds  map[string]float64 `json:"benchmarkSeconds,omitempty"`
 }
 
 // FamilyStatuses probes each family for install state and disk usage.
@@ -420,7 +425,7 @@ func FamilyStatuses(probe func(Family) (bool, uint64)) []FamilyStatus {
 				langs = append(langs, lang.Code)
 			}
 		}
-		out = append(out, FamilyStatus{
+		status := FamilyStatus{
 			ID:        family.ID(),
 			Family:    family,
 			Label:     family.Label(),
@@ -430,7 +435,14 @@ func FamilyStatuses(probe func(Family) (bool, uint64)) []FamilyStatus {
 			DiskBytes: diskBytes,
 			Languages: langs,
 			Engine:    family.Engine(),
-		})
+		}
+		if catalog, ok := catalogForFamily(family); ok {
+			status.Description = catalog.Description
+			status.Streaming = catalog.SupportsStreaming
+			status.BenchmarkAccuracy = catalogAccuracyMap(catalog)
+			status.BenchmarkSeconds = catalogSecondsMap(catalog)
+		}
+		out = append(out, status)
 	}
 	return out
 }

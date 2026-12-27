@@ -83,23 +83,10 @@ func TestChatSettingApply(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := NewAppState(st, defaultSettings(), dir+"/settings.json", dir+"/models", dir+"/meetings", dir)
-	message, err := state.ChatSettingApply("chatWidth=wide")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(message, "wide") {
-		t.Fatalf("message = %q", message)
-	}
-	if state.currentSettings().ChatWidth != "wide" {
-		t.Fatal("chatWidth not persisted")
-	}
-	if _, err := state.ChatSettingApply("chatWidth=huge"); err == nil {
-		t.Fatal("invalid width accepted")
-	}
 	if _, err := state.ChatSettingApply("secrets=none"); err == nil {
 		t.Fatal("unknown key accepted")
 	}
-	message, err = state.ChatSettingApply("chatPrivateMode=on")
+	message, err := state.ChatSettingApply("chatPrivateMode=on")
 	if err != nil {
 		t.Fatal(err)
 	}

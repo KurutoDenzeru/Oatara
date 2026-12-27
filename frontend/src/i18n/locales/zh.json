@@ -342,8 +342,6 @@
     "asrCardTitle": "ASR",
     "asrSort": "排序方式",
     "asrSortBest": "最佳匹配",
-    "asrSortDownloads": "下载量最高",
-    "asrSortLikes": "点赞数最高",
     "asrSortRecent": "最近更新",
     "asrOnlyInstallable": "仅包含 Oatara 可安装的模型",
     "asrInstalledOnly": "仅已安装",

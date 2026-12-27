@@ -32,6 +32,8 @@ import type {
   CrashReportInfo,
   DetectedMeeting,
   AsrMarketModel,
+  AsrModelDetails,
+  AsrRecommendation,
   DictationHistoryItem,
   DictationRecovery,
   DictationResult,
@@ -367,6 +369,16 @@ export const api = {
     AppState.AsrMarketCmd(query ?? null) as Promise<AsrMarketModel[]>,
   refreshAsrMarket: () =>
     AppState.RefreshAsrMarketCmd() as Promise<AsrMarketModel[]>,
+  asrRecommendation: (language?: string) =>
+    AppState.AsrRecommendationCmd(
+      language ?? null
+    ) as Promise<AsrRecommendation | null>,
+  asrRecommendations: (language?: string) =>
+    AppState.AsrRecommendationsCmd(language ?? null) as Promise<
+      AsrRecommendation[]
+    >,
+  asrModelDetails: (id: string) =>
+    AppState.AsrModelDetailsCmd(id) as Promise<AsrModelDetails | null>,
   completeOnboarding: () => AppState.CompleteOnboardingCmd() as Promise<void>,
   openOnboarding: () => AppState.OpenOnboardingCmd() as Promise<void>,
   downloadedMarketModels: () =>

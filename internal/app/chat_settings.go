@@ -17,18 +17,11 @@ func (s *AppState) ChatSettingApply(command string) (string, error) {
 	text = strings.TrimSpace(text)
 	key, value, ok := strings.Cut(text, "=")
 	if !ok {
-		return "", fmt.Errorf("Use the form key=value, for example chatWidth=wide.")
+		return "", fmt.Errorf("Use the form key=value, for example chatPrivateMode=on.")
 	}
 	key = strings.ToLower(strings.TrimSpace(key))
 	value = strings.TrimSpace(value)
 	switch key {
-	case "chatwidth":
-		switch value {
-		case "narrow", "wide":
-		default:
-			return "", fmt.Errorf("chatWidth accepts narrow or wide.")
-		}
-		s.mutSettings(func(s *Settings) { s.ChatWidth = value })
 	case "chatprivatemode":
 		switch strings.ToLower(value) {
 		case "on", "true", "yes":
@@ -53,7 +46,7 @@ func (s *AppState) ChatSettingApply(command string) (string, error) {
 		}
 		s.mutSettings(func(s *Settings) { s.ThinkingEffort = value })
 	default:
-		return "", fmt.Errorf("Unknown setting %q. Try chatWidth, chatPrivateMode, summaryLanguage, or thinkingEffort.", key)
+		return "", fmt.Errorf("Unknown setting %q. Try chatPrivateMode, summaryLanguage, or thinkingEffort.", key)
 	}
 	current := s.currentSettings()
 	s.emit("settings:changed", masked(current))
@@ -62,8 +55,6 @@ func (s *AppState) ChatSettingApply(command string) (string, error) {
 
 func describeSetting(key string, s Settings) string {
 	switch strings.ToLower(key) {
-	case "chatwidth":
-		return s.ChatWidth
 	case "chatprivatemode":
 		if s.ChatPrivateMode {
 			return "on"

@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
   X,
-  AlignJustify,
-  AlignLeft,
   CalendarDays,
   Cloud,
   Brain,
@@ -37,6 +35,7 @@ import {
   BrandIcon,
   CalendarSourceMark,
   MeetingAppMark,
+  ModelMark,
   StorageMark,
 } from "@/components/brand-icon"
 import { AnalyticsTab } from "@/components/settings-analytics"
@@ -62,17 +61,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Combobox } from "@/components/ui/combobox"
+import { Combobox, type ComboboxOption } from "@/components/ui/combobox"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { useHotkeys } from "@/hooks/use-hotkeys"
 import { useQuery } from "@/hooks/use-query"
@@ -124,24 +116,46 @@ const FAMILY_OPTIONS: { value: string; label: string }[] = [
   { value: "paraformer", label: "FunASR Paraformer (English)" },
 ]
 
-function familyOptions(
-  models: FamilyStatus[]
-): { value: string; label: string }[] {
+function familyOptions(models: FamilyStatus[]): ComboboxOption[] {
   const installed = models.filter((model) => model.installed)
+  const installedByFamily = new Map(
+    installed.map((model) => [model.family, model])
+  )
   const known = new Set(FAMILY_OPTIONS.map((option) => option.value))
   const options = FAMILY_OPTIONS.filter(
     (option) =>
       option.value === "auto" ||
       installed.some((model) => model.family === option.value)
-  )
+  ).map((option) => {
+    const model = installedByFamily.get(option.value as Family)
+    const label =
+      model && option.value !== "auto"
+        ? (model.installedLabel ?? option.label)
+        : option.label
+    return {
+      ...option,
+      label,
+      icon: <ModelMark family={option.value} className="size-3.5" />,
+    }
+  })
   for (const model of installed) {
     if (!known.has(model.family)) {
-      options.push({ value: model.family, label: model.label || model.family })
+      options.push({
+        value: model.family,
+        label: model.installedLabel ?? model.label ?? model.family,
+        icon: <ModelMark family={model.family} className="size-3.5" />,
+      })
     }
   }
   return options.length > 1
     ? options
-    : [{ value: "auto", label: "Automatic (per language)" }]
+    : [
+        {
+          value: "auto",
+          label: "Automatic (per language)",
+          icon: <ModelMark family="auto" className="size-3.5" />,
+        },
+      ]
 }
 
 // simple-icons dropped LinkedIn, so its glyph path lives here verbatim
@@ -208,6 +222,12 @@ export function SettingsView({
       .map((status) => [status.id, status.error])
   )
   const [draft, setDraft] = useState<Settings>(settings)
+  const modelFamilyOptions = familyOptions(models.data ?? [])
+  const modelFamilyValue = modelFamilyOptions.some(
+    (option) => option.value === draft.forceFamily
+  )
+    ? (draft.forceFamily ?? "auto")
+    : "auto"
   // The payload of the last successful write. Comparing it to the draft is how
   // the autosave knows whether anything still needs to go out.
   const lastSaved = useRef(JSON.stringify(settings))
@@ -678,26 +698,18 @@ export function SettingsView({
                         <FieldLabel htmlFor="ui-language">
                           {t("settings.uiLanguage")}
                         </FieldLabel>
-                        <Select
+                        <Combobox
+                          id="ui-language"
                           value={draft.uiLanguage}
-                          onValueChange={(value) =>
+                          onChange={(value) =>
                             setDraft({ ...draft, uiLanguage: value })
                           }
-                        >
-                          <SelectTrigger id="ui-language" className="w-full">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {UI_LANGUAGES.map((language) => (
-                              <SelectItem
-                                key={language.code}
-                                value={language.code}
-                              >
-                                {language.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          options={UI_LANGUAGES.map((language) => ({
+                            value: language.code,
+                            label: language.label,
+                          }))}
+                          aria-label={t("settings.uiLanguage")}
+                        />
                       </Field>
 
                       <Field>
@@ -1046,30 +1058,19 @@ export function SettingsView({
                         <FieldLabel htmlFor="model-family">
                           {t("record.asrModel")}
                         </FieldLabel>
-                        <Select
-                          value={draft.forceFamily ?? "auto"}
-                          onValueChange={(value) =>
+                        <Combobox
+                          id="model-family"
+                          value={modelFamilyValue}
+                          onChange={(value) =>
                             setDraft({
                               ...draft,
                               forceFamily:
                                 value === "auto" ? null : (value as Family),
                             })
                           }
-                        >
-                          <SelectTrigger id="model-family" className="w-full">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {familyOptions(models.data ?? []).map((option) => (
-                              <SelectItem
-                                key={option.value}
-                                value={option.value}
-                              >
-                                {option.label}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          options={modelFamilyOptions}
+                          aria-label={t("record.asrModel")}
+                        />
                         <FieldDescription>
                           {t("settings.modelFamilyHint")}
                         </FieldDescription>
@@ -1122,34 +1123,32 @@ export function SettingsView({
                         <FieldLabel htmlFor="mic-device">
                           {t("settings.microphone")}
                         </FieldLabel>
-                        <Select
+                        <Combobox
+                          id="mic-device"
                           value={
                             draft.micDevice &&
                             (microphones.data ?? []).includes(draft.micDevice)
                               ? draft.micDevice
                               : "default"
                           }
-                          onValueChange={(value) =>
+                          onChange={(value) =>
                             setDraft({
                               ...draft,
                               micDevice: value === "default" ? null : value,
                             })
                           }
-                        >
-                          <SelectTrigger id="mic-device" className="w-full">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="default">
-                              {t("settings.systemDefault")}
-                            </SelectItem>
-                            {(microphones.data ?? []).map((name) => (
-                              <SelectItem key={name} value={name}>
-                                {name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          options={[
+                            {
+                              value: "default",
+                              label: t("settings.systemDefault"),
+                            },
+                            ...(microphones.data ?? []).map((name) => ({
+                              value: name,
+                              label: name,
+                            })),
+                          ]}
+                          aria-label={t("settings.microphone")}
+                        />
                       </Field>
 
                       <div className="grid gap-3">
@@ -1273,15 +1272,15 @@ export function SettingsView({
 
               {tab === "models" ? (
                 <div className="flex flex-col gap-4">
-                  <Group
-                    title={t("settings.asrCardTitle")}
-                    description={t("settings.modelsHint")}
-                  >
+                  <Group>
                     <AsrModelsList
                       families={models.data ?? []}
+                      loading={models.loading}
                       installing={installing}
                       onInstall={(family) => void install(family)}
                       onUninstall={(model) => setUninstall(model)}
+                      language={draft.meetingLanguage}
+                      languages={languages}
                       uninstallingFamily={
                         uninstalling ? (uninstall?.family ?? null) : null
                       }
@@ -1539,35 +1538,34 @@ export function SettingsView({
                           <FieldLabel htmlFor="calendar-reminder">
                             {t("settings.calendarReminder")}
                           </FieldLabel>
-                          <Select
+                          <Combobox
+                            id="calendar-reminder"
                             value={String(draft.calendarReminderMinutes ?? 5)}
-                            onValueChange={(value) =>
+                            onChange={(value) =>
                               void saveImmediate({
                                 calendarReminderMinutes: Number(value),
                               })
                             }
-                          >
-                            <SelectTrigger
-                              id="calendar-reminder"
-                              className="w-full"
-                            >
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="0">
-                                {t("settings.calendarReminderOff")}
-                              </SelectItem>
-                              <SelectItem value="1">
-                                {t("settings.calendarReminder1")}
-                              </SelectItem>
-                              <SelectItem value="5">
-                                {t("settings.calendarReminder5")}
-                              </SelectItem>
-                              <SelectItem value="15">
-                                {t("settings.calendarReminder15")}
-                              </SelectItem>
-                            </SelectContent>
-                          </Select>
+                            options={[
+                              {
+                                value: "0",
+                                label: t("settings.calendarReminderOff"),
+                              },
+                              {
+                                value: "1",
+                                label: t("settings.calendarReminder1"),
+                              },
+                              {
+                                value: "5",
+                                label: t("settings.calendarReminder5"),
+                              },
+                              {
+                                value: "15",
+                                label: t("settings.calendarReminder15"),
+                              },
+                            ]}
+                            aria-label={t("settings.calendarReminder")}
+                          />
                           <FieldDescription>
                             {t("settings.calendarReminderHint")}
                           </FieldDescription>
@@ -2287,27 +2285,26 @@ export function SettingsView({
                       <FieldLabel htmlFor="backup-schedule">
                         {t("settings.backupSchedule")}
                       </FieldLabel>
-                      <Select
+                      <Combobox
+                        id="backup-schedule"
                         value={draft.backup.schedule ?? "manual"}
-                        onValueChange={(value) =>
-                          patchBackup({ schedule: value })
-                        }
-                      >
-                        <SelectTrigger id="backup-schedule" className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="manual">
-                            {t("settings.backupScheduleManual")}
-                          </SelectItem>
-                          <SelectItem value="daily">
-                            {t("settings.backupScheduleDaily")}
-                          </SelectItem>
-                          <SelectItem value="weekly">
-                            {t("settings.backupScheduleWeekly")}
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
+                        onChange={(value) => patchBackup({ schedule: value })}
+                        options={[
+                          {
+                            value: "manual",
+                            label: t("settings.backupScheduleManual"),
+                          },
+                          {
+                            value: "daily",
+                            label: t("settings.backupScheduleDaily"),
+                          },
+                          {
+                            value: "weekly",
+                            label: t("settings.backupScheduleWeekly"),
+                          },
+                        ]}
+                        aria-label={t("settings.backupSchedule")}
+                      />
                       <FieldDescription>
                         {t("settings.backupScheduleHint")}
                       </FieldDescription>
@@ -2316,33 +2313,35 @@ export function SettingsView({
                       <FieldLabel htmlFor="trash-retention">
                         {t("settings.trashRetention")}
                       </FieldLabel>
-                      <Select
+                      <Combobox
+                        id="trash-retention"
                         value={String(draft.trashRetentionDays ?? 30)}
-                        onValueChange={(value) =>
+                        onChange={(value) =>
                           setDraft({
                             ...draft,
                             trashRetentionDays: Number(value),
                           })
                         }
-                      >
-                        <SelectTrigger id="trash-retention" className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="0">
-                            {t("settings.trashRetentionNever")}
-                          </SelectItem>
-                          <SelectItem value="7">
-                            {t("settings.trashRetention7")}
-                          </SelectItem>
-                          <SelectItem value="30">
-                            {t("settings.trashRetention30")}
-                          </SelectItem>
-                          <SelectItem value="90">
-                            {t("settings.trashRetention90")}
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
+                        options={[
+                          {
+                            value: "0",
+                            label: t("settings.trashRetentionNever"),
+                          },
+                          {
+                            value: "7",
+                            label: t("settings.trashRetention7"),
+                          },
+                          {
+                            value: "30",
+                            label: t("settings.trashRetention30"),
+                          },
+                          {
+                            value: "90",
+                            label: t("settings.trashRetention90"),
+                          },
+                        ]}
+                        aria-label={t("settings.trashRetention")}
+                      />
                       <FieldDescription>
                         {t("settings.trashRetentionHint")}
                       </FieldDescription>
@@ -2659,49 +2658,6 @@ export function SettingsView({
                         }
                       />
                     </label>
-                  </Group>
-
-                  <Group
-                    title={t("settings.chatLayout")}
-                    description={t("settings.chatLayoutHint")}
-                  >
-                    <div className="grid grid-cols-2 gap-1 rounded-full bg-muted/40 p-1">
-                      {[
-                        {
-                          id: "narrow" as const,
-                          label: t("settings.chatNarrow"),
-                          icon: AlignLeft,
-                        },
-                        {
-                          id: "wide" as const,
-                          label: t("settings.chatWide"),
-                          icon: AlignJustify,
-                        },
-                      ].map((option) => {
-                        const active =
-                          (draft.chatWidth || "narrow") === option.id
-                        const Icon = option.icon
-                        return (
-                          <button
-                            key={option.id}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() =>
-                              void saveImmediate({ chatWidth: option.id })
-                            }
-                            className={cn(
-                              "flex h-9 items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors",
-                              active
-                                ? "bg-primary text-primary-foreground shadow-sm"
-                                : "text-muted-foreground hover:text-foreground"
-                            )}
-                          >
-                            <Icon className="size-3.5" strokeWidth={1.75} />
-                            {option.label}
-                          </button>
-                        )
-                      })}
-                    </div>
                   </Group>
 
                   <Group

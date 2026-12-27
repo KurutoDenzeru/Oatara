@@ -3,12 +3,15 @@ package app
 // Generic market layout detection.
 //
 // Curated families resolve by fixed role words. Downloaded Hub repos
-// vary, so the market path detects the sherpa-onnx engine from the
-// file layout plus repo-name hints and records it on ModelFiles.Engine.
-// One detector covers transducer, encoder/decoder, single-model CTC,
-// Paraformer, SenseVoice, Moonshine, and Qwen3 layouts. Safetensors,
-// GGUF, MLX, and other runtimes have no sherpa config field and stay
-// download-only.
+// vary, so the market path detects the engine from the file layout plus
+// repo-name hints and records it on ModelFiles.Engine. One detector covers
+// sherpa-onnx transducer, encoder/decoder, single-model CTC, Paraformer,
+// SenseVoice, Moonshine, and Qwen3 layouts. Safetensors and PyTorch repos
+// use the Transformers sidecar, GGUF uses transcribe.cpp, NeMo archives and
+// checkpoints use nemo_toolkit, MLX uses mlx-audio, CTranslate2 uses
+// faster-whisper, and generic ONNX/OpenVINO exports use Optimum.
+// CoreML, TorchScript, TFLite, QNN, NCNN, MNN, PaddlePaddle, TensorRT,
+// remote API repos, and diarization-only repos stay files-only.
 
 import (
 	"fmt"
@@ -80,12 +83,196 @@ func pickTokens(texts []string) string {
 
 // ResolveMarketFiles detects the engine for one downloaded market repo
 // at dir (<models>/market/<author>/<name> layout or any model folder).
+func hasTransformersRepo(dir string) bool {
+	if _, err := os.Stat(filepath.Join(dir, "config.json")); err != nil {
+		return false
+	}
+	check := func(folder string) bool {
+		entries, err := os.ReadDir(folder)
+		if err != nil {
+			return false
+		}
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+			if transformersWeightName(strings.ToLower(entry.Name())) {
+				return true
+			}
+		}
+		return false
+	}
+	if check(dir) {
+		return true
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.IsDir() && !strings.EqualFold(entry.Name(), "tokenizer") {
+			if check(filepath.Join(dir, entry.Name())) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func findGGUFFile(dir string) string {
+	check := func(folder string) string {
+		entries, err := os.ReadDir(folder)
+		if err != nil {
+			return ""
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() && ggufModelName(strings.ToLower(entry.Name())) {
+				return filepath.Join(folder, entry.Name())
+			}
+		}
+		return ""
+	}
+	if path := check(dir); path != "" {
+		return path
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	for _, entry := range entries {
+		if entry.IsDir() && !strings.EqualFold(entry.Name(), "tokenizer") {
+			if path := check(filepath.Join(dir, entry.Name())); path != "" {
+				return path
+			}
+		}
+	}
+	return ""
+}
+
+func modelFileNames(dir string) []string {
+	names := []string{}
+	collect := func(folder string) {
+		entries, err := os.ReadDir(folder)
+		if err != nil {
+			return
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				names = append(names, entry.Name())
+			}
+		}
+	}
+	collect(dir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return names
+	}
+	for _, entry := range entries {
+		if entry.IsDir() && !strings.EqualFold(entry.Name(), "tokenizer") {
+			collect(filepath.Join(dir, entry.Name()))
+		}
+	}
+	return names
+}
+
+func findNemoFile(dir string) string {
+	check := func(folder string) string {
+		entries, err := os.ReadDir(folder)
+		if err != nil {
+			return ""
+		}
+		for _, entry := range entries {
+			if !entry.IsDir() && nemoModelName(strings.ToLower(entry.Name())) {
+				return filepath.Join(folder, entry.Name())
+			}
+		}
+		return ""
+	}
+	if found := check(dir); found != "" {
+		return found
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return ""
+	}
+	for _, entry := range entries {
+		if entry.IsDir() && !strings.EqualFold(entry.Name(), "tokenizer") {
+			if found := check(filepath.Join(dir, entry.Name())); found != "" {
+				return found
+			}
+		}
+	}
+	return ""
+}
+
+func hasCTranslate2Repo(dir string) bool {
+	if !fileExists(filepath.Join(dir, "model.bin")) {
+		return false
+	}
+	for _, name := range []string{"config.json", "tokenizer.json", "vocabulary.txt", "vocabulary.json"} {
+		if fileExists(filepath.Join(dir, name)) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasOpenVINORepo(dir string) bool {
+	hasXML, hasBIN := false, false
+	for _, name := range modelFileNames(dir) {
+		switch strings.ToLower(filepath.Ext(name)) {
+		case ".xml":
+			hasXML = true
+		case ".bin":
+			hasBIN = true
+		}
+	}
+	return hasXML && hasBIN
+}
+
 func ResolveMarketFiles(dir string) (ModelFiles, error) {
 	onnx, texts, err := scanModelDir(dir)
 	if err != nil {
 		return ModelFiles{}, err
 	}
 	hint := strings.ToLower(filepath.Base(filepath.Dir(dir)) + "/" + filepath.Base(dir))
+	if len(onnx) == 0 {
+		if findNemoFile(dir) != "" {
+			return ModelFiles{Dir: dir, Engine: "nemo"}, nil
+		}
+		if hasCTranslate2Repo(dir) {
+			return ModelFiles{Dir: dir, Engine: "ctranslate2"}, nil
+		}
+		if hasTransformersRepo(dir) {
+			if strings.Contains(hint, "mlx") {
+				return ModelFiles{Dir: dir, Engine: "mlx"}, nil
+			}
+			return ModelFiles{Dir: dir, Engine: "transformers"}, nil
+		}
+		if findGGUFFile(dir) != "" {
+			return ModelFiles{Dir: dir, Engine: "gguf"}, nil
+		}
+		if hasOpenVINORepo(dir) {
+			if fileExists(filepath.Join(dir, "config.json")) {
+				return ModelFiles{Dir: dir, Engine: "openvino"}, nil
+			}
+			return ModelFiles{}, fmt.Errorf("Model folder %s lacks an OpenVINO config", dir)
+		}
+		return ModelFiles{}, fmt.Errorf("Model folder %s has no supported engine", dir)
+	}
+	if files, err := resolveSherpaMarketFiles(dir, onnx, texts, hint); err == nil {
+		return files, nil
+	}
+	if hasOpenVINORepo(dir) && fileExists(filepath.Join(dir, "config.json")) {
+		return ModelFiles{Dir: dir, Engine: "openvino"}, nil
+	}
+	if fileExists(filepath.Join(dir, "config.json")) {
+		return ModelFiles{Dir: dir, Engine: "onnx_generic"}, nil
+	}
+	return ModelFiles{}, fmt.Errorf("Model folder %s has no sherpa-onnx layout", dir)
+}
+
+func resolveSherpaMarketFiles(dir string, onnx, texts []string, hint string) (ModelFiles, error) {
 	has := func(needle string) bool {
 		for _, p := range onnx {
 			if strings.Contains(strings.ToLower(filepath.Base(p)), needle) {

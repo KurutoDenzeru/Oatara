@@ -57,7 +57,7 @@ MINGW*|MSYS*)
 	export CGO_CFLAGS="-I${_wroot}/include -I${_wroot}/ggml/include${CGO_CFLAGS:+ $CGO_CFLAGS}"
 	# Task parents drop the sourced env, so persist the flags for go build.
 	if command -v go >/dev/null 2>&1; then
-		go env -w "CGO_CFLAGS=-I${_wroot}/include -I${_wroot}/ggml/include"
+		(unset CGO_CFLAGS; go env -w "CGO_CFLAGS=-I${_wroot}/include -I${_wroot}/ggml/include")
 	fi
 	;;
 *)
@@ -65,7 +65,7 @@ MINGW*|MSYS*)
 	export CGO_CFLAGS="-I$_whisper_root/include -I$_whisper_root/ggml/include${CGO_CFLAGS:+ $CGO_CFLAGS}"
 	# Task parents drop the sourced env, so persist the flags for go build.
 	if command -v go >/dev/null 2>&1; then
-		go env -w "CGO_CFLAGS=-I$_whisper_root/include -I$_whisper_root/ggml/include"
+		(unset CGO_CFLAGS; go env -w "CGO_CFLAGS=-I$_whisper_root/include -I$_whisper_root/ggml/include")
 	fi
 	;;
 esac

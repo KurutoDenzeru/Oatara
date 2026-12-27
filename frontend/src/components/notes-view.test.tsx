@@ -145,6 +145,46 @@ describe("NotesView", () => {
     )
   })
 
+  it("shows pin and delete beside New note when a note is open", async () => {
+    const slot = document.createElement("div")
+    slot.id = "titlebar-end"
+    document.body.appendChild(slot)
+    try {
+      setup()
+      await userEvent.click(await screen.findByText("Design notes"))
+      const pin = await screen.findByRole("button", { name: "Pin" })
+      expect(pin).toBeInTheDocument()
+      pin.focus()
+      expect(
+        await screen.findByRole("tooltip", undefined, { timeout: 3000 })
+      ).toHaveTextContent("Pin")
+      expect(
+        screen.getByRole("button", { name: "Delete note" })
+      ).toBeInTheDocument()
+      await userEvent.click(screen.getByRole("button", { name: "New note" }))
+      expect(await screen.findByText("Note created")).toBeInTheDocument()
+    } finally {
+      slot.remove()
+    }
+  })
+
+  it("opens the title editor from the inline pencil affordance", async () => {
+    setup()
+    await userEvent.click(await screen.findByText("Design notes"))
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Design notes/ })
+    )
+    const input = await screen.findByLabelText("Title")
+    await userEvent.clear(input)
+    await userEvent.type(input, "Renamed{Enter}")
+    expect(await screen.findByText("Renamed")).toBeInTheDocument()
+    await waitFor(() =>
+      expect(mocks.saveNote).toHaveBeenCalledWith(
+        expect.objectContaining({ id: "n1", title: "Renamed" })
+      )
+    )
+  })
+
   it("has no detectable accessibility violations", async () => {
     setup()
     await screen.findByText("Design notes")

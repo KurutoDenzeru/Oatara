@@ -19,6 +19,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   ContextMenu,
@@ -44,6 +45,7 @@ import {
 } from "@/lib/dictation-commands"
 import { formatDate } from "@/lib/format"
 import { favoriteFirst } from "@/lib/suggest-template"
+import { cn } from "@/lib/utils"
 import type { Note } from "@/lib/types"
 
 function displayTitle(note: Note, untitled: string): string {
@@ -88,12 +90,12 @@ export function NotesView({
   const [query, setQuery] = useState("")
   const [debounced, setDebounced] = useState("")
   const [draft, setDraft] = useState<Note | null>(null)
+  const [titleEditing, setTitleEditing] = useState(false)
   const [titlebarEnd, setTitlebarEnd] = useState<HTMLElement | null>(null)
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- portal target lives in shell DOM, resolved after mount
     setTitlebarEnd(document.getElementById("titlebar-end"))
   }, [])
-  const titleRef = useRef<HTMLInputElement>(null)
   const [deleteTargets, setDeleteTargets] = useState<Note[] | null>(null)
   const [page, setPage] = useState(1)
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
@@ -163,6 +165,7 @@ export function NotesView({
     (note: Note) => {
       flushDraft()
       setChecked(new Set())
+      setTitleEditing(false)
       setDraft(note)
       draftRef.current = note
       savedRef.current = JSON.stringify({
@@ -177,6 +180,7 @@ export function NotesView({
   const closeDraft = useCallback(() => {
     flushDraft()
     draftRef.current = null
+    setTitleEditing(false)
     setDraft(null)
   }, [flushDraft])
 
@@ -370,12 +374,14 @@ export function NotesView({
         select(saved)
         if (content) {
           toast.success(content.title ? "Created new note" : "Created note")
+        } else {
+          toast.success(t("notes.created", { defaultValue: "Note created" }))
         }
       } catch (failure) {
         toast.error(String(failure))
       }
     },
-    [flushDraft, select, setNotesData]
+    [flushDraft, select, setNotesData, t]
   )
 
   const openedNoteRef = useRef<string | null>(null)
@@ -504,6 +510,45 @@ export function NotesView({
     </Button>
   )
 
+  const draftActions = draft ? (
+    <TooltipProvider delayDuration={300}>
+      <ButtonGroup>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label={t(draft.pinned ? "notes.unpin" : "notes.pin")}
+              onClick={() => setDraft({ ...draft, pinned: !draft.pinned })}
+            >
+              {draft.pinned ? (
+                <PinOff className="size-3.5" strokeWidth={1.75} />
+              ) : (
+                <Pin className="size-3.5" strokeWidth={1.75} />
+              )}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>
+            {t(draft.pinned ? "notes.unpin" : "notes.pin")}
+          </TooltipContent>
+        </Tooltip>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label={t("notes.delete")}
+              onClick={() => setDeleteTargets([draft])}
+            >
+              <Trash2 className="size-3.5" strokeWidth={1.75} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{t("notes.delete")}</TooltipContent>
+        </Tooltip>
+      </ButtonGroup>
+    </TooltipProvider>
+  ) : null
+
   return (
     <>
       <div className="animate-rise mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col px-6 py-8">
@@ -514,7 +559,9 @@ export function NotesView({
           >
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <h1 className="font-serif text-2xl">{t("notes.title")}</h1>
+                <h1 className="font-serif text-3xl leading-[1.1] tracking-[-0.01em]">
+                  {t("notes.title")}
+                </h1>
                 {list.length > 0 ? (
                   <span className="rounded-full border border-border/70 bg-muted/40 px-2.5 py-0.5 font-mono text-xs text-muted-foreground tabular-nums">
                     {list.length}
@@ -635,60 +682,49 @@ export function NotesView({
             className="flex min-w-0 flex-1 flex-col"
           >
             <>
-              <div className="flex items-center gap-2">
-                <span className="flex-1" />
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t(draft.pinned ? "notes.unpin" : "notes.pin")}
-                  title={t(draft.pinned ? "notes.unpin" : "notes.pin")}
-                  onClick={() => setDraft({ ...draft, pinned: !draft.pinned })}
-                >
-                  {draft.pinned ? (
-                    <PinOff className="size-4" />
-                  ) : (
-                    <Pin className="size-4" />
-                  )}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t("notes.delete")}
-                  title={t("notes.delete")}
-                  onClick={() => setDeleteTargets([draft])}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </div>
-              <div className="relative mt-5 w-full">
-                <Input
-                  ref={titleRef}
-                  value={draft.title}
-                  onChange={(event) =>
-                    setDraft({ ...draft, title: event.target.value })
-                  }
-                  placeholder={t("notes.titlePlaceholder")}
-                  aria-label={t("notes.titlePlaceholder")}
-                  className="h-11 border-0 bg-transparent px-0 pe-8 font-serif text-3xl shadow-none focus-visible:ring-0 dark:bg-transparent"
-                />
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label={t("notes.rename")}
-                        onClick={() => {
-                          titleRef.current?.focus()
-                          titleRef.current?.select()
-                        }}
-                        className="absolute end-0 top-1/2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground"
-                      >
-                        <Pencil className="size-3.5" strokeWidth={1.75} />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent>{t("notes.rename")}</TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
+              {titlebarEnd ? null : (
+                <div className="flex items-center justify-end gap-2">
+                  {draftActions}
+                </div>
+              )}
+              <div className="mt-5 w-full">
+                {titleEditing ? (
+                  <Input
+                    autoFocus
+                    value={draft.title}
+                    onChange={(event) =>
+                      setDraft({ ...draft, title: event.target.value })
+                    }
+                    onBlur={() => setTitleEditing(false)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === "Escape") {
+                        setTitleEditing(false)
+                      }
+                    }}
+                    placeholder={t("notes.titlePlaceholder")}
+                    aria-label={t("notes.titlePlaceholder")}
+                    className="h-11 border-0 bg-transparent px-0 font-serif text-3xl leading-[1.1] tracking-[-0.01em] shadow-none focus-visible:ring-0 dark:bg-transparent"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setTitleEditing(true)}
+                    className="group flex max-w-full min-w-0 cursor-text items-center gap-2 text-left"
+                  >
+                    <span
+                      className={cn(
+                        "truncate font-serif text-3xl leading-[1.1] tracking-[-0.01em]",
+                        !draft.title && "text-muted-foreground"
+                      )}
+                    >
+                      {draft.title || t("notes.titlePlaceholder")}
+                    </span>
+                    <Pencil
+                      className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-70"
+                      strokeWidth={1.75}
+                    />
+                  </button>
+                )}
               </div>
               <RichNoteEditor
                 value={draft.body}
@@ -731,7 +767,15 @@ export function NotesView({
           </AlertDialogContent>
         </AlertDialog>
       </div>
-      {titlebarEnd ? createPortal(newNoteButton, titlebarEnd) : null}
+      {titlebarEnd
+        ? createPortal(
+            <>
+              {draftActions}
+              {newNoteButton}
+            </>,
+            titlebarEnd
+          )
+        : null}
     </>
   )
 }

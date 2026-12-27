@@ -94,7 +94,6 @@ const SETTINGS: Settings = {
   liveTranscript: true,
   accent: "ink",
   fontSize: "default",
-  chatWidth: "narrow",
   dyslexicFont: false,
   highContrast: false,
   reduceMotion: false,
@@ -264,6 +263,46 @@ describe("RecordView", () => {
     expect(onSettings).toHaveBeenCalledWith(
       expect.objectContaining({ forceFamily: "whisper" })
     )
+  })
+
+  it("defaults to Automatic when the forced family is not installed", async () => {
+    setup({ settings: { forceFamily: "parakeet" } })
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Models/i })
+    )
+    const select = await screen.findByRole("combobox", {
+      name: "Speech model",
+    })
+    expect(select).toHaveTextContent(/Automatic/)
+    expect(select).toHaveTextContent(/Whisper small/)
+  })
+
+  it("shows the installed market model name", async () => {
+    mocks.models.mockResolvedValue([
+      {
+        id: "parakeet-tdt_ctc-110m",
+        family: "parakeet",
+        label: "NVIDIA Parakeet v3",
+        installedLabel: "Parakeet TDT-CTC 110M",
+        license: "other",
+        installed: true,
+        sizeBytes: 100,
+        diskBytes: 100,
+        languages: [],
+      },
+    ])
+    setup()
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Models/i })
+    )
+    const select = await screen.findByRole("combobox", {
+      name: "Speech model",
+    })
+    expect(select).toHaveTextContent(/Parakeet TDT-CTC 110M/)
+    await userEvent.click(select)
+    expect(
+      await screen.findByRole("option", { name: "Parakeet TDT-CTC 110M" })
+    ).toBeInTheDocument()
   })
 
   it("prompts a download when no speech model is installed", async () => {

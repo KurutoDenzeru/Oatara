@@ -2,16 +2,78 @@ package app
 
 // Market commands on AppState.
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // AsrMarketCmd lists trending open-weight ASR models from the Hub.
 func (s *AppState) AsrMarketCmd(query *string) ([]AsrMarketModel, error) {
-	return FetchMarket(query, s.ModelsRoot)
+	ensureAsrCatalog(s.ModelsRoot, false)
+	models, err := FetchMarket(query, s.ModelsRoot)
+	if err != nil {
+		return models, err
+	}
+	benchmarks, _ := FetchAsrBenchmarks(s.ModelsRoot, false)
+	for i := range models {
+		applyCatalogMetadata(&models[i])
+		if b, ok := bestBenchmarkForMarket(models[i], benchmarks); ok {
+			wer, speed := b.WER, b.Speed
+			models[i].BenchmarkWER = &wer
+			models[i].BenchmarkSpeed = &speed
+			models[i].BenchmarkModel = b.Model
+		}
+	}
+	return models, nil
+}
+
+// AsrRecommendationCmd recommends a runnable speech model for the language
+// using the current public leaderboard and Hub catalog.
+func (s *AppState) AsrRecommendationCmd(language *string) (*AsrRecommendation, error) {
+	ensureAsrCatalog(s.ModelsRoot, false)
+	lang := ""
+	if language != nil {
+		lang = strings.TrimSpace(*language)
+	}
+	market, _ := FetchMarket(nil, s.ModelsRoot)
+	for i := range market {
+		applyCatalogMetadata(&market[i])
+	}
+	benchmarks, _ := FetchAsrBenchmarks(s.ModelsRoot, false)
+	return RecommendAsrModelForHardware(lang, market, benchmarks, ProbeHardware()), nil
+}
+
+// AsrRecommendationsCmd returns several ranked options for Best Match.
+func (s *AppState) AsrRecommendationsCmd(language *string) ([]AsrRecommendation, error) {
+	ensureAsrCatalog(s.ModelsRoot, false)
+	lang := ""
+	if language != nil {
+		lang = strings.TrimSpace(*language)
+	}
+	market, _ := FetchMarket(nil, s.ModelsRoot)
+	for i := range market {
+		applyCatalogMetadata(&market[i])
+	}
+	benchmarks, _ := FetchAsrBenchmarks(s.ModelsRoot, false)
+	return RecommendAsrModelsForHardware(lang, market, benchmarks, ProbeHardware(), asrRecommendationLimit), nil
+}
+
+// AsrModelDetailsCmd fetches the full model card for the ASR dialog.
+func (s *AppState) AsrModelDetailsCmd(id string) (*AsrModelDetails, error) {
+	return FetchAsrModelDetails(id)
 }
 
 // RefreshAsrMarketCmd bypasses the local cache and fetches a fresh listing.
 func (s *AppState) RefreshAsrMarketCmd() ([]AsrMarketModel, error) {
-	return fetchMarketCached(nil, s.ModelsRoot, true)
+	ensureAsrCatalog(s.ModelsRoot, true)
+	models, err := fetchMarketCached(nil, s.ModelsRoot, true)
+	if err != nil {
+		return models, err
+	}
+	for i := range models {
+		applyCatalogMetadata(&models[i])
+	}
+	return models, nil
 }
 
 // DownloadedMarketModelsCmd lists repo ids already on disk.

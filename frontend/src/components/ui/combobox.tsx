@@ -21,6 +21,7 @@ export interface ComboboxOption {
   value: string
   label: string
   hint?: string
+  icon?: React.ReactNode
 }
 
 interface ComboboxProps {
@@ -32,6 +33,8 @@ interface ComboboxProps {
   emptyText?: string
   id?: string
   className?: string
+  contentClassName?: string
+  disabled?: boolean
   "aria-label"?: string
 }
 
@@ -48,6 +51,8 @@ export function Combobox({
   emptyText = "No match",
   id,
   className,
+  contentClassName,
+  disabled = false,
   "aria-label": ariaLabel,
 }: ComboboxProps) {
   const [open, setOpen] = React.useState(false)
@@ -66,9 +71,17 @@ export function Combobox({
           aria-controls={listId}
           aria-haspopup="listbox"
           aria-label={ariaLabel}
+          disabled={disabled}
           className={cn("w-full justify-between font-normal", className)}
         >
-          <span className="truncate">{selected?.label ?? placeholder}</span>
+          <span className="flex min-w-0 items-center gap-2">
+            {selected?.icon ? (
+              <span className="flex shrink-0 items-center">
+                {selected.icon}
+              </span>
+            ) : null}
+            <span className="truncate">{selected?.label ?? placeholder}</span>
+          </span>
           <ChevronsUpDownIcon
             className="size-3.5 shrink-0 opacity-50"
             strokeWidth={1.75}
@@ -76,7 +89,10 @@ export function Combobox({
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        className="w-[--radix-popover-trigger-width] p-0"
+        className={cn(
+          "w-[--radix-popover-trigger-width] p-0",
+          contentClassName
+        )}
         align="start"
       >
         <Command>
@@ -100,6 +116,11 @@ export function Combobox({
                     )}
                     strokeWidth={2}
                   />
+                  {option.icon ? (
+                    <span className="flex shrink-0 items-center">
+                      {option.icon}
+                    </span>
+                  ) : null}
                   <span className="truncate">{option.label}</span>
                   {option.hint ? (
                     <span className="ml-auto text-[11px] text-muted-foreground">

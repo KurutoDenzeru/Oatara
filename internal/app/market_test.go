@@ -29,6 +29,25 @@ func hubModelFixture(tags []string, gated string) hubModel {
 	return model
 }
 
+func TestMarketCatalogEnrichment(t *testing.T) {
+	model := hubModelFixture([]string{"license:apache-2.0"}, "")
+	model.ID = "CohereLabs/cohere-transcribe-2.0-nano"
+	model.Siblings = []hubSibling{siblingFixture("model.safetensors"), siblingFixture("config.json")}
+	converted, ok := toMarketModel(model)
+	if !ok {
+		t.Fatal("model rejected")
+	}
+	if converted.Description == "" {
+		t.Fatal("description missing")
+	}
+	if converted.BenchmarkAccuracy["en"] <= 0 {
+		t.Fatalf("accuracy = %v", converted.BenchmarkAccuracy)
+	}
+	if converted.BenchmarkSeconds["accelerated"] <= 0 {
+		t.Fatalf("seconds = %v", converted.BenchmarkSeconds)
+	}
+}
+
 func TestMarketOpenLicensePasses(t *testing.T) {
 	model, ok := toMarketModel(hubModelFixture([]string{"license:mit"}, ""))
 	if !ok {
@@ -92,7 +111,16 @@ func TestMarketRunnableShapes(t *testing.T) {
 		t.Fatal("ggml rejected")
 	}
 	if marketRunnable([]hubSibling{siblingFixture("model.safetensors"), siblingFixture("tokenizer.json")}) {
-		t.Fatal("safetensors accepted")
+		t.Fatal("safetensors without config accepted")
+	}
+	if !marketRunnable([]hubSibling{siblingFixture("config.json"), siblingFixture("model.safetensors")}) {
+		t.Fatal("transformers safetensors rejected")
+	}
+	if !marketRunnable([]hubSibling{siblingFixture("whisper-large-v3-q4_k_m.gguf")}) {
+		t.Fatal("gguf rejected")
+	}
+	if !marketRunnable([]hubSibling{siblingFixture("parakeet-unified-en-0.6b.nemo")}) {
+		t.Fatal("nemo rejected")
 	}
 	if marketRunnable([]hubSibling{siblingFixture("encoder.onnx"), siblingFixture("decoder.onnx")}) {
 		t.Fatal("tokenless onnx accepted")
@@ -103,6 +131,140 @@ func TestMarketRunnableShapes(t *testing.T) {
 	// Nested ONNX exports count: the resolver scans one level down.
 	if !marketRunnable([]hubSibling{siblingFixture("onnx/encoder.onnx"), siblingFixture("onnx/decoder.onnx"), siblingFixture("onnx/tokens.txt")}) {
 		t.Fatal("nested onnx layout rejected")
+	}
+	if !marketRunnable([]hubSibling{siblingFixture("model.bin"), siblingFixture("config.json"), siblingFixture("tokenizer.json")}) {
+		t.Fatal("CTranslate2 repo rejected")
+	}
+	if !marketRunnable([]hubSibling{siblingFixture("config.json"), siblingFixture("encoder_model.onnx"), siblingFixture("decoder_model.onnx")}) {
+		t.Fatal("generic ONNX repo rejected")
+	}
+	if !marketRunnable([]hubSibling{siblingFixture("config.json"), siblingFixture("openvino_encoder_model.xml"), siblingFixture("openvino_encoder_model.bin")}) {
+		t.Fatal("OpenVINO repo rejected")
+	}
+	if !marketRunnable([]hubSibling{siblingFixture("model.ckpt")}) {
+		t.Fatal("NeMo checkpoint rejected")
+	}
+	if marketRunnable([]hubSibling{siblingFixture("model.mlmodel")}) {
+		t.Fatal("CoreML repo accepted as runnable")
+	}
+}
+
+func TestMarketEngineLabelsForNewFormats(t *testing.T) {
+	cases := []struct {
+		id       string
+		tags     []string
+		files    []string
+		engine   string
+		runnable bool
+	}{
+		{
+			id:       "Systran/faster-whisper-small",
+			tags:     []string{"license:mit"},
+			files:    []string{"model.bin", "config.json", "tokenizer.json"},
+			engine:   "CTranslate2",
+			runnable: true,
+		},
+		{
+			id:       "openvino/whisper-small-int8-ov",
+			tags:     []string{"license:apache-2.0"},
+			files:    []string{"config.json", "openvino_encoder_model.xml", "openvino_encoder_model.bin"},
+			engine:   "OpenVINO",
+			runnable: true,
+		},
+		{
+			id:       "onnx-community/whisper-small",
+			tags:     []string{"license:mit"},
+			files:    []string{"config.json", "onnx/encoder_model.onnx", "onnx/decoder_model_merged.onnx"},
+			engine:   "ONNX",
+			runnable: true,
+		},
+		{
+			id:       "nvidia/parakeet-ckpt",
+			tags:     []string{"license:cc-by-4.0"},
+			files:    []string{"parakeet.ckpt"},
+			engine:   "NeMo",
+			runnable: true,
+		},
+		{
+			id:       "apple/coreml-whisper-small",
+			tags:     []string{"license:mit"},
+			files:    []string{"Whisper.mlpackage/Data/model.mlmodel"},
+			engine:   "Export",
+			runnable: false,
+		},
+		{
+			id:       "someone/torchscript-asr",
+			tags:     []string{"license:mit"},
+			files:    []string{"model.pt", "tokenizer.json"},
+			engine:   "Export",
+			runnable: false,
+		},
+		{
+			id:       "someone/tflite-asr",
+			tags:     []string{"license:mit"},
+			files:    []string{"model.tflite"},
+			engine:   "Export",
+			runnable: false,
+		},
+		{
+			id:       "deepgram/nova-3",
+			tags:     []string{"license:mit"},
+			files:    []string{"README.md"},
+			engine:   "Remote API",
+			runnable: false,
+		},
+		{
+			id:       "pyannote/speaker-diarization-3.1",
+			tags:     []string{"license:mit"},
+			files:    []string{"config.yaml", "segmentation.onnx"},
+			engine:   "Diarization",
+			runnable: false,
+		},
+	}
+	for _, tc := range cases {
+		model := hubModelFixture(tc.tags, "")
+		model.ID = tc.id
+		model.Siblings = make([]hubSibling, 0, len(tc.files))
+		for _, file := range tc.files {
+			model.Siblings = append(model.Siblings, siblingFixture(file))
+		}
+		converted, ok := toMarketModel(model)
+		if !ok {
+			t.Fatalf("%s rejected", tc.id)
+		}
+		if converted.Engine != tc.engine || converted.Runnable != tc.runnable {
+			t.Fatalf("%s: engine = %q runnable = %v, want %q %v", tc.id, converted.Engine, converted.Runnable, tc.engine, tc.runnable)
+		}
+	}
+}
+
+func TestFetchMarketListsFilesOnlyEngines(t *testing.T) {
+	root := pointHubAt(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/api/models/") && r.URL.Path != "/api/models":
+			w.WriteHeader(http.StatusNotFound)
+		case r.URL.Path == "/api/models":
+			fmt.Fprint(w, `[
+				{"id":"deepgram/nova-3","downloads":5,"tags":["license:mit"],"siblings":[{"rfilename":"README.md"}]},
+				{"id":"pyannote/speaker-diarization-3.1","downloads":4,"tags":["license:mit"],"siblings":[{"rfilename":"config.yaml"}]},
+				{"id":"someone/tflite-asr","downloads":3,"tags":["license:mit"],"siblings":[{"rfilename":"model.tflite"}]},
+				{"id":"a/safetensors-only","downloads":2,"tags":["license:mit"],"siblings":[{"rfilename":"model.safetensors"}]}
+			]`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	models, err := FetchMarket(nil, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(models) != 3 {
+		t.Fatalf("models = %+v", models)
+	}
+	for _, model := range models {
+		if model.Runnable {
+			t.Fatalf("%s should be files-only", model.ID)
+		}
 	}
 }
 

@@ -12,7 +12,7 @@ import {
 import { toast } from "sonner"
 import { useTranslation } from "react-i18next"
 
-import { MeetingAppMark } from "@/components/brand-icon"
+import { MeetingAppMark, ModelMark } from "@/components/brand-icon"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -55,13 +55,7 @@ import {
   applyProviderSelection,
   visibleAgents,
 } from "@/lib/ai"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Combobox } from "@/components/ui/combobox"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { useQuery } from "@/hooks/use-query"
@@ -304,6 +298,37 @@ export function RecordView({
   const installedFamilies = (models.data ?? []).filter(
     (model) => model.installed
   )
+  const installedFamilyValue =
+    settings.forceFamily &&
+    installedFamilies.some((model) => model.family === settings.forceFamily)
+      ? settings.forceFamily
+      : "auto"
+  const speechModelOptions = [
+    {
+      value: "auto",
+      label:
+        installedFamilies.length === 1
+          ? `${t("record.asrAuto")} · ${
+              installedFamilies[0].installedLabel ?? installedFamilies[0].label
+            }`
+          : t("record.asrAuto"),
+      icon: (
+        <ModelMark
+          family={
+            installedFamilies.length === 1
+              ? installedFamilies[0].family
+              : "auto"
+          }
+          className="size-3.5"
+        />
+      ),
+    },
+    ...installedFamilies.map((model) => ({
+      value: model.family,
+      label: model.installedLabel ?? model.label,
+      icon: <ModelMark family={model.family} className="size-3.5" />,
+    })),
+  ]
   const aiEnabled =
     settings.aiModel.trim() !== "" ||
     visibleAgents(settings.enabledAgents).length > 0 ||
@@ -671,7 +696,7 @@ export function RecordView({
                           />
                           {mic ? (
                             <div className="flex flex-wrap items-center gap-3 px-4 pt-1 pb-3.5">
-                              <Select
+                              <Combobox
                                 value={
                                   settings.micDevice &&
                                   (microphones.data ?? []).includes(
@@ -680,31 +705,26 @@ export function RecordView({
                                     ? settings.micDevice
                                     : "default"
                                 }
-                                onValueChange={(value) =>
+                                onChange={(value) =>
                                   void onSettings({
                                     ...settings,
                                     micDevice:
                                       value === "default" ? null : value,
                                   })
                                 }
-                              >
-                                <SelectTrigger
-                                  className="h-8 w-full max-w-xs"
-                                  aria-label={t("record.input")}
-                                >
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="default">
-                                    {t("record.systemDefault")}
-                                  </SelectItem>
-                                  {(microphones.data ?? []).map((name) => (
-                                    <SelectItem key={name} value={name}>
-                                      {name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
+                                options={[
+                                  {
+                                    value: "default",
+                                    label: t("record.systemDefault"),
+                                  },
+                                  ...(microphones.data ?? []).map((name) => ({
+                                    value: name,
+                                    label: name,
+                                  })),
+                                ]}
+                                aria-label={t("record.input")}
+                                className="h-8 max-w-xs"
+                              />
                             </div>
                           ) : null}
                         </div>
@@ -748,9 +768,9 @@ export function RecordView({
                           </div>
                           {models.data ? (
                             installedFamilies.length > 0 ? (
-                              <Select
-                                value={settings.forceFamily ?? "auto"}
-                                onValueChange={(value) =>
+                              <Combobox
+                                value={installedFamilyValue}
+                                onChange={(value) =>
                                   void onSettings({
                                     ...settings,
                                     forceFamily:
@@ -759,27 +779,10 @@ export function RecordView({
                                         : (value as Family),
                                   })
                                 }
-                              >
-                                <SelectTrigger
-                                  aria-label={t("record.asrModel")}
-                                  className="h-8 w-52 rounded-full text-xs"
-                                >
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="auto">
-                                    {t("record.asrAuto")}
-                                  </SelectItem>
-                                  {installedFamilies.map((model) => (
-                                    <SelectItem
-                                      key={model.family}
-                                      value={model.family}
-                                    >
-                                      {model.label}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
+                                options={speechModelOptions}
+                                aria-label={t("record.asrModel")}
+                                className="h-8 w-52 rounded-full text-xs"
+                              />
                             ) : (
                               <span className="flex flex-wrap items-center gap-2">
                                 <span className="text-xs text-muted-foreground">

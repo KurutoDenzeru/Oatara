@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest"
 
-import { escapeHtml, inlineToHtml, noteHtml, parseBlocks } from "./markdown"
+import {
+  escapeHtml,
+  inlineToHtml,
+  noteHtml,
+  parseBlocks,
+  parseModelCardBlocks,
+  sanitizeHtml,
+} from "./markdown"
 
 describe("inlineToHtml", () => {
   it("leaves quotes as text, not entities", () => {
@@ -110,6 +117,32 @@ describe("inlineToHtml", () => {
         "[](https://example.com)[https://example.com](https://example.com)"
       )
     ).toBe('<a href="https://example.com">https://example.com</a>')
+  })
+})
+
+describe("model card html", () => {
+  it("renders sanitized html badges beside markdown blocks", () => {
+    const blocks = parseModelCardBlocks(
+      `<div align="center"><a href="https://example.com"><img alt="Badge" src="https://img.shields.io/badge/x"></a></div>\n\n## Heading`
+    )
+    expect(blocks[0]).toMatchObject({ kind: "html" })
+    const html = blocks[0].kind === "html" ? blocks[0].html : ""
+    expect(html).toContain('<div align="center">')
+    expect(html).toContain('src="https://img.shields.io/badge/x"')
+    expect(html).toContain('rel="noopener noreferrer"')
+    expect(blocks[1]).toEqual({ kind: "heading", level: 2, text: "Heading" })
+  })
+
+  it("drops unsafe tags, handlers, and urls", () => {
+    const html = sanitizeHtml(
+      `<img src="javascript:alert(1)" onerror="alert(1)"><script>alert(1)</script><a href="https://ok">ok</a>`
+    )
+    expect(html).not.toContain("javascript:")
+    expect(html).not.toContain("onerror")
+    expect(html).not.toContain("<script")
+    expect(html).toContain(
+      '<a href="https://ok" rel="noopener noreferrer">ok</a>'
+    )
   })
 })
 

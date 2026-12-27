@@ -447,11 +447,17 @@ body,
 }
 
 /* Keyboard focus stays visible even over utility classes such as outline-none. */
-::where(a, button, select, summary, [tabindex]):not(.ask-composer):not(
+:where(a, button, select, summary, [tabindex]):not(.ask-composer):not(
     .rich-editor
   ):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+
+/* Programmatic page focus moves screen readers without outlining the page. */
+main:focus-visible,
+#main-content:focus-visible {
+  outline: none;
 }
 
 @media (forced-colors: active) {

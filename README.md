@@ -49,8 +49,13 @@ Wails dev mode starts its own Vite server through the taskfile. Do not run
 
 ## 🎙️ ASR Market
 
-The ASR Market lists open speech models Oatara can run locally.
-Download, pause, resume, and uninstall run from each row.
+The ASR Market lists open speech models Oatara can run locally, plus
+files-only exports and remote API-only repos. Download, pause, resume, and
+uninstall run from each row.
+
+Transformers, MLX, GGUF, NeMo, CTranslate2, and Optimum models use Python
+sidecars. They need Python 3 with the engine packages, or `uv` so Oatara can
+fetch missing packages. Built-in sherpa-onnx and GGML models need no Python.
 
 | Model                      | Provider    |     Size | Languages                                                       |
 | -------------------------- | ----------- | -------: | --------------------------------------------------------------- |

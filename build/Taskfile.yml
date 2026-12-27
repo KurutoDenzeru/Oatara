@@ -80,7 +80,7 @@ tasks:
     cmds:
       - task: frontend:run
         vars:
-          SCRIPT: '{{if eq .DEV "true"}}dev{{else}}build{{end}}'
+          SCRIPT: '{{if eq .DEV "true"}}build:dev{{else}}build{{end}}'
       - touch frontend/dist/.gitkeep
     env:
       PRODUCTION: '{{if eq .DEV "true"}}false{{else}}true{{end}}'
@@ -142,17 +142,17 @@ tasks:
       - task: frontend:dev:{{.PACKAGE_MANAGER}}
 
   frontend:dev:yarn:
-    dir: ..
+    dir: .
     cmds:
       - yarn dev --port {{.VITE_PORT}} --strictPort
 
   frontend:dev:pnpm:
-    dir: ..
+    dir: .
     cmds:
       - pnpm dev --port {{.VITE_PORT}} --strictPort
 
   frontend:dev:bun:
-    dir: ..
+    dir: .
     cmds:
       - bun run dev --port {{.VITE_PORT}} --strictPort
 

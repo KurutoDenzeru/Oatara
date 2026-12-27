@@ -6,14 +6,8 @@ import { CliPresetMark } from "@/components/brand-icon"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
+import { Combobox } from "@/components/ui/combobox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { ChatGPTAccount } from "@/components/chatgpt-account"
 import {
@@ -235,9 +229,9 @@ export function AiProviderFields({
                     aria-label={t("settings.customProviderName")}
                     className="h-8 min-w-0 flex-1 text-sm"
                   />
-                  <Select
+                  <Combobox
                     value={entry.shape}
-                    onValueChange={(value) => {
+                    onChange={(value) => {
                       if (value === "system-one") {
                         patchProvider(entry, {
                           shape: "openai",
@@ -250,27 +244,21 @@ export function AiProviderFields({
                         shape: value as AiProvider,
                       })
                     }}
-                  >
-                    <SelectTrigger
-                      className="h-8 w-44 shrink-0"
-                      aria-label={t("settings.aiShape")}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {CUSTOM_PROVIDERS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {t(option.labelKey, {
-                            defaultValue:
-                              option.value === "chatgpt"
-                                ? "ChatGPT"
-                                : option.labelKey,
-                          })}
-                        </SelectItem>
-                      ))}
-                      <SelectItem value="system-one">System One</SelectItem>
-                    </SelectContent>
-                  </Select>
+                    options={[
+                      ...CUSTOM_PROVIDERS.map((option) => ({
+                        value: option.value,
+                        label: t(option.labelKey, {
+                          defaultValue:
+                            option.value === "chatgpt"
+                              ? "ChatGPT"
+                              : option.labelKey,
+                        }),
+                      })),
+                      { value: "system-one", label: "System One" },
+                    ]}
+                    aria-label={t("settings.aiShape")}
+                    className="h-8 w-44 shrink-0"
+                  />
                   <Button
                     size="sm"
                     variant="ghost"

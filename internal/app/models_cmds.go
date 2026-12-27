@@ -12,7 +12,8 @@ import (
 
 // ModelsStatusCmd lists every family with install state.
 func (s *AppState) ModelsStatusCmd() []FamilyStatus {
-	return FamilyStatuses(func(family Family) (bool, uint64) {
+	labels := map[Family]string{}
+	statuses := FamilyStatuses(func(family Family) (bool, uint64) {
 		dir := filepath.Join(s.ModelsRoot, family.ID())
 		installed := ModelInstalled(dir, family)
 		var bytes uint64
@@ -20,9 +21,18 @@ func (s *AppState) ModelsStatusCmd() []FamilyStatus {
 			bytes = DirSize(dir)
 		}
 		for _, repo := range MarketFamilyDirs(s.ModelsRoot, family) {
-			if ModelInstalled(repo, family) {
-				installed = true
-				bytes += DirSize(repo)
+			runnable := ModelInstalled(repo, family)
+			if !runnable {
+				_, err := ResolveMarketFiles(repo)
+				runnable = err == nil
+			}
+			if !runnable {
+				continue
+			}
+			installed = true
+			bytes += DirSize(repo)
+			if labels[family] == "" {
+				labels[family] = marketRepoLabel(repo)
 			}
 		}
 		if family == FamilyWhisper {
@@ -31,10 +41,27 @@ func (s *AppState) ModelsStatusCmd() []FamilyStatus {
 				if info, err := os.Stat(model); err == nil {
 					bytes += uint64(info.Size())
 				}
+				if labels[family] == "" {
+					labels[family] = marketRepoLabel(filepath.Dir(model))
+				}
 			}
 		}
 		return installed, bytes
 	})
+	for i := range statuses {
+		statuses[i].InstalledLabel = labels[statuses[i].Family]
+	}
+	return statuses
+}
+
+func marketRepoLabel(dir string) string {
+	name := filepath.Base(dir)
+	author := filepath.Base(filepath.Dir(dir))
+	model := AsrMarketModel{ID: author + "/" + name, Author: author, Name: name}
+	if catalog, ok := catalogForMarket(model); ok && catalog.Name != "" {
+		return catalog.Name
+	}
+	return name
 }
 
 // UninstallModelCmd removes one family installed files.

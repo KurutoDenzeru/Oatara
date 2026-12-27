@@ -17,6 +17,8 @@ export type Block =
   | { kind: "rule" }
   | { kind: "table"; head: string[]; rows: string[][] }
 
+export type ModelCardBlock = Block | { kind: "html"; html: string }
+
 /** Split a table row into trimmed cells, dropping the outer pipes. */
 function tableCells(line: string): string[] {
   const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "")
@@ -194,6 +196,238 @@ export function escapeHtml(value: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
+}
+
+const HTML_TAGS: Record<string, true> = {
+  a: true,
+  b: true,
+  blockquote: true,
+  br: true,
+  code: true,
+  details: true,
+  div: true,
+  em: true,
+  h1: true,
+  h2: true,
+  h3: true,
+  h4: true,
+  h5: true,
+  h6: true,
+  hr: true,
+  i: true,
+  img: true,
+  li: true,
+  ol: true,
+  p: true,
+  pre: true,
+  s: true,
+  span: true,
+  strong: true,
+  sub: true,
+  summary: true,
+  sup: true,
+  table: true,
+  tbody: true,
+  td: true,
+  th: true,
+  thead: true,
+  tr: true,
+  ul: true,
+}
+
+const HTML_VOID_TAGS: Record<string, true> = {
+  br: true,
+  hr: true,
+  img: true,
+  input: true,
+  link: true,
+  meta: true,
+  source: true,
+  wbr: true,
+}
+
+const HTML_ATTRS: Record<string, Record<string, true>> = {
+  a: { href: true, title: true },
+  div: { align: true },
+  img: { alt: true, height: true, src: true, title: true, width: true },
+  p: { align: true },
+  td: { align: true, colspan: true, rowspan: true },
+  th: { align: true, colspan: true, rowspan: true },
+}
+
+function safeURL(value: string): string | null {
+  const trimmed = value.trim()
+  if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("/note-assets/")) {
+    return trimmed
+  }
+  return null
+}
+
+function escapeAttr(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+}
+
+function sanitizeNode(node: Node): string {
+  if (node.nodeType === 3) {
+    return escapeText(node.textContent ?? "")
+  }
+  if (node.nodeType !== 1) {
+    return ""
+  }
+  const element = node as Element
+  const tag = element.tagName.toLowerCase()
+  if (
+    tag === "script" ||
+    tag === "style" ||
+    tag === "iframe" ||
+    tag === "object" ||
+    tag === "embed" ||
+    tag === "link" ||
+    tag === "meta"
+  ) {
+    return ""
+  }
+  const children = Array.from(element.childNodes)
+    .map((child) => sanitizeNode(child))
+    .join("")
+  if (!HTML_TAGS[tag]) {
+    return children
+  }
+  const attrs: string[] = []
+  const allowed = HTML_ATTRS[tag]
+  for (const attr of Array.from(element.attributes)) {
+    const name = attr.name.toLowerCase()
+    if (!allowed?.[name]) {
+      continue
+    }
+    let value = attr.value
+    if (name === "href" || name === "src") {
+      const safe = safeURL(value)
+      if (!safe) {
+        continue
+      }
+      value = safe
+    }
+    if (name === "align") {
+      const align = value.trim().toLowerCase()
+      if (align !== "left" && align !== "center" && align !== "right") {
+        continue
+      }
+      value = align
+    }
+    if (
+      (name === "width" ||
+        name === "height" ||
+        name === "colspan" ||
+        name === "rowspan") &&
+      !/^\d+(%|px)?$/.test(value.trim())
+    ) {
+      continue
+    }
+    attrs.push(`${name}="${escapeAttr(value)}"`)
+  }
+  if (tag === "img") {
+    if (!attrs.some((attr) => attr.startsWith("src="))) {
+      return ""
+    }
+    attrs.push('loading="lazy"')
+    return `<img ${attrs.join(" ")}>`
+  }
+  if (HTML_VOID_TAGS[tag]) {
+    return `<${tag}>`
+  }
+  if (tag === "a" && attrs.some((attr) => attr.startsWith("href="))) {
+    attrs.push('rel="noopener noreferrer"')
+  }
+  return `<${tag}${attrs.length > 0 ? ` ${attrs.join(" ")}` : ""}>${children}</${tag}>`
+}
+
+/** Sanitize raw HTML from a remote model card before rendering it. */
+export function sanitizeHtml(raw: string): string {
+  if (typeof DOMParser === "undefined") {
+    return escapeHtml(raw)
+  }
+  const doc = new DOMParser().parseFromString(
+    `<body>${raw}</body>`,
+    "text/html"
+  )
+  return Array.from(doc.body.childNodes)
+    .map((node) => sanitizeNode(node))
+    .join("")
+}
+
+function htmlTagBalance(line: string): number {
+  let depth = 0
+  for (const match of line.matchAll(/<(\/?)([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*>/g)) {
+    const closing = match[1] === "/"
+    const tag = match[2].toLowerCase()
+    if (HTML_VOID_TAGS[tag]) {
+      continue
+    }
+    if (closing) {
+      depth -= 1
+    } else if (!match[0].endsWith("/>")) {
+      depth += 1
+    }
+  }
+  return depth
+}
+
+function looksLikeHtmlBlockStart(line: string): boolean {
+  const trimmed = line.trim()
+  return /^<\/?[a-zA-Z][a-zA-Z0-9-]*\b/.test(trimmed)
+}
+
+/** Split a remote model card into Markdown blocks and sanitized HTML blocks. */
+export function parseModelCardBlocks(source: string): ModelCardBlock[] {
+  const lines = source.replace(/\r\n/g, "\n").split("\n")
+  const blocks: ModelCardBlock[] = []
+  let markdown: string[] = []
+  let html: string[] = []
+  let htmlDepth = 0
+  const flushMarkdown = () => {
+    if (markdown.length > 0) {
+      blocks.push(...parseBlocks(markdown.join("\n")))
+      markdown = []
+    }
+  }
+  const flushHtml = () => {
+    if (html.length > 0) {
+      const clean = sanitizeHtml(html.join("\n"))
+      if (clean.trim() !== "") {
+        blocks.push({ kind: "html", html: clean })
+      }
+      html = []
+    }
+    htmlDepth = 0
+  }
+  for (const line of lines) {
+    if (htmlDepth > 0) {
+      html.push(line)
+      htmlDepth += htmlTagBalance(line)
+      if (htmlDepth <= 0) {
+        flushHtml()
+      }
+      continue
+    }
+    if (line.trim() !== "" && looksLikeHtmlBlockStart(line)) {
+      flushMarkdown()
+      html.push(line)
+      htmlDepth = htmlTagBalance(line)
+      if (htmlDepth <= 0) {
+        flushHtml()
+      }
+      continue
+    }
+    markdown.push(line)
+  }
+  flushHtml()
+  flushMarkdown()
+  return blocks
 }
 
 /** Text nodes need no quote entity; escaping one shows `&quot;` on screen. */

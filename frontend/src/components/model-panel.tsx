@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import {
   Check,
   ChevronDown,
@@ -30,7 +30,12 @@ import { ACP_AGENTS, customProvidersOf, visibleAgents } from "@/lib/ai"
 import { api } from "@/lib/api"
 import { displayShortcut } from "@/lib/shortcut"
 import { cn } from "@/lib/utils"
-import type { AiModel, FavoriteModel, Settings } from "@/lib/types"
+import type {
+  AiModel,
+  CustomProvider,
+  FavoriteModel,
+  Settings,
+} from "@/lib/types"
 
 type Source =
   | { kind: "provider"; provider: string }
@@ -38,6 +43,27 @@ type Source =
 
 /** Fallback levels when the provider names no reasoning control. */
 const EFFORTS = ["low", "medium", "high"]
+
+function providerMarkFor(
+  entry: CustomProvider
+): Parameters<typeof ProviderMark>[0]["provider"] {
+  switch (entry.name.trim().toLowerCase()) {
+    case "openai":
+      return "openai"
+    case "anthropic":
+      return "anthropic"
+    case "gemini":
+      return "gemini"
+    case "ollama":
+      return "ollama"
+    case "lm studio":
+      return "lmStudio"
+    case "chatgpt":
+      return "chatgpt"
+    default:
+      return "custom"
+  }
+}
 
 function sourceKey(source: Source): string {
   return source.kind === "provider"
@@ -80,7 +106,51 @@ type Catalog = {
 // An agent launch costs a process spawn, so its catalog outlives the popout.
 // Reopening paints from here; a stale entry refreshes in the background.
 const CATALOG_TTL_MS = 5 * 60_000
+const CATALOG_STORAGE_PREFIX = "oatara:model-catalog:"
 const catalogCache = new Map<string, { at: number; value: Catalog }>()
+
+function readStoredCatalog(key: string): { at: number; value: Catalog } | null {
+  try {
+    const raw = localStorage.getItem(CATALOG_STORAGE_PREFIX + key)
+    if (!raw) {
+      return null
+    }
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== "object") {
+      return null
+    }
+    const entry = parsed as { at?: unknown; value?: unknown }
+    if (
+      typeof entry.at !== "number" ||
+      !entry.value ||
+      typeof entry.value !== "object"
+    ) {
+      return null
+    }
+    const value = entry.value as Catalog
+    if (
+      !Array.isArray(value.models) ||
+      !Array.isArray(value.efforts) ||
+      typeof value.currentEffort !== "string"
+    ) {
+      return null
+    }
+    return { at: entry.at, value }
+  } catch {
+    return null
+  }
+}
+
+function writeStoredCatalog(
+  key: string,
+  entry: { at: number; value: Catalog }
+) {
+  try {
+    localStorage.setItem(CATALOG_STORAGE_PREFIX + key, JSON.stringify(entry))
+  } catch {
+    // Storage can be unavailable in some webviews.
+  }
+}
 
 const SOURCE_STORAGE_KEY = "oatara:model-source"
 
@@ -133,7 +203,7 @@ export function ModelPanel({
   const [loadingKey, setLoadingKey] = useState<string | null>(null)
   const [favoritesView, setFavoritesView] = useState(false)
 
-  const providers = customProvidersOf(settings)
+  const providers = useMemo(() => customProvidersOf(settings), [settings])
   // A stock migrated entry (no name, no key) is not a user provider.
   const railProviders = providers.filter(
     (entry) =>
@@ -197,7 +267,7 @@ export function ModelPanel({
         source.provider)
 
   const load = useCallback(
-    async (source: Source) => {
+    async (source: Source, force = false) => {
       const key = sourceKey(source)
       const entry =
         source.kind === "provider"
@@ -223,8 +293,9 @@ export function ModelPanel({
                 activeCustomProviderId: null,
                 aiModel: "",
               }
-      const memo = catalogCache.get(key)
+      const memo = catalogCache.get(key) ?? readStoredCatalog(key)
       if (memo) {
+        catalogCache.set(key, memo)
         setCache((current) => ({ ...current, [key]: memo.value.models }))
         setEffortCache((current) => ({
           ...current,
@@ -233,23 +304,45 @@ export function ModelPanel({
             current: memo.value.currentEffort,
           },
         }))
-        if (nowMs() - memo.at < CATALOG_TTL_MS) {
+        if (!force && nowMs() - memo.at < CATALOG_TTL_MS) {
+          setLoadingKey((current) => (current === key ? null : current))
           return
         }
       }
-      setLoadingKey(key)
+      if (force || !memo) {
+        setLoadingKey(key)
+      }
       try {
         // One agent session answers both models and levels. Local providers
         // list models over HTTP and always use the app's three levels.
-        const catalog =
-          source.kind === "agent"
-            ? await api.aiCatalog(payload)
-            : {
-                models: await api.aiModelsFor(payload),
-                efforts: EFFORTS,
-                currentEffort: settings.thinkingEffort,
-              }
-        catalogCache.set(key, { at: nowMs(), value: catalog })
+        let catalog: Catalog
+        if (source.kind === "agent") {
+          const result = await api.aiCatalog(payload)
+          if (!result || !Array.isArray(result.models)) {
+            throw new Error("invalid agent catalog")
+          }
+          catalog = {
+            models: result.models,
+            efforts: Array.isArray(result.efforts) ? result.efforts : EFFORTS,
+            currentEffort:
+              typeof result.currentEffort === "string"
+                ? result.currentEffort
+                : settings.thinkingEffort,
+          }
+        } else {
+          const models = await api.aiModelsFor(payload)
+          if (!Array.isArray(models)) {
+            throw new Error("invalid provider catalog")
+          }
+          catalog = {
+            models,
+            efforts: EFFORTS,
+            currentEffort: settings.thinkingEffort,
+          }
+        }
+        const next = { at: nowMs(), value: catalog }
+        catalogCache.set(key, next)
+        writeStoredCatalog(key, next)
         setCache((current) => ({ ...current, [key]: catalog.models }))
         setEffortCache((current) => ({
           ...current,
@@ -259,17 +352,21 @@ export function ModelPanel({
         if (memo) {
           return
         }
-        setCache((current) => ({ ...current, [key]: [] }))
-        setEffortCache((current) => ({
-          ...current,
-          [key]: { values: EFFORTS, current: settings.thinkingEffort },
-        }))
       } finally {
         setLoadingKey((current) => (current === key ? null : current))
       }
     },
-    [settings]
+    [providers, settings]
   )
+
+  // Warm the active catalog before the popout opens; reopening paints from
+  // memory or storage while a stale entry refreshes in the background.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void load(active)
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [active, load])
 
   const levelInfo = effortCache[activeKey] ?? {
     values: EFFORTS,
@@ -409,25 +506,40 @@ export function ModelPanel({
           }
         }}
       >
-        <PopoverTrigger asChild>
-          <button
-            type="button"
-            aria-label={label ?? t("home.askModel")}
-            title={iconOnly ? currentLabel : undefined}
-            className={cn(
-              "flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-2xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground",
-              triggerClassName
-            )}
-          >
-            <AiModelMark id={currentModel} className="size-3" />
-            {iconOnly ? null : (
+        {iconOnly ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={label ?? t("home.askModel")}
+                  className={cn(
+                    "flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-2xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground",
+                    triggerClassName
+                  )}
+                >
+                  <AiModelMark id={currentModel} className="size-3" />
+                </button>
+              </PopoverTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="top">{currentLabel}</TooltipContent>
+          </Tooltip>
+        ) : (
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              aria-label={label ?? t("home.askModel")}
+              className={cn(
+                "flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-2xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground",
+                triggerClassName
+              )}
+            >
+              <AiModelMark id={currentModel} className="size-3" />
               <span className="max-w-36 truncate">{currentLabel}</span>
-            )}
-            {iconOnly ? null : (
               <ChevronDown className="ml-auto size-3.5" strokeWidth={2} />
-            )}
-          </button>
-        </PopoverTrigger>
+            </button>
+          </PopoverTrigger>
+        )}
         <PopoverContent
           align="end"
           side="top"
@@ -489,7 +601,10 @@ export function ModelPanel({
                   railItem(
                     { kind: "provider", provider: entry.id },
                     entry.name || entry.id,
-                    <ProviderMark provider={entry.shape} className="size-4" />
+                    <ProviderMark
+                      provider={providerMarkFor(entry)}
+                      className="size-4"
+                    />
                   )
                 )}
               </>
@@ -525,7 +640,7 @@ export function ModelPanel({
                       <button
                         type="button"
                         aria-label={t("settings.aiModelRefresh")}
-                        onClick={() => void load(active)}
+                        onClick={() => void load(active, true)}
                         className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent/60 hover:text-foreground"
                       >
                         {loadingKey === activeKey ? (
