@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -242,32 +242,43 @@ describe("Onboarding", () => {
     )
   }, 15000)
 
-  it("finishes setup from the skip control", async () => {
+  it("finishes setup after confirming the skip dialog", async () => {
     const { onDone } = setup()
-    await userEvent.click(screen.getByRole("button", { name: "Skip" }))
+    await userEvent.click(screen.getByRole("button", { name: "Skip setup" }))
+    expect(onDone).not.toHaveBeenCalled()
+    const dialog = await screen.findByRole("alertdialog")
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Skip setup" })
+    )
     expect(onDone).toHaveBeenCalledWith(
       expect.objectContaining({ onboarded: true })
     )
   })
-  it("tests the speech model and the AI provider from the footer", async () => {
+
+  it("keeps Continue disabled until an ASR model is installed", async () => {
+    mocks.models.mockResolvedValue([
+      {
+        id: "parakeet",
+        family: "parakeet",
+        label: "Parakeet v3",
+        license: "CC-BY-4.0",
+        installed: false,
+        sizeBytes: 645 * 1024 * 1024,
+        diskBytes: 0,
+        languages: ["English"],
+        engine: "ONNX",
+      },
+    ] satisfies FamilyStatus[])
     setup()
     await advance(2)
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled()
-    await userEvent.click(screen.getByRole("button", { name: "Test" }))
-    await waitFor(
-      () =>
-        expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled(),
-      { timeout: 8000 }
-    )
-    expect(mocks.testAsr).toHaveBeenCalledWith(
-      expect.objectContaining({ meetingLanguage: "en" }),
-      expect.any(String)
-    )
-    const wav = mocks.testAsr.mock.calls[0][1] as string
-    expect(wav.length).toBeGreaterThan(100)
-    expect(mocks.toastSuccess).toHaveBeenCalledWith("Answered", {
-      description: "hello launch",
-    })
+  }, 15000)
+
+  it("continues after an ASR model is installed and tests the AI provider", async () => {
+    setup()
+    await advance(2)
+    expect(screen.queryByRole("button", { name: "Test" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled()
 
     await userEvent.click(screen.getByRole("button", { name: "Continue" }))
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled()

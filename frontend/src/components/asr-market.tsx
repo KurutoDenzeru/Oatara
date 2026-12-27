@@ -748,6 +748,7 @@ interface AsrModelsListProps {
   language?: string
   languages?: Language[]
   uninstallingFamily?: string | null
+  hideHeader?: boolean
 }
 
 /**
@@ -765,6 +766,7 @@ export function AsrModelsList({
   language,
   languages: languageOptions = [],
   uninstallingFamily = null,
+  hideHeader = false,
 }: AsrModelsListProps) {
   const { t, i18n } = useTranslation()
   const [filter, setFilter] = useState("")
@@ -2020,19 +2022,21 @@ export function AsrModelsList({
     <TooltipProvider delayDuration={300}>
       <div className="space-y-5">
         <div>
-          <div className="px-1 pb-1">
-            <h2 className="text-sm font-medium tracking-tight">
-              {t("settings.asrMarket")}
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              {t("settings.modelsHint")}{" "}
-              {t("settings.asrBenchmarkNote", {
-                tier: benchmarkTier === "cpu" ? "CPU" : "GPU",
-                defaultValue:
-                  "Grades and seconds per 30 s use Handy's reference {{tier}}, not your hardware.",
-              })}
-            </p>
-          </div>
+          {hideHeader ? null : (
+            <div className="px-1 pb-1">
+              <h2 className="text-sm font-medium tracking-tight">
+                {t("settings.asrMarket")}
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                {t("settings.modelsHint")}{" "}
+                {t("settings.asrBenchmarkNote", {
+                  tier: benchmarkTier === "cpu" ? "CPU" : "GPU",
+                  defaultValue:
+                    "Grades and seconds per 30 s use Handy's reference {{tier}}, not your hardware.",
+                })}
+              </p>
+            </div>
+          )}
           <div className="flex min-w-0 flex-col">
             {listLoading ? (
               <div className="mt-4 space-y-3" aria-busy="true">
