@@ -640,21 +640,40 @@ export function AiProviderFields({
                   {(agentConfig?.env ?? []).map((pair, index) => (
                     <div
                       key={index}
-                      className="grid gap-2 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] sm:items-center"
+                      className="space-y-2 rounded-xl border border-border/60 bg-background/40 p-3"
                     >
-                      <Input
-                        value={pair.key}
-                        onChange={(event) => {
-                          const env = [...(agentConfig?.env ?? [])]
-                          env[index] = { ...pair, key: event.target.value }
-                          patchAgent(agent.id, { env })
-                        }}
-                        placeholder="KEY"
-                        aria-label={t("settings.variableKey", {
-                          defaultValue: "Variable name",
-                        })}
-                        className="h-9 w-full font-mono text-xs"
-                      />
+                      <div className="flex items-center gap-2">
+                        <Input
+                          value={pair.key}
+                          onChange={(event) => {
+                            const env = [...(agentConfig?.env ?? [])]
+                            env[index] = { ...pair, key: event.target.value }
+                            patchAgent(agent.id, { env })
+                          }}
+                          placeholder="KEY"
+                          aria-label={t("settings.variableKey", {
+                            defaultValue: "Variable name",
+                          })}
+                          className="h-9 min-w-0 flex-1 font-mono text-xs"
+                        />
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          className="size-9 shrink-0 rounded-lg"
+                          aria-label={t("settings.removeVariable", {
+                            defaultValue: "Remove variable",
+                          })}
+                          onClick={() =>
+                            patchAgent(agent.id, {
+                              env: (agentConfig?.env ?? []).filter(
+                                (_, position) => position !== index
+                              ),
+                            })
+                          }
+                        >
+                          <Trash2 className="size-4" strokeWidth={1.75} />
+                        </Button>
+                      </div>
                       <Input
                         type="password"
                         autoComplete="off"
@@ -670,23 +689,6 @@ export function AiProviderFields({
                         })}
                         className="h-9 w-full font-mono text-xs"
                       />
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        className="size-9 justify-self-end rounded-lg sm:justify-self-auto"
-                        aria-label={t("settings.removeVariable", {
-                          defaultValue: "Remove variable",
-                        })}
-                        onClick={() =>
-                          patchAgent(agent.id, {
-                            env: (agentConfig?.env ?? []).filter(
-                              (_, position) => position !== index
-                            ),
-                          })
-                        }
-                      >
-                        <Trash2 className="size-4" strokeWidth={1.75} />
-                      </Button>
                     </div>
                   ))}
                 </div>

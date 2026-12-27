@@ -2090,7 +2090,7 @@ export function AsrModelsList({
                         setVisibleCount(15)
                       }}
                       aria-label={t("settings.asrLanguages")}
-                      className="h-9 w-auto shrink-0 rounded-none border-0 bg-transparent px-3 text-xs shadow-none hover:bg-accent"
+                      className="h-9 w-auto shrink-0 rounded-none border-0 bg-transparent px-3 text-xs shadow-none hover:bg-accent aria-expanded:bg-accent dark:bg-transparent dark:hover:bg-accent dark:aria-expanded:bg-accent"
                       contentClassName="min-w-56"
                       options={[
                         {
