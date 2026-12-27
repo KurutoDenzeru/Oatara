@@ -1435,40 +1435,42 @@ export function SettingsView({
                             }}
                           />
                         }
+                        testAction={
+                          <>
+                            {aiTest ? (
+                              <span
+                                className={
+                                  aiTest.ok
+                                    ? "text-xs text-success"
+                                    : "text-xs text-destructive"
+                                }
+                              >
+                                {aiTest.text}
+                              </span>
+                            ) : null}
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-9 rounded-xl px-3.5"
+                              disabled={testingAi}
+                              onClick={() => void runAiTest()}
+                            >
+                              {testingAi ? (
+                                <Loader2
+                                  className="size-3.5 animate-spin"
+                                  strokeWidth={1.75}
+                                />
+                              ) : (
+                                <RefreshCcw
+                                  className="size-3.5"
+                                  strokeWidth={1.75}
+                                />
+                              )}
+                              {t("settings.aiTest")}
+                            </Button>
+                          </>
+                        }
                       />
-
-                      <div className="flex flex-wrap items-center gap-3">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={testingAi}
-                          onClick={() => void runAiTest()}
-                        >
-                          {testingAi ? (
-                            <Loader2
-                              className="size-3.5 animate-spin"
-                              strokeWidth={1.75}
-                            />
-                          ) : (
-                            <RefreshCcw
-                              className="size-3.5"
-                              strokeWidth={1.75}
-                            />
-                          )}
-                          {t("settings.aiTest")}
-                        </Button>
-                        {aiTest ? (
-                          <span
-                            className={
-                              aiTest.ok
-                                ? "text-xs text-success"
-                                : "text-xs text-destructive"
-                            }
-                          >
-                            {aiTest.text}
-                          </span>
-                        ) : null}
-                      </div>
 
                       <label className="flex items-start justify-between gap-4 border-t border-border/60 pt-4">
                         <span>

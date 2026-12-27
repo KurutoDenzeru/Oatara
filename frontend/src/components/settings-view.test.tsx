@@ -629,7 +629,7 @@ describe("SettingsView", () => {
     await userEvent.type(screen.getByLabelText("Variable name"), "MY_KEY")
     await userEvent.type(screen.getByLabelText("Variable value"), "secret")
     await userEvent.click(
-      await screen.findByRole("button", { name: "Use for AI Notes" })
+      await screen.findByRole("switch", { name: "Active provider" })
     )
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith(

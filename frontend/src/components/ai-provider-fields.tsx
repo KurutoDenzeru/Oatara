@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { ChatGPTAccount } from "@/components/chatgpt-account"
 import {
@@ -46,13 +48,16 @@ export function AiProviderFields({
   onChange,
   idPrefix,
   headerAccessory,
+  testAction,
 }: {
   draft: Settings
   onChange: (next: Settings) => void
   /** Keeps input ids unique when both screens are mounted. */
   idPrefix: string
-  /** Right-side header slot. Callers pass the Active model popout. */
+  /** Left-side header slot. Callers pass the Active model popout. */
   headerAccessory?: ReactNode
+  /** Right-side header slot. Settings passes the provider Test control. */
+  testAction?: ReactNode
 }) {
   const { t } = useTranslation()
   const [installed, setInstalled] = useState<Record<string, boolean>>({})
@@ -175,6 +180,20 @@ export function AiProviderFields({
     })
   }
 
+  const deactivateAgent = (agentId: string) => {
+    if (activeAgentId !== agentId) {
+      return
+    }
+    const fallback = activeApi ?? providers[0]
+    onChange({
+      ...draft,
+      activeAgentId: "",
+      activeCustomProviderId: fallback?.id ?? null,
+      aiModel: "",
+    })
+    setSelectedKey(fallback ? `api:${fallback.id}` : null)
+  }
+
   const addAgent = (agentId: string) => {
     const next = ACP_AGENTS.find((entry) => entry.id === agentId)
     if (!next) {
@@ -228,6 +247,24 @@ export function AiProviderFields({
       agentsConfigured: true,
       aiModel: "",
     })
+  }
+
+  const deactivateApi = (entry: CustomProvider) => {
+    if (activeAgentId || activeApi?.id !== entry.id) {
+      return
+    }
+    const fallback = ACP_AGENTS.find(
+      (candidate) =>
+        (draft.enabledAgents ?? []).includes(candidate.id) &&
+        Boolean(
+          draft.acpAgents?.[candidate.id]?.command?.trim() || candidate.command
+        )
+    )
+    if (!fallback) {
+      return
+    }
+    activateAgent(fallback.id)
+    setSelectedKey(`agent:${fallback.id}`)
   }
 
   const addApi = (preset?: {
@@ -374,46 +411,59 @@ export function AiProviderFields({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
+      {headerAccessory || testAction ? (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          {headerAccessory ? (
+            <div className="min-w-0">{headerAccessory}</div>
+          ) : null}
+          {testAction ? (
+            <div className="flex shrink-0 flex-wrap items-center gap-3">
+              {testAction}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)]">
         <aside className="flex min-w-0 flex-col gap-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between xl:flex-col xl:items-stretch">
-            {headerAccessory ? (
-              <div className="min-w-0">{headerAccessory}</div>
-            ) : null}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-sm font-medium">
+              {t("settings.providers", { defaultValue: "Providers" })}
+            </h3>
             <Button
+              size="sm"
               variant="outline"
-              className="h-10 w-full justify-center gap-2 rounded-xl px-4"
+              className="h-9 rounded-xl px-3.5"
               onClick={() => setDialogOpen(true)}
             >
               <Plus className="size-4" strokeWidth={1.75} />
               {t("settings.addProvider", { defaultValue: "Add provider" })}
             </Button>
           </div>
-          <div className="overflow-hidden rounded-2xl border border-border/70 bg-card/30 shadow-sm">
+          <ScrollArea className="max-h-[28rem] rounded-2xl border border-border/70 bg-card/30 shadow-sm [&_[data-slot=scroll-area-viewport]]:max-h-[28rem]">
             {entries.map((entry) => (
               <button
                 key={entry.key}
                 type="button"
                 onClick={() => setSelectedKey(entry.key)}
                 className={cn(
-                  "flex w-full items-start gap-3 border-b border-border/60 px-4 py-4 text-left transition-colors last:border-b-0",
+                  "flex h-16 w-full items-center gap-3 border-b border-border/60 px-4 text-left transition-colors last:border-b-0",
                   selected === entry.key ? "bg-accent/60" : "hover:bg-accent/35"
                 )}
               >
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-background/70 text-muted-foreground shadow-sm">
                   {entry.icon}
                 </span>
-                <span className="min-w-0 flex-1 pt-0.5">
+                <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">
                     {entry.name}
                   </span>
-                  <span className="mt-1 block truncate text-xs text-muted-foreground">
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground">
                     {entry.hint}
                   </span>
                 </span>
                 {entry.active ? (
                   <Check
-                    className="mt-1 size-4 shrink-0 text-primary"
+                    className="size-4 shrink-0 text-primary"
                     strokeWidth={2}
                     aria-label={t("settings.customActive", {
                       defaultValue: "Active",
@@ -422,7 +472,7 @@ export function AiProviderFields({
                 ) : null}
               </button>
             ))}
-          </div>
+          </ScrollArea>
         </aside>
 
         <section className="min-w-0 rounded-2xl border border-border/70 bg-card/20 p-5 shadow-sm sm:p-6 lg:p-7">
@@ -458,20 +508,21 @@ export function AiProviderFields({
                     </p>
                   </div>
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-9 rounded-xl px-3.5"
-                    disabled={isAgentActive || !agentCommand.trim()}
-                    onClick={() => activateAgent(agent.id)}
-                  >
-                    {isAgentActive
-                      ? t("settings.customActive", { defaultValue: "Active" })
-                      : t("settings.useProvider", {
-                          defaultValue: "Use for AI Notes",
-                        })}
-                  </Button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Switch
+                    checked={isAgentActive}
+                    disabled={!isAgentActive && !agentCommand.trim()}
+                    onCheckedChange={(checked) => {
+                      if (checked) {
+                        activateAgent(agent.id)
+                      } else {
+                        deactivateAgent(agent.id)
+                      }
+                    }}
+                    aria-label={t("settings.customActive", {
+                      defaultValue: "Active provider",
+                    })}
+                  />
                   <Button
                     size="icon-sm"
                     variant="ghost"
@@ -666,20 +717,20 @@ export function AiProviderFields({
                     </p>
                   </div>
                 </div>
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-9 rounded-xl px-3.5"
-                    disabled={isApiActive}
-                    onClick={() => activateApi(apiProvider)}
-                  >
-                    {isApiActive
-                      ? t("settings.customActive", { defaultValue: "Active" })
-                      : t("settings.useProvider", {
-                          defaultValue: "Use for AI Notes",
-                        })}
-                  </Button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Switch
+                    checked={isApiActive}
+                    onCheckedChange={(checked) => {
+                      if (checked) {
+                        activateApi(apiProvider)
+                      } else {
+                        deactivateApi(apiProvider)
+                      }
+                    }}
+                    aria-label={t("settings.customActive", {
+                      defaultValue: "Active provider",
+                    })}
+                  />
                   <Button
                     size="icon-sm"
                     variant="ghost"
