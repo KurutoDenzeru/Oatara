@@ -165,6 +165,13 @@ commands:
               exit 1
             fi
             export GH_TOKEN
+            case "$(uname -s)" in
+              MINGW*|MSYS*)
+                if [ -d /c/msys64/usr/bin ]; then
+                  export PATH="/c/msys64/usr/bin:$PATH"
+                fi
+                ;;
+            esac
             if ! command -v gh >/dev/null 2>&1; then
               GH_VERSION=2.108.0
               case "$(uname -s)" in
@@ -394,13 +401,12 @@ jobs:
           name: Build DMG
           command: |
             TAG="${CIRCLE_TAG:-dev}"
-            wails3 task darwin:create:dmg
-            DMG="$(find bin -maxdepth 1 -name 'Oatara*.dmg' -print -quit)"
-            if [ -z "$DMG" ]; then
-              echo "DMG was not created."
-              exit 1
-            fi
-            mv "$DMG" "bin/Oatara-${TAG}-macos-arm64.dmg"
+            STAGE="$(mktemp -d)"
+            cp -R bin/oatara.app "$STAGE/Oatara.app"
+            ln -s /Applications "$STAGE/Applications"
+            hdiutil create -volname "Oatara" -srcfolder "$STAGE" -ov -format UDZO \
+              "bin/Oatara-${TAG}-macos-arm64.dmg"
+            rm -rf "$STAGE"
       - publish_github_release
       - store_artifacts:
           path: bin
@@ -506,7 +512,7 @@ jobs:
             if (-not (Test-Path 'C:\msys64\usr\bin\bash.exe')) {
               choco install msys2 -y --no-progress --params "/NoUpdate /InstallDir:C:\msys64"
             }
-            C:\msys64\usr\bin\bash.exe -lc "pacman-key --init && pacman-key --populate msys2 && pacman -Sy --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-pkg-config mingw-w64-x86_64-cmake mingw-w64-x86_64-make"
+            C:\msys64\usr\bin\bash.exe -lc "pacman-key --init && pacman-key --populate msys2 && pacman -Sy --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-pkg-config mingw-w64-x86_64-cmake mingw-w64-x86_64-make unzip curl"
       - save_cache:
           key: msys2-v1
           paths:
