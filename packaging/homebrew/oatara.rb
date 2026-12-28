@@ -1,0 +1,11 @@
+cask "oatara" do
+  version "0.1.0"
+  sha256 :no_check
+
+  url "https://github.com/KurutoDenzeru/Oatara/releases/download/v#{version}/Oatara-v#{version}-macos-arm64.zip"
+  name "Oatara"
+  desc "Local-first meeting notes and dictation"
+  homepage "https://github.com/KurutoDenzeru/Oatara"
+
+  app "oatara.app"
+end

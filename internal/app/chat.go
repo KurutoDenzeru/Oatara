@@ -56,9 +56,13 @@ func truncateRunes(text string, max int) string {
 }
 
 // MeetingChatContext builds everything the model needs for one meeting.
-func MeetingChatContext(detail MeetingDetail) ChatContext {
+// Optional snapshot text adds screen OCR context when available.
+func MeetingChatContext(detail MeetingDetail, snapshotText ...string) ChatContext {
 	var body strings.Builder
 	body.WriteString(fmt.Sprintf("# %s\nDate: %s\n\n", detail.Title, detail.StartedAt))
+	if len(snapshotText) > 0 && strings.TrimSpace(snapshotText[0]) != "" {
+		body.WriteString(strings.TrimSpace(snapshotText[0]) + "\n\n")
+	}
 	if detail.Summary != nil && strings.TrimSpace(*detail.Summary) != "" {
 		body.WriteString("Summary:\n" + strings.TrimSpace(*detail.Summary) + "\n\n")
 	}

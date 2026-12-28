@@ -71,6 +71,8 @@ import { useQuery } from "@/hooks/use-query"
 import { UI_LANGUAGES } from "@/i18n"
 import { AiProviderFields } from "@/components/ai-provider-fields"
 import { ModelPanel } from "@/components/model-panel"
+import { InfoPopover } from "@/components/info-popover"
+import { OcrSetup } from "@/components/ocr-setup"
 import { formatBytes, formatDate } from "@/lib/format"
 import { api, events } from "@/lib/api"
 import { cancelDelayedToast, toastSuccessDelayed } from "@/lib/toast-delay"
@@ -213,6 +215,35 @@ export function SettingsView({
   const reloadCalendar = calendar.reload
   const reloadCalendarList = calendarList.reload
   const modelsPath = useQuery(api.modelsRootPath, [])
+  const audioModels = useQuery(api.audioModelsStatus, [])
+  const [audioModelBusy, setAudioModelBusy] = useState<string | null>(null)
+  const installAudioModel = async (role: string) => {
+    setAudioModelBusy(role)
+    try {
+      await api.downloadAudioModel(role)
+      audioModels.reload()
+      toast.success("Audio model installed")
+    } catch (failure) {
+      toast.error("Could not install audio model", {
+        description: String(failure),
+      })
+    } finally {
+      setAudioModelBusy(null)
+    }
+  }
+  const removeAudioModel = async (role: string) => {
+    setAudioModelBusy(role)
+    try {
+      await api.removeAudioModel(role)
+      audioModels.reload()
+    } catch (failure) {
+      toast.error("Could not remove audio model", {
+        description: String(failure),
+      })
+    } finally {
+      setAudioModelBusy(null)
+    }
+  }
   const microphones = useQuery(api.microphones, [])
   const version = useQuery(api.appVersion, [])
   const backupFolders = useQuery(api.backupFolders, [])
@@ -1249,7 +1280,29 @@ export function SettingsView({
                           key={field}
                           className="flex items-center justify-between gap-4 rounded-lg bg-muted/30 px-4 py-3"
                         >
-                          <span className="text-sm">{t(labelKey)}</span>
+                          <span className="flex items-center gap-1">
+                            <span className="text-sm">{t(labelKey)}</span>
+                            {field === "captureSharedScreens" ? (
+                              <InfoPopover
+                                label="About capture shared screens"
+                                title="Capture shared screens"
+                                description="Saves a still of the shared window every 20 seconds while you record. Slides, chat, and on-screen notes become part of the meeting."
+                                note="Set up OCR in Models to turn text in these snapshots into notes and chat context."
+                                actionLabel="Set up OCR in Models"
+                                onAction={() => {
+                                  setTab("models")
+                                  window.setTimeout(() => {
+                                    document
+                                      .getElementById("ocr-setup")
+                                      ?.scrollIntoView({
+                                        behavior: "smooth",
+                                        block: "center",
+                                      })
+                                  }, 80)
+                                }}
+                              />
+                            ) : null}
+                          </span>
                           <Switch
                             aria-label={t(labelKey)}
                             checked={draft[field] ?? true}
@@ -1288,6 +1341,35 @@ export function SettingsView({
                     </div>
                   </Group>
                   <Group
+                    title="Privacy"
+                    description="Local audio retention and crash report redaction."
+                  >
+                    <label className="flex items-start justify-between gap-4 rounded-lg bg-muted/30 px-4 py-3">
+                      <span>
+                        <span className="block text-sm font-medium">
+                          Delete meeting audio after transcription
+                        </span>
+                        <span className="block text-xs leading-relaxed text-muted-foreground">
+                          Keeps transcripts and notes, removes local audio files
+                          after the transcript finishes. Crash reports replace
+                          your home path with ~.
+                        </span>
+                      </span>
+                      <Switch
+                        aria-label="Delete meeting audio after transcription"
+                        checked={
+                          draft.deleteMeetingAudioAfterTranscribe ?? false
+                        }
+                        onCheckedChange={(value) =>
+                          setDraft({
+                            ...draft,
+                            deleteMeetingAudioAfterTranscribe: value,
+                          })
+                        }
+                      />
+                    </label>
+                  </Group>
+                  <Group
                     title={t("settings.chatGroup", { defaultValue: "Chat" })}
                   >
                     <label className="flex items-start justify-between gap-4">
@@ -1305,6 +1387,25 @@ export function SettingsView({
                         checked={draft.chatPrivateMode ?? false}
                         onCheckedChange={(value) =>
                           void saveImmediate({ chatPrivateMode: value })
+                        }
+                      />
+                    </label>
+                  </Group>
+                  <Group title="Startup">
+                    <label className="flex items-start justify-between gap-4">
+                      <span>
+                        <span className="block text-sm font-medium">
+                          Launch at login
+                        </span>
+                        <span className="block text-xs leading-relaxed text-muted-foreground">
+                          Start Oatara hidden in the tray when you sign in.
+                        </span>
+                      </span>
+                      <Switch
+                        aria-label="Launch at login"
+                        checked={draft.launchAtLogin ?? false}
+                        onCheckedChange={(value) =>
+                          void saveImmediate({ launchAtLogin: value })
                         }
                       />
                     </label>
@@ -1347,6 +1448,87 @@ export function SettingsView({
                       </p>
                     ) : null}
                   </Group>
+
+                  <Group
+                    title="Custom GGUF model"
+                    description="Use a local .gguf file for meeting transcription."
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Input
+                        readOnly
+                        value={draft.customGgufPath ?? ""}
+                        placeholder="Choose a .gguf file"
+                        aria-label="Custom GGUF model"
+                        className="min-w-48 flex-1 font-mono text-xs"
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          const selected = await Dialogs.OpenFile({
+                            Title: "Choose GGUF model",
+                            Filters: [
+                              { DisplayName: "GGUF model", Pattern: "*.gguf" },
+                            ],
+                          })
+                          const [first] = selected
+                          if (typeof first === "string") {
+                            setDraft({ ...draft, customGgufPath: first })
+                          }
+                        }}
+                      >
+                        Choose file
+                      </Button>
+                      {draft.customGgufPath ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            setDraft({ ...draft, customGgufPath: "" })
+                          }
+                        >
+                          Clear
+                        </Button>
+                      ) : null}
+                    </div>
+                  </Group>
+
+                  <Group
+                    title="Audio models"
+                    description="Optional local models for silence detection and language identification."
+                  >
+                    <div className="space-y-2">
+                      {(audioModels.data ?? []).map((model) => (
+                        <div
+                          key={model.role}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-2"
+                        >
+                          <span className="text-sm">
+                            {model.label}
+                            <span className="ms-2 text-2xs text-muted-foreground">
+                              {formatBytes(model.sizeBytes)}
+                            </span>
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={audioModelBusy === model.role}
+                            onClick={() =>
+                              void (model.installed
+                                ? removeAudioModel(model.role)
+                                : installAudioModel(model.role))
+                            }
+                          >
+                            {model.installed ? "Remove" : "Download"}
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  </Group>
+
+                  <div id="ocr-setup">
+                    <OcrSetup />
+                  </div>
 
                   <Group
                     icon={<Brain className="size-4" strokeWidth={1.75} />}

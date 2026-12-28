@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -228,7 +229,10 @@ export function MeetingView({
   const [playMs, setPlayMs] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [transcriptQuery, setTranscriptQuery] = useState("")
+  const deferredQuery = useDeferredValue(transcriptQuery)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [transcriptSearchExpanded, setTranscriptSearchExpanded] =
+    useState(false)
   const transcriptSearch = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (searchOpen) {
@@ -687,14 +691,14 @@ export function MeetingView({
   }, [meetingId])
   // One list drives both the count and the Enter cycle.
   const matchIndexes = useMemo(() => {
-    const needle = transcriptQuery.trim().toLowerCase()
+    const needle = deferredQuery.trim().toLowerCase()
     if (!needle || !meeting.data) {
       return []
     }
     return meeting.data.segments
       .filter((segment) => segment.text.toLowerCase().includes(needle))
       .map((segment) => segment.index)
-  }, [meeting.data, transcriptQuery])
+  }, [meeting.data, deferredQuery])
 
   const stepMatch = (direction: 1 | -1) => {
     if (matchIndexes.length === 0) {
@@ -925,7 +929,7 @@ export function MeetingView({
   const transcribing = detail.status === "transcribing"
   const summarizing = detail.status === "summarizing"
   const activeIndex = display.segments.reduce(
-    (found, segment, index) => (segment.startMs <= playMs ? index : found),
+    (found, segment) => (segment.startMs <= playMs ? segment.index : found),
     -1
   )
   const transcriberPercent =
@@ -972,6 +976,35 @@ export function MeetingView({
               ) : null}
             </div>
           ) : null}
+          {(detail.chapters?.length ?? 0) > 1 ? (
+            <div
+              className="mt-3 flex flex-wrap gap-1.5"
+              role="group"
+              aria-label={t("meeting.chapters", { defaultValue: "Chapters" })}
+            >
+              {detail.chapters.map((chapter) => (
+                <button
+                  key={chapter.index}
+                  type="button"
+                  onClick={() => {
+                    const target =
+                      display.segments.find(
+                        (segment) => segment.startMs >= chapter.startMs
+                      ) ?? display.segments[0]
+                    if (target) {
+                      setSelected(target.index)
+                    }
+                  }}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border/70 bg-card/40 px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                >
+                  <span className="font-mono text-2xs tabular-nums">
+                    {formatTimestamp(chapter.startMs)}
+                  </span>
+                  <span className="truncate">{chapter.title}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
           <ScrollArea
             ref={transcriptScrollRef}
             className="mt-3 h-[min(420px,calc(100svh-340px))] rounded-xl border border-border/70 bg-card/20"
@@ -989,8 +1022,7 @@ export function MeetingView({
                       : selected
               }
               onSelect={setSelected}
-              query={transcriptQuery}
-              playMs={playMs}
+              query={deferredQuery}
               live={liveTail}
               followActive={!liveTail}
             />
@@ -1408,6 +1440,7 @@ export function MeetingView({
                       ariaLabel={t("meeting.searchTranscript")}
                       inputRef={transcriptSearch}
                       onEnter={(shift) => stepMatch(shift ? -1 : 1)}
+                      onOpenChange={setTranscriptSearchExpanded}
                       className="max-w-56"
                     />
                   ) : null}
@@ -1418,17 +1451,19 @@ export function MeetingView({
                       })}
                     </span>
                   ) : null}
-                  <Tip label={t("meeting.speakers")}>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-9 gap-1.5 rounded-full border-border/60 bg-muted/60 px-3.5"
-                      onClick={() => setSpeakersOpen(true)}
-                    >
-                      <Users className="size-3.5" strokeWidth={1.75} />
-                      {t("meeting.speakers")}
-                    </Button>
-                  </Tip>
+                  {!transcriptSearchExpanded ? (
+                    <Tip label={t("meeting.speakers")}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-9 gap-1.5 rounded-full border-border/60 bg-muted/60 px-3.5"
+                        onClick={() => setSpeakersOpen(true)}
+                      >
+                        <Users className="size-3.5" strokeWidth={1.75} />
+                        {t("meeting.speakers")}
+                      </Button>
+                    </Tip>
+                  ) : null}
                 </span>
               ) : null}
               {detail.status !== "recording" && detail.segments.length === 0 ? (
@@ -1489,24 +1524,26 @@ export function MeetingView({
               {detail.status === "recording" && onStopRecording ? (
                 <div className="group/micpill flex items-center gap-2.5 rounded-full border border-border/70 bg-muted/40 py-1 ps-1.5 pe-1">
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label={t("record.mic")}
-                        className="flex items-center gap-1 rounded-full py-0.5 ps-1.5 pe-1 transition-colors hover:bg-accent/60"
-                      >
-                        <LiveWaveform
+                    <Tip label={t("record.mic")}>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
                           aria-label={t("record.mic")}
-                          className="h-5 w-16"
-                          mode="scrolling"
-                          source={combinedVisual}
-                        />
-                        <ChevronDown
-                          className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover/micpill:opacity-100"
-                          strokeWidth={2}
-                        />
-                      </button>
-                    </DropdownMenuTrigger>
+                          className="flex items-center gap-1 rounded-full py-0.5 ps-1.5 pe-1 transition-colors hover:bg-accent/60"
+                        >
+                          <LiveWaveform
+                            aria-label={t("record.mic")}
+                            className="h-5 w-16"
+                            mode="scrolling"
+                            source={combinedVisual}
+                          />
+                          <ChevronDown
+                            className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover/micpill:opacity-100"
+                            strokeWidth={2}
+                          />
+                        </button>
+                      </DropdownMenuTrigger>
+                    </Tip>
                     <DropdownMenuContent
                       align="end"
                       side="bottom"
@@ -1808,15 +1845,13 @@ export function MeetingView({
                     </>
                   )}
                 </div>
-                {variant === "default" ? (
-                  <MeetingImages
-                    meetingId={meetingId}
-                    recording={
-                      recordingStatus?.active === true &&
-                      recordingStatus.meetingId === meetingId
-                    }
-                  />
-                ) : null}
+                <MeetingImages
+                  meetingId={meetingId}
+                  recording={
+                    recordingStatus?.active === true &&
+                    recordingStatus.meetingId === meetingId
+                  }
+                />
 
                 {detail.segments.length > 0 ? (
                   <div className="grid gap-8 md:grid-cols-2">

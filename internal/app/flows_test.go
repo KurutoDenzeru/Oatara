@@ -590,6 +590,15 @@ func TestFlowsGuardRails(t *testing.T) {
 	if _, err := state.TestAsrCmd(Settings{MeetingLanguage: "en"}, "eA=="); err == nil || strings.Contains(err.Error(), "not installed") {
 		t.Fatalf("test asr err = %v", err)
 	}
+	custom := filepath.Join(dir, "custom.gguf")
+	if err := os.WriteFile(custom, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	state.mutSettings(func(settings *Settings) { settings.CustomGGUFPath = custom })
+	resolved, err = state.resolveEngine("en", nil)
+	if err != nil || resolved.gguf != custom || resolved.family != FamilyWhisper {
+		t.Fatalf("custom gguf resolved = %+v, err = %v", resolved, err)
+	}
 }
 
 func TestSemanticFloor(t *testing.T) {

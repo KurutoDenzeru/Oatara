@@ -197,6 +197,9 @@ export class AsrMarketModel {
     "displayName"?: string;
     "description"?: string;
     "streaming"?: boolean;
+    "supportsTranslation"?: boolean;
+    "supportsLanguageDetection"?: boolean;
+    "supportsTokenTimestamps"?: boolean;
     "benchmarkAccuracy"?: { [_ in string]?: number };
     "benchmarkSeconds"?: { [_ in string]?: number };
 
@@ -259,17 +262,17 @@ export class AsrMarketModel {
      */
     static createFrom($$source: any = {}): AsrMarketModel {
         const $$createField14_0 = $$createType0;
-        const $$createField22_0 = $$createType5;
-        const $$createField23_0 = $$createType5;
+        const $$createField25_0 = $$createType5;
+        const $$createField26_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("languages" in $$parsedSource) {
             $$parsedSource["languages"] = $$createField14_0($$parsedSource["languages"]);
         }
         if ("benchmarkAccuracy" in $$parsedSource) {
-            $$parsedSource["benchmarkAccuracy"] = $$createField22_0($$parsedSource["benchmarkAccuracy"]);
+            $$parsedSource["benchmarkAccuracy"] = $$createField25_0($$parsedSource["benchmarkAccuracy"]);
         }
         if ("benchmarkSeconds" in $$parsedSource) {
-            $$parsedSource["benchmarkSeconds"] = $$createField23_0($$parsedSource["benchmarkSeconds"]);
+            $$parsedSource["benchmarkSeconds"] = $$createField26_0($$parsedSource["benchmarkSeconds"]);
         }
         return new AsrMarketModel($$parsedSource as Partial<AsrMarketModel>);
     }
@@ -439,6 +442,42 @@ export class AsrRecommendation {
             $$parsedSource["hardware"] = $$createField8_0($$parsedSource["hardware"]);
         }
         return new AsrRecommendation($$parsedSource as Partial<AsrRecommendation>);
+    }
+}
+
+/**
+ * AudioModelStatus describes one optional audio model.
+ */
+export class AudioModelStatus {
+    "role": string;
+    "label": string;
+    "sizeBytes": number;
+    "installed": boolean;
+
+    /** Creates a new AudioModelStatus instance. */
+    constructor($$source: Partial<AudioModelStatus> = {}) {
+        if (!("role" in $$source)) {
+            this["role"] = "";
+        }
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+        if (!("sizeBytes" in $$source)) {
+            this["sizeBytes"] = 0;
+        }
+        if (!("installed" in $$source)) {
+            this["installed"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AudioModelStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AudioModelStatus {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new AudioModelStatus($$parsedSource as Partial<AudioModelStatus>);
     }
 }
 
@@ -834,11 +873,14 @@ export const DetectedMeeting = osintegrate$0.DetectedMeeting;
 export type DetectedMeeting = osintegrate$0.DetectedMeeting;
 
 /**
- * DictationAppFormat overrides transcript casing for one app name or bundle id.
+ * DictationAppFormat is one ordered output step for an app name or bundle id.
+ * Style is lower, upper, sentence, raw, or script. Script runs the file at
+ * Script when its content hash matches DictationScriptTrust.
  */
 export class DictationAppFormat {
     "app": string;
     "style": string;
+    "script"?: string;
 
     /** Creates a new DictationAppFormat instance. */
     constructor($$source: Partial<DictationAppFormat> = {}) {
@@ -1625,6 +1667,110 @@ export type NewCalendarEvent = osintegrate$0.NewCalendarEvent;
 export const Note = store$0.Note;
 export type Note = store$0.Note;
 
+/**
+ * OcrLine is one recognized text line with a pixel box.
+ */
+export class OcrLine {
+    "text": string;
+    "x0": number;
+    "y0": number;
+    "x1": number;
+    "y1": number;
+
+    /** Creates a new OcrLine instance. */
+    constructor($$source: Partial<OcrLine> = {}) {
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+        if (!("x0" in $$source)) {
+            this["x0"] = 0;
+        }
+        if (!("y0" in $$source)) {
+            this["y0"] = 0;
+        }
+        if (!("x1" in $$source)) {
+            this["x1"] = 0;
+        }
+        if (!("y1" in $$source)) {
+            this["y1"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new OcrLine instance from a string or object.
+     */
+    static createFrom($$source: any = {}): OcrLine {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new OcrLine($$parsedSource as Partial<OcrLine>);
+    }
+}
+
+/**
+ * OcrModelStatus describes one catalog pair and its download state.
+ */
+export class OcrModelStatus {
+    "generation": string;
+    "tier": string;
+    "label": string;
+    "totalBytes": number;
+    "recommended": boolean;
+    "installed": boolean;
+    "downloading": boolean;
+    "paused": boolean;
+    "done": number;
+    "total": number;
+    "error": string;
+
+    /** Creates a new OcrModelStatus instance. */
+    constructor($$source: Partial<OcrModelStatus> = {}) {
+        if (!("generation" in $$source)) {
+            this["generation"] = "";
+        }
+        if (!("tier" in $$source)) {
+            this["tier"] = "";
+        }
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+        if (!("totalBytes" in $$source)) {
+            this["totalBytes"] = 0;
+        }
+        if (!("recommended" in $$source)) {
+            this["recommended"] = false;
+        }
+        if (!("installed" in $$source)) {
+            this["installed"] = false;
+        }
+        if (!("downloading" in $$source)) {
+            this["downloading"] = false;
+        }
+        if (!("paused" in $$source)) {
+            this["paused"] = false;
+        }
+        if (!("done" in $$source)) {
+            this["done"] = 0;
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("error" in $$source)) {
+            this["error"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new OcrModelStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): OcrModelStatus {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new OcrModelStatus($$parsedSource as Partial<OcrModelStatus>);
+    }
+}
+
 export class OllamaStatus {
     "reachable": boolean;
     "models": string[];
@@ -1732,6 +1878,34 @@ export class RecordingStatus {
 }
 
 /**
+ * ScreenRecordingStatus is the state of a standalone screen recording.
+ */
+export class ScreenRecordingStatus {
+    "active": boolean;
+    "dir"?: string;
+    "videoPath"?: string;
+    "audioPath"?: string;
+    "outputPath"?: string;
+
+    /** Creates a new ScreenRecordingStatus instance. */
+    constructor($$source: Partial<ScreenRecordingStatus> = {}) {
+        if (!("active" in $$source)) {
+            this["active"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ScreenRecordingStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ScreenRecordingStatus {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ScreenRecordingStatus($$parsedSource as Partial<ScreenRecordingStatus>);
+    }
+}
+
+/**
  * SemanticProgress mirrors the Rust progress struct for the settings page.
  */
 export class SemanticProgress {
@@ -1815,11 +1989,13 @@ export class Settings {
     "reduceMotion": boolean;
     "backup": BackupSettings;
     "calendarEnabled": boolean;
+    "launchAtLogin": boolean;
     "calendarIds": string[];
     "calendarReminderMinutes": number;
     "trashRetentionDays": number;
     "dictationMode": string;
     "dictationShortcut": string;
+    "dictationPasteLastShortcut": string;
     "dictationLanguage": string;
     "dictationFamily": string | null;
     "dictationHistory": boolean;
@@ -1833,6 +2009,9 @@ export class Settings {
     "dictationActivation": string;
     "dictationOutput": string;
     "dictationAppFormats": DictationAppFormat[];
+    "dictationScriptTrust": { [_ in string]?: string };
+    "customGgufPath": string;
+    "deleteMeetingAudioAfterTranscribe": boolean;
 
     /** Creates a new Settings instance. */
     constructor($$source: Partial<Settings> = {}) {
@@ -1950,6 +2129,9 @@ export class Settings {
         if (!("calendarEnabled" in $$source)) {
             this["calendarEnabled"] = false;
         }
+        if (!("launchAtLogin" in $$source)) {
+            this["launchAtLogin"] = false;
+        }
         if (!("calendarIds" in $$source)) {
             this["calendarIds"] = [];
         }
@@ -1964,6 +2146,9 @@ export class Settings {
         }
         if (!("dictationShortcut" in $$source)) {
             this["dictationShortcut"] = "";
+        }
+        if (!("dictationPasteLastShortcut" in $$source)) {
+            this["dictationPasteLastShortcut"] = "";
         }
         if (!("dictationLanguage" in $$source)) {
             this["dictationLanguage"] = "";
@@ -2004,6 +2189,15 @@ export class Settings {
         if (!("dictationAppFormats" in $$source)) {
             this["dictationAppFormats"] = [];
         }
+        if (!("dictationScriptTrust" in $$source)) {
+            this["dictationScriptTrust"] = {};
+        }
+        if (!("customGgufPath" in $$source)) {
+            this["customGgufPath"] = "";
+        }
+        if (!("deleteMeetingAudioAfterTranscribe" in $$source)) {
+            this["deleteMeetingAudioAfterTranscribe"] = false;
+        }
 
         Object.assign(this, $$source);
     }
@@ -2024,9 +2218,10 @@ export class Settings {
         const $$createField28_0 = $$createType0;
         const $$createField33_0 = $$createType26;
         const $$createField37_0 = $$createType27;
-        const $$createField39_0 = $$createType0;
-        const $$createField48_0 = $$createType29;
-        const $$createField56_0 = $$createType31;
+        const $$createField40_0 = $$createType0;
+        const $$createField50_0 = $$createType29;
+        const $$createField58_0 = $$createType31;
+        const $$createField59_0 = $$createType12;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("jargon" in $$parsedSource) {
             $$parsedSource["jargon"] = $$createField3_0($$parsedSource["jargon"]);
@@ -2065,13 +2260,16 @@ export class Settings {
             $$parsedSource["backup"] = $$createField37_0($$parsedSource["backup"]);
         }
         if ("calendarIds" in $$parsedSource) {
-            $$parsedSource["calendarIds"] = $$createField39_0($$parsedSource["calendarIds"]);
+            $$parsedSource["calendarIds"] = $$createField40_0($$parsedSource["calendarIds"]);
         }
         if ("dictationSnippets" in $$parsedSource) {
-            $$parsedSource["dictationSnippets"] = $$createField48_0($$parsedSource["dictationSnippets"]);
+            $$parsedSource["dictationSnippets"] = $$createField50_0($$parsedSource["dictationSnippets"]);
         }
         if ("dictationAppFormats" in $$parsedSource) {
-            $$parsedSource["dictationAppFormats"] = $$createField56_0($$parsedSource["dictationAppFormats"]);
+            $$parsedSource["dictationAppFormats"] = $$createField58_0($$parsedSource["dictationAppFormats"]);
+        }
+        if ("dictationScriptTrust" in $$parsedSource) {
+            $$parsedSource["dictationScriptTrust"] = $$createField59_0($$parsedSource["dictationScriptTrust"]);
         }
         return new Settings($$parsedSource as Partial<Settings>);
     }

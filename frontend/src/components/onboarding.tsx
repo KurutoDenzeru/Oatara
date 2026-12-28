@@ -646,6 +646,24 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
                 {t("onboarding.consent")}
               </span>
             </label>
+
+            <label className="flex items-start justify-between gap-4 rounded-xl border border-border/70 p-4">
+              <span>
+                <span className="block text-sm font-medium">
+                  Launch at login
+                </span>
+                <span className="block text-xs leading-relaxed text-muted-foreground">
+                  Start Oatara hidden in the tray when you sign in.
+                </span>
+              </span>
+              <Switch
+                aria-label="Launch at login"
+                checked={draft.launchAtLogin ?? false}
+                onCheckedChange={(value) =>
+                  setDraft({ ...draft, launchAtLogin: value })
+                }
+              />
+            </label>
           </div>
         ) : null}
 

@@ -44,6 +44,17 @@ func init() {
 	application.RegisterEvent[string]("time")
 }
 
+// configureLinuxDisplay lets WebKitGTK pick Wayland when the session is
+// Wayland and the user has not chosen a GDK backend.
+func configureLinuxDisplay() {
+	if runtime.GOOS != "linux" {
+		return
+	}
+	if os.Getenv("WAYLAND_DISPLAY") != "" && os.Getenv("GDK_BACKEND") == "" {
+		_ = os.Setenv("GDK_BACKEND", "wayland")
+	}
+}
+
 // meetingAudioMiddleware serves recorded meeting audio at /meeting-audio/<meetingId>.
 func meetingAudioMiddleware(meetingsRoot string) application.Middleware {
 	return func(next http.Handler) http.Handler {
@@ -193,6 +204,7 @@ func withStaticAssets(meetingsRoot, assetsRoot, dictationRoot string) applicatio
 }
 
 func main() {
+	configureLinuxDisplay()
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			_ = app.WriteCrashReportFile(
@@ -265,6 +277,13 @@ func main() {
 	// 'BackgroundColour' is the background colour of the window.
 	// 'URL' is the URL that will be loaded into the webview.
 	needsOnboarding := !initialSettings.Onboarded
+	startHidden := false
+	for _, arg := range os.Args[1:] {
+		if arg == "--hidden" {
+			startHidden = true
+			break
+		}
+	}
 	mainWindow := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:  "Oatara",
 		Name:   "main",
@@ -277,7 +296,7 @@ func main() {
 		},
 		BackgroundColour: application.NewRGB(6, 7, 15),
 		URL:              "/",
-		Hidden:           false,
+		Hidden:           startHidden && !needsOnboarding,
 	})
 
 	// macOS parity with the Tauri shell: closing the main window hides it and
@@ -767,10 +786,8 @@ func main() {
 		if panelWindow == nil {
 			return
 		}
+		// Keep the top edge fixed when the panel resizes so it does not slide.
 		panelWindow.SetSize(320, panelH)
-		if panelOpen {
-			placePanel(ensurePill(), panelWindow)
-		}
 	}
 	appState.TrayRefresh = func(active bool) {
 		recording = active
@@ -781,6 +798,7 @@ func main() {
 	}
 	var shortcutMu sync.Mutex
 	registeredShortcut := ""
+	registeredPasteLast := ""
 	syncDictationShortcut := func() error {
 		shortcutMu.Lock()
 		defer shortcutMu.Unlock()
@@ -789,30 +807,48 @@ func main() {
 		if settings.DictationMode == "system" {
 			next = strings.TrimSpace(settings.DictationShortcut)
 		}
-		if next == registeredShortcut {
-			return nil
-		}
-		if registeredShortcut != "" && wailsApp.GlobalShortcut != nil {
-			_ = wailsApp.GlobalShortcut.Unregister(registeredShortcut)
-			registeredShortcut = ""
-		}
-		if next == "" {
+		nextPasteLast := strings.TrimSpace(settings.DictationPasteLastShortcut)
+		if next == registeredShortcut && nextPasteLast == registeredPasteLast {
 			return nil
 		}
 		if wailsApp.GlobalShortcut == nil {
+			if next == "" && nextPasteLast == "" {
+				return nil
+			}
 			return fmt.Errorf("Global shortcuts are not supported on this system")
 		}
-		shortcut := next
-		err := wailsApp.GlobalShortcut.Register(next, func() {
-			if mainFocused.Load() {
-				return
+		if next != registeredShortcut {
+			if registeredShortcut != "" {
+				_ = wailsApp.GlobalShortcut.Unregister(registeredShortcut)
+				registeredShortcut = ""
 			}
-			appState.HandleSystemDictationShortcut(shortcut)
-		})
-		if err != nil {
-			return err
+			if next != "" {
+				shortcut := next
+				if err := wailsApp.GlobalShortcut.Register(next, func() {
+					if mainFocused.Load() {
+						return
+					}
+					appState.HandleSystemDictationShortcut(shortcut)
+				}); err != nil {
+					return err
+				}
+				registeredShortcut = next
+			}
 		}
-		registeredShortcut = next
+		if nextPasteLast != registeredPasteLast {
+			if registeredPasteLast != "" {
+				_ = wailsApp.GlobalShortcut.Unregister(registeredPasteLast)
+				registeredPasteLast = ""
+			}
+			if nextPasteLast != "" {
+				if err := wailsApp.GlobalShortcut.Register(nextPasteLast, func() {
+					appState.PasteLastDictation()
+				}); err != nil {
+					return err
+				}
+				registeredPasteLast = nextPasteLast
+			}
+		}
 		return nil
 	}
 	appState.OnDictationConfigChanged = syncDictationShortcut

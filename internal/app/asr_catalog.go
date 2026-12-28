@@ -45,14 +45,17 @@ type asrCatalogBenchmark struct {
 }
 
 type asrCatalogModel struct {
-	ID                string               `json:"id"`
-	Name              string               `json:"name"`
-	Description       string               `json:"description"`
-	Size              uint64               `json:"size"`
-	License           string               `json:"license"`
-	Languages         []string             `json:"languages"`
-	Benchmark         *asrCatalogBenchmark `json:"benchmark"`
-	SupportsStreaming bool                 `json:"supportsStreaming"`
+	ID                        string               `json:"id"`
+	Name                      string               `json:"name"`
+	Description               string               `json:"description"`
+	Size                      uint64               `json:"size"`
+	License                   string               `json:"license"`
+	Languages                 []string             `json:"languages"`
+	Benchmark                 *asrCatalogBenchmark `json:"benchmark"`
+	SupportsStreaming         bool                 `json:"supportsStreaming"`
+	SupportsTranslation       bool                 `json:"supportsTranslation,omitempty"`
+	SupportsLanguageDetection bool                 `json:"supportsLanguageDetection,omitempty"`
+	SupportsTokenTimestamps   bool                 `json:"supportsTokenTimestamps,omitempty"`
 }
 
 type asrCatalogFile struct {
@@ -80,9 +83,13 @@ type handyCatalogModel struct {
 	Quant        string   `json:"quant"`
 	Languages    []string `json:"languages"`
 	Capabilities struct {
-		Streaming bool `json:"streaming"`
+		Streaming         bool `json:"streaming"`
+		Translate         bool `json:"translate"`
+		LanguageDetection bool `json:"languageDetection"`
+		Timestamps        bool `json:"timestamps"`
 	} `json:"capabilities"`
-	Files map[string]struct {
+	TimestampGranularities []string `json:"timestampGranularities"`
+	Files                  map[string]struct {
 		Size uint64 `json:"size"`
 	} `json:"files"`
 }
@@ -215,15 +222,25 @@ func convertHandyCatalog(data handyCatalogFile) []asrCatalogModel {
 				}
 			}
 		}
+		tokenTimestamps := false
+		for _, granularity := range model.TimestampGranularities {
+			if strings.EqualFold(granularity, "token") {
+				tokenTimestamps = true
+				break
+			}
+		}
 		models = append(models, asrCatalogModel{
-			ID:                model.Repository,
-			Name:              model.Name,
-			Description:       model.Description,
-			Size:              size,
-			License:           model.License,
-			Languages:         model.Languages,
-			Benchmark:         benchmark,
-			SupportsStreaming: model.Capabilities.Streaming,
+			ID:                        model.Repository,
+			Name:                      model.Name,
+			Description:               model.Description,
+			Size:                      size,
+			License:                   model.License,
+			Languages:                 model.Languages,
+			Benchmark:                 benchmark,
+			SupportsStreaming:         model.Capabilities.Streaming,
+			SupportsTranslation:       model.Capabilities.Translate,
+			SupportsLanguageDetection: model.Capabilities.LanguageDetection,
+			SupportsTokenTimestamps:   tokenTimestamps,
 		})
 	}
 	return models

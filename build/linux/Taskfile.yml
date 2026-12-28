@@ -42,6 +42,18 @@ tasks:
       HAS_CC:
         sh: 'wails3 tool has "gcc|clang"'
 
+  build:arm64:
+    summary: Builds the application for Linux ARM64
+    cmds:
+      - task: build
+        vars:
+          ARCH: arm64
+          DEV: "{{.DEV}}"
+          OUTPUT: "{{.OUTPUT}}"
+          EXTRA_TAGS: "{{.EXTRA_TAGS}}"
+          OBFUSCATED: "{{.OBFUSCATED}}"
+          GARBLE_ARGS: "{{.GARBLE_ARGS}}"
+
   build:native:
     summary: Builds the application natively on Linux
     internal: true
@@ -55,6 +67,7 @@ tasks:
             ref: .OBFUSCATED
           DEV:
             ref: .DEV
+      - task: common:build:transcribe
       - task: generate:dotdesktop
     preconditions:
       - sh: '{{if eq .OBFUSCATED "true"}}command -v garble >/dev/null
@@ -157,6 +170,7 @@ tasks:
       - task: generate:dotdesktop
     cmds:
       - cp "{{.APP_BINARY}}" "{{.APP_NAME}}"
+      - if [ -f ../../../bin/transcribe-cli ]; then cp ../../../bin/transcribe-cli .; fi
       - cp ../../../bin/lib*.so* .
       - >-
         wails3 generate appimage -binary "{{.APP_NAME}}"

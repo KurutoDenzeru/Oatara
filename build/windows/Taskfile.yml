@@ -30,6 +30,17 @@ tasks:
       # Default to CGO_ENABLED=0 if not explicitly set
       CGO_ENABLED: '{{.CGO_ENABLED | default "0"}}'
 
+  build:arm64:
+    summary: Builds the application for Windows ARM64
+    cmds:
+      - task: build
+        vars:
+          ARCH: arm64
+          DEV: "{{.DEV}}"
+          EXTRA_TAGS: "{{.EXTRA_TAGS}}"
+          OBFUSCATED: "{{.OBFUSCATED}}"
+          GARBLE_ARGS: "{{.GARBLE_ARGS}}"
+
   build:native:
     summary: Builds the application using native Go cross-compilation
     internal: true
@@ -43,6 +54,7 @@ tasks:
             ref: .OBFUSCATED
           DEV:
             ref: .DEV
+      - task: common:build:transcribe
     preconditions:
       - sh: '{{if eq .OBFUSCATED "true"}}command -v garble >/dev/null 2>&1{{else}}true{{end}}'
         msg: "garble is required for obfuscated builds. Install it with: go install mvdan.cc/garble@v0.16.0 (requires Go 1.24+). See https://github.com/burrowers/garble/releases for version/toolchain compatibility."

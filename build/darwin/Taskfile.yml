@@ -38,6 +38,7 @@ tasks:
             ref: .OBFUSCATED
           DEV:
             ref: .DEV
+      - task: common:build:transcribe
     preconditions:
       - sh: '{{if eq .OBFUSCATED "true"}}command -v garble
           >/dev/null 2>&1{{else}}true{{end}}'
@@ -226,6 +227,10 @@ tasks:
       - >-
         cp "{{.BIN_DIR}}/{{.APP_NAME}}"
         "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
+      - |
+        if [ -f "{{.BIN_DIR}}/transcribe-cli" ]; then
+          cp "{{.BIN_DIR}}/transcribe-cli" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS/"
+        fi
       # Legacy local run command: ./bin/muesli.
       - ln -sfn "{{.APP_NAME}}" "{{.BIN_DIR}}/muesli"
       - cp build/darwin/Info.plist "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents"
@@ -266,6 +271,10 @@ tasks:
       - >-
         cp "{{.BIN_DIR}}/{{.APP_NAME}}"
         "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS"
+      - |
+        if [ -f "{{.BIN_DIR}}/transcribe-cli" ]; then
+          cp "{{.BIN_DIR}}/transcribe-cli" "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/MacOS/"
+        fi
       - >-
         cp "build/darwin/Info.dev.plist"
         "{{.BIN_DIR}}/{{.APP_NAME}}.dev.app/Contents/Info.plist"

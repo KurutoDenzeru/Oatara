@@ -20,6 +20,8 @@ release: "1"
 contents:
   - src: "./bin/oatara"
     dst: "/usr/local/bin/oatara"
+  - src: "./bin/transcribe-cli"
+    dst: "/usr/local/bin/transcribe-cli"
   - src: "./bin/libonnxruntime.so"
     dst: "/usr/local/lib/oatara/libonnxruntime.so"
   - src: "./bin/libsherpa-onnx-c-api.so"

@@ -30,30 +30,33 @@ var openLicenses = []string{
 
 // AsrMarketModel is one browsable Hub repo.
 type AsrMarketModel struct {
-	ID                string             `json:"id"`
-	Author            string             `json:"author"`
-	Name              string             `json:"name"`
-	Downloads         uint64             `json:"downloads"`
-	Likes             uint64             `json:"likes"`
-	License           string             `json:"license"`
-	Library           *string            `json:"library"`
-	LastModified      *string            `json:"lastModified"`
-	CreatedAt         *string            `json:"createdAt"`
-	TrendingScore     *float64           `json:"trendingScore"`
-	URL               string             `json:"url"`
-	SizeBytes         uint64             `json:"sizeBytes"`
-	AvatarURL         string             `json:"avatarUrl"`
-	Runnable          bool               `json:"runnable"`
-	Languages         []string           `json:"languages"`
-	Engine            string             `json:"engine"`
-	BenchmarkWER      *float64           `json:"benchmarkWer,omitempty"`
-	BenchmarkSpeed    *float64           `json:"benchmarkSpeed,omitempty"`
-	BenchmarkModel    string             `json:"benchmarkModel,omitempty"`
-	DisplayName       string             `json:"displayName,omitempty"`
-	Description       string             `json:"description,omitempty"`
-	Streaming         bool               `json:"streaming,omitempty"`
-	BenchmarkAccuracy map[string]float64 `json:"benchmarkAccuracy,omitempty"`
-	BenchmarkSeconds  map[string]float64 `json:"benchmarkSeconds,omitempty"`
+	ID                        string             `json:"id"`
+	Author                    string             `json:"author"`
+	Name                      string             `json:"name"`
+	Downloads                 uint64             `json:"downloads"`
+	Likes                     uint64             `json:"likes"`
+	License                   string             `json:"license"`
+	Library                   *string            `json:"library"`
+	LastModified              *string            `json:"lastModified"`
+	CreatedAt                 *string            `json:"createdAt"`
+	TrendingScore             *float64           `json:"trendingScore"`
+	URL                       string             `json:"url"`
+	SizeBytes                 uint64             `json:"sizeBytes"`
+	AvatarURL                 string             `json:"avatarUrl"`
+	Runnable                  bool               `json:"runnable"`
+	Languages                 []string           `json:"languages"`
+	Engine                    string             `json:"engine"`
+	BenchmarkWER              *float64           `json:"benchmarkWer,omitempty"`
+	BenchmarkSpeed            *float64           `json:"benchmarkSpeed,omitempty"`
+	BenchmarkModel            string             `json:"benchmarkModel,omitempty"`
+	DisplayName               string             `json:"displayName,omitempty"`
+	Description               string             `json:"description,omitempty"`
+	Streaming                 bool               `json:"streaming,omitempty"`
+	SupportsTranslation       bool               `json:"supportsTranslation,omitempty"`
+	SupportsLanguageDetection bool               `json:"supportsLanguageDetection,omitempty"`
+	SupportsTokenTimestamps   bool               `json:"supportsTokenTimestamps,omitempty"`
+	BenchmarkAccuracy         map[string]float64 `json:"benchmarkAccuracy,omitempty"`
+	BenchmarkSeconds          map[string]float64 `json:"benchmarkSeconds,omitempty"`
 }
 
 type hubSibling struct {
@@ -408,6 +411,9 @@ func applyCatalogMetadata(model *AsrMarketModel) {
 	model.DisplayName = ""
 	model.Description = ""
 	model.Streaming = false
+	model.SupportsTranslation = false
+	model.SupportsLanguageDetection = false
+	model.SupportsTokenTimestamps = false
 	model.BenchmarkAccuracy = nil
 	model.BenchmarkSeconds = nil
 	catalog, ok := catalogForMarket(*model)
@@ -417,11 +423,14 @@ func applyCatalogMetadata(model *AsrMarketModel) {
 	model.DisplayName = catalog.Name
 	model.Description = catalog.Description
 	model.Streaming = catalog.SupportsStreaming
+	model.SupportsTranslation = catalog.SupportsTranslation
+	model.SupportsLanguageDetection = catalog.SupportsLanguageDetection
+	model.SupportsTokenTimestamps = catalog.SupportsTokenTimestamps
 	model.BenchmarkAccuracy = catalogAccuracyMap(catalog)
 	model.BenchmarkSeconds = catalogSecondsMap(catalog)
-	if model.SizeBytes == 0 && catalog.Size > 0 {
-		model.SizeBytes = catalog.Size
-	}
+	// Market size is the repo file total. The catalog size is one quant or
+	// component and would under-report other engines (for example a NeMo repo
+	// showing its GGUF size).
 }
 
 func sortMarketTrending(models []AsrMarketModel) {

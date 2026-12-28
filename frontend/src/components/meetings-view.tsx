@@ -285,6 +285,13 @@ export function MeetingsView(props: MeetingsViewProps) {
         />
       </div>
 
+      <p className="-mt-4 text-xs text-muted-foreground">
+        {t("meetings.subtitle", {
+          defaultValue:
+            "Recorded meetings, transcripts, and notes stay on this device.",
+        })}
+      </p>
+
       {deleteError ? (
         <p className="text-sm text-destructive" role="alert">
           {deleteError}

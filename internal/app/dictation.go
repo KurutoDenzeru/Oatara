@@ -243,7 +243,7 @@ func (s *AppState) StartDictationCmd(mode string) (DictationStatus, error) {
 		output = "paste"
 	}
 	s.emit("dictation:event", DictationEvent{State: "starting", Mode: mode, Output: output})
-	decoder, err := openLiveDecoder(resolved, language)
+	decoder, err := openLiveDecoder(resolved, language, VocabularyTerms(settings.Jargon)...)
 	if err != nil {
 		s.emit("dictation:event", DictationEvent{State: "error", Mode: mode, Error: err.Error()})
 		s.recordDictationStartup(false, "decoder_failed", time.Since(startedAt))
@@ -382,7 +382,7 @@ func (s *AppState) StopDictationCmd() (DictationResult, error) {
 		if refined, refineErr := refineDictationText(session.settings, text, session.focus); refineErr == nil && refined != "" {
 			text = refined
 		}
-		text = ApplyAppFormatting(text, session.focus, session.settings.DictationAppFormats)
+		text = ApplyDictationOutput(text, session.focus, session.settings)
 	}
 	if text != "" && session.settings.DictationHistory {
 		keepAudio := session.settings.DictationKeepAudio && session.durationMs() >= dictationKeepThresholdMs(session.settings)
@@ -445,6 +445,24 @@ func (s *AppState) CancelDictationCmd() error {
 	}
 	s.emit("dictation:event", DictationEvent{SessionID: session.id, Mode: session.mode, State: "cancelled"})
 	return nil
+}
+
+// PasteLastDictation pastes the newest saved dictation transcript again.
+func (s *AppState) PasteLastDictation() {
+	items := s.ListDictationHistoryCmd()
+	if len(items) == 0 {
+		return
+	}
+	text := strings.TrimSpace(items[0].Text)
+	if text == "" {
+		return
+	}
+	result := s.insertSystemText(text)
+	s.emit("dictation:event", DictationEvent{
+		Mode: "system", State: "stopped", Text: text, Output: "paste",
+		Error: result.Error, Inserted: result.Inserted,
+		ClipboardOnly: result.ClipboardOnly, Method: result.Method,
+	})
 }
 
 func (s *AppState) insertSystemText(text string) DictationResult {

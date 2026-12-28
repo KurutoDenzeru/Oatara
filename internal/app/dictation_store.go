@@ -62,7 +62,7 @@ var openDictationDecoder = func(s *AppState, settings Settings) (liveDecoder, er
 	if err != nil {
 		return nil, err
 	}
-	return openLiveDecoder(resolved, s.dictationLanguage(settings))
+	return openLiveDecoder(resolved, s.dictationLanguage(settings), VocabularyTerms(settings.Jargon)...)
 }
 
 func validDictationID(id string) bool {
@@ -540,14 +540,16 @@ func finalizeRetriedDictation(settings Settings, text string, focus osintegrate.
 	if refined, err := refineDictationText(settings, text, focus); err == nil && strings.TrimSpace(refined) != "" {
 		text = refined
 	}
-	text = ApplyAppFormatting(text, focus, settings.DictationAppFormats)
+	text = ApplyDictationOutput(text, focus, settings)
 	return text, nil
 }
+
+const dictationHistoryMaxBytes = 16 << 20
 
 func (s *AppState) pruneDictationHistory(items []DictationHistoryItem, settings Settings) []DictationHistoryItem {
 	days := settings.DictationHistoryDays
 	if days <= 0 {
-		days = 30
+		days = 7
 	}
 	cutoff := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
 	out := items[:0]
@@ -560,6 +562,14 @@ func (s *AppState) pruneDictationHistory(items []DictationHistoryItem, settings 
 	}
 	if len(out) > 500 {
 		out = out[len(out)-500:]
+	}
+	total := 0
+	for _, item := range out {
+		total += len(item.Text)
+	}
+	for len(out) > 1 && total > dictationHistoryMaxBytes {
+		total -= len(out[0].Text)
+		out = out[1:]
 	}
 	return out
 }

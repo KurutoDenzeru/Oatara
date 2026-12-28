@@ -70,17 +70,18 @@ describe("TranscriptView", () => {
     expect(screen.getByText("spec").tagName).toBe("MARK")
   })
 
-  it("highlights the spoken word during playback", () => {
+  it("highlights the active segment during playback", () => {
     render(
       <TranscriptView
         segments={SEGMENTS}
-        selected={0}
+        selected={1}
         activeIndex={0}
-        playMs={3_000}
         onSelect={vi.fn()}
       />
     )
-    expect(screen.getByText("diseno.")).toHaveClass("text-primary")
+    expect(
+      screen.getByText("Empezamos con el diseno.").closest("button")
+    ).toHaveClass("bg-primary/15")
   })
 
   it("streams the last live segment word by word", () => {

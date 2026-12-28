@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import {
   CalendarDays,
   Mic,
+  Monitor,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -69,6 +70,7 @@ import type {
   DetectedMeeting,
   Family,
   MeetingListItem,
+  ScreenRecordingStatus,
   Settings,
 } from "@/lib/types"
 
@@ -119,6 +121,35 @@ export function RecordView({
   const [eventDialogOpen, setEventDialogOpen] = useState(false)
   const [editing, setEditing] = useState<CalendarEvent | null>(null)
   const [pendingTitle, setPendingTitle] = useState<string | null>(null)
+  const [screenRecording, setScreenRecording] =
+    useState<ScreenRecordingStatus | null>(null)
+  const [screenBusy, setScreenBusy] = useState(false)
+  useEffect(() => {
+    void api
+      .screenRecordingStatus()
+      .then(setScreenRecording)
+      .catch(() => {})
+  }, [])
+  const toggleScreenRecording = async () => {
+    setScreenBusy(true)
+    try {
+      if (screenRecording?.active) {
+        const result = await api.stopScreenRecording()
+        setScreenRecording(null)
+        toast.success("Screen recording saved", {
+          description: result.outputPath ?? result.dir,
+        })
+      } else {
+        setScreenRecording(await api.startScreenRecording())
+      }
+    } catch (failure) {
+      toast.error("Screen recording failed", {
+        description: String(failure),
+      })
+    } finally {
+      setScreenBusy(false)
+    }
+  }
   const titleRef = useRef<HTMLInputElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
 
@@ -885,6 +916,18 @@ export function RecordView({
                 >
                   <Mic className="size-4" strokeWidth={1.75} />
                   {t("record.start")}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="lg"
+                  className="h-11 rounded-full px-5"
+                  disabled={screenBusy || recording.status.active}
+                  onClick={() => void toggleScreenRecording()}
+                >
+                  <Monitor className="size-4" strokeWidth={1.75} />
+                  {screenRecording?.active
+                    ? "Stop screen recording"
+                    : "Record screen"}
                 </Button>
                 {noSource ? (
                   <p className="text-xs text-destructive">

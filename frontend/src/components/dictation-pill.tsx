@@ -1,5 +1,5 @@
-import { Mic } from "lucide-react"
-import { useEffect } from "react"
+import { Loader2, Mic, Square, X } from "lucide-react"
+import { useEffect, useState } from "react"
 
 import { useDictationState } from "@/hooks/use-dictation"
 
@@ -10,6 +10,20 @@ export function DictationPill() {
   const listening = dictation.active
   const text = dictation.partial || event?.text || ""
   const warning = dictation.warning || event?.warning || ""
+  const [busy, setBusy] = useState<"stop" | "cancel" | null>(null)
+
+  const finish = async (action: "stop" | "cancel") => {
+    setBusy(action)
+    try {
+      if (action === "stop") {
+        await dictation.stop()
+      } else {
+        await dictation.cancel()
+      }
+    } finally {
+      setBusy(null)
+    }
+  }
 
   useEffect(() => {
     document.documentElement.dataset.window = "dictation"
@@ -82,6 +96,38 @@ export function DictationPill() {
           <p className="truncate text-[11px] text-white/50">{status}</p>
         ) : null}
       </div>
+      {listening ? (
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            aria-label="Stop dictation"
+            title="Stop and insert"
+            disabled={busy !== null}
+            onClick={() => void finish("stop")}
+            className="flex size-7 items-center justify-center rounded-full bg-white/10 text-white/80 transition-colors hover:bg-white/20 hover:text-white disabled:opacity-50"
+          >
+            {busy === "stop" ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Square className="size-3" fill="currentColor" />
+            )}
+          </button>
+          <button
+            type="button"
+            aria-label="Cancel dictation"
+            title="Discard recording"
+            disabled={busy !== null}
+            onClick={() => void finish("cancel")}
+            className="flex size-7 items-center justify-center rounded-full bg-white/10 text-white/80 transition-colors hover:bg-white/20 hover:text-white disabled:opacity-50"
+          >
+            {busy === "cancel" ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <X className="size-3.5" />
+            )}
+          </button>
+        </div>
+      ) : null}
     </div>
   )
 }

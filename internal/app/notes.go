@@ -42,7 +42,7 @@ func (s *AppState) runSummary(id string, templateID *string) (MeetingDetail, err
 		return detail, fmt.Errorf("Transcribe the meeting first")
 	}
 	_ = s.withStore(func(st *Store) error { return st.SetStatus(id, statusSummarizing) })
-	transcript := transcriptText(detail)
+	transcript := withSnapshotText(transcriptText(detail), s.meetingSnapshotOCR(id))
 	var notes *string
 	if strings.TrimSpace(detail.UserNotes) != "" {
 		notes = &detail.UserNotes
@@ -113,7 +113,7 @@ func (s *AppState) enhanceFor(id string, templateID *string) (MeetingDetail, err
 		lines = append(lines, fmt.Sprintf("- (%s) %s", item.Kind, item.Text))
 	}
 	itemsText = strings.Join(lines, "\n")
-	transcript := transcriptText(detail)
+	transcript := withSnapshotText(transcriptText(detail), s.meetingSnapshotOCR(id))
 	var notes *string
 	if strings.TrimSpace(detail.UserNotes) != "" {
 		notes = &detail.UserNotes
@@ -176,7 +176,7 @@ func (s *AppState) runRevision(detail MeetingDetail, label, current, instruction
 		passageBlock = fmt.Sprintf("\n\nPassage to revise in place:\n\n%s\n\nKeep the rest unchanged except where the edit requires a fit.", strings.TrimSpace(passage))
 	}
 	question := fmt.Sprintf("Current %s:\n\n%s%s\n\nInstruction: %s\n\nTranscript for detail:\n\n%s",
-		label, current, passageBlock, instruction, transcriptText(detail))
+		label, current, passageBlock, instruction, withSnapshotText(transcriptText(detail), s.meetingSnapshotOCR(detail.ID)))
 	revised, err := AskStream(settings,
 		"You revise meeting notes. Output only the full revised text in Markdown, with no preamble.",
 		nil, question, sink, nil)

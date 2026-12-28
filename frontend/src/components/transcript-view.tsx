@@ -1,17 +1,16 @@
-import { useEffect, useRef, type ReactNode } from "react"
+import { memo, useEffect, useRef, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
 import { cn } from "@/lib/utils"
 import { formatTimestamp } from "@/lib/format"
 import type { TranscriptSegment } from "@/lib/types"
 
-export function TranscriptView({
+function TranscriptViewBase({
   segments,
   selected,
   activeIndex,
   onSelect,
   query = "",
-  playMs,
   live = false,
   followActive = true,
 }: {
@@ -22,8 +21,6 @@ export function TranscriptView({
   onSelect: (index: number) => void
   /** Highlights every match without changing the order. */
   query?: string
-  /** Playback position in ms for per-word highlight. */
-  playMs?: number
   /** Latest row streams in word by word while recording. */
   live?: boolean
   /** False while the parent owns autoscroll in live follow mode. */
@@ -107,14 +104,9 @@ export function TranscriptView({
                 </span>
               ) : null}
               <span className="block text-sm leading-relaxed">
-                {playMs !== undefined &&
-                playMs > 0 &&
-                segment.index === highlighted
-                  ? karaoke(segment.text, playMs, segment, query)
-                  : live &&
-                      segment.index === segments[segments.length - 1].index
-                    ? streamWords(segment.text, query)
-                    : highlight(segment.text, query)}
+                {live && segment.index === segments[segments.length - 1].index
+                  ? streamWords(segment.text, query)
+                  : highlight(segment.text, query)}
               </span>
             </span>
           </button>
@@ -123,6 +115,8 @@ export function TranscriptView({
     </ul>
   )
 }
+
+export const TranscriptView = memo(TranscriptViewBase)
 
 /** Wrap every case-insensitive hit in a mark, leaving the text intact. */
 function highlight(text: string, query: string) {
@@ -153,44 +147,6 @@ function highlight(text: string, query: string) {
     cursor = at + needle.length
   }
   return parts
-}
-
-/** Karaoke words: spoken stay bright, current word takes primary, rest dim. */
-function karaoke(
-  text: string,
-  playMs: number,
-  segment: TranscriptSegment,
-  query: string
-) {
-  const span = Math.max(1, segment.endMs - segment.startMs)
-  const fraction = Math.min(1, Math.max(0, (playMs - segment.startMs) / span))
-  const parts = text.split(/(\s+)/).filter((part) => part.length > 0)
-  const total = parts.reduce(
-    (sum, part) => sum + (/\s/.test(part) ? 0 : part.length),
-    0
-  )
-  const pos = fraction * total
-  let cursor = 0
-  return parts.map((part, i) => {
-    if (/^\s+$/.test(part)) {
-      return <span key={i}>{part}</span>
-    }
-    const start = cursor
-    cursor += part.length
-    const spoken = cursor <= pos
-    const active = !spoken && start <= pos
-    return (
-      <span
-        key={i}
-        className={cn(
-          active && "font-semibold text-primary",
-          !spoken && !active && "text-muted-foreground"
-        )}
-      >
-        {highlight(part, query)}
-      </span>
-    )
-  })
 }
 
 /** Live words arrive one by one: each word rises in sequence. */

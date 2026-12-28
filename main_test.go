@@ -5,10 +5,28 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"com.oatara.app/internal/audio"
 )
+
+func TestConfigureLinuxDisplaySelectsWayland(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux display selection")
+	}
+	t.Setenv("WAYLAND_DISPLAY", "wayland-0")
+	t.Setenv("GDK_BACKEND", "")
+	configureLinuxDisplay()
+	if got := os.Getenv("GDK_BACKEND"); got != "wayland" {
+		t.Fatalf("GDK_BACKEND = %q, want wayland", got)
+	}
+	t.Setenv("GDK_BACKEND", "x11")
+	configureLinuxDisplay()
+	if got := os.Getenv("GDK_BACKEND"); got != "x11" {
+		t.Fatalf("GDK_BACKEND override = %q, want x11", got)
+	}
+}
 
 func TestValidNoteAssetName(t *testing.T) {
 	valid := []string{

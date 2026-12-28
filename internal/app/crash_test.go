@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -26,6 +27,28 @@ func TestCrashReportWriteAndList(t *testing.T) {
 	}
 	if len(data) == 0 {
 		t.Fatal("report file empty")
+	}
+}
+
+func TestCrashReportRedactsHomePath(t *testing.T) {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		t.Skip("no home directory")
+	}
+	dir := t.TempDir()
+	if err := WriteCrashReportFile(dir, "test", "failed in "+filepath.Join(home, "secret", "file.txt"), "stack"); err != nil {
+		t.Fatal(err)
+	}
+	reports := (&AppState{DataDir: dir}).ListCrashReportsCmd()
+	if len(reports) != 1 {
+		t.Fatalf("reports = %+v", reports)
+	}
+	data, err := os.ReadFile(filepath.Join(crashReportsDir(dir), reports[0].Name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), home) || !strings.Contains(string(data), "~/secret/file.txt") {
+		t.Fatalf("report not redacted: %s", data)
 	}
 }
 

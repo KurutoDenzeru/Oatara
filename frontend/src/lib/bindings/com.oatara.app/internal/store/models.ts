@@ -6,6 +6,42 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * Chapter is one derived topic span in a meeting transcript.
+ */
+export class Chapter {
+    "index": number;
+    "startMs": number;
+    "endMs": number;
+    "title": string;
+
+    /** Creates a new Chapter instance. */
+    constructor($$source: Partial<Chapter> = {}) {
+        if (!("index" in $$source)) {
+            this["index"] = 0;
+        }
+        if (!("startMs" in $$source)) {
+            this["startMs"] = 0;
+        }
+        if (!("endMs" in $$source)) {
+            this["endMs"] = 0;
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Chapter instance from a string or object.
+     */
+    static createFrom($$source: any = {}): Chapter {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Chapter($$parsedSource as Partial<Chapter>);
+    }
+}
+
+/**
  * Conversation is one saved chat conversation.
  */
 export class Conversation {
@@ -196,6 +232,7 @@ export class MeetingDetail {
     "diarizationStatus": string;
     "platformSpeakers": string[];
     "segments": TranscriptSegment[];
+    "chapters": Chapter[];
     "items": MeetingItem[];
 
     /** Creates a new MeetingDetail instance. */
@@ -263,6 +300,9 @@ export class MeetingDetail {
         if (!("segments" in $$source)) {
             this["segments"] = [];
         }
+        if (!("chapters" in $$source)) {
+            this["chapters"] = [];
+        }
         if (!("items" in $$source)) {
             this["items"] = [];
         }
@@ -278,6 +318,7 @@ export class MeetingDetail {
         const $$createField19_0 = $$createType0;
         const $$createField20_0 = $$createType3;
         const $$createField21_0 = $$createType5;
+        const $$createField22_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("speakers" in $$parsedSource) {
             $$parsedSource["speakers"] = $$createField15_0($$parsedSource["speakers"]);
@@ -288,8 +329,11 @@ export class MeetingDetail {
         if ("segments" in $$parsedSource) {
             $$parsedSource["segments"] = $$createField20_0($$parsedSource["segments"]);
         }
+        if ("chapters" in $$parsedSource) {
+            $$parsedSource["chapters"] = $$createField21_0($$parsedSource["chapters"]);
+        }
         if ("items" in $$parsedSource) {
-            $$parsedSource["items"] = $$createField21_0($$parsedSource["items"]);
+            $$parsedSource["items"] = $$createField22_0($$parsedSource["items"]);
         }
         return new MeetingDetail($$parsedSource as Partial<MeetingDetail>);
     }
@@ -607,5 +651,7 @@ const $$createType0 = $Create.Array($Create.Any);
 const $$createType1 = $Create.Map($Create.Any, $Create.Any);
 const $$createType2 = TranscriptSegment.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = MeetingItem.createFrom;
+const $$createType4 = Chapter.createFrom;
 const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = MeetingItem.createFrom;
+const $$createType7 = $Create.Array($$createType6);

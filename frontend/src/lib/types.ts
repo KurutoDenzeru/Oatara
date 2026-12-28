@@ -75,6 +75,9 @@ export interface AsrMarketModel {
   displayName?: string
   description?: string
   streaming?: boolean
+  supportsTranslation?: boolean
+  supportsLanguageDetection?: boolean
+  supportsTokenTimestamps?: boolean
   benchmarkAccuracy?: Record<string, number>
   benchmarkSeconds?: Record<string, number>
 }
@@ -89,6 +92,49 @@ export interface AsrHardware {
   gpu?: string
   gpuAccelerated: boolean
   accelerator?: string
+}
+
+export interface ScreenRecordingStatus {
+  active: boolean
+  dir?: string
+  videoPath?: string
+  audioPath?: string
+  outputPath?: string
+}
+
+export interface AudioModelStatus {
+  role: "vad" | "langid"
+  label: string
+  sizeBytes: number
+  installed: boolean
+}
+
+export interface OcrModelStatus {
+  generation: string
+  tier: string
+  label: string
+  totalBytes: number
+  recommended: boolean
+  installed: boolean
+  downloading: boolean
+  paused: boolean
+  done: number
+  total: number
+  error?: string
+}
+
+export interface OcrLine {
+  text: string
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+
+export interface OcrProgress {
+  key: string
+  done: number
+  total: number
 }
 
 export interface AsrRecommendation {
@@ -255,6 +301,13 @@ export interface Folder {
   parentId: string | null
   icon: string
 }
+export interface Chapter {
+  index: number
+  startMs: number
+  endMs: number
+  title: string
+}
+
 export interface MeetingDetail {
   id: string
   folderId: string | null
@@ -275,8 +328,9 @@ export interface MeetingDetail {
   audioPresent: boolean
   canRecover: boolean
   diarizationStatus: string
-  platformSpeakers?: string[]
+  platformSpeakers: string[]
   segments: TranscriptSegment[]
+  chapters: Chapter[]
   items: MeetingItem[]
 }
 export interface GranolaImportResult {
@@ -465,11 +519,13 @@ export interface Settings {
   reduceMotion: boolean
   backup: BackupSettings
   calendarEnabled: boolean
+  launchAtLogin?: boolean
   calendarIds: string[] | null
   calendarReminderMinutes?: number
   trashRetentionDays?: number
   dictationMode: "off" | "in_app" | "system"
   dictationShortcut?: string
+  dictationPasteLastShortcut?: string
   dictationLanguage?: string
   dictationFamily?: Family | null
   dictationHistory?: boolean
@@ -483,6 +539,9 @@ export interface Settings {
   dictationActivation?: "toggle" | "hold" | "double_tap"
   dictationOutput?: "paste" | "note"
   dictationAppFormats?: DictationAppFormat[]
+  dictationScriptTrust?: Record<string, string>
+  customGgufPath?: string
+  deleteMeetingAudioAfterTranscribe?: boolean
 }
 
 export interface DictationSnippet {
@@ -492,7 +551,8 @@ export interface DictationSnippet {
 
 export interface DictationAppFormat {
   app: string
-  style: "sentence" | "lower" | "upper" | "raw"
+  style: "sentence" | "lower" | "upper" | "raw" | "script"
+  script?: string
 }
 
 export interface DictationPermissions {

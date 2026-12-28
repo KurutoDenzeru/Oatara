@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { DictationPill } from "@/components/dictation-pill"
@@ -66,6 +66,27 @@ describe("DictationPill", () => {
     expect(
       screen.getByText("Microphone is still starting.")
     ).toBeInTheDocument()
+  })
+
+  it("offers stop and cancel controls while listening", async () => {
+    const stop = vi.fn(async () => ({
+      text: "",
+      mode: "system",
+      inserted: false,
+      clipboardOnly: false,
+    }))
+    const cancel = vi.fn(async () => {})
+    mockState.current = {
+      ...mockState.current,
+      active: true,
+      stop,
+      cancel,
+    }
+    render(<DictationPill />)
+    fireEvent.click(screen.getByRole("button", { name: "Stop dictation" }))
+    await waitFor(() => expect(stop).toHaveBeenCalled())
+    fireEvent.click(screen.getByRole("button", { name: "Cancel dictation" }))
+    await waitFor(() => expect(cancel).toHaveBeenCalled())
   })
 
   it("says when a failed dictation recording was saved", () => {

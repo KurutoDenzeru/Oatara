@@ -302,6 +302,19 @@ func TestPruneDictationHistory(t *testing.T) {
 	if got := state.pruneDictationHistory(many, Settings{DictationHistoryDays: 30}); len(got) != 500 {
 		t.Fatalf("history cap = %d, want 500", len(got))
 	}
+
+	nowText := now.Format(time.RFC3339)
+	big := []DictationHistoryItem{
+		{ID: "old-big", CreatedAt: nowText, Text: string(make([]byte, 17<<20))},
+		{ID: "new", CreatedAt: nowText, Text: "small"},
+	}
+	if got := state.pruneDictationHistory(big, Settings{DictationHistoryDays: 7}); len(got) != 1 || got[0].ID != "new" {
+		t.Fatalf("byte cap kept %d items: %+v", len(got), got)
+	}
+	old := []DictationHistoryItem{{ID: "old", CreatedAt: now.Add(-8 * 24 * time.Hour).Format(time.RFC3339)}}
+	if got := state.pruneDictationHistory(old, Settings{}); len(got) != 0 {
+		t.Fatalf("default retention kept %+v", got)
+	}
 }
 
 func dictationTone(length int, amplitude float64) []float32 {

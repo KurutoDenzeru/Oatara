@@ -109,7 +109,7 @@ func (s *AppState) StartRecordingCmd(options StartOptions) (RecordingStatus, err
 	var liveClose func()
 	if settings.LiveTranscript {
 		if resolved, err := s.resolveEngine(language, forceFamily); err == nil {
-			liveDecode, liveClose = newLiveDecode(resolved, language)
+			liveDecode, liveClose = newLiveDecode(resolved, language, VocabularyTerms(settings.Jargon)...)
 		}
 	}
 	meetingID := id
@@ -239,7 +239,7 @@ func (s *AppState) StopRecordingCmd() (StopResult, error) {
 	}
 	if len(detail.Segments) == 0 && len(recording.Warnings) == 0 {
 		s.autoFinish(detail.ID)
-		s.emit("notify", map[string]any{"title": "Recording saved", "body": "Notes are being written on this Mac."})
+		s.emit("notify", map[string]any{"title": "Recording saved", "body": "Notes are being written on this device."})
 	}
 	return StopResult{Meeting: detail, Warnings: recording.Warnings}, nil
 }
@@ -438,10 +438,14 @@ func (s *AppState) TestAsrCmd(settings Settings, wavBase64 string) (string, erro
 	}
 	progress := func(done, total uint32) {}
 	var raw []RawSegment
-	if resolved.ggml != "" {
-		raw, err = TranscribeGgml(file.Name(), resolved.ggml, settings.MeetingLanguage, progress)
-	} else {
-		raw, err = Transcribe(file.Name(), *resolved.files, resolved.family, settings.MeetingLanguage, progress)
+	options := TranscribeOptions{Vocabulary: VocabularyTerms(settings.Jargon)}
+	switch {
+	case resolved.gguf != "":
+		raw, err = TranscribeGGUFWithOptions(file.Name(), resolved.gguf, settings.MeetingLanguage, options, progress)
+	case resolved.ggml != "":
+		raw, err = TranscribeGgmlWithOptions(file.Name(), resolved.ggml, settings.MeetingLanguage, options, progress)
+	default:
+		raw, err = TranscribeWithOptions(file.Name(), *resolved.files, resolved.family, settings.MeetingLanguage, options, progress)
 	}
 	if err != nil {
 		return "", err

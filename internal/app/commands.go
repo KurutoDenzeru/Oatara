@@ -18,6 +18,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"com.oatara.app/internal/osintegrate"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -109,6 +111,8 @@ type AppState struct {
 	icsCache      map[string]icsCacheEntry
 	snapMu        sync.Mutex
 	snapStop      chan struct{}
+	screenMu      sync.Mutex
+	screenRec     *screenRecording
 	indexMu       sync.Mutex
 	indexTimer    *time.Timer
 	backupRunning atomic.Bool
@@ -238,6 +242,7 @@ func (s *AppState) GetSettings() Settings {
 
 // SaveSettings persists settings and broadcasts the masked copy.
 func (s *AppState) SaveSettings(next Settings) (Settings, error) {
+	previous := s.currentSettings()
 	if err := saveSettingsFile(s.SettingsPath, next); err != nil {
 		return Settings{}, err
 	}
@@ -246,6 +251,11 @@ func (s *AppState) SaveSettings(next Settings) (Settings, error) {
 	s.settingsMu.Lock()
 	s.settings = full
 	s.settingsMu.Unlock()
+	if previous.LaunchAtLogin != full.LaunchAtLogin {
+		if err := osintegrate.SetLaunchAtLogin(full.LaunchAtLogin); err != nil {
+			return Settings{}, err
+		}
+	}
 	out := masked(full)
 	s.emit("settings:changed", out)
 	if s.OnDictationConfigChanged != nil {

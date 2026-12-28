@@ -4,6 +4,7 @@ package audio
 // them, and decode each window while the meeting still runs.
 
 import (
+	"math"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -11,14 +12,27 @@ import (
 	"unicode"
 )
 
+func liveFrameHasSpeech(samples []float32) bool {
+	if len(samples) == 0 {
+		return false
+	}
+	var sum float64
+	for _, sample := range samples {
+		sum += float64(sample) * float64(sample)
+	}
+	return math.Sqrt(sum/float64(len(samples))) >= liveMinSpeechRms
+}
+
 const (
-	liveWindowSeconds  = 3
-	liveOverlapMs      = 600
-	liveMinTailSeconds = 1
+	liveWindowSeconds  = 1.2
+	liveOverlapMs      = 250
+	liveMinTailSeconds = 0.4
 	// A slow model must not fall minutes behind the room. One window of
 	// slack keeps the preview near live; older audio is skipped and marked.
 	liveMaxBacklogWindows = 1
-	livePollInterval      = 100 * time.Millisecond
+	livePollInterval      = 50 * time.Millisecond
+	// Quiet frames skip decode so the live loop keeps up on CPU.
+	liveMinSpeechRms = 0.0025
 )
 
 type LiveSegment struct {
@@ -85,17 +99,19 @@ func RunLive(mic, system *liveBuffer, decode func([]float32) *string, gain float
 			mixedFrame := mixed[:take]
 			MixInto(mixedFrame, micFrame, systemFrame, gain)
 
-			if textPtr := decode(mixedFrame); textPtr != nil {
-				text := TrimLeadingOverlap(previous, *textPtr)
-				if strings.TrimSpace(text) != "" {
-					previous = text
-					emit(LiveSegment{
-						StartMs:   next * 1000 / wavRate,
-						EndMs:     (next + take) * 1000 / wavRate,
-						Text:      text,
-						SkippedMs: skippedMs,
-					})
-					skippedMs = 0
+			if liveFrameHasSpeech(mixedFrame) {
+				if textPtr := decode(mixedFrame); textPtr != nil {
+					text := TrimLeadingOverlap(previous, *textPtr)
+					if strings.TrimSpace(text) != "" {
+						previous = text
+						emit(LiveSegment{
+							StartMs:   next * 1000 / wavRate,
+							EndMs:     (next + take) * 1000 / wavRate,
+							Text:      text,
+							SkippedMs: skippedMs,
+						})
+						skippedMs = 0
+					}
 				}
 			}
 			if take >= window {

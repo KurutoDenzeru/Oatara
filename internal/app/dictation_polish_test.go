@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -30,6 +31,53 @@ func TestApplyAppFormatting(t *testing.T) {
 	}
 	if got := ApplyAppFormatting("hello", focus, []DictationAppFormat{{App: "Mail", Style: "lower"}}); got != "hello" {
 		t.Fatalf("non-match = %q", got)
+	}
+}
+
+func TestApplyDictationOutputStepsAndScriptTrust(t *testing.T) {
+	focus := osintegrate.FocusContext{App: "Notes"}
+	rules := []DictationAppFormat{
+		{App: "Notes", Style: "upper"},
+		{App: "Notes", Style: "lower"},
+	}
+	settings := Settings{DictationAppFormats: rules}
+	if got := ApplyDictationOutput("Hello", focus, settings); got != "hello" {
+		t.Fatalf("ordered steps = %q, want hello", got)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	script := filepath.Join(t.TempDir(), "upper.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ntr 'a-z' 'A-Z'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hash, err := HashDictationScript(script)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.DictationAppFormats = []DictationAppFormat{{App: "Notes", Style: "script", Script: script}}
+	if got := ApplyDictationOutput("Hello", focus, settings); got != "Hello" {
+		t.Fatalf("untrusted script ran: %q", got)
+	}
+	settings.DictationScriptTrust = map[string]string{script: hash}
+	if got := ApplyDictationOutput("Hello", focus, settings); got != "HELLO" {
+		t.Fatalf("trusted script = %q, want HELLO", got)
+	}
+	if err := os.WriteFile(script, []byte("#!/bin/sh\ntr 'a-z' 'A-Z'\n# changed\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := ApplyDictationOutput("Hello", focus, settings); got != "Hello" {
+		t.Fatalf("changed script ran: %q", got)
+	}
+}
+
+func TestVocabularyTermsUsesDictionaryRightSide(t *testing.T) {
+	terms := VocabularyTerms([]string{"git hub=GitHub", "Oatara", "github=GitHub", "  "})
+	if len(terms) != 2 || terms[0] != "GitHub" || terms[1] != "Oatara" {
+		t.Fatalf("terms = %q", terms)
+	}
+	if prompt := vocabularyPrompt(terms); prompt != "Names and terms: GitHub, Oatara" {
+		t.Fatalf("prompt = %q", prompt)
 	}
 }
 

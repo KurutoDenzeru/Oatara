@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   saveSettings: vi.fn(),
   switchMic: vi.fn(),
   listMeetingImages: vi.fn(),
+  captureMeetingImage: vi.fn(),
   deleteMeetingImage: vi.fn(),
   diarizeMeeting: vi.fn(),
   enrollSpeaker: vi.fn(),
@@ -56,6 +57,7 @@ vi.mock("@/lib/api", () => ({
     meetingAudio: mocks.meetingAudio,
     meetingMarkdown: mocks.meetingMarkdown,
     listMeetingImages: mocks.listMeetingImages,
+    captureMeetingImage: mocks.captureMeetingImage,
     deleteMeetingImage: mocks.deleteMeetingImage,
     diarizeMeeting: mocks.diarizeMeeting,
     enrollSpeaker: mocks.enrollSpeaker,
@@ -97,9 +99,11 @@ function detail(overrides: Partial<MeetingDetail> = {}): MeetingDetail {
     app: "Zoom",
     userNotes: "",
     diarizationStatus: "",
+    platformSpeakers: [],
     speakers: {},
     audioPresent: true,
     canRecover: false,
+    chapters: [],
     segments: [
       {
         index: 0,

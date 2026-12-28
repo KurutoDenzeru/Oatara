@@ -7,6 +7,7 @@ import (
 	"com.oatara.app/internal/audio"
 	"com.oatara.app/internal/store"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -235,14 +236,33 @@ func (s *AppState) runTranscription(id string, languageOverride *string, familyO
 			"meetingId": id, "done": done, "total": total,
 		})
 	}
-	var raw []RawSegment
-	if resolved.ggml != "" {
-		raw, err = TranscribeGgml(mixed, resolved.ggml, language, progress)
-	} else {
-		raw, err = Transcribe(mixed, *resolved.files, family, language, progress)
+	if strings.TrimSpace(language) == "" || strings.EqualFold(language, "auto") {
+		if langPath, ok := audioModelPath(s.ModelsRoot, "langid"); ok {
+			if detected, detectErr := DetectLanguageWithModel(mixed, langPath); detectErr == nil && detected != "" {
+				language = detected
+			}
+		}
 	}
-	if err != nil {
-		return MeetingDetail{}, err
+	skipASR := false
+	if vadPath, ok := audioModelPath(s.ModelsRoot, "vad"); ok {
+		if speech, vadErr := SpeechSegmentsWithVAD(mixed, vadPath); vadErr == nil && len(speech) == 0 {
+			skipASR = true
+		}
+	}
+	var raw []RawSegment
+	options := TranscribeOptions{Vocabulary: VocabularyTerms(settings.Jargon)}
+	if !skipASR {
+		switch {
+		case resolved.gguf != "":
+			raw, err = TranscribeGGUFWithOptions(mixed, resolved.gguf, language, options, progress)
+		case resolved.ggml != "":
+			raw, err = TranscribeGgmlWithOptions(mixed, resolved.ggml, language, options, progress)
+		default:
+			raw, err = TranscribeWithOptions(mixed, *resolved.files, family, language, options, progress)
+		}
+		if err != nil {
+			return MeetingDetail{}, err
+		}
 	}
 	raw = SplitLongSegments(raw)
 	timeline := speakerTimeline(dir)
@@ -303,6 +323,9 @@ func (s *AppState) runTranscription(id string, languageOverride *string, familyO
 		if diarizationStatus != "" {
 			_ = st.SetDiarizationStatus(id, diarizationStatus)
 		}
+		if settings.DeleteMeetingAudio {
+			removeMeetingAudio(dir)
+		}
 		loaded, err := st.Detail(id)
 		detail = loaded
 		return err
@@ -313,6 +336,17 @@ func (s *AppState) runTranscription(id string, languageOverride *string, familyO
 	s.refreshSemantics(id)
 	s.emit("transcription:done", map[string]any{"meetingId": id})
 	return detail, nil
+}
+
+// removeMeetingAudio deletes local audio archives after transcription when
+// the user opts out of retaining meeting audio.
+func removeMeetingAudio(dir string) {
+	for _, name := range []string{
+		"mic.flac", "system.flac", "mixed.flac",
+		"mic.wav", "system.wav", "mixed.wav", "mixed.playback.wav",
+	} {
+		_ = os.Remove(filepath.Join(dir, name))
+	}
 }
 
 func speakerTimeline(dir string) []SpeakerSegment {
@@ -341,11 +375,20 @@ type resolvedEngine struct {
 	family Family
 	files  *ModelFiles
 	ggml   string
+	gguf   string
 }
 
-// resolveEngine picks the model that runs a meeting: the language family
-// first, then any installed family that covers the language.
+// resolveEngine picks the model that runs a meeting: a local custom GGUF
+// first, then the language family, then any installed family that covers
+// the language.
 func (s *AppState) resolveEngine(language string, force *Family) (resolvedEngine, error) {
+	if custom := strings.TrimSpace(s.currentSettings().CustomGGUFPath); custom != "" {
+		info, err := os.Stat(custom)
+		if err != nil || info.IsDir() || !strings.HasSuffix(strings.ToLower(custom), ".gguf") {
+			return resolvedEngine{}, fmt.Errorf("Custom GGUF model file is missing: %s", custom)
+		}
+		return resolvedEngine{family: FamilyWhisper, gguf: custom}, nil
+	}
 	preferred := FamilyFor(language, force)
 	load := func(family Family) (resolvedEngine, error) {
 		dir := filepath.Join(s.ModelsRoot, family.ID())

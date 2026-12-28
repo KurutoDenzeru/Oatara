@@ -7,6 +7,7 @@ export {
 };
 
 export {
+    Chapter,
     Conversation,
     DashboardStats,
     Folder,

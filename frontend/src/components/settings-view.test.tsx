@@ -82,6 +82,12 @@ vi.mock("@/lib/api", () => ({
     asrRecommendations: vi.fn(async () => []),
     asrModelDetails: vi.fn(async () => null),
     refreshAsrMarket: mocks.refreshAsrMarket,
+    ocrCatalog: vi.fn(async () => []),
+    refreshOcrCatalog: vi.fn(async () => []),
+    downloadOcrModel: vi.fn(async () => {}),
+    pauseOcrDownload: vi.fn(async () => {}),
+    removeOcrModel: vi.fn(async () => {}),
+    ocrProgress: vi.fn(async () => () => {}),
     calendarStatus: mocks.calendarStatus,
     requestCalendarAccess: mocks.requestCalendarAccess,
     openCalendarSettings: mocks.openCalendarSettings,
@@ -510,7 +516,7 @@ describe("SettingsView", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: /Whisper small/ })
     )
-    expect(await screen.findByText(/500 MB/)).toBeInTheDocument()
+    expect((await screen.findAllByText(/500 MB/)).length).toBeGreaterThan(0)
   })
 
   it("confirms before it uninstalls downloaded market files", async () => {
@@ -563,7 +569,7 @@ describe("SettingsView", () => {
       await screen.findByRole("button", { name: /Whisper small/ })
     )
     await userEvent.click(
-      await screen.findByRole("button", { name: "Install" })
+      await screen.findByRole("button", { name: /^Install/ })
     )
 
     expect(mocks.installModel).toHaveBeenCalledWith("whisper")
@@ -926,7 +932,7 @@ describe("SettingsView", () => {
     )
 
     await userEvent.click(
-      await screen.findByRole("button", { name: "Add app rule" })
+      await screen.findByRole("button", { name: "Add output step" })
     )
     await userEvent.type(
       await screen.findByLabelText("App name or bundle id"),

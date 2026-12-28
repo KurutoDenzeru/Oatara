@@ -34,6 +34,8 @@ import type {
   AsrMarketModel,
   AsrModelDetails,
   AsrRecommendation,
+  AudioModelStatus,
+  ScreenRecordingStatus,
   DictationHistoryItem,
   DictationRecovery,
   DictationResult,
@@ -49,6 +51,8 @@ import type {
   MeetingImage,
   MeetingListItem,
   ModelProgress,
+  OcrModelStatus,
+  OcrProgress,
   SemanticProgress,
   Note,
   Permissions,
@@ -373,6 +377,17 @@ export const api = {
     AppState.AsrRecommendationCmd(
       language ?? null
     ) as Promise<AsrRecommendation | null>,
+  ocrCatalog: () => AppState.OcrCatalogCmd() as Promise<OcrModelStatus[]>,
+  refreshOcrCatalog: () =>
+    AppState.RefreshOcrCatalogCmd() as Promise<OcrModelStatus[]>,
+  downloadOcrModel: (generation: string, tier: string) =>
+    AppState.DownloadOcrModelCmd(generation, tier) as Promise<void>,
+  pauseOcrDownload: (key: string, paused: boolean) =>
+    AppState.PauseOcrDownloadCmd(key, paused) as Promise<void>,
+  removeOcrModel: (generation: string, tier: string) =>
+    AppState.RemoveOcrModelCmd(generation, tier) as Promise<void>,
+  ocrProgress: (handler: (payload: OcrProgress) => void) =>
+    listen<OcrProgress>("ocr:progress", (event) => handler(event.payload)),
   asrRecommendations: (language?: string) =>
     AppState.AsrRecommendationsCmd(language ?? null) as Promise<
       AsrRecommendation[]
@@ -420,6 +435,22 @@ export const api = {
     ) as Promise<string>,
   listMeetingImages: (id: string) =>
     AppState.ListMeetingImagesCmd(id) as Promise<MeetingImage[]>,
+  captureMeetingImage: (id: string) =>
+    AppState.CaptureMeetingImageCmd(id) as Promise<MeetingImage>,
+  hashDictationScript: (path: string) =>
+    AppState.HashDictationScriptCmd(path) as Promise<string>,
+  audioModelsStatus: () =>
+    AppState.AudioModelsStatusCmd() as Promise<AudioModelStatus[]>,
+  downloadAudioModel: (role: string) =>
+    AppState.DownloadAudioModelCmd(role) as Promise<void>,
+  removeAudioModel: (role: string) =>
+    AppState.RemoveAudioModelCmd(role) as Promise<void>,
+  screenRecordingStatus: () =>
+    AppState.ScreenRecordingStatusCmd() as Promise<ScreenRecordingStatus>,
+  startScreenRecording: () =>
+    AppState.StartScreenRecordingCmd() as Promise<ScreenRecordingStatus>,
+  stopScreenRecording: () =>
+    AppState.StopScreenRecordingCmd() as Promise<ScreenRecordingStatus>,
   setCaptureScreens: (on: boolean) =>
     AppState.SetCaptureScreensCmd(on) as Promise<void>,
   deleteMeetingImage: (id: string) =>

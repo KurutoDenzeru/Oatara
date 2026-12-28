@@ -156,6 +156,12 @@ tasks:
     cmds:
       - bun run dev --port {{.VITE_PORT}} --strictPort
 
+  build:transcribe:
+    summary: Builds bundled transcribe-cli for GGUF models
+    run: once
+    cmds:
+      - bash scripts/build-transcribe.sh
+
   update:build-assets:
     summary: Updates the build assets
     dir: build

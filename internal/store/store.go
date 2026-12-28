@@ -85,7 +85,16 @@ type MeetingDetail struct {
 	DiarizationStatus string              `json:"diarizationStatus"`
 	PlatformSpeakers  []string            `json:"platformSpeakers"`
 	Segments          []TranscriptSegment `json:"segments"`
+	Chapters          []Chapter           `json:"chapters"`
 	Items             []MeetingItem       `json:"items"`
+}
+
+// Chapter is one derived topic span in a meeting transcript.
+type Chapter struct {
+	Index   int    `json:"index"`
+	StartMs int64  `json:"startMs"`
+	EndMs   int64  `json:"endMs"`
+	Title   string `json:"title"`
 }
 
 type NewMeeting struct {
@@ -658,6 +667,7 @@ func (s *Store) Detail(id string) (MeetingDetail, error) {
 		d.Segments = append(d.Segments, seg)
 	}
 	rows.Close()
+	d.Chapters = buildChapters(d.Segments)
 
 	rows2, err := s.db.Query(
 		"SELECT kind, text, owner, quote, id, done FROM items WHERE meeting_id = ? ORDER BY id", id)
@@ -679,6 +689,73 @@ func (s *Store) Detail(id string) (MeetingDetail, error) {
 		d.Items = append(d.Items, it)
 	}
 	return d, rows2.Err()
+}
+
+// buildChapters splits a transcript into short chapters at long pauses or
+// five-minute boundaries. Titles come from the first words of each chapter.
+func buildChapters(segments []TranscriptSegment) []Chapter {
+	const (
+		maxChapterMs = int64(5 * 60 * 1000)
+		pauseGapMs   = int64(20 * 1000)
+	)
+	chapters := []Chapter{}
+	var current Chapter
+	active := false
+	flush := func() {
+		if !active {
+			return
+		}
+		if current.EndMs < current.StartMs {
+			current.EndMs = current.StartMs
+		}
+		chapters = append(chapters, current)
+		active = false
+	}
+	for _, segment := range segments {
+		if !active {
+			current = Chapter{
+				Index:   len(chapters),
+				StartMs: segment.StartMs,
+				EndMs:   segment.EndMs,
+				Title:   chapterTitle(segment.Text),
+			}
+			active = true
+			continue
+		}
+		if segment.StartMs-current.StartMs > maxChapterMs ||
+			(segment.StartMs > current.EndMs && segment.StartMs-current.EndMs > pauseGapMs) {
+			flush()
+			current = Chapter{
+				Index:   len(chapters),
+				StartMs: segment.StartMs,
+				EndMs:   segment.EndMs,
+				Title:   chapterTitle(segment.Text),
+			}
+			active = true
+			continue
+		}
+		if segment.EndMs > current.EndMs {
+			current.EndMs = segment.EndMs
+		}
+	}
+	flush()
+	return chapters
+}
+
+func chapterTitle(text string) string {
+	words := strings.Fields(strings.TrimSpace(text))
+	if len(words) == 0 {
+		return "Chapter"
+	}
+	if len(words) > 8 {
+		words = words[:8]
+	}
+	title := strings.TrimRight(strings.Join(words, " "), ".,;:!?")
+	runes := []rune(title)
+	if len(runes) > 60 {
+		title = string(runes[:60]) + "…"
+	}
+	return title
 }
 
 // SetDiarizationStatus records the speaker separation outcome for one meeting.

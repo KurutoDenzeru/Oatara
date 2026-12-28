@@ -17,6 +17,24 @@ Release once, then builds each platform in parallel.
 | Windows (amd64) | `Oatara-<tag>-windows-amd64.zip`, `Oatara-<tag>-windows-amd64-installer.exe`   |
 | Linux (amd64)   | `Oatara-<tag>-linux-amd64.AppImage`, `.deb`, `.rpm`, `.pkg.tar.zst`, `.tar.gz` |
 
+## ARM64 builds
+
+Linux and Windows ARM64 builds are available through the platform tasks:
+
+```bash
+wails3 task linux:build:arm64
+wails3 task windows:build:arm64
+```
+
+Linux ARM64 cross-compilation uses the Docker cross toolchain
+(`wails3 task setup:docker`). Windows ARM64 uses native Go cross-compilation,
+or the Docker/Zig toolchain when CGO is enabled. CircleCI release jobs
+currently publish amd64 assets only.
+
+For a Nix development shell, run `nix develop`. On Wayland sessions Oatara
+selects the Wayland GDK backend when `GDK_BACKEND` is unset. Homebrew cask and
+AUR PKGBUILD templates live under `packaging/`.
+
 The macOS job signs and notarizes `oatara.app` when the Apple secrets exist.
 The Windows job signs `oatara.exe` and the NSIS installer when the Windows
 signing secrets exist. Linux packages stay unsigned. A rerun replaces the

@@ -19,6 +19,10 @@ import numpy as np
 import transcribe_cpp
 
 model_dir, wav_path, language = sys.argv[1], sys.argv[2], sys.argv[3]
+try:
+    vocabulary = json.loads(os.environ.get("OATARA_VOCABULARY", "[]"))
+except Exception:
+    vocabulary = []
 
 
 def pick_model(folder):
@@ -53,16 +57,19 @@ if rate != 16000 and len(samples) > 0:
     ).astype(np.float32)
 pcm = samples.astype("<f4").tobytes()
 
-model_file = pick_model(model_dir)
+model_file = model_dir if os.path.isfile(model_dir) else pick_model(model_dir)
 with transcribe_cpp.Model(model_file) as model:
     with model.session() as session:
         options = {}
         if language and language != "auto":
             options["language"] = language
+        if vocabulary:
+            options["vocabulary"] = vocabulary
         try:
             result = session.run(pcm, **options)
         except Exception:
             options.pop("language", None)
+            options.pop("vocabulary", None)
             result = session.run(pcm, **options)
 
 segments = [

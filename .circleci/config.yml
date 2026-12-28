@@ -41,6 +41,22 @@ commands:
             echo 'export PATH="$BUN_INSTALL/bin:$PATH"' >> "$BASH_ENV"
             bun --version
 
+  restore_bun_cache:
+    description: Restore Bun's package cache before bun install.
+    steps:
+      - restore_cache:
+          keys:
+            - bun-install-v1-{{ checksum "bun.lock" }}
+            - bun-install-v1-
+
+  save_bun_cache:
+    description: Save Bun's package cache after bun install.
+    steps:
+      - save_cache:
+          key: bun-install-v1-{{ checksum "bun.lock" }}
+          paths:
+            - ~/.bun/install/cache
+
   install_go:
     description: Install pinned Go on macOS into ~/go-sdk.
     parameters:
@@ -93,11 +109,8 @@ commands:
             - wails3-v3.1.0-<< parameters.os >>-<< parameters.arch >>-v1
       - restore_cache:
           keys:
-            - whisper-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "scripts/build-whisper.sh" }}-{{ checksum "third_party/whisper.cpp/CMakeLists.txt" }}
-            - whisper-v1-<< parameters.os >>-<< parameters.arch >>-
-      - restore_cache:
-          keys:
             - whisper-build-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "scripts/build-whisper.sh" }}
+            - whisper-build-v1-<< parameters.os >>-<< parameters.arch >>-
 
   save_build_caches:
     description: Persist Go and whisper caches after a release build.
@@ -125,10 +138,6 @@ commands:
           key: wails3-v3.1.0-<< parameters.os >>-<< parameters.arch >>-v1
           paths:
             - << parameters.wails_bin >>
-      - save_cache:
-          key: whisper-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "scripts/build-whisper.sh" }}-{{ checksum "third_party/whisper.cpp/CMakeLists.txt" }}
-          paths:
-            - third_party/whisper.cpp/build_go
       - save_cache:
           key: whisper-build-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "scripts/build-whisper.sh" }}
           paths:
@@ -196,25 +205,27 @@ jobs:
     executor: linux
     steps:
       - checkout
+      - restore_bun_cache
       - install_bun
       - run:
           name: Install dependencies
           command: bun install --frozen-lockfile
+      - save_bun_cache
       - run:
           name: Check formatting
           command: bun run format:check
       - run:
-          name: Typecheck
-          command: bun run typecheck
-      - run:
           name: Lint
           command: bun run lint
+      - run:
+          name: Typecheck
+          command: bun run typecheck
       - run:
           name: Test
           command: cd frontend && circleci testsuite run "frontend"
       - run:
           name: Build
-          command: bun run build
+          command: bunx vite build --config frontend/vite.config.ts
 
   go:
     executor: go_linux
@@ -240,8 +251,8 @@ jobs:
           command: |
             set -eo pipefail
             source ./scripts/build-whisper.sh
-            go vet .
-            go test .
+            go vet ./...
+            go test ./...
 
       - save_build_caches:
           os: linux
@@ -303,11 +314,13 @@ jobs:
             fi
       - install_go:
           archive: 1.27.5.darwin-arm64
+      - restore_bun_cache
       - install_bun
       - install_wails
       - run:
           name: Install frontend dependencies
           command: bun install --frozen-lockfile
+      - save_bun_cache
       - run:
           name: Build and package app
           command: |
@@ -361,6 +374,9 @@ jobs:
                     echo "Signing was skipped."
                     exit 0
                   fi
+                  if [ -f bin/oatara.app/Contents/MacOS/transcribe-cli ]; then
+                    codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" bin/oatara.app/Contents/MacOS/transcribe-cli
+                  fi
                   codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" bin/oatara.app
                   codesign --verify --deep --strict bin/oatara.app
                   ditto -c -k --keepParent bin/oatara.app bin/oatara-notarize.zip
@@ -399,6 +415,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends \
               build-essential cmake pkg-config patchelf curl unzip wget zstd \
               libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev desktop-file-utils
+      - restore_bun_cache
       - install_bun
       - run:
           name: Check Go version
@@ -407,6 +424,7 @@ jobs:
       - run:
           name: Install frontend dependencies
           command: bun install --frozen-lockfile
+      - save_bun_cache
       - run:
           name: Build and package app
           command: |
@@ -425,7 +443,7 @@ jobs:
           command: |
             TAG="${CIRCLE_TAG:-dev}"
             tar -C bin -czf "bin/Oatara-${TAG}-linux-amd64.tar.gz" \
-              oatara libonnxruntime.so libsherpa-onnx-c-api.so libsherpa-onnx-cxx-api.so
+              oatara transcribe-cli libonnxruntime.so libsherpa-onnx-c-api.so libsherpa-onnx-cxx-api.so
             cp bin/oatara-x86_64.AppImage "bin/Oatara-${TAG}-linux-amd64.AppImage"
             cp bin/oatara.deb "bin/Oatara-${TAG}-linux-amd64.deb"
             cp bin/oatara.rpm "bin/Oatara-${TAG}-linux-amd64.rpm"
@@ -490,6 +508,7 @@ jobs:
             if (-not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) {
               choco install nsis -y --no-progress
             }
+      - restore_bun_cache
       - run:
           name: Install Bun
           shell: powershell.exe
@@ -518,6 +537,7 @@ jobs:
             set -eo pipefail
             export PATH="$HOME/.bun/bin:$PATH"
             bun install --frozen-lockfile
+      - save_bun_cache
       - run:
           name: Build and package app
           shell: bash.exe
@@ -565,7 +585,7 @@ jobs:
           command: |
             $ErrorActionPreference = 'Stop'
             $tag = if ($env:CIRCLE_TAG) { $env:CIRCLE_TAG } else { 'dev' }
-            Compress-Archive -Path 'bin\oatara.exe', 'bin\*.dll' -DestinationPath "bin\Oatara-$tag-windows-amd64.zip" -Force
+            Compress-Archive -Path 'bin\oatara.exe', 'bin\transcribe-cli.exe', 'bin\*.dll' -DestinationPath "bin\Oatara-$tag-windows-amd64.zip" -Force
             $installer = Get-ChildItem 'bin\*-installer.exe' | Select-Object -First 1
             if (-not $installer) { throw 'Windows installer was not created.' }
             Copy-Item $installer.FullName "bin\Oatara-$tag-windows-amd64-installer.exe" -Force

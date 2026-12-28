@@ -81,16 +81,63 @@ func TestMCPInitializeReportsCapabilities(t *testing.T) {
 	}
 }
 
-func TestMCPListsFourTools(t *testing.T) {
+func TestMCPListsTools(t *testing.T) {
 	result, _ := mcpserver.Handle(seededMCPStore(t), "tools/list", map[string]any{})
 	tools := result.(map[string]any)["tools"].([]map[string]any)
 	names := []string{}
 	for _, tool := range tools {
 		names = append(names, tool["name"].(string))
 	}
-	want := "list_meetings,search_meetings,get_meeting,list_notes"
+	want := "list_meetings,search_meetings,get_meeting,list_notes,search_transcripts,get_transcript,get_meeting_notes,get_chapters"
 	if strings.Join(names, ",") != want {
 		t.Fatalf("tools = %v", names)
+	}
+}
+
+func TestMCPTranscriptAndNotesTools(t *testing.T) {
+	store := seededMCPStore(t)
+	transcript := mcpCall(t, store, "get_transcript", map[string]any{"id": "m1"})
+	text := mcpContentText(t, transcript)
+	if !strings.Contains(text, "[00:00] Speaker 1: We ship the beta on Friday.") {
+		t.Fatalf("transcript = %q", text)
+	}
+	filtered := mcpCall(t, store, "get_transcript", map[string]any{"id": "m1", "speaker": "Nobody"})
+	if mcpContentText(t, filtered) != "" {
+		t.Fatalf("speaker filter = %q, want empty", mcpContentText(t, filtered))
+	}
+	notes := mcpCall(t, store, "get_meeting_notes", map[string]any{"id": "m1"})
+	notesText := mcpContentText(t, notes)
+	if !strings.Contains(notesText, "Design review") || !strings.Contains(notesText, "The team ships on Friday.") {
+		t.Fatalf("notes = %q", notesText)
+	}
+	search := mcpCall(t, store, "search_transcripts", map[string]any{"query": "Friday"})
+	if !strings.Contains(mcpContentText(t, search), "m1") {
+		t.Fatalf("search_transcripts = %q", mcpContentText(t, search))
+	}
+	chapters := mcpCall(t, store, "get_chapters", map[string]any{"id": "m1"})
+	if !strings.Contains(mcpContentText(t, chapters), "We ship the beta") {
+		t.Fatalf("get_chapters = %q", mcpContentText(t, chapters))
+	}
+}
+
+func TestMCPMeetingResource(t *testing.T) {
+	store := seededMCPStore(t)
+	list, rpcErr := mcpserver.Handle(store, "resources/list", map[string]any{})
+	if rpcErr != nil {
+		t.Fatal(rpcErr)
+	}
+	resources := list.(map[string]any)["resources"].([]map[string]any)
+	if len(resources) != 1 || resources[0]["uri"] != "oatara-meeting://m1" {
+		t.Fatalf("resources = %v", resources)
+	}
+	read, rpcErr := mcpserver.Handle(store, "resources/read", map[string]any{"uri": "oatara-meeting://m1"})
+	if rpcErr != nil {
+		t.Fatal(rpcErr)
+	}
+	contents := read.(map[string]any)["contents"].([]map[string]any)
+	body := contents[0]["text"].(string)
+	if !strings.Contains(body, "# Design review") || !strings.Contains(body, "We ship the beta on Friday.") {
+		t.Fatalf("resource body = %q", body)
 	}
 }
 

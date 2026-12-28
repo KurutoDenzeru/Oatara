@@ -45,9 +45,12 @@ func (d *sherpaLiveDecoder) Close() {
 
 // openLiveDecoder resolves either sherpa ONNX or GGML Whisper through one
 // path. Dictation and live preview both use this factory.
-func openLiveDecoder(resolved resolvedEngine, language string) (liveDecoder, error) {
+func openLiveDecoder(resolved resolvedEngine, language string, vocabulary ...string) (liveDecoder, error) {
+	if resolved.gguf != "" {
+		return nil, fmt.Errorf("Live transcription is unavailable for custom GGUF models.")
+	}
 	if resolved.ggml != "" {
-		decoder, err := openGgmlDictationDecoder(resolved.ggml, language)
+		decoder, err := openGgmlDictationDecoder(resolved.ggml, language, vocabulary...)
 		if err != nil {
 			return nil, err
 		}
@@ -72,7 +75,7 @@ func openLiveDecoder(resolved resolvedEngine, language string) (liveDecoder, err
 // newLiveDecode builds an engine-neutral live decoder that prewarms in the
 // background. The model opens off the recording-start path and the live
 // goroutine reuses it.
-func newLiveDecode(resolved resolvedEngine, language string) (func([]float32) *string, func()) {
+func newLiveDecode(resolved resolvedEngine, language string, vocabulary ...string) (func([]float32) *string, func()) {
 	var mu sync.Mutex
 	var decoder liveDecoder
 	opened := false
@@ -81,7 +84,7 @@ func newLiveDecode(resolved resolvedEngine, language string) (func([]float32) *s
 		defer mu.Unlock()
 		if !opened {
 			opened = true
-			decoder, _ = openLiveDecoder(resolved, language)
+			decoder, _ = openLiveDecoder(resolved, language, vocabulary...)
 		}
 		return decoder
 	}

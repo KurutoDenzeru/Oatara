@@ -50,7 +50,61 @@ func mcpLocalTools() []mcpToolDef {
 			Description: "List standalone notes with title and body preview.",
 			InputSchema: json.RawMessage(`{"type":"object","properties":{"limit":{"type":"integer","minimum":1,"maximum":50}}}`),
 		},
+		{
+			Name:        "search_transcripts",
+			Description: "Search meeting transcripts only, ranked by keyword hits.",
+			InputSchema: json.RawMessage(`{"type":"object","properties":{"query":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":50}},"required":["query"]}`),
+		},
+		{
+			Name:        "get_transcript",
+			Description: "Read one meeting transcript as timestamped speaker turns, optionally filtered by speaker or time range.",
+			InputSchema: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"},"speaker":{"type":"string"},"startMs":{"type":"integer"},"endMs":{"type":"integer"}},"required":["id"]}`),
+		},
+		{
+			Name:        "get_meeting_notes",
+			Description: "Read one meeting title, summary, enhanced summary, user notes, and extracted items.",
+			InputSchema: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}`),
+		},
+		{
+			Name:        "get_chapters",
+			Description: "Read one meeting's derived chapters with start and end times.",
+			InputSchema: json.RawMessage(`{"type":"object","properties":{"id":{"type":"string"}},"required":["id"]}`),
+		},
 	}
+}
+
+func mcpTime(ms int64) string {
+	if ms < 0 {
+		ms = 0
+	}
+	total := ms / 1000
+	return fmt.Sprintf("%02d:%02d", total/60, total%60)
+}
+
+func meetingMarkdown(detail store.MeetingDetail) string {
+	var b strings.Builder
+	b.WriteString("# " + detail.Title + "\n\n")
+	if detail.StartedAt != "" {
+		b.WriteString("Started: " + detail.StartedAt + "\n\n")
+	}
+	if detail.Summary != nil && strings.TrimSpace(*detail.Summary) != "" {
+		b.WriteString("## Summary\n\n" + strings.TrimSpace(*detail.Summary) + "\n\n")
+	}
+	if strings.TrimSpace(detail.UserNotes) != "" {
+		b.WriteString("## Notes\n\n" + strings.TrimSpace(detail.UserNotes) + "\n\n")
+	}
+	if len(detail.Chapters) > 0 {
+		b.WriteString("## Chapters\n\n")
+		for _, chapter := range detail.Chapters {
+			b.WriteString(fmt.Sprintf("- [%s - %s] %s\n", mcpTime(chapter.StartMs), mcpTime(chapter.EndMs), chapter.Title))
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString("## Transcript\n\n")
+	for _, segment := range detail.Segments {
+		b.WriteString(fmt.Sprintf("[%s] %s: %s\n", mcpTime(segment.StartMs), segment.Speaker, segment.Text))
+	}
+	return b.String()
 }
 
 func mcpToolResult(text string, isError bool) map[string]any {
@@ -81,7 +135,7 @@ func Handle(store *store.Store, method string, params map[string]any) (any, *RPC
 	case "initialize":
 		return map[string]any{
 			"protocolVersion": ProtocolVersion,
-			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"capabilities":    map[string]any{"tools": map[string]any{}, "resources": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "oatara", "version": "0.1.0"},
 		}, nil
 	case "ping":
@@ -96,6 +150,38 @@ func Handle(store *store.Store, method string, params map[string]any) (any, *RPC
 			})
 		}
 		return map[string]any{"tools": tools}, nil
+	case "resources/list":
+		rows, err := store.ListMeetings("", nil)
+		if err != nil {
+			return nil, &RPCErrorOut{Code: -32603, Message: err.Error()}
+		}
+		resources := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			resources = append(resources, map[string]any{
+				"uri":         "oatara-meeting://" + row.ID,
+				"name":        row.Title,
+				"description": "Meeting metadata, notes, and transcript as Markdown.",
+				"mimeType":    "text/markdown",
+			})
+		}
+		return map[string]any{"resources": resources}, nil
+	case "resources/read":
+		uri, _ := params["uri"].(string)
+		id, ok := strings.CutPrefix(uri, "oatara-meeting://")
+		if !ok || strings.TrimSpace(id) == "" {
+			return nil, &RPCErrorOut{Code: -32602, Message: "Invalid resource uri"}
+		}
+		detail, err := store.Detail(id)
+		if err != nil {
+			return nil, &RPCErrorOut{Code: -32602, Message: "Meeting not found"}
+		}
+		return map[string]any{
+			"contents": []map[string]any{{
+				"uri":      uri,
+				"mimeType": "text/markdown",
+				"text":     meetingMarkdown(detail),
+			}},
+		}, nil
 	case "tools/call":
 		name, _ := params["name"].(string)
 		if name == "" {
@@ -213,6 +299,100 @@ func callLocalTool(store *store.Store, name string, args map[string]any) map[str
 		var lines []string
 		for _, note := range notes {
 			lines = append(lines, fmt.Sprintf("%s | %s | %s", note.ID, note.Title, note.Body))
+		}
+		return mcpToolResult(strings.Join(lines, "\n"), false)
+	case "search_transcripts":
+		query, _ := args["query"].(string)
+		if strings.TrimSpace(query) == "" {
+			return mcpToolResult("[]", false)
+		}
+		hits, err := store.SegmentMatches([]string{strings.ToLower(query)}, 48, nil)
+		if err != nil {
+			return mcpToolResult(err.Error(), true)
+		}
+		if len(hits) == 0 {
+			rows, listErr := store.ListMeetings("", nil)
+			if listErr == nil {
+				needle := strings.ToLower(strings.TrimSpace(query))
+				for _, row := range rows {
+					detail, detailErr := store.Detail(row.ID)
+					if detailErr != nil {
+						continue
+					}
+					for _, segment := range detail.Segments {
+						if strings.Contains(strings.ToLower(segment.Text), needle) {
+							hits = append(hits, segmentHit{MeetingID: row.ID, Title: row.Title, StartMs: segment.StartMs, Text: segment.Text})
+							break
+						}
+					}
+				}
+			}
+		}
+		limit := mcpClampLimit(args, 20)
+		var lines []string
+		for _, hit := range hits {
+			lines = append(lines, fmt.Sprintf("%s | %s | [%s] %s", hit.MeetingID, hit.Title, mcpTime(hit.StartMs), hit.Text))
+			if len(lines) >= limit {
+				break
+			}
+		}
+		if len(lines) == 0 {
+			return mcpToolResult("[]", false)
+		}
+		return mcpToolResult(strings.Join(lines, "\n"), false)
+	case "get_transcript":
+		id, _ := args["id"].(string)
+		detail, err := store.Detail(id)
+		if err != nil {
+			return mcpToolResult("Meeting not found", true)
+		}
+		speaker, _ := args["speaker"].(string)
+		startMs, hasStart := args["startMs"].(float64)
+		endMs, hasEnd := args["endMs"].(float64)
+		var lines []string
+		for _, segment := range detail.Segments {
+			if strings.TrimSpace(speaker) != "" && !strings.EqualFold(segment.Speaker, strings.TrimSpace(speaker)) {
+				continue
+			}
+			if hasStart && float64(segment.StartMs) < startMs {
+				continue
+			}
+			if hasEnd && float64(segment.StartMs) > endMs {
+				continue
+			}
+			lines = append(lines, fmt.Sprintf("[%s] %s: %s", mcpTime(segment.StartMs), segment.Speaker, segment.Text))
+		}
+		return mcpToolResult(strings.Join(lines, "\n"), false)
+	case "get_meeting_notes":
+		id, _ := args["id"].(string)
+		detail, err := store.Detail(id)
+		if err != nil {
+			return mcpToolResult("Meeting not found", true)
+		}
+		var lines []string
+		lines = append(lines, detail.Title)
+		if detail.Summary != nil && strings.TrimSpace(*detail.Summary) != "" {
+			lines = append(lines, "Summary: "+strings.TrimSpace(*detail.Summary))
+		}
+		if detail.EnhancedSummary != nil && strings.TrimSpace(*detail.EnhancedSummary) != "" {
+			lines = append(lines, "Enhanced summary: "+strings.TrimSpace(*detail.EnhancedSummary))
+		}
+		if strings.TrimSpace(detail.UserNotes) != "" {
+			lines = append(lines, "Notes: "+strings.TrimSpace(detail.UserNotes))
+		}
+		for _, item := range detail.Items {
+			lines = append(lines, fmt.Sprintf("%s: %s", item.Kind, item.Text))
+		}
+		return mcpToolResult(strings.Join(lines, "\n"), false)
+	case "get_chapters":
+		id, _ := args["id"].(string)
+		detail, err := store.Detail(id)
+		if err != nil {
+			return mcpToolResult("Meeting not found", true)
+		}
+		var lines []string
+		for _, chapter := range detail.Chapters {
+			lines = append(lines, fmt.Sprintf("[%s - %s] %s", mcpTime(chapter.StartMs), mcpTime(chapter.EndMs), chapter.Title))
 		}
 		return mcpToolResult(strings.Join(lines, "\n"), false)
 	default:

@@ -264,14 +264,44 @@ func isSidecarEngine(engine string) bool {
 	return false
 }
 
+// TranscribeOptions carries optional prompt terms into engines that support
+// them.
+type TranscribeOptions struct {
+	Vocabulary []string
+}
+
+// VocabularyTerms turns dictionary entries into model prompt terms.
+func VocabularyTerms(jargon []string) []string {
+	out := make([]string, 0, len(jargon))
+	seen := map[string]bool{}
+	for _, term := range jargon {
+		right := strings.TrimSpace(JargonRight(term))
+		if right == "" {
+			continue
+		}
+		key := strings.ToLower(right)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, right)
+	}
+	return out
+}
+
 // Transcribe decodes a mono 16 kHz WAV. Progress receives (done, total)
 // chunk counts.
 func Transcribe(wav string, files ModelFiles, family Family, language string, progress func(done, total uint32)) ([]RawSegment, error) {
+	return TranscribeWithOptions(wav, files, family, language, TranscribeOptions{}, progress)
+}
+
+// TranscribeWithOptions decodes a mono 16 kHz WAV with optional prompt terms.
+func TranscribeWithOptions(wav string, files ModelFiles, family Family, language string, options TranscribeOptions, progress func(done, total uint32)) ([]RawSegment, error) {
 	switch files.Engine {
 	case "transformers":
 		return TranscribeTransformers(wav, files.Dir, language, progress)
 	case "gguf":
-		return TranscribeGGUF(wav, files.Dir, language, progress)
+		return TranscribeGGUFWithOptions(wav, files.Dir, language, options, progress)
 	case "mlx":
 		return TranscribeMLX(wav, files.Dir, language, progress)
 	case "nemo":

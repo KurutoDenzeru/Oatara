@@ -142,6 +142,33 @@ func TestLoadMovesLegacyDictationDictionaryToJargon(t *testing.T) {
 	}
 }
 
+func TestManagedPolicyLocksSettings(t *testing.T) {
+	keyring.MockInit()
+	dir := t.TempDir()
+	policy := filepath.Join(dir, "policy.json")
+	if err := os.WriteFile(policy, []byte(`{"meetingLanguage":"fr","dictationMode":"off"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("OATARA_POLICY_PATH", policy)
+	path := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(path, []byte(`{"meetingLanguage":"en","dictationMode":"system"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded := LoadSettings(path)
+	if loaded.MeetingLanguage != "fr" || loaded.DictationMode != "off" {
+		t.Fatalf("policy not applied: %+v", loaded)
+	}
+	loaded.MeetingLanguage = "es"
+	loaded.DictationMode = "system"
+	if err := saveSettingsFile(path, loaded); err != nil {
+		t.Fatal(err)
+	}
+	saved := LoadSettings(path)
+	if saved.MeetingLanguage != "fr" || saved.DictationMode != "off" {
+		t.Fatalf("policy not locked on save: %+v", saved)
+	}
+}
+
 func TestLoadSummaryLanguageDefaultsAuto(t *testing.T) {
 	dir := t.TempDir()
 	emptyPath := filepath.Join(dir, "empty.json")

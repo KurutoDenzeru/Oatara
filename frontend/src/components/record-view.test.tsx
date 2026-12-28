@@ -47,6 +47,9 @@ vi.mock("@/lib/api", () => ({
     })),
     microphones: vi.fn(async () => ["MacBook Pro Microphone"]),
     models: mocks.models,
+    screenRecordingStatus: vi.fn(async () => ({ active: false })),
+    startScreenRecording: vi.fn(async () => ({ active: true })),
+    stopScreenRecording: vi.fn(async () => ({ active: false })),
     languages: vi.fn(async () => [
       {
         code: "en",
@@ -145,7 +148,9 @@ function meeting(id: string): MeetingDetail {
     audioPresent: true,
     canRecover: false,
     diarizationStatus: "",
+    platformSpeakers: [],
     segments: [],
+    chapters: [],
     items: [],
   }
 }

@@ -407,6 +407,22 @@ func TestLiveBufferWindow(t *testing.T) {
 	}
 }
 
+func TestLiveFrameHasSpeech(t *testing.T) {
+	if liveFrameHasSpeech(nil) {
+		t.Fatal("empty frame reported speech")
+	}
+	if liveFrameHasSpeech(make([]float32, 1600)) {
+		t.Fatal("silent frame reported speech")
+	}
+	loud := make([]float32, 1600)
+	for i := range loud {
+		loud[i] = 0.2
+	}
+	if !liveFrameHasSpeech(loud) {
+		t.Fatal("loud frame missed speech")
+	}
+}
+
 func TestInputDevicesSortedNoPanic(t *testing.T) {
 	names := InputDevices()
 	if len(names) >= 64 {

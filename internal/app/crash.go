@@ -40,6 +40,15 @@ type CrashInput struct {
 	Stack   string `json:"stack"`
 }
 
+// redactUserPaths replaces the current home directory in crash text with ~.
+func redactUserPaths(text string) string {
+	home, err := os.UserHomeDir()
+	if err != nil || home == "" {
+		return text
+	}
+	return strings.ReplaceAll(text, home, "~")
+}
+
 func crashReportsDir(dataDir string) string {
 	return filepath.Join(dataDir, "crash-reports")
 }
@@ -80,8 +89,8 @@ func WriteCrashReportFile(dataDir, source, message, stack string) error {
 	report := CrashReport{
 		At:      now.Format(time.RFC3339),
 		Source:  source,
-		Message: truncateText(message, 8192),
-		Stack:   truncateText(stack, 65536),
+		Message: truncateText(redactUserPaths(message), 8192),
+		Stack:   truncateText(redactUserPaths(stack), 65536),
 		OS:      runtime.GOOS,
 		Arch:    runtime.GOARCH,
 	}

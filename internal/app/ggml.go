@@ -82,6 +82,11 @@ func GgmlInMarket(modelsRoot string) (string, bool) {
 // TranscribeGgml transcribes a mono WAV with a ggml Whisper model. Progress
 // reports percent already done out of 100.
 func TranscribeGgml(wav, model string, language string, progress func(done, total uint32)) ([]RawSegment, error) {
+	return TranscribeGgmlWithOptions(wav, model, language, TranscribeOptions{}, progress)
+}
+
+// TranscribeGgmlWithOptions transcribes with optional vocabulary terms.
+func TranscribeGgmlWithOptions(wav, model string, language string, options TranscribeOptions, progress func(done, total uint32)) ([]RawSegment, error) {
 	sampleRate, samples, err := readMonoAudio(wav)
 	if err != nil {
 		return nil, err
@@ -118,6 +123,9 @@ func TranscribeGgml(wav, model string, language string, progress func(done, tota
 	}
 	ctx.SetThreads(uint(recognitionThreads(8)))
 	ctx.SetBeamSize(5)
+	if prompt := vocabularyPrompt(options.Vocabulary); prompt != "" {
+		ctx.SetInitialPrompt(prompt)
+	}
 
 	var segments []RawSegment
 	err = ctx.Process(samples, nil, func(segment whisper.Segment) {
@@ -149,7 +157,20 @@ type ggmlDictationDecoder struct {
 	ctx   whisper.Context
 }
 
-func openGgmlDictationDecoder(path, language string) (*ggmlDictationDecoder, error) {
+func vocabularyPrompt(terms []string) string {
+	cleaned := make([]string, 0, len(terms))
+	for _, term := range terms {
+		if term = strings.TrimSpace(term); term != "" {
+			cleaned = append(cleaned, term)
+		}
+	}
+	if len(cleaned) == 0 {
+		return ""
+	}
+	return "Names and terms: " + strings.Join(cleaned, ", ")
+}
+
+func openGgmlDictationDecoder(path, language string, vocabulary ...string) (*ggmlDictationDecoder, error) {
 	model, err := whisper.New(path)
 	if err != nil {
 		return nil, fmt.Errorf("whisper.cpp could not load the ggml model: %v", err)
@@ -172,6 +193,9 @@ func openGgmlDictationDecoder(path, language string) (*ggmlDictationDecoder, err
 	ctx.SetThreads(uint(recognitionThreads(2)))
 	// Dictation favors low latency and CPU headroom over beam search.
 	ctx.SetBeamSize(1)
+	if prompt := vocabularyPrompt(vocabulary); prompt != "" {
+		ctx.SetInitialPrompt(prompt)
+	}
 	return &ggmlDictationDecoder{model: model, ctx: ctx}, nil
 }
 

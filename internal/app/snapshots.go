@@ -93,22 +93,32 @@ func (s *AppState) snapshotLoop(meetingID string, stop chan struct{}) {
 	}
 }
 
-// captureSnapshot grabs the largest qualifying window. Returns its
-// perceptual hash when a new image was stored.
+// captureSnapshot grabs the largest qualifying window when automatic capture
+// is enabled. Returns its perceptual hash when a new image was stored.
 func (s *AppState) captureSnapshot(meetingID string) ([2]uint64, bool) {
-	settings := s.currentSettings()
-	if !settings.CaptureSharedScreens {
+	if !s.currentSettings().CaptureSharedScreens {
 		return [2]uint64{}, false
 	}
+	_, hash, err := s.captureSnapshotImage(meetingID)
+	if err != nil {
+		return [2]uint64{}, false
+	}
+	return hash, true
+}
+
+// captureSnapshotImage grabs the largest qualifying shared window and stores
+// it as a WebP snapshot for one meeting.
+func (s *AppState) captureSnapshotImage(meetingID string) (MeetingImage, [2]uint64, error) {
+	settings := s.currentSettings()
 	s.recorderMu.Lock()
 	recorder := s.recorder
 	s.recorderMu.Unlock()
 	if recorder != nil && recorder.Paused() {
-		return [2]uint64{}, false
+		return MeetingImage{}, [2]uint64{}, fmt.Errorf("recording is paused")
 	}
 	windows, err := audio.ListSharedWindows()
 	if err != nil {
-		return [2]uint64{}, false
+		return MeetingImage{}, [2]uint64{}, fmt.Errorf("list shared windows: %w", err)
 	}
 	paused := map[string]bool{}
 	for _, name := range settings.CapturePausedApps {
@@ -133,39 +143,41 @@ func (s *AppState) captureSnapshot(meetingID string) ([2]uint64, bool) {
 		}
 	}
 	if best == nil {
-		return [2]uint64{}, false
+		return MeetingImage{}, [2]uint64{}, fmt.Errorf("no shared window is available")
 	}
 	pngData, err := audio.CaptureWindowPNG(best.ID, snapshotMaxWidth)
 	if err != nil {
-		return [2]uint64{}, false
+		return MeetingImage{}, [2]uint64{}, fmt.Errorf("capture window: %w", err)
 	}
 	img, _, err := image.Decode(bytes.NewReader(pngData))
 	if err != nil {
-		return [2]uint64{}, false
+		return MeetingImage{}, [2]uint64{}, fmt.Errorf("decode snapshot: %w", err)
 	}
 	hash := averageHash(img)
 	var buf bytes.Buffer
 	if err := webp.Encode(&buf, img, webp.Options{Quality: snapshotWebPQuality, Method: 4}); err != nil {
-		return [2]uint64{}, false
+		return MeetingImage{}, [2]uint64{}, fmt.Errorf("encode snapshot: %w", err)
 	}
 	dir := filepath.Join(s.DataDir, "note-assets")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return [2]uint64{}, false
+		return MeetingImage{}, [2]uint64{}, fmt.Errorf("create snapshot folder: %w", err)
 	}
 	file := "snap-" + newUUIDv4() + ".webp"
 	if err := os.WriteFile(filepath.Join(dir, file), buf.Bytes(), 0o644); err != nil {
-		return [2]uint64{}, false
+		return MeetingImage{}, [2]uint64{}, fmt.Errorf("write snapshot: %w", err)
 	}
 	capturedAt := time.Now().UTC().Format(time.RFC3339)
+	var image MeetingImage
 	err = s.withStore(func(st *Store) error {
-		_, err := st.AddMeetingImage(meetingID, file, capturedAt)
-		return err
+		var storeErr error
+		image, storeErr = st.AddMeetingImage(meetingID, file, capturedAt)
+		return storeErr
 	})
 	if err != nil {
 		_ = os.Remove(filepath.Join(dir, file))
-		return [2]uint64{}, false
+		return MeetingImage{}, [2]uint64{}, fmt.Errorf("store snapshot: %w", err)
 	}
-	return hash, true
+	return image, hash, nil
 }
 
 // averageHash reduces an image to a 16x8 luminance grid packed into
@@ -212,6 +224,29 @@ func (s *AppState) ListMeetingImagesCmd(meetingID string) ([]MeetingImage, error
 		return err
 	})
 	return out, err
+}
+
+// CaptureMeetingImageCmd captures one shared-window snapshot now, even when
+// automatic capture is off. An empty meetingID targets the active recording.
+func (s *AppState) CaptureMeetingImageCmd(meetingID string) (MeetingImage, error) {
+	if strings.TrimSpace(meetingID) == "" {
+		s.recorderMu.Lock()
+		if s.activeID != nil {
+			meetingID = *s.activeID
+		}
+		s.recorderMu.Unlock()
+	}
+	if strings.TrimSpace(meetingID) == "" {
+		return MeetingImage{}, fmt.Errorf("start a recording first")
+	}
+	if err := s.withStore(func(st *Store) error {
+		_, err := st.Detail(meetingID)
+		return err
+	}); err != nil {
+		return MeetingImage{}, err
+	}
+	image, _, err := s.captureSnapshotImage(meetingID)
+	return image, err
 }
 
 // DeleteMeetingImageCmd moves one snapshot to Trash. The file stays

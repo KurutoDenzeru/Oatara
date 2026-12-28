@@ -1,0 +1,20 @@
+pkgname=oatara-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Local-first meeting notes and dictation"
+arch=('x86_64')
+url="https://github.com/KurutoDenzeru/Oatara"
+license=('Apache-2.0')
+depends=('gtk4' 'webkitgtk-6.0' 'libsoup3' 'libsecret')
+source_x86_64=("${url}/releases/download/v${pkgver}/Oatara-v${pkgver}-linux-amd64.tar.gz")
+sha256sums_x86_64=('SKIP')
+
+package() {
+  install -Dm755 "${srcdir}/oatara" "${pkgdir}/usr/bin/oatara"
+  install -Dm755 "${srcdir}/transcribe-cli" "${pkgdir}/usr/bin/transcribe-cli"
+  install -Dm644 "${srcdir}/libonnxruntime.so" "${pkgdir}/usr/lib/oatara/libonnxruntime.so"
+  install -Dm644 "${srcdir}/libsherpa-onnx-c-api.so" "${pkgdir}/usr/lib/oatara/libsherpa-onnx-c-api.so"
+  install -Dm644 "${srcdir}/libsherpa-onnx-cxx-api.so" "${pkgdir}/usr/lib/oatara/libsherpa-onnx-cxx-api.so"
+  install -Dm644 "${srcdir}/oatara.desktop" "${pkgdir}/usr/share/applications/oatara.desktop"
+  install -Dm644 "${srcdir}/oatara.png" "${pkgdir}/usr/share/icons/hicolor/512x512/apps/oatara.png"
+}

@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react"
 import {
+  Camera,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
   Download,
   Images,
+  Loader2,
   Share2,
   Trash2,
   X,
@@ -61,6 +63,28 @@ export function MeetingImages({ meetingId, recording }: MeetingImagesProps) {
   const [pendingDelete, setPendingDelete] = useState<MeetingImage[] | null>(
     null
   )
+  const [capturing, setCapturing] = useState(false)
+
+  const captureNow = async () => {
+    setCapturing(true)
+    try {
+      await api.captureMeetingImage(meetingId)
+      images.reload()
+      setExpanded(true)
+      toast.success(
+        t("meeting.imagesCaptured", { defaultValue: "Snapshot captured" })
+      )
+    } catch (error) {
+      toast.error(
+        t("meeting.imagesCaptureFailed", {
+          defaultValue: "Could not capture a screen",
+        }),
+        { description: String(error) }
+      )
+    } finally {
+      setCapturing(false)
+    }
+  }
 
   useEffect(() => {
     if (!recording) {
@@ -130,7 +154,7 @@ export function MeetingImages({ meetingId, recording }: MeetingImagesProps) {
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [open, openIndex, list.length])
-  if (list.length === 0 && !(recording && captureEnabled)) {
+  if (list.length === 0 && !recording) {
     return null
   }
 
@@ -222,30 +246,61 @@ export function MeetingImages({ meetingId, recording }: MeetingImagesProps) {
 
   return (
     <section className="mt-10">
-      <button
-        type="button"
-        onClick={() => setExpanded((value) => !value)}
-        aria-expanded={expanded}
-        className="flex items-center gap-2 text-sm font-medium"
-      >
-        <Images className="size-4 text-muted-foreground" strokeWidth={1.75} />
-        {t("meeting.images")}
-        {list.length > 0 ? (
-          <span className="text-xs text-muted-foreground">({list.length})</span>
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          aria-expanded={expanded}
+          className="flex items-center gap-2 text-sm font-medium"
+        >
+          <Images className="size-4 text-muted-foreground" strokeWidth={1.75} />
+          {t("meeting.images")}
+          {list.length > 0 ? (
+            <span className="text-xs text-muted-foreground">
+              ({list.length})
+            </span>
+          ) : null}
+          {recording && captureEnabled ? (
+            <span className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
+              <span className="size-1.5 animate-pulse rounded-full bg-destructive" />
+              {t("meeting.imagesCapturing")}
+            </span>
+          ) : null}
+          <ChevronDown
+            className={cn(
+              "size-4 text-muted-foreground transition-transform",
+              expanded && "rotate-180"
+            )}
+          />
+        </button>
+        {recording ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 gap-1.5 rounded-full px-2.5 text-xs"
+                disabled={capturing}
+                onClick={() => void captureNow()}
+              >
+                {capturing ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <Camera className="size-3.5" strokeWidth={1.75} />
+                )}
+                {t("meeting.imagesCapture", {
+                  defaultValue: "Capture screen",
+                })}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {t("meeting.imagesCaptureHint", {
+                defaultValue: "Save the largest shared window now",
+              })}
+            </TooltipContent>
+          </Tooltip>
         ) : null}
-        {recording && captureEnabled ? (
-          <span className="flex items-center gap-1.5 text-xs font-normal text-muted-foreground">
-            <span className="size-1.5 animate-pulse rounded-full bg-destructive" />
-            {t("meeting.imagesCapturing")}
-          </span>
-        ) : null}
-        <ChevronDown
-          className={cn(
-            "size-4 text-muted-foreground transition-transform",
-            expanded && "rotate-180"
-          )}
-        />
-      </button>
+      </div>
       {expanded ? (
         list.length > 0 ? (
           <div className="mt-4 grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">

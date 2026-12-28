@@ -119,6 +119,7 @@ export function SettingsDictationTab({
   const recoveries = useQuery(api.dictationRecoveries, [])
   const telemetry = useQuery(api.dictationTelemetry, [])
   const [busy, setBusy] = useState("")
+  const [historyQuery, setHistoryQuery] = useState("")
 
   const removeHistory = async (id: string) => {
     try {
@@ -187,7 +188,31 @@ export function SettingsDictationTab({
 
   const snippets = draft.dictationSnippets ?? []
   const appFormats = draft.dictationAppFormats ?? []
+  const trustScript = async (index: number) => {
+    const script = appFormats[index]?.script?.trim()
+    if (!script) {
+      return
+    }
+    try {
+      const hash = await api.hashDictationScript(script)
+      onDraft({
+        ...draft,
+        dictationScriptTrust: {
+          ...draft.dictationScriptTrust,
+          [script]: hash,
+        },
+      })
+      toast.success("Script trusted")
+    } catch (failure) {
+      toast.error("Could not read script", { description: String(failure) })
+    }
+  }
   const items = history.data ?? []
+  const filteredHistory = historyQuery.trim()
+    ? items.filter((item) =>
+        item.text.toLowerCase().includes(historyQuery.trim().toLowerCase())
+      )
+    : items
   const recoveryItems = recoveries.data ?? []
   const stats = telemetry.data
   const modelOverride = draft.dictationFamily ?? null
@@ -362,6 +387,28 @@ export function SettingsDictationTab({
             </Field>
 
             <Field className="border-t border-border/60 pt-4">
+              <FieldLabel htmlFor="dictation-paste-last">
+                Paste last dictation
+              </FieldLabel>
+              <Input
+                id="dictation-paste-last"
+                value={draft.dictationPasteLastShortcut ?? "Alt+Shift+V"}
+                placeholder="Alt+Shift+V"
+                onChange={(event) =>
+                  onDraft({
+                    ...draft,
+                    dictationPasteLastShortcut: event.target.value,
+                  })
+                }
+                className="font-mono text-xs"
+              />
+              <FieldDescription>
+                Paste the newest saved transcript again in any app. Clear the
+                field to turn the shortcut off.
+              </FieldDescription>
+            </Field>
+
+            <Field className="border-t border-border/60 pt-4">
               <FieldLabel htmlFor="dictation-activation">Activation</FieldLabel>
               <Combobox
                 id="dictation-activation"
@@ -384,8 +431,8 @@ export function SettingsDictationTab({
                 aria-label="Activation"
               />
               <FieldDescription>
-                Hold works in Oatara and system-wide on macOS with Input
-                Monitoring. Double-tap works everywhere.
+                Hold works in Oatara and system-wide when the system allows it.
+                Double-tap works everywhere.
               </FieldDescription>
             </Field>
 
@@ -624,12 +671,15 @@ export function SettingsDictationTab({
       </Group>
 
       <Group
-        title="Per-app formatting"
-        description="Match the active app name or bundle id. Uses macOS app context."
+        title="Output steps"
+        description="Run matching steps in order. Scripts read text on stdin and return text on stdout."
       >
         <div className="space-y-2">
           {appFormats.map((format, index) => (
-            <div key={index} className="flex flex-wrap items-center gap-2">
+            <div
+              key={index}
+              className="flex flex-wrap items-center gap-2 rounded-lg border border-border/60 p-2"
+            >
               <Input
                 aria-label="App name or bundle id"
                 placeholder="Slack or com.tinyspeck.slackmacgap"
@@ -644,7 +694,7 @@ export function SettingsDictationTab({
                     ),
                   })
                 }
-                className="flex-1 font-mono text-xs"
+                className="min-w-40 flex-1 font-mono text-xs"
               />
               <Combobox
                 value={format.style}
@@ -666,10 +716,44 @@ export function SettingsDictationTab({
                   { value: "lower", label: "lowercase" },
                   { value: "upper", label: "UPPERCASE" },
                   { value: "raw", label: "Keep as spoken" },
+                  { value: "script", label: "Run script" },
                 ]}
-                aria-label="Formatting style"
-                className="w-44"
+                aria-label="Output step"
+                className="w-40"
               />
+              {format.style === "script" ? (
+                <>
+                  <Input
+                    aria-label="Script path"
+                    placeholder="/path/to/script.sh"
+                    value={format.script ?? ""}
+                    onChange={(event) =>
+                      onDraft({
+                        ...draft,
+                        dictationAppFormats: appFormats.map((item, itemIndex) =>
+                          itemIndex === index
+                            ? { ...item, script: event.target.value }
+                            : item
+                        ),
+                      })
+                    }
+                    className="min-w-48 flex-1 font-mono text-xs"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!format.script?.trim()}
+                    title="Changing the script file later requires trust again"
+                    onClick={() => void trustScript(index)}
+                  >
+                    {format.script &&
+                    draft.dictationScriptTrust?.[format.script.trim()]
+                      ? "Trusted"
+                      : "Trust script"}
+                  </Button>
+                </>
+              ) : null}
               <button
                 type="button"
                 aria-label={t("common.delete")}
@@ -703,7 +787,7 @@ export function SettingsDictationTab({
             }
           >
             <Plus className="size-3.5" strokeWidth={1.75} />
-            Add app rule
+            Add output step
           </Button>
         </div>
       </Group>
@@ -801,87 +885,114 @@ export function SettingsDictationTab({
                 No saved dictations yet.
               </p>
             ) : (
-              <ul className="divide-y divide-border/60">
-                {items.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-start gap-3 py-3 first:pt-0 last:pb-0"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p
-                        className="text-sm leading-relaxed break-words"
-                        data-selectable
+              <>
+                <Input
+                  type="search"
+                  value={historyQuery}
+                  onChange={(event) => setHistoryQuery(event.target.value)}
+                  placeholder="Search dictation history"
+                  aria-label="Search dictation history"
+                  className="mb-3 h-8 max-w-sm"
+                />
+                {filteredHistory.length === 0 ? (
+                  <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                    <span>No dictations match your search.</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setHistoryQuery("")}
+                    >
+                      Clear search
+                    </Button>
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-border/60">
+                    {filteredHistory.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex items-start gap-3 py-3 first:pt-0 last:pb-0"
                       >
-                        {item.text}
-                      </p>
-                      <p className="mt-1 text-2xs text-muted-foreground">
-                        {item.mode === "system" ? "System" : "In app"} ·{" "}
-                        {formatDate(item.createdAt, i18n.language || "en-US")}
-                        {item.durationMs
-                          ? ` · ${formatDuration(item.durationMs)}`
-                          : ""}
-                      </p>
-                      {item.hasAudio ? (
-                        <>
-                          {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- dictated audio is paired with its transcript */}
-                          <audio
-                            controls
-                            preload="none"
-                            src={`/dictation-audio/${item.id}`}
-                            aria-label="Dictation recording"
-                            className="mt-2 h-8 w-full max-w-md"
-                          />
-                        </>
-                      ) : null}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      {item.hasAudio ? (
-                        <Button
-                          type="button"
-                          size="icon-sm"
-                          variant="ghost"
-                          aria-label="Transcribe again"
-                          title="Transcribe again"
-                          disabled={busy === `retranscribe:${item.id}`}
-                          onClick={() => void retranscribe(item.id)}
-                        >
-                          {busy === `retranscribe:${item.id}` ? (
-                            <Loader2
-                              className="size-3.5 animate-spin"
-                              strokeWidth={1.75}
-                            />
-                          ) : (
-                            <RotateCcw
-                              className="size-3.5"
-                              strokeWidth={1.75}
-                            />
-                          )}
-                        </Button>
-                      ) : null}
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t("share.copyTranscript")}
-                        title={t("share.copyTranscript")}
-                        onClick={() => copyHistory(item.text)}
-                      >
-                        <Copy className="size-3.5" strokeWidth={1.75} />
-                      </Button>
-                      <Button
-                        type="button"
-                        size="icon-sm"
-                        variant="ghost"
-                        aria-label={t("common.delete")}
-                        title={t("common.delete")}
-                        onClick={() => void removeHistory(item.id)}
-                      >
-                        <X className="size-3.5" strokeWidth={1.75} />
-                      </Button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className="text-sm leading-relaxed break-words"
+                            data-selectable
+                          >
+                            {item.text}
+                          </p>
+                          <p className="mt-1 text-2xs text-muted-foreground">
+                            {item.mode === "system" ? "System" : "In app"} ·{" "}
+                            {formatDate(
+                              item.createdAt,
+                              i18n.language || "en-US"
+                            )}
+                            {item.durationMs
+                              ? ` · ${formatDuration(item.durationMs)}`
+                              : ""}
+                          </p>
+                          {item.hasAudio ? (
+                            <>
+                              {/* oxlint-disable-next-line jsx-a11y/media-has-caption -- dictated audio is paired with its transcript */}
+                              <audio
+                                controls
+                                preload="none"
+                                src={`/dictation-audio/${item.id}`}
+                                aria-label="Dictation recording"
+                                className="mt-2 h-8 w-full max-w-md"
+                              />
+                            </>
+                          ) : null}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          {item.hasAudio ? (
+                            <Button
+                              type="button"
+                              size="icon-sm"
+                              variant="ghost"
+                              aria-label="Transcribe again"
+                              title="Transcribe again"
+                              disabled={busy === `retranscribe:${item.id}`}
+                              onClick={() => void retranscribe(item.id)}
+                            >
+                              {busy === `retranscribe:${item.id}` ? (
+                                <Loader2
+                                  className="size-3.5 animate-spin"
+                                  strokeWidth={1.75}
+                                />
+                              ) : (
+                                <RotateCcw
+                                  className="size-3.5"
+                                  strokeWidth={1.75}
+                                />
+                              )}
+                            </Button>
+                          ) : null}
+                          <Button
+                            type="button"
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={t("share.copyTranscript")}
+                            title={t("share.copyTranscript")}
+                            onClick={() => copyHistory(item.text)}
+                          >
+                            <Copy className="size-3.5" strokeWidth={1.75} />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon-sm"
+                            variant="ghost"
+                            aria-label={t("common.delete")}
+                            title={t("common.delete")}
+                            onClick={() => void removeHistory(item.id)}
+                          >
+                            <X className="size-3.5" strokeWidth={1.75} />
+                          </Button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
             )}
           </div>
           {items.length > 0 && draft.dictationHistory !== false ? (

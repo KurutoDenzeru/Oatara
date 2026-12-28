@@ -98,6 +98,11 @@ describe("MeetingsView", () => {
     expect(screen.getByText("Spanish")).toBeInTheDocument()
     expect(screen.getAllByText("Ready").length).toBeGreaterThan(0)
     expect(screen.getByText("Recorded")).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        "Recorded meetings, transcripts, and notes stay on this device."
+      )
+    ).toBeInTheDocument()
     expect(screen.queryByText(/2 meetings/)).not.toBeInTheDocument()
   })
 

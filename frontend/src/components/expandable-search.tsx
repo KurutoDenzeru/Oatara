@@ -17,6 +17,7 @@ export function ExpandableSearch({
   ariaLabel,
   inputRef,
   onEnter,
+  onOpenChange,
   fill = false,
   className,
 }: {
@@ -26,13 +27,13 @@ export function ExpandableSearch({
   ariaLabel: string
   inputRef?: RefObject<HTMLInputElement | null>
   onEnter?: (shift: boolean) => void
+  onOpenChange?: (open: boolean) => void
   fill?: boolean
   className?: string
 }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(value.length > 0)
   const localRef = useRef<HTMLInputElement>(null)
-  const wrapRef = useRef<HTMLDivElement>(null)
   const ref = inputRef ?? localRef
 
   useEffect(() => {
@@ -41,31 +42,26 @@ export function ExpandableSearch({
     }
   }, [open, ref])
 
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    const onPointerDown = (event: PointerEvent) => {
-      const wrap = wrapRef.current
-      if (wrap && !wrap.contains(event.target as Node)) {
-        close()
-      }
-    }
-    document.addEventListener("pointerdown", onPointerDown, true)
-    return () =>
-      document.removeEventListener("pointerdown", onPointerDown, true)
-  }, [open])
+  const expand = (next: boolean) => {
+    setOpen(next)
+    onOpenChange?.(next)
+  }
 
   const close = () => {
     onChange("")
-    setOpen(false)
+    expand(false)
   }
 
   return (
     <div
-      ref={wrapRef}
+      onPointerDown={(event) => {
+        if (!open) {
+          event.preventDefault()
+          expand(true)
+        }
+      }}
       className={cn(
-        "relative flex h-9 shrink-0 items-center overflow-hidden rounded-full border border-border/60 bg-muted/60 transition-[width,max-width,border-color,background-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+        "relative flex h-9 shrink-0 items-center overflow-hidden rounded-full border border-border/60 bg-muted/60 transition-[width,max-width,border-color,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
         open
           ? fill
             ? "w-full min-w-0"
@@ -83,7 +79,7 @@ export function ExpandableSearch({
           if (open) {
             ref.current?.focus({ preventScroll: true })
           } else {
-            setOpen(true)
+            expand(true)
           }
         }}
         className="absolute inset-y-0 left-0 flex w-9 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-foreground"
@@ -106,6 +102,8 @@ export function ExpandableSearch({
         }}
         placeholder={placeholder}
         aria-label={ariaLabel}
+        spellCheck={false}
+        autoComplete="off"
         className={cn(
           "h-full min-w-0 flex-1 border-0 bg-transparent ps-9 text-xs shadow-none transition-opacity duration-200 focus-visible:ring-0 motion-reduce:transition-none",
           value ? "pe-9" : "pe-3",

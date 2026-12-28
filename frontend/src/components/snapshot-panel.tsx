@@ -15,6 +15,7 @@ import type { MeetingImage, RecordingStatus } from "@/lib/types"
 export function SnapshotPanel() {
   const { t, i18n } = useTranslation()
   const contentRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<RecordingStatus | null>(null)
   const [captureOn, setCaptureOn] = useState(false)
   const [imageState, setImageState] = useState<{
@@ -74,6 +75,11 @@ export function SnapshotPanel() {
 
   const images = imageState.id === meetingId ? imageState.images : []
 
+  useEffect(() => {
+    // Newest snapshot sits first; keep it in view whenever the list changes.
+    listRef.current?.scrollTo({ top: 0 })
+  }, [images.length, meetingId])
+
   const close = () => {
     void api.expandPill(false).catch(() => {})
   }
@@ -127,7 +133,10 @@ export function SnapshotPanel() {
           {captureOn ? t("pill.snapshotsTaking") : t("pill.snapshotsTitle")}
         </p>
         {images.length > 0 ? (
-          <div className="mt-2 max-h-52 space-y-2 overflow-y-auto overscroll-contain pr-1">
+          <div
+            ref={listRef}
+            className="mt-2 max-h-52 space-y-2 overflow-y-auto overscroll-contain pr-1"
+          >
             {[...images].reverse().map((image) => (
               <img
                 key={image.id}

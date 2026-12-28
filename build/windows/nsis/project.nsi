@@ -91,6 +91,7 @@ Section
     File "..\..\..\bin\onnxruntime.dll"
     File "..\..\..\bin\sherpa-onnx-c-api.dll"
     File "..\..\..\bin\sherpa-onnx-cxx-api.dll"
+    File "..\..\..\bin\transcribe-cli.exe"
     
     !insertmacro wails.files
 

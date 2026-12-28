@@ -258,7 +258,7 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 		if err != nil {
 			return ChatAnswer{}, err
 		}
-		context = MeetingChatContext(detail)
+		context = MeetingChatContext(detail, s.meetingSnapshotOCR(*meetingID))
 	} else {
 		var summaries []SummaryRow
 		var lexical []SegmentHit
