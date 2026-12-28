@@ -833,7 +833,9 @@ export function AsrModelsList({
   const [engineInfoOpen, setEngineInfoOpen] = useState(false)
   const [marketSource, setMarketSource] = useState<MarketSource>("huggingface")
   const sourceRef = useRef(source)
-  sourceRef.current = source
+  useEffect(() => {
+    sourceRef.current = source
+  }, [source])
   const market = useQuery(async () => {
     try {
       const models = await api.asrMarket(source)
