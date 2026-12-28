@@ -4,8 +4,8 @@ Push a version tag to publish macOS, Windows, and Linux builds to GitHub
 Releases.
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.2.0
+git push origin v0.2.0
 ```
 
 CircleCI runs the `release` workflow for `v*` tags. It creates the GitHub
@@ -13,7 +13,7 @@ Release once, then builds each platform in parallel.
 
 | Platform        | Assets                                                                         |
 | --------------- | ------------------------------------------------------------------------------ |
-| macOS (arm64)   | `Oatara-<tag>-macos-arm64.zip`                                                 |
+| macOS (arm64)   | `Oatara-<tag>-macos-arm64.dmg`, `Oatara-<tag>-macos-arm64.zip`                 |
 | Windows (amd64) | `Oatara-<tag>-windows-amd64.zip`, `Oatara-<tag>-windows-amd64-installer.exe`   |
 | Linux (amd64)   | `Oatara-<tag>-linux-amd64.AppImage`, `.deb`, `.rpm`, `.pkg.tar.zst`, `.tar.gz` |
 

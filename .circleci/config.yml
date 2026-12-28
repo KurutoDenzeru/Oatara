@@ -390,6 +390,17 @@ jobs:
             ARCHIVE="bin/Oatara-${TAG}-macos-arm64.zip"
             rm -f "$ARCHIVE"
             ditto -c -k --keepParent bin/oatara.app "$ARCHIVE"
+      - run:
+          name: Build DMG
+          command: |
+            TAG="${CIRCLE_TAG:-dev}"
+            wails3 task darwin:create:dmg
+            DMG="$(find bin -maxdepth 1 -name 'Oatara*.dmg' -print -quit)"
+            if [ -z "$DMG" ]; then
+              echo "DMG was not created."
+              exit 1
+            fi
+            mv "$DMG" "bin/Oatara-${TAG}-macos-arm64.dmg"
       - publish_github_release
       - store_artifacts:
           path: bin
