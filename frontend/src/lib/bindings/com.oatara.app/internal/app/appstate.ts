@@ -56,10 +56,10 @@ export function AppVersion(): $CancellablePromise<string> {
 }
 
 /**
- * AsrMarketCmd lists trending open-weight ASR models from the Hub.
+ * AsrMarketCmd lists trending open-weight ASR models from one source.
  */
-export function AsrMarketCmd(query: string | null): $CancellablePromise<$models.AsrMarketModel[]> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.AsrMarketCmd", query).then(($result: any) => {
+export function AsrMarketCmd(query: string | null, source: string): $CancellablePromise<$models.AsrMarketModel[]> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.AsrMarketCmd", query, source).then(($result: any) => {
         return $$createType6($result);
     });
 }
@@ -67,8 +67,8 @@ export function AsrMarketCmd(query: string | null): $CancellablePromise<$models.
 /**
  * AsrModelDetailsCmd fetches the full model card for the ASR dialog.
  */
-export function AsrModelDetailsCmd(id: string): $CancellablePromise<$models.AsrModelDetails | null> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.AsrModelDetailsCmd", id).then(($result: any) => {
+export function AsrModelDetailsCmd(id: string, source: string): $CancellablePromise<$models.AsrModelDetails | null> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.AsrModelDetailsCmd", id, source).then(($result: any) => {
         return $$createType8($result);
     });
 }
@@ -454,8 +454,8 @@ export function DownloadBadgeCount(): $CancellablePromise<number> {
 /**
  * DownloadMarketModelCmd downloads one market repo with progress events.
  */
-export function DownloadMarketModelCmd(id: string): $CancellablePromise<string[]> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.DownloadMarketModelCmd", id).then(($result: any) => {
+export function DownloadMarketModelCmd(id: string, source: string): $CancellablePromise<string[]> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.DownloadMarketModelCmd", id, source).then(($result: any) => {
         return $$createType39($result);
     });
 }
@@ -1011,8 +1011,8 @@ export function RecoverMeetingCmd(id: string): $CancellablePromise<$models.Meeti
 /**
  * RefreshAsrMarketCmd bypasses the local cache and fetches a fresh listing.
  */
-export function RefreshAsrMarketCmd(): $CancellablePromise<$models.AsrMarketModel[]> {
-    return $Call.ByName("com.oatara.app/internal/app.AppState.RefreshAsrMarketCmd").then(($result: any) => {
+export function RefreshAsrMarketCmd(source: string): $CancellablePromise<$models.AsrMarketModel[]> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.RefreshAsrMarketCmd", source).then(($result: any) => {
         return $$createType6($result);
     });
 }

@@ -80,6 +80,7 @@ export interface AsrMarketModel {
   supportsTokenTimestamps?: boolean
   benchmarkAccuracy?: Record<string, number>
   benchmarkSeconds?: Record<string, number>
+  source?: string
 }
 
 export interface AsrHardware {

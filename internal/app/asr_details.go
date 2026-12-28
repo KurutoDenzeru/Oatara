@@ -64,19 +64,43 @@ type asrDetailsEntry struct {
 	value *AsrModelDetails
 }
 
-// FetchAsrModelDetails fetches one model card and file list from the Hub.
+// FetchAsrModelDetails fetches one model card and file list from Hugging Face.
 func FetchAsrModelDetails(id string) (*AsrModelDetails, error) {
+	return FetchAsrModelDetailsSource(id, marketSourceHuggingFace)
+}
+
+// FetchAsrModelDetailsSource fetches one model card from the selected source.
+func FetchAsrModelDetailsSource(id, source string) (*AsrModelDetails, error) {
+	source = normalizeMarketSource(source)
 	id = strings.TrimSpace(id)
 	if !safeRepoPath(id) || !strings.Contains(id, "/") {
 		return nil, fmt.Errorf("Invalid model id: %s", id)
 	}
+	cacheKey := source + ":" + id
 	asrDetailsCache.Lock()
-	if entry, ok := asrDetailsCache.entries[id]; ok && time.Since(entry.at) < asrDetailsCacheTTL {
+	if entry, ok := asrDetailsCache.entries[cacheKey]; ok && time.Since(entry.at) < asrDetailsCacheTTL {
 		asrDetailsCache.Unlock()
 		return entry.value, nil
 	}
 	asrDetailsCache.Unlock()
 
+	var details *AsrModelDetails
+	var err error
+	if source == marketSourceModelScope {
+		details, err = FetchModelScopeModelDetails(id)
+	} else {
+		details, err = fetchHuggingFaceModelDetails(id)
+	}
+	if err != nil {
+		return nil, err
+	}
+	asrDetailsCache.Lock()
+	asrDetailsCache.entries[cacheKey] = asrDetailsEntry{at: time.Now(), value: details}
+	asrDetailsCache.Unlock()
+	return details, nil
+}
+
+func fetchHuggingFaceModelDetails(id string) (*AsrModelDetails, error) {
 	client := &http.Client{Timeout: 20 * time.Second}
 	resp, err := client.Get(hubAPI + "/" + id + "?full=true&blobs=true")
 	if err != nil {
@@ -127,9 +151,6 @@ func FetchAsrModelDetails(id string) (*AsrModelDetails, error) {
 	if raw.LibraryName != nil {
 		details.Library = *raw.LibraryName
 	}
-	asrDetailsCache.Lock()
-	asrDetailsCache.entries[id] = asrDetailsEntry{at: time.Now(), value: details}
-	asrDetailsCache.Unlock()
 	return details, nil
 }
 

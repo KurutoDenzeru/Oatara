@@ -202,6 +202,129 @@ describe("AsrModelsList", () => {
     expect(screen.queryByText("Diarization")).not.toBeInTheDocument()
   })
 
+  it("switches the market source to ModelScope", async () => {
+    const user = userEvent.setup()
+    render(
+      <AsrModelsList
+        families={[]}
+        installing={null}
+        onInstall={vi.fn()}
+        language="en"
+        languages={LANGUAGES}
+      />
+    )
+    expect(
+      await screen.findByRole("tab", { name: "Hugging Face" })
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole("tab", { name: "ModelScope" }))
+    await waitFor(() => {
+      expect(
+        mocks.asrMarket.mock.calls.some(([source]) => source === "modelscope")
+      ).toBe(true)
+    })
+  })
+
+  it("keeps source tabs and filters visible while search is open", async () => {
+    const user = userEvent.setup()
+    render(
+      <AsrModelsList
+        families={[]}
+        installing={null}
+        onInstall={vi.fn()}
+        language="en"
+        languages={LANGUAGES}
+      />
+    )
+    expect(
+      await screen.findByRole("tab", { name: "ModelScope" })
+    ).toBeInTheDocument()
+    const search = screen.getByRole("button", { name: "Filter models" })
+    await user.click(search)
+    await waitFor(() => {
+      expect(search).toHaveAttribute("aria-expanded", "true")
+    })
+    expect(screen.getByRole("tab", { name: "ModelScope" })).toBeInTheDocument()
+    expect(
+      screen.getByRole("combobox", { name: "Languages" })
+    ).toBeInTheDocument()
+    await user.keyboard("{Escape}")
+    await waitFor(() => {
+      expect(search).toHaveAttribute("aria-expanded", "false")
+    })
+  })
+
+  it("shows a skeleton while switching market sources", async () => {
+    const user = userEvent.setup()
+    let resolveModels!: (value: AsrMarketModel[]) => void
+    const pending = new Promise<AsrMarketModel[]>((resolve) => {
+      resolveModels = resolve
+    })
+    mocks.asrMarket.mockImplementation((source) =>
+      source === "modelscope" ? pending : Promise.resolve(MODELS)
+    )
+    render(
+      <AsrModelsList
+        families={[]}
+        installing={null}
+        onInstall={vi.fn()}
+        language="en"
+        languages={LANGUAGES}
+      />
+    )
+    await screen.findByRole("tab", { name: "ModelScope" })
+    await user.click(screen.getByRole("tab", { name: "ModelScope" }))
+    await waitFor(() => {
+      expect(document.querySelector('[aria-busy="true"]')).toBeInTheDocument()
+    })
+    await act(async () => {
+      resolveModels(MODELS)
+    })
+    await waitFor(() => {
+      expect(
+        document.querySelector('[aria-busy="true"]')
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  it("shows source tabs when the header is hidden", async () => {
+    render(
+      <AsrModelsList
+        families={[]}
+        installing={null}
+        onInstall={vi.fn()}
+        language="en"
+        languages={LANGUAGES}
+        hideHeader
+      />
+    )
+    expect(
+      await screen.findByRole("tab", { name: "ModelScope" })
+    ).toBeInTheDocument()
+  })
+
+  it("dismisses search on an outside click", async () => {
+    const user = userEvent.setup()
+    render(
+      <AsrModelsList
+        families={[]}
+        installing={null}
+        onInstall={vi.fn()}
+        language="en"
+        languages={LANGUAGES}
+      />
+    )
+    await screen.findByRole("tab", { name: "ModelScope" })
+    const search = screen.getByRole("button", { name: "Filter models" })
+    await user.click(search)
+    await waitFor(() => {
+      expect(search).toHaveAttribute("aria-expanded", "true")
+    })
+    await user.click(document.body)
+    await waitFor(() => {
+      expect(search).toHaveAttribute("aria-expanded", "false")
+    })
+  })
+
   it("hides engines that the current OS does not support", async () => {
     const user = userEvent.setup()
     mocks.asrMarket.mockResolvedValue([

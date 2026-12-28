@@ -34,6 +34,7 @@ export function ExpandableSearch({
   const { t } = useTranslation()
   const [open, setOpen] = useState(value.length > 0)
   const localRef = useRef<HTMLInputElement>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
   const ref = inputRef ?? localRef
 
   useEffect(() => {
@@ -41,6 +42,21 @@ export function ExpandableSearch({
       ref.current?.focus({ preventScroll: true })
     }
   }, [open, ref])
+
+  useEffect(() => {
+    if (!open) {
+      return
+    }
+    const dismiss = (event: PointerEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        onChange("")
+        setOpen(false)
+        onOpenChange?.(false)
+      }
+    }
+    document.addEventListener("pointerdown", dismiss, true)
+    return () => document.removeEventListener("pointerdown", dismiss, true)
+  }, [open, onChange, onOpenChange])
 
   const expand = (next: boolean) => {
     setOpen(next)
@@ -54,6 +70,7 @@ export function ExpandableSearch({
 
   return (
     <div
+      ref={containerRef}
       onPointerDown={(event) => {
         if (!open) {
           event.preventDefault()

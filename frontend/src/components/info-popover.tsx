@@ -17,6 +17,7 @@ export function InfoPopover({
   note,
   image = captureExample,
   art,
+  poweredBy,
   actionLabel,
   onAction,
 }: {
@@ -26,6 +27,7 @@ export function InfoPopover({
   note?: string
   image?: string | null
   art?: ReactNode
+  poweredBy?: { name: string; icon?: ReactNode }
   actionLabel?: string
   onAction?: () => void
 }) {
@@ -103,6 +105,12 @@ export function InfoPopover({
           {note ? (
             <p className="text-2xs leading-relaxed text-muted-foreground">
               {note}
+            </p>
+          ) : null}
+          {poweredBy ? (
+            <p className="flex items-center gap-1.5 text-2xs leading-relaxed text-muted-foreground">
+              {poweredBy.icon}
+              Powered by {poweredBy.name}
             </p>
           ) : null}
           {actionLabel && onAction ? (

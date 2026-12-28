@@ -780,7 +780,7 @@ export function AiProviderFields({
                 </div>
               </div>
 
-              <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,12rem)]">
+              <div className="grid gap-5">
                 <Field className="gap-2.5">
                   <FieldLabel htmlFor={id(`provider-name-${apiProvider.id}`)}>
                     {t("settings.displayName", {

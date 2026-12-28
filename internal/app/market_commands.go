@@ -7,10 +7,10 @@ import (
 	"strings"
 )
 
-// AsrMarketCmd lists trending open-weight ASR models from the Hub.
-func (s *AppState) AsrMarketCmd(query *string) ([]AsrMarketModel, error) {
+// AsrMarketCmd lists trending open-weight ASR models from one source.
+func (s *AppState) AsrMarketCmd(query *string, source string) ([]AsrMarketModel, error) {
 	ensureAsrCatalog(s.ModelsRoot, false)
-	models, err := FetchMarket(query, s.ModelsRoot)
+	models, err := FetchMarketSource(source, query, s.ModelsRoot)
 	if err != nil {
 		return models, err
 	}
@@ -59,14 +59,14 @@ func (s *AppState) AsrRecommendationsCmd(language *string) ([]AsrRecommendation,
 }
 
 // AsrModelDetailsCmd fetches the full model card for the ASR dialog.
-func (s *AppState) AsrModelDetailsCmd(id string) (*AsrModelDetails, error) {
-	return FetchAsrModelDetails(id)
+func (s *AppState) AsrModelDetailsCmd(id, source string) (*AsrModelDetails, error) {
+	return FetchAsrModelDetailsSource(id, source)
 }
 
 // RefreshAsrMarketCmd bypasses the local cache and fetches a fresh listing.
-func (s *AppState) RefreshAsrMarketCmd() ([]AsrMarketModel, error) {
+func (s *AppState) RefreshAsrMarketCmd(source string) ([]AsrMarketModel, error) {
 	ensureAsrCatalog(s.ModelsRoot, true)
-	models, err := fetchMarketCached(nil, s.ModelsRoot, true)
+	models, err := fetchMarketCachedSource(normalizeMarketSource(source), nil, s.ModelsRoot, true)
 	if err != nil {
 		return models, err
 	}
@@ -82,9 +82,9 @@ func (s *AppState) DownloadedMarketModelsCmd() []string {
 }
 
 // DownloadMarketModelCmd downloads one market repo with progress events.
-func (s *AppState) DownloadMarketModelCmd(id string) ([]string, error) {
+func (s *AppState) DownloadMarketModelCmd(id, source string) ([]string, error) {
 	eventID := "market:" + id
-	err := DownloadMarketRepo(s.ModelsRoot, id, func(done, total uint64) {
+	err := DownloadMarketRepoSource(s.ModelsRoot, id, source, func(done, total uint64) {
 		s.reportDownloadProgress(eventID, done, total)
 	})
 	if err != nil {

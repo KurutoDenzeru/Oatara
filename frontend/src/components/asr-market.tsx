@@ -27,7 +27,13 @@ import {
   Timer,
   Zap,
 } from "lucide-react"
-import { siApple, siIntel, siLinux, siNvidia } from "simple-icons"
+import {
+  siApple,
+  siHuggingface,
+  siIntel,
+  siLinux,
+  siNvidia,
+} from "simple-icons"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 
@@ -36,6 +42,7 @@ import {
   BrandIcon,
   BrandLogo,
   ModelMark,
+  ModelScopeMark,
 } from "@/components/brand-icon"
 import { ExpandableSearch } from "@/components/expandable-search"
 import { InfoArt } from "@/components/info-art"
@@ -80,6 +87,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { Progress } from "@/components/ui/progress"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useQuery } from "@/hooks/use-query"
 import windowsLogo from "@/assets/brands/windows.svg?url"
 import { api, events } from "@/lib/api"
@@ -100,6 +108,7 @@ import type {
 } from "@/lib/types"
 
 type SortKey = "best" | "size" | "accuracy" | "speed" | "recent"
+export type MarketSource = "huggingface" | "modelscope"
 
 type Entry =
   | { kind: "local"; family: FamilyStatus; market: AsrMarketModel | null }
@@ -272,7 +281,7 @@ function matchesFamily(family: string, model: AsrMarketModel): boolean {
 
 /** Vendors with a cached brand mark in AiModelMark. Others keep the avatar. */
 const VENDOR_HINT =
-  /openai|whisper|gpt|codex|nvidia|nemotron|parakeet|canary|qwen|alibaba|mistral|voxtral|meta|llama|google|gemini|deepseek|anthropic|claude|moonshot|kimi|minimax|glm|z-ai|zhipu|grok|xai|perplexity|hugging|ollama|lmstudio|cohere|salesforce|sov|microsoft|azure|mai-transcribe|amazon|aws|nova|deepgram|elevenlabs|speechmatics/
+  /openai|whisper|gpt|codex|nvidia|nemotron|parakeet|canary|qwen|alibaba|fun-asr|sensevoice|funaudiollm|mistral|voxtral|meta|llama|google|gemini|medasr|deepseek|anthropic|claude|moonshot|kimi|minimax|glm|z-ai|zhipu|grok|xai|perplexity|hugging|ollama|lmstudio|cohere|salesforce|sov|microsoft|azure|mai-transcribe|amazon|aws|nova|deepgram|elevenlabs|speechmatics|ibm|granite|sber|gigaam|moonshine|usefulsensors|useful-sensors|mediatek|breeze|baidu|openmoss|moss|oruk|assemblyai|assembly-ai|soniox|gladia|kyutai|rev[-_/.]|handy-computer|handy/
 
 function hasVendorMark(id: string): boolean {
   return VENDOR_HINT.test(id.toLowerCase())
@@ -742,6 +751,35 @@ function ModelCard({ source }: { source: string }) {
   )
 }
 
+export function MarketSourceTabs({
+  source,
+  onSourceChange,
+  className,
+}: {
+  source: MarketSource
+  onSourceChange: (source: MarketSource) => void
+  className?: string
+}) {
+  return (
+    <Tabs
+      value={source}
+      onValueChange={(value) => onSourceChange(value as MarketSource)}
+      className={cn("shrink-0", className)}
+    >
+      <TabsList>
+        <TabsTrigger value="huggingface">
+          <BrandIcon icon={siHuggingface} className="size-3.5" />
+          Hugging Face
+        </TabsTrigger>
+        <TabsTrigger value="modelscope">
+          <ModelScopeMark className="size-3.5" />
+          ModelScope
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  )
+}
+
 interface AsrModelsListProps {
   families: FamilyStatus[]
   loading?: boolean
@@ -752,6 +790,8 @@ interface AsrModelsListProps {
   languages?: Language[]
   uninstallingFamily?: string | null
   hideHeader?: boolean
+  source?: MarketSource
+  onSourceChange?: (source: MarketSource) => void
 }
 
 /**
@@ -770,16 +810,54 @@ export function AsrModelsList({
   languages: languageOptions = [],
   uninstallingFamily = null,
   hideHeader = false,
+  source: sourceProp,
+  onSourceChange,
 }: AsrModelsListProps) {
   const { t, i18n } = useTranslation()
   const [filter, setFilter] = useState("")
+  const [localSource, setLocalSource] = useState<MarketSource>("huggingface")
+  const source = sourceProp ?? localSource
+  const setSource = useCallback(
+    (next: MarketSource) => {
+      if (sourceProp === undefined) {
+        setLocalSource(next)
+      }
+      onSourceChange?.(next)
+    },
+    [sourceProp, onSourceChange]
+  )
   const [engineFilter, setEngineFilter] = useState("all")
   const [languageFilter, setLanguageFilter] = useState("all")
   const [sort, setSort] = useState<SortKey>("best")
   const [engineOpen, setEngineOpen] = useState(false)
   const [engineInfoOpen, setEngineInfoOpen] = useState(false)
-  const market = useQuery(() => api.asrMarket(), [])
-  const listLoading = loading || market.loading
+  const [marketSource, setMarketSource] = useState<MarketSource>("huggingface")
+  const sourceRef = useRef(source)
+  sourceRef.current = source
+  const market = useQuery(async () => {
+    try {
+      const models = await api.asrMarket(source)
+      if (sourceRef.current === source) {
+        setMarketSource(source)
+      }
+      return models
+    } catch (failure) {
+      if (sourceRef.current === source) {
+        setMarketSource(source)
+      }
+      throw failure
+    }
+  }, [source])
+  useEffect(() => {
+    if (!market.error) {
+      return
+    }
+    toast.error(t("settings.asrMarketError"), {
+      id: "asr-market",
+      description: market.error,
+    })
+  }, [market.error, t])
+  const listLoading = loading || market.loading || marketSource !== source
   const recommendationsQuery = useQuery(
     () => api.asrRecommendations(language ?? "auto"),
     [language]
@@ -1226,7 +1304,7 @@ export function AsrModelsList({
       { id: "asr-market" }
     )
     void api
-      .refreshAsrMarket()
+      .refreshAsrMarket(source)
       .then((models) => {
         market.setData(models)
         recommendationsQuery.reload()
@@ -1250,7 +1328,7 @@ export function AsrModelsList({
 
   const downloadModel = async (model: AsrMarketModel) => {
     try {
-      setDownloadedExtra(await api.downloadMarketModel(model.id))
+      setDownloadedExtra(await api.downloadMarketModel(model.id, source))
     } catch {
       toast.error(t("settings.asrMarketError"))
     } finally {
@@ -1411,7 +1489,7 @@ export function AsrModelsList({
       }
       setDetails(null)
       setDetailsError(null)
-      api.asrModelDetails(selectedMarketId).then(
+      api.asrModelDetails(selectedMarketId, source).then(
         (next) => {
           if (alive) {
             setDetails(next)
@@ -1438,7 +1516,7 @@ export function AsrModelsList({
       alive = false
       window.clearTimeout(timer)
     }
-  }, [selectedMarketId, detailsNonce, t])
+  }, [selectedMarketId, detailsNonce, source, t])
 
   const dialogMarket = selectedEntry
     ? selectedEntry.kind === "local"
@@ -2050,6 +2128,9 @@ export function AsrModelsList({
   }
 
   const selectedParts = selectedEntry ? detailParts(selectedEntry) : null
+  const sourceTabs = (
+    <MarketSourceTabs source={source} onSourceChange={setSource} />
+  )
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -2057,17 +2138,33 @@ export function AsrModelsList({
         <div>
           {hideHeader ? null : (
             <div className="px-1 pb-1">
-              <div className="flex items-center gap-1.5">
-                <h2 className="text-sm font-medium tracking-tight">
-                  {t("settings.asrMarket")}
-                </h2>
-                <InfoPopover
-                  label="About speech models"
-                  title="Speech models"
-                  description="These models turn speech into text on your device. Choose one that matches your language and computer."
-                  note="Downloads stay on your device. Suggested models fit your computer."
-                  art={<InfoArt kind="asr" />}
-                />
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-1.5">
+                  <h2 className="text-sm font-medium tracking-tight">
+                    {t("settings.asrMarket")}
+                  </h2>
+                  <InfoPopover
+                    label="About speech models"
+                    title="Speech models"
+                    description="These models turn speech into text on your device. Choose one that matches your language and computer."
+                    note="Downloads stay on your device. Suggested models fit your computer."
+                    poweredBy={{
+                      name:
+                        source === "modelscope" ? "ModelScope" : "Hugging Face",
+                      icon:
+                        source === "modelscope" ? (
+                          <ModelScopeMark className="size-3.5" />
+                        ) : (
+                          <BrandIcon
+                            icon={siHuggingface}
+                            className="size-3.5"
+                          />
+                        ),
+                    }}
+                    art={<InfoArt kind="asr" />}
+                  />
+                </div>
+                {sourceTabs}
               </div>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 {t("settings.modelsHint")}{" "}
@@ -2080,6 +2177,9 @@ export function AsrModelsList({
             </div>
           )}
           <div className="flex min-w-0 flex-col">
+            {hideHeader && sourceProp === undefined ? (
+              <div className="mb-3 flex justify-end">{sourceTabs}</div>
+            ) : null}
             {listLoading ? (
               <div
                 className={hideHeader ? "space-y-3" : "mt-4 space-y-3"}
@@ -2404,20 +2504,6 @@ export function AsrModelsList({
                     </p>
                   ) : null}
                 </div>
-                {market.error ? (
-                  <div className="flex shrink-0 items-center justify-between gap-3 py-2">
-                    <p className="text-2xs text-destructive">
-                      {t("settings.asrMarketError")}
-                    </p>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => market.reload()}
-                    >
-                      {t("settings.asrRetry")}
-                    </Button>
-                  </div>
-                ) : null}
               </div>
             )}
           </div>

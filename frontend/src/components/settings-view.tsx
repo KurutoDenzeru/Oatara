@@ -24,7 +24,15 @@ import {
   Upload,
 } from "lucide-react"
 import { toast } from "sonner"
-import { siGithub, siGooglecalendar, siIcloud, siInstagram } from "simple-icons"
+import {
+  siGithub,
+  siGooglecalendar,
+  siHuggingface,
+  siIcloud,
+  siInstagram,
+  siOnnx,
+  siSqlite,
+} from "simple-icons"
 import { useTranslation } from "react-i18next"
 
 import { OataraMark } from "@/components/oatara-mark"
@@ -32,8 +40,10 @@ import { useTheme } from "@/components/theme-provider"
 import { Dialogs } from "@wailsio/runtime"
 
 import {
+  AcpMark,
   BrandIcon,
   CalendarSourceMark,
+  HandyMark,
   MeetingAppMark,
   ModelMark,
   StorageMark,
@@ -1696,6 +1706,10 @@ export function SettingsView({
                         title="Audio helpers"
                         description="Optional helpers that find speech and detect the meeting language."
                         note="They run offline and are only used when installed."
+                        poweredBy={{
+                          name: "Handy Computer",
+                          icon: <HandyMark className="size-3.5" />,
+                        }}
                         art={<InfoArt kind="audio" />}
                       />
                     }
@@ -1786,6 +1800,19 @@ export function SettingsView({
                         title="Memory"
                         description="Memory lets chat search your meetings, notes, and saved chats by meaning, not only exact words."
                         note="Your memory instructions are included in chat and notes. Clear memory to rebuild the search data."
+                        poweredBy={{
+                          name: "Multilingual E5, ONNX Runtime, and SQLite",
+                          icon: (
+                            <span className="inline-flex items-center gap-1">
+                              <BrandIcon
+                                icon={siHuggingface}
+                                className="size-3.5"
+                              />
+                              <BrandIcon icon={siOnnx} className="size-3.5" />
+                              <BrandIcon icon={siSqlite} className="size-3.5" />
+                            </span>
+                          ),
+                        }}
                         art={<InfoArt kind="memory" />}
                       />
                     }
@@ -1944,6 +1971,10 @@ export function SettingsView({
                         title="AI notes"
                         description="Choose what writes your summaries, improved notes, and chat answers."
                         note="Agents run on this device. Online services receive the text they need to answer."
+                        poweredBy={{
+                          name: "Agent Client Protocol and API providers",
+                          icon: <AcpMark className="h-3.5 w-8" />,
+                        }}
                         art={<InfoArt kind="ai-notes" />}
                       />
                     }

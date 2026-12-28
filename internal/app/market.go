@@ -57,6 +57,7 @@ type AsrMarketModel struct {
 	SupportsTokenTimestamps   bool               `json:"supportsTokenTimestamps,omitempty"`
 	BenchmarkAccuracy         map[string]float64 `json:"benchmarkAccuracy,omitempty"`
 	BenchmarkSeconds          map[string]float64 `json:"benchmarkSeconds,omitempty"`
+	Source                    string             `json:"source,omitempty"`
 }
 
 type hubSibling struct {
@@ -401,6 +402,7 @@ func toMarketModel(model hubModel) (AsrMarketModel, bool) {
 		Runnable:      marketRunnable(model.Siblings),
 		Languages:     languagesOf(model),
 		Engine:        engine,
+		Source:        marketSourceHuggingFace,
 	}
 	applyCatalogMetadata(&converted)
 	return converted, true
@@ -475,7 +477,12 @@ var curatedMarketIDs = []string{
 // FetchMarket lists trending open-weight ASR models from the Hub.
 // Results come from the local cache when fresh. See market_cache.go.
 func FetchMarket(query *string, root string) ([]AsrMarketModel, error) {
-	return fetchMarketCached(query, root, false)
+	return FetchMarketSource(marketSourceHuggingFace, query, root)
+}
+
+// FetchMarketSource lists open-weight ASR models from one market source.
+func FetchMarketSource(source string, query *string, root string) ([]AsrMarketModel, error) {
+	return fetchMarketCachedSource(normalizeMarketSource(source), query, root, false)
 }
 
 // fetchMarketFromHub makes the network calls. The cache wraps this.
@@ -701,6 +708,18 @@ func safeRepoPath(name string) bool {
 // DownloadMarketRepo downloads every repo file (except test wavs) into
 // the market folder, with pause support and byte progress.
 func DownloadMarketRepo(root, id string, onProgress func(done, total uint64)) error {
+	return DownloadMarketRepoSource(root, id, marketSourceHuggingFace, onProgress)
+}
+
+// DownloadMarketRepoSource downloads one repo from the selected market source.
+func DownloadMarketRepoSource(root, id, source string, onProgress func(done, total uint64)) error {
+	if normalizeMarketSource(source) == marketSourceModelScope {
+		return DownloadModelScopeRepo(root, id, onProgress)
+	}
+	return downloadHuggingFaceRepo(root, id, onProgress)
+}
+
+func downloadHuggingFaceRepo(root, id string, onProgress func(done, total uint64)) error {
 	dir, err := MarketDir(root, id)
 	if err != nil {
 		return err

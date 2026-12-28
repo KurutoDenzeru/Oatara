@@ -373,10 +373,10 @@ export const api = {
     AppState.InstallModelCmd(asFamily(family)) as Promise<FamilyStatus[]>,
   uninstallModel: (family: Family) =>
     AppState.UninstallModelCmd(asFamily(family)) as Promise<FamilyStatus[]>,
-  asrMarket: (query?: string) =>
-    AppState.AsrMarketCmd(query ?? null) as Promise<AsrMarketModel[]>,
-  refreshAsrMarket: () =>
-    AppState.RefreshAsrMarketCmd() as Promise<AsrMarketModel[]>,
+  asrMarket: (source = "huggingface", query?: string) =>
+    AppState.AsrMarketCmd(query ?? null, source) as Promise<AsrMarketModel[]>,
+  refreshAsrMarket: (source = "huggingface") =>
+    AppState.RefreshAsrMarketCmd(source) as Promise<AsrMarketModel[]>,
   asrRecommendation: (language?: string) =>
     AppState.AsrRecommendationCmd(
       language ?? null
@@ -396,14 +396,14 @@ export const api = {
     AppState.AsrRecommendationsCmd(language ?? null) as Promise<
       AsrRecommendation[]
     >,
-  asrModelDetails: (id: string) =>
-    AppState.AsrModelDetailsCmd(id) as Promise<AsrModelDetails | null>,
+  asrModelDetails: (id: string, source = "huggingface") =>
+    AppState.AsrModelDetailsCmd(id, source) as Promise<AsrModelDetails | null>,
   completeOnboarding: () => AppState.CompleteOnboardingCmd() as Promise<void>,
   openOnboarding: () => AppState.OpenOnboardingCmd() as Promise<void>,
   downloadedMarketModels: () =>
     AppState.DownloadedMarketModelsCmd() as Promise<string[]>,
-  downloadMarketModel: (id: string) =>
-    AppState.DownloadMarketModelCmd(id) as Promise<string[]>,
+  downloadMarketModel: (id: string, source = "huggingface") =>
+    AppState.DownloadMarketModelCmd(id, source) as Promise<string[]>,
   removeMarketModel: (id: string) =>
     AppState.RemoveMarketModelCmd(id) as Promise<string[]>,
   pauseMarketDownload: (id: string) =>

@@ -85,7 +85,7 @@ tasks:
       # Packaged apps resolve sherpa and onnxruntime from Contents/Frameworks.
       # The rpath is added after linking (install_name_tool): CGO_LDFLAGS
       # repeats per cgo package and ld warns on every duplicate.
-      CGO_LDFLAGS: "-mmacosx-version-min=13.0"
+      CGO_LDFLAGS: "-mmacosx-version-min=13.0 -Wl,-no_warn_duplicate_libraries"
       MACOSX_DEPLOYMENT_TARGET: "13.0"
 
   build:docker:

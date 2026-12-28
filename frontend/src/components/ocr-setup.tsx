@@ -5,12 +5,12 @@ import {
   Pause,
   Play,
   RefreshCw,
-  ScanText,
   ShieldCheck,
   Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
 
+import { PaddleMark } from "@/components/brand-icon"
 import { InfoPopover } from "@/components/info-popover"
 import { Group } from "@/components/settings-group"
 import {
@@ -215,7 +215,6 @@ export function OcrSetup() {
 
   return (
     <Group
-      icon={<ScanText className="size-4" strokeWidth={1.75} />}
       title="Screenshot OCR"
       description="Read text from screenshots on this device. Models download once and stay offline."
       info={
@@ -224,6 +223,10 @@ export function OcrSetup() {
           title="Read text from screenshots"
           description="Reads text from your meeting pictures. That text helps write notes and answer questions."
           note="Works with Capture shared screens in General."
+          poweredBy={{
+            name: "PaddlePaddle",
+            icon: <PaddleMark className="size-3.5" />,
+          }}
         />
       }
       action={

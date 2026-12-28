@@ -14,7 +14,11 @@ import { useTranslation } from "react-i18next"
 
 import { AiProviderFields } from "@/components/ai-provider-fields"
 import { ModelPanel } from "@/components/model-panel"
-import { AsrModelsList } from "@/components/asr-market"
+import {
+  AsrModelsList,
+  MarketSourceTabs,
+  type MarketSource,
+} from "@/components/asr-market"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -95,6 +99,7 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
   const [draft, setDraft] = useState<Settings>(() => localised(settings))
 
   const [consent, setConsent] = useState(false)
+  const [asrSource, setAsrSource] = useState<MarketSource>("huggingface")
   const [installing, setInstalling] = useState<{
     family: string
     done: number
@@ -494,10 +499,16 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
 
         {step === 2 ? (
           <div className="space-y-5">
-            <h1 className="font-serif text-3xl leading-[1.1] font-normal tracking-[-0.01em]">
-              {t("onboarding.model.title")}
-            </h1>
-            <p className="max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h1 className="min-w-0 font-serif text-2xl leading-[1.1] font-normal tracking-[-0.01em] sm:text-3xl">
+                {t("onboarding.model.title")}
+              </h1>
+              <MarketSourceTabs
+                source={asrSource}
+                onSourceChange={setAsrSource}
+              />
+            </div>
+            <p className="max-w-[52ch] text-sm leading-relaxed text-pretty text-muted-foreground">
               {t("onboarding.model.body")}
             </p>
 
@@ -509,6 +520,8 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
               language={draft.meetingLanguage}
               languages={languages}
               hideHeader
+              source={asrSource}
+              onSourceChange={setAsrSource}
             />
 
             <p className="text-xs text-muted-foreground">

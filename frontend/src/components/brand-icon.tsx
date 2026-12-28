@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 import {
   siAlibabacloud,
   siAnthropic,
+  siBaidu,
   siDeepseek,
   siGoogle,
   siGooglegemini,
@@ -16,6 +17,7 @@ import {
   siGotomeeting,
   siIcloud,
   siLmstudio,
+  siMediatek,
   siMeta,
   siMistralai,
   siNextcloud,
@@ -24,6 +26,7 @@ import {
   siMinimax,
   siNvidia,
   siOllama,
+  siPaddlepaddle,
   siPerplexity,
   siQwen,
   siWebex,
@@ -31,13 +34,26 @@ import {
   siZoom,
   type SimpleIcon,
 } from "simple-icons"
+import acpLogo from "@/assets/brands/acp.svg?url"
+import assemblyaiLogo from "@/assets/brands/assemblyai.svg?url"
 import awsLogo from "@/assets/brands/aws.svg?url"
 import cohereLogo from "@/assets/brands/cohere.svg?url"
 import deepgramLogo from "@/assets/brands/deepgram.svg?url"
 import elevenlabsLogo from "@/assets/brands/elevenlabs.svg?url"
+import gladiaLogo from "@/assets/brands/gladia.svg?url"
+import handyLogo from "@/assets/brands/handy.svg?url"
+import ibmLogo from "@/assets/brands/ibm.svg?url"
+import kyutaiLogo from "@/assets/brands/kyutai.svg?url"
 import microsoftLogo from "@/assets/brands/microsoft.svg?url"
+import modelscopeLogo from "@/assets/brands/modelscope.svg?url"
+import moonshineLogo from "@/assets/brands/moonshine.png?url"
 import openaiLogo from "@/assets/brands/openai.svg?url"
+import openmossLogo from "@/assets/brands/openmoss.svg?url"
+import orukLogo from "@/assets/brands/oruk.svg?url"
+import revLogo from "@/assets/brands/rev.svg?url"
 import salesforceLogo from "@/assets/brands/salesforce.svg?url"
+import sberLogo from "@/assets/brands/sber.svg?url"
+import sonioxLogo from "@/assets/brands/soniox.svg?url"
 import speechmaticsLogo from "@/assets/brands/speechmatics.svg?url"
 import {
   AudioLines,
@@ -189,6 +205,38 @@ export function ModelMark({
   )
 }
 
+/** Handy's hand mark, used for models from Handy's catalog. */
+export function HandyMark({ className }: { className?: string }) {
+  return (
+    <MaskedBrand url={handyLogo} className={cn("size-4 shrink-0", className)} />
+  )
+}
+
+/** PaddlePaddle's brand mark, used for PP-OCR models. */
+export function PaddleMark({ className }: { className?: string }) {
+  return <BrandIcon icon={siPaddlepaddle} className={className} />
+}
+
+/** ModelScope's mark, used for the ModelScope market source. */
+export function ModelScopeMark({ className }: { className?: string }) {
+  return (
+    <MaskedBrand
+      url={modelscopeLogo}
+      className={cn("size-4 shrink-0", className)}
+    />
+  )
+}
+
+/** Agent Client Protocol mark, used for ACP agent providers. */
+export function AcpMark({ className }: { className?: string }) {
+  return (
+    <MaskedBrand
+      url={acpLogo}
+      className={cn("h-3.5 w-8 shrink-0", className)}
+    />
+  )
+}
+
 /** Draws an SVG asset as a solid mark in the current text color. */
 export function MaskedBrand({
   url,
@@ -281,7 +329,7 @@ const AI_MODEL_MARKS: {
     ),
   },
   {
-    test: has("google"),
+    test: has("google", "medasr"),
     mark: (className) => <BrandIcon icon={siGoogle} className={className} />,
   },
   {
@@ -299,7 +347,7 @@ const AI_MODEL_MARKS: {
     mark: (className) => <BrandIcon icon={siQwen} className={className} />,
   },
   {
-    test: has("alibaba"),
+    test: has("alibaba", "fun-asr", "sensevoice", "funaudiollm"),
     mark: (className) => (
       <BrandIcon icon={siAlibabacloud} className={className} />
     ),
@@ -347,6 +395,62 @@ const AI_MODEL_MARKS: {
   {
     test: has("ollama"),
     mark: (className) => <BrandIcon icon={siOllama} className={className} />,
+  },
+  {
+    test: has("ibm", "granite"),
+    mark: (className) => <BrandLogo url={ibmLogo} className={className} />,
+  },
+  {
+    test: has("sber", "gigaam"),
+    mark: (className) => <BrandLogo url={sberLogo} className={className} />,
+  },
+  {
+    test: has("moonshine", "usefulsensors", "useful-sensors"),
+    mark: (className) => (
+      <BrandLogo url={moonshineLogo} className={className} />
+    ),
+  },
+  {
+    test: has("mediatek", "breeze"),
+    mark: (className) => <BrandIcon icon={siMediatek} className={className} />,
+  },
+  {
+    test: has("baidu"),
+    mark: (className) => <BrandIcon icon={siBaidu} className={className} />,
+  },
+  {
+    test: has("openmoss", "moss"),
+    mark: (className) => <BrandLogo url={openmossLogo} className={className} />,
+  },
+  {
+    test: has("oruk"),
+    mark: (className) => <BrandLogo url={orukLogo} className={className} />,
+  },
+  {
+    test: has("assemblyai", "assembly-ai"),
+    mark: (className) => (
+      <BrandLogo url={assemblyaiLogo} className={className} invertOnDark />
+    ),
+  },
+  {
+    test: has("soniox"),
+    mark: (className) => <BrandLogo url={sonioxLogo} className={className} />,
+  },
+  {
+    test: has("gladia"),
+    mark: (className) => <MaskedBrand url={gladiaLogo} className={className} />,
+  },
+  {
+    test: has("kyutai"),
+    mark: (className) => <MaskedBrand url={kyutaiLogo} className={className} />,
+  },
+  {
+    test: (key) => /(^|[-_/.])rev([-_/.]|$)/.test(key),
+    mark: (className) => <BrandLogo url={revLogo} className={className} />,
+  },
+  {
+    test: has("handy-computer", "handy"),
+    mark: (className) => <HandyMark className={className} />,
   },
 ]
 

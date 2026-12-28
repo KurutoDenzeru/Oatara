@@ -202,6 +202,7 @@ export class AsrMarketModel {
     "supportsTokenTimestamps"?: boolean;
     "benchmarkAccuracy"?: { [_ in string]?: number };
     "benchmarkSeconds"?: { [_ in string]?: number };
+    "source"?: string;
 
     /** Creates a new AsrMarketModel instance. */
     constructor($$source: Partial<AsrMarketModel> = {}) {
