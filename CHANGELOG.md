@@ -11,38 +11,6 @@ Audio stays on-device: microphone plus system capture, local speech
 recognition, speaker separation, and AI notes through an ACP agent or a
 local model. No bot joins the meeting, and no audio leaves your machine.
 
-## [0.2.2] - 2026-12-28
-
-Second release. Adds a second ASR model source, custom speech models, local
-audio helpers, screenshot OCR context, and a broader brand and release surface.
-
-### Added
-
-- ModelScope as an alternate ASR Market source with paginated listings, model details, downloads, and caching.
-- Hugging Face and ModelScope source tabs in Settings and onboarding.
-- Brand icons for ASR vendors, ModelScope, Handy, PaddlePaddle, ACP, and Memory providers.
-- Multiple custom speech models with active selection and removal.
-- Dynamic audio model catalog with progress, pause, resume, and removal controls.
-- Screenshot OCR with PaddlePaddle PP-OCR models and OCR text in notes and chat context.
-- Memory instructions and a clearer Memory provider breakdown.
-- ACP agent and API provider setup in onboarding and Settings.
-- macOS DMG release asset alongside the existing macOS zip.
-
-### Changed
-
-- Reworked ASR Market search, source tabs, loading skeletons, and error toasts.
-- Made onboarding ASR model selection source-aware and responsive.
-- Stacked provider display name and API shape fields for better spacing.
-- Updated CircleCI macOS builds to suppress duplicate-library linker warnings.
-
-### Fixed
-
-- Fixed CircleCI tag workflow filters so version tags run the release jobs.
-- Fixed live ASR Market source switching and stale backend binding errors.
-- Fixed macOS release packaging to publish a signed app inside the DMG when signing secrets exist.
-- Fixed outside-click dismissal for expandable search.
-- Fixed Vite chunk-size warning threshold.
-
 ## [0.1.0] - 2026-12-24
 
 First release. Oatara is a local-first meeting notes app for macOS, Windows,

@@ -1,5 +1,5 @@
 pkgname=oatara-bin
-pkgver=0.2.2
+pkgver=0.1.0
 pkgrel=1
 pkgdesc="Local-first meeting notes and dictation"
 arch=('x86_64')
