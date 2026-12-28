@@ -16,6 +16,10 @@ set -euo pipefail
 _script="${BASH_SOURCE:-${(%):-%x}}"
 _repo_root="$(cd "$(dirname "$_script")/.." && pwd)"
 _whisper_root="$_repo_root/third_party/whisper.cpp"
+FIND_BIN="find"
+if [ -x /usr/bin/find ]; then
+	FIND_BIN="/usr/bin/find"
+fi
 
 if [ ! -f "$_whisper_root/build_go/src/libwhisper.a" ]; then
 	case "$(uname -s)" in
@@ -34,7 +38,7 @@ if [ ! -f "$_whisper_root/build_go/src/libwhisper.a" ]; then
 	# per-backend subdirs and drops the lib prefix, emitting ggml.a where
 	# the linker wants libggml.a). Collect every archive beside libggml.a
 	# under the name -lggml expects.
-	find "$_whisper_root/build_go" \( -name "libggml*.a" -o -name "ggml*.a" \) -print0 | while IFS= read -r -d '' _f; do
+	"$FIND_BIN" "$_whisper_root/build_go" \( -name "libggml*.a" -o -name "ggml*.a" \) -print0 | while IFS= read -r -d '' _f; do
 		_base="$(basename "$_f")"
 		case "$_base" in
 		lib*) _dest="$_base" ;;
@@ -45,7 +49,7 @@ if [ ! -f "$_whisper_root/build_go/src/libwhisper.a" ]; then
 			cp -n "$_f" "$_destpath"
 		fi
 	done
-	find "$_whisper_root/build_go" -name "libwhisper.a" -exec cp -n {} "$_whisper_root/build_go/src/" \;
+	"$FIND_BIN" "$_whisper_root/build_go" -name "libwhisper.a" -exec cp -n {} "$_whisper_root/build_go/src/" \;
 	ls "$_whisper_root/build_go/src" "$_whisper_root/build_go/ggml/src" | head -n 30
 fi
 
