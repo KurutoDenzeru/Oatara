@@ -105,7 +105,7 @@ tasks:
       GOOS: linux
       CGO_ENABLED: 1
       GOARCH: "{{.ARCH | default ARCH}}"
-      CGO_CFLAGS: "-I{{.ROOT_DIR}}/third_party/whisper.cpp/include -I{{.ROOT_DIR}}/third_party/whisper.cpp/ggml/include"
+      C_INCLUDE_PATH: "{{.ROOT_DIR}}/third_party/whisper.cpp/include:{{.ROOT_DIR}}/third_party/whisper.cpp/ggml/include"
       # $ORIGIN rpaths are added after linking with patchelf (see cmds):
       # CGO_LDFLAGS repeats per cgo package and ld warns on duplicates.
       # Packaged layouts resolve sherpa libraries beside the binary

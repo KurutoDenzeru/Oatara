@@ -81,7 +81,8 @@ tasks:
       GOOS: darwin
       CGO_ENABLED: 1
       GOARCH: "{{.ARCH | default ARCH}}"
-      CGO_CFLAGS: "-mmacosx-version-min=13.0 -I{{.ROOT_DIR}}/third_party/whisper.cpp/include -I{{.ROOT_DIR}}/third_party/whisper.cpp/ggml/include"
+      CGO_CFLAGS: "-mmacosx-version-min=13.0"
+      C_INCLUDE_PATH: "{{.ROOT_DIR}}/third_party/whisper.cpp/include:{{.ROOT_DIR}}/third_party/whisper.cpp/ggml/include"
       # Packaged apps resolve sherpa and onnxruntime from Contents/Frameworks.
       # The rpath is added after linking (install_name_tool): CGO_LDFLAGS
       # repeats per cgo package and ld warns on every duplicate.

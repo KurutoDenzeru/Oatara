@@ -5,9 +5,9 @@
 #
 #   source ./scripts/build-whisper.sh
 #
-# Safe to source repeatedly; the cmake build is incremental. Under CI the
-# include flags also land in `go env -w` because the wails3 Taskfile does
-# not pass C_INCLUDE_PATH through to the compiler.
+# Safe to source repeatedly; the cmake build is incremental. Include paths go
+# through C_INCLUDE_PATH because Go splits CGO_CFLAGS on whitespace and breaks
+# on clone paths with spaces.
 set -euo pipefail
 
 # Works under bash (BASH_SOURCE) and zsh (${(%):-%x}); both safe under
@@ -49,7 +49,7 @@ if [ ! -f "$_whisper_root/build_go/src/libwhisper.a" ]; then
 			cp -n "$_f" "$_destpath"
 		fi
 	done
-	"$FIND_BIN" "$_whisper_root/build_go" -name "libwhisper.a" -exec cp -n {} "$_whisper_root/build_go/src/" \;
+	"$FIND_BIN" "$_whisper_root/build_go" -name "libwhisper.a" ! -path "$_whisper_root/build_go/src/libwhisper.a" -exec cp -n {} "$_whisper_root/build_go/src/" \;
 	ls "$_whisper_root/build_go/src" "$_whisper_root/build_go/ggml/src" | head -n 30
 fi
 
@@ -57,19 +57,9 @@ case "$(uname -s)" in
 MINGW*|MSYS*)
 	_wroot="$(cygpath -m "$_whisper_root")"
 	export C_INCLUDE_PATH="${_wroot}/include;${_wroot}/ggml/include"
-	export CGO_CFLAGS="-I${_wroot}/include -I${_wroot}/ggml/include${CGO_CFLAGS:+ $CGO_CFLAGS}"
-	# Task parents drop the sourced env, so persist the flags for go build.
-	if command -v go >/dev/null 2>&1; then
-		(unset CGO_CFLAGS; go env -w "CGO_CFLAGS=-I${_wroot}/include -I${_wroot}/ggml/include")
-	fi
 	;;
 *)
 	export C_INCLUDE_PATH="$_whisper_root/include:$_whisper_root/ggml/include${C_INCLUDE_PATH:+:$C_INCLUDE_PATH}"
-	export CGO_CFLAGS="-I$_whisper_root/include -I$_whisper_root/ggml/include${CGO_CFLAGS:+ $CGO_CFLAGS}"
-	# Task parents drop the sourced env, so persist the flags for go build.
-	if command -v go >/dev/null 2>&1; then
-		(unset CGO_CFLAGS; go env -w "CGO_CFLAGS=-I$_whisper_root/include -I$_whisper_root/ggml/include")
-	fi
 	;;
 esac
 

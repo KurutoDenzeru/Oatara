@@ -133,6 +133,8 @@ tasks:
         wails3 generate bindings -ts -f '{{.BUILD_FLAGS}}' -clean=true{{if eq
         .OBFUSCATED "true"}} -obfuscated{{end}} -names -d
         frontend/src/lib/bindings
+    env:
+      C_INCLUDE_PATH: '{{.ROOT_DIR}}/third_party/whisper.cpp/include{{if eq OS "windows"}};{{else}}:{{end}}{{.ROOT_DIR}}/third_party/whisper.cpp/ggml/include'
 
   dev:frontend:
     summary: Runs the frontend in development mode
