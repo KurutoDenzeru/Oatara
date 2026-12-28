@@ -68,7 +68,7 @@ var (
 )
 
 func asrBenchmarkCachePath(root string) string {
-	return filepath.Join(root, "cache", "asr-benchmarks-v2.json")
+	return filepath.Join(root, "cache", "asr-benchmarks.json")
 }
 
 func cloneBenchmarks(in []AsrBenchmark) []AsrBenchmark {

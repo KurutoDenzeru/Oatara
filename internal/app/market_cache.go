@@ -10,8 +10,6 @@ package app
 // entry when one exists.
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -26,6 +24,12 @@ type marketCacheEntry struct {
 	FetchedAt time.Time        `json:"fetchedAt"`
 	Models    []AsrMarketModel `json:"models"`
 }
+
+type marketCacheFile struct {
+	Entries map[string]marketCacheEntry `json:"entries"`
+}
+
+var marketCacheFileMu sync.Mutex
 
 type marketCall struct {
 	done   chan struct{}
@@ -46,10 +50,12 @@ func marketCacheKey(source, query, root string) string {
 	return source + "|" + hubAPI + "|" + root + "|" + strings.TrimSpace(query)
 }
 
-func marketCachePath(root, source, query string) string {
-	sum := sha256.Sum256([]byte(strings.TrimSpace(query)))
-	name := "asr-market-v10-" + source + "-" + hex.EncodeToString(sum[:8]) + ".json"
-	return filepath.Join(root, "cache", name)
+func marketCachePath(root string) string {
+	return filepath.Join(root, "cache", "asr-market.json")
+}
+
+func marketDiskKey(source, query string) string {
+	return source + "|" + strings.TrimSpace(query)
 }
 
 func marketEntryFresh(entry marketCacheEntry) bool {
@@ -80,26 +86,39 @@ func loadMarketCacheDisk(root, source, query string) (marketCacheEntry, bool) {
 	if root == "" {
 		return marketCacheEntry{}, false
 	}
-	data, err := os.ReadFile(marketCachePath(root, source, query))
+	marketCacheFileMu.Lock()
+	defer marketCacheFileMu.Unlock()
+	data, err := os.ReadFile(marketCachePath(root))
 	if err != nil {
 		return marketCacheEntry{}, false
 	}
-	var entry marketCacheEntry
-	if err := json.Unmarshal(data, &entry); err != nil {
+	var file marketCacheFile
+	if err := json.Unmarshal(data, &file); err != nil {
 		return marketCacheEntry{}, false
 	}
-	return entry, true
+	entry, ok := file.Entries[marketDiskKey(source, query)]
+	return entry, ok
 }
 
 func saveMarketCacheDisk(root, source, query string, entry marketCacheEntry) {
 	if root == "" {
 		return
 	}
-	path := marketCachePath(root, source, query)
+	marketCacheFileMu.Lock()
+	defer marketCacheFileMu.Unlock()
+	path := marketCachePath(root)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return
 	}
-	data, err := json.Marshal(entry)
+	var file marketCacheFile
+	if data, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(data, &file)
+	}
+	if file.Entries == nil {
+		file.Entries = map[string]marketCacheEntry{}
+	}
+	file.Entries[marketDiskKey(source, query)] = entry
+	data, err := json.Marshal(file)
 	if err != nil {
 		return
 	}
@@ -108,6 +127,30 @@ func saveMarketCacheDisk(root, source, query string, entry marketCacheEntry) {
 		return
 	}
 	_ = os.Rename(tmp, path)
+}
+
+// pruneLegacyCacheFiles removes versioned cache files from older builds.
+func pruneLegacyCacheFiles(root string) {
+	if root == "" {
+		return
+	}
+	dir := filepath.Join(root, "cache")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		legacy := (strings.HasPrefix(name, "asr-market-") && strings.HasSuffix(name, ".json")) ||
+			(strings.HasPrefix(name, "asr-catalog-v") && strings.HasSuffix(name, ".json")) ||
+			(strings.HasPrefix(name, "asr-benchmarks-v") && strings.HasSuffix(name, ".json"))
+		if legacy {
+			_ = os.Remove(filepath.Join(dir, name))
+		}
+	}
 }
 
 func staleMarketEntry(key, root, source, query string) (marketCacheEntry, bool) {

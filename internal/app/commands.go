@@ -143,6 +143,7 @@ type AppState struct {
 
 // NewAppState builds state from loaded settings and the store.
 func NewAppState(store *Store, settings Settings, settingsPath, modelsRoot, meetingsRoot, dataDir string) *AppState {
+	pruneLegacyCacheFiles(modelsRoot)
 	semantic := NewSemantic(dataDir)
 	if store != nil {
 		semantic.AttachDB(store.DB())

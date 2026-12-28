@@ -303,7 +303,7 @@ func fetchAsrCatalog() ([]asrCatalogModel, error) {
 }
 
 func asrCatalogCachePath(root string) string {
-	return filepath.Join(root, "cache", "asr-catalog-v1.json")
+	return filepath.Join(root, "cache", "asr-catalog.json")
 }
 
 func readAsrCatalogCache(root string) (asrCatalogCacheEntry, bool) {

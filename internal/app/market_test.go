@@ -430,6 +430,43 @@ func TestFetchMarketDiskCacheSurvivesMemoryClear(t *testing.T) {
 	}
 }
 
+func TestMarketCacheSingleFileAndLegacyPrune(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "cache")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	legacy := filepath.Join(dir, "asr-market-v10-huggingface-e3b0c44298fc1c14.json")
+	if err := os.WriteFile(legacy, []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pruneLegacyCacheFiles(root)
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Fatalf("legacy cache still exists: %v", err)
+	}
+
+	hf := marketCacheEntry{FetchedAt: time.Now(), Models: []AsrMarketModel{{ID: "a/hf"}}}
+	ms := marketCacheEntry{FetchedAt: time.Now(), Models: []AsrMarketModel{{ID: "b/ms"}}}
+	saveMarketCacheDisk(root, marketSourceHuggingFace, "", hf)
+	saveMarketCacheDisk(root, marketSourceModelScope, "", ms)
+
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 1 || files[0].Name() != "asr-market.json" {
+		t.Fatalf("cache files = %v, want only asr-market.json", files)
+	}
+	gotHF, ok := loadMarketCacheDisk(root, marketSourceHuggingFace, "")
+	if !ok || len(gotHF.Models) != 1 || gotHF.Models[0].ID != "a/hf" {
+		t.Fatalf("hf entry = %+v, ok = %v", gotHF, ok)
+	}
+	gotMS, ok := loadMarketCacheDisk(root, marketSourceModelScope, "")
+	if !ok || len(gotMS.Models) != 1 || gotMS.Models[0].ID != "b/ms" {
+		t.Fatalf("modelscope entry = %+v, ok = %v", gotMS, ok)
+	}
+}
+
 func TestFetchMarketSharesInflightCall(t *testing.T) {
 	var listCalls atomic.Int32
 	var fail atomic.Bool
