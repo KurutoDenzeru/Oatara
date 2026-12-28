@@ -10,7 +10,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
-import { PaddleMark } from "@/components/brand-icon"
+import { BaiduMark } from "@/components/brand-icon"
 import { InfoPopover } from "@/components/info-popover"
 import { Group } from "@/components/settings-group"
 import {
@@ -224,8 +224,8 @@ export function OcrSetup() {
           description="Reads text from your meeting pictures. That text helps write notes and answer questions."
           note="Works with Capture shared screens in General."
           poweredBy={{
-            name: "PaddlePaddle",
-            icon: <PaddleMark className="size-3.5" />,
+            name: "Baidu",
+            icon: <BaiduMark className="size-3.5" />,
           }}
         />
       }

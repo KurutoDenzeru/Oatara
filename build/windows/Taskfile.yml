@@ -17,6 +17,7 @@ vars:
 tasks:
   build:
     summary: Builds the application for Windows
+    run: once
     cmds:
       # Auto-detect CGO: if CGO_ENABLED=1, use Docker; otherwise use native Go cross-compile
       - task: '{{if and (ne OS "windows") (eq .CGO_ENABLED "1")}}build:docker{{else}}build:native{{end}}'
@@ -44,6 +45,7 @@ tasks:
   build:native:
     summary: Builds the application using native Go cross-compilation
     internal: true
+    run: once
     deps:
       - task: common:go:mod:tidy
       - task: common:build:frontend

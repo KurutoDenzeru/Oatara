@@ -26,7 +26,6 @@ import {
   siMinimax,
   siNvidia,
   siOllama,
-  siPaddlepaddle,
   siPerplexity,
   siQwen,
   siWebex,
@@ -212,9 +211,9 @@ export function HandyMark({ className }: { className?: string }) {
   )
 }
 
-/** PaddlePaddle's brand mark, used for PP-OCR models. */
-export function PaddleMark({ className }: { className?: string }) {
-  return <BrandIcon icon={siPaddlepaddle} className={className} />
+/** Baidu's mark, used for PaddleOCR models. */
+export function BaiduMark({ className }: { className?: string }) {
+  return <BrandIcon icon={siBaidu} className={className} />
 }
 
 /** ModelScope's mark, used for the ModelScope market source. */

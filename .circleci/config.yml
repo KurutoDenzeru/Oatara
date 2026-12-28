@@ -4,6 +4,12 @@ parameters:
   run_release:
     type: boolean
     default: false
+  release_macos:
+    type: boolean
+    default: false
+  force_release:
+    type: boolean
+    default: false
   sign:
     type: boolean
     default: true
@@ -111,6 +117,10 @@ commands:
           keys:
             - whisper-build-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "scripts/build-whisper.sh" }}
             - whisper-build-v1-<< parameters.os >>-<< parameters.arch >>-
+      - restore_cache:
+          keys:
+            - transcribe-build-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "scripts/build-transcribe.sh" }}
+            - transcribe-build-v1-<< parameters.os >>-<< parameters.arch >>-
 
   save_build_caches:
     description: Persist Go and whisper caches after a release build.
@@ -142,6 +152,10 @@ commands:
           key: whisper-build-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "scripts/build-whisper.sh" }}
           paths:
             - third_party/whisper.cpp/build_go
+      - save_cache:
+          key: transcribe-build-v1-<< parameters.os >>-<< parameters.arch >>-{{ checksum "scripts/build-transcribe.sh" }}
+          paths:
+            - third_party/transcribe.cpp/build
 
   publish_github_release:
     description: Upload bin/Oatara-* assets to the tagged GitHub release.
@@ -245,7 +259,7 @@ jobs:
       - checkout
       - run:
           name: Check out submodules
-          command: git submodule update --init --recursive
+          command: git submodule update --init --recursive --depth 1
       - restore_build_caches:
           os: linux
           arch: amd64
@@ -258,6 +272,7 @@ jobs:
               libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev
       - run:
           name: Vet and test Go code
+          no_output_timeout: 20m
           command: |
             set -eo pipefail
             source ./scripts/build-whisper.sh
@@ -273,6 +288,8 @@ jobs:
 
   release_init:
     executor: go_linux
+    environment:
+      FORCE_RELEASE: << pipeline.parameters.force_release >>
     steps:
       - checkout
       - run:
@@ -291,8 +308,12 @@ jobs:
             if curl -fsS -o /dev/null -H "Authorization: Bearer $GH_TOKEN" \
               -H "Accept: application/vnd.github+json" \
               "https://api.github.com/repos/$REPO/releases/tags/$CIRCLE_TAG"; then
-              echo "Release $CIRCLE_TAG already exists."
-              exit 0
+              if [ "${FORCE_RELEASE:-false}" = "true" ]; then
+                echo "Release $CIRCLE_TAG already exists; force_release is set."
+                exit 0
+              fi
+              echo "Release $CIRCLE_TAG already exists. Set force_release=true to rebuild it."
+              exit 1
             fi
             curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" \
               -H "Accept: application/vnd.github+json" \
@@ -309,7 +330,7 @@ jobs:
       - checkout
       - run:
           name: Check out submodules
-          command: git submodule update --init --recursive
+          command: git submodule update --init --recursive --depth 1
       - restore_cache:
           keys:
             - gosdk-1.27.5-darwin-arm64
@@ -333,6 +354,7 @@ jobs:
       - save_bun_cache
       - run:
           name: Build and package app
+          no_output_timeout: 20m
           command: |
             source ./scripts/build-whisper.sh
             wails3 build
@@ -411,9 +433,6 @@ jobs:
               "bin/Oatara-${TAG}-macos-arm64.dmg"
             rm -rf "$STAGE"
       - publish_github_release
-      - store_artifacts:
-          path: bin
-          destination: macos-app
 
   release_linux:
     executor: go_linux
@@ -424,7 +443,7 @@ jobs:
       - checkout
       - run:
           name: Check out submodules
-          command: git submodule update --init --recursive
+          command: git submodule update --init --recursive --depth 1
       - restore_build_caches:
           os: linux
           arch: amd64
@@ -447,9 +466,9 @@ jobs:
       - save_bun_cache
       - run:
           name: Build and package app
+          no_output_timeout: 20m
           command: |
             source ./scripts/build-whisper.sh
-            wails3 build
             wails3 package
       - save_build_caches:
           os: linux
@@ -469,9 +488,12 @@ jobs:
             cp bin/oatara.rpm "bin/Oatara-${TAG}-linux-amd64.rpm"
             cp bin/oatara.pkg.tar.zst "bin/Oatara-${TAG}-linux-amd64.pkg.tar.zst"
       - publish_github_release
-      - store_artifacts:
-          path: bin
-          destination: linux-build
+      - when:
+          condition: << pipeline.parameters.run_release >>
+          steps:
+            - store_artifacts:
+                path: bin
+                destination: linux-build
 
   release_windows:
     executor: windows
@@ -485,10 +507,16 @@ jobs:
           shell: bash.exe
           command: |
             set -eo pipefail
-            git submodule update --init --recursive
+            git submodule update --init --recursive --depth 1
       - restore_cache:
           keys:
             - gosdk-1.27.5-windows-amd64
+      - restore_cache:
+          keys:
+            - windows-toolchain-v1
+      - restore_cache:
+          keys:
+            - windows-release-tools-v1
       - restore_build_caches:
           os: windows
           arch: amd64
@@ -510,7 +538,18 @@ jobs:
           shell: powershell.exe
           command: |
             $ErrorActionPreference = 'Stop'
-            choco install mingw cmake ninja -y --no-progress
+            $need = (-not (Test-Path 'C:\ProgramData\mingw64\mingw64\bin\gcc.exe')) -or
+              (-not (Test-Path 'C:\Program Files\CMake\bin\cmake.exe')) -or
+              (-not (Get-Command ninja -ErrorAction SilentlyContinue))
+            if ($need) {
+              choco install mingw cmake ninja -y --no-progress
+            }
+      - save_cache:
+          key: windows-toolchain-v1
+          paths:
+            - C:\ProgramData\mingw64
+            - C:\Program Files\CMake
+            - C:\ProgramData\chocolatey\bin
       - run:
           name: Install NSIS
           shell: powershell.exe
@@ -527,6 +566,11 @@ jobs:
             if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
               choco install gh -y --no-progress
             }
+      - save_cache:
+          key: windows-release-tools-v1
+          paths:
+            - C:\Program Files (x86)\NSIS
+            - C:\Program Files\GitHub CLI
       - restore_bun_cache
       - run:
           name: Install Bun
@@ -559,12 +603,12 @@ jobs:
       - save_bun_cache
       - run:
           name: Build and package app
+          no_output_timeout: 20m
           shell: bash.exe
           command: |
             set -eo pipefail
             export PATH="/c/ProgramData/mingw64/mingw64/bin:/c/ProgramData/mingw64/bin:/c/Program Files/CMake/bin:/c/ProgramData/chocolatey/bin:$HOME/go-sdk/go/bin:$HOME/go/bin:$HOME/.bun/bin:/c/Program Files (x86)/NSIS:$PATH"
             source ./scripts/build-whisper.sh
-            wails3 build
             wails3 package
       - save_cache:
           key: gosdk-1.27.5-windows-amd64
@@ -610,9 +654,12 @@ jobs:
             Copy-Item $installer.FullName "bin\Oatara-$tag-windows-amd64-installer.exe" -Force
       - publish_github_release:
           shell: bash.exe
-      - store_artifacts:
-          path: bin
-          destination: windows-build
+      - when:
+          condition: << pipeline.parameters.run_release >>
+          steps:
+            - store_artifacts:
+                path: bin
+                destination: windows-build
 
 workflows:
   ci:
@@ -625,30 +672,7 @@ workflows:
       - go
   release:
     jobs:
-      - frontend:
-          filters:
-            branches:
-              ignore: /.*/
-            tags:
-              only: /^v.*/
-      - go:
-          filters:
-            branches:
-              ignore: /.*/
-            tags:
-              only: /^v.*/
       - release_init:
-          requires:
-            - frontend
-            - go
-          filters:
-            branches:
-              ignore: /.*/
-            tags:
-              only: /^v.*/
-      - release_macos:
-          requires:
-            - release_init
           filters:
             branches:
               ignore: /.*/
@@ -665,6 +689,15 @@ workflows:
       - release_windows:
           requires:
             - release_init
+          filters:
+            branches:
+              ignore: /.*/
+            tags:
+              only: /^v.*/
+  macos_release:
+    when: << pipeline.parameters.release_macos >>
+    jobs:
+      - release_macos:
           filters:
             branches:
               ignore: /.*/
@@ -689,14 +722,6 @@ workflows:
           requires:
             - frontend
             - go
-          filters:
-            branches:
-              only: /.*/
-            tags:
-              ignore: /.*/
-      - release_macos:
-          requires:
-            - release_init
           filters:
             branches:
               only: /.*/

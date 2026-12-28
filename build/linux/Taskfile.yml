@@ -17,6 +17,7 @@ vars:
 tasks:
   build:
     summary: Builds the application for Linux
+    run: once
     cmds:
       # Linux requires CGO - use Docker when:
       # 1. Cross-compiling from non-Linux, OR
@@ -57,6 +58,7 @@ tasks:
   build:native:
     summary: Builds the application natively on Linux
     internal: true
+    run: once
     deps:
       - task: common:go:mod:tidy
       - task: common:build:frontend
