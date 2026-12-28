@@ -783,7 +783,12 @@ export function MarketSourceTabs({
 interface AsrModelsListProps {
   families: FamilyStatus[]
   loading?: boolean
-  installing: { family: string; done: number; total: number } | null
+  installing: {
+    family: string
+    done: number
+    total: number
+    speedBps: number
+  } | null
   onInstall: (family: Family) => void
   onUninstall?: (model: FamilyStatus) => void
   language?: string
@@ -1453,6 +1458,34 @@ export function AsrModelsList({
 
   const speedLabel = (speedBps: number) =>
     speedBps > 0 ? `${formatBytes(speedBps)}/s` : null
+  const progressLabel = (
+    done: number,
+    total: number,
+    speedBps: number,
+    paused: boolean
+  ) => {
+    const parts: string[] = []
+    if (paused) {
+      parts.push(t("settings.asrPaused"))
+    }
+    if (total > 0) {
+      parts.push(
+        `${Math.min(100, Math.round((done / total) * 100))}%`,
+        `${formatBytes(done)} / ${formatBytes(total)}`
+      )
+    }
+    if (!paused) {
+      const speed = speedLabel(speedBps)
+      if (speed) {
+        parts.push(speed)
+      }
+      const eta = downloadEta(done, total, speedBps)
+      if (eta) {
+        parts.push(eta)
+      }
+    }
+    return parts.join(" · ")
+  }
   const entryKey = (entry: Entry) =>
     entry.kind === "local"
       ? `local:${entry.family.family}`
@@ -1654,11 +1687,23 @@ export function AsrModelsList({
               </Badge>
             )
           ) : installing?.family === entry.family.id && installing.total > 0 ? (
-            <div className="flex items-center gap-2">
-              <div className="w-36">
-                <Progress
-                  value={Math.round((installing.done / installing.total) * 100)}
-                />
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="min-w-36 flex-1">
+                <div className="space-y-1">
+                  <p className="text-2xs text-muted-foreground tabular-nums">
+                    {progressLabel(
+                      installing.done,
+                      installing.total,
+                      installing.speedBps,
+                      pausedFamilies.has(entry.family.family)
+                    )}
+                  </p>
+                  <Progress
+                    value={Math.round(
+                      (installing.done / installing.total) * 100
+                    )}
+                  />
+                </div>
               </div>
               <Button
                 size="icon-sm"
@@ -1712,16 +1757,12 @@ export function AsrModelsList({
             <div className="min-w-36 flex-1">
               <div className="space-y-1">
                 <p className="text-2xs text-muted-foreground tabular-nums">
-                  {pausedIds.has(entry.model.id)
-                    ? t("settings.asrPaused")
-                    : (downloadEta(
-                        marketProgress.done,
-                        marketProgress.total,
-                        marketProgress.speedBps
-                      ) ?? "")}
-                  {speedLabel(marketProgress.speedBps)
-                    ? ` · ${speedLabel(marketProgress.speedBps)}`
-                    : ""}
+                  {progressLabel(
+                    marketProgress.done,
+                    marketProgress.total,
+                    marketProgress.speedBps,
+                    pausedIds.has(entry.model.id)
+                  )}
                 </p>
                 <Progress
                   value={

@@ -419,6 +419,42 @@ describe("AsrModelsList", () => {
     expect(await screen.findByText(/README body text/)).toBeInTheDocument()
   })
 
+  it("shows percent and file size while installing a local model", async () => {
+    const user = userEvent.setup()
+    mocks.asrMarket.mockResolvedValueOnce([])
+    mocks.asrRecommendations.mockResolvedValueOnce([])
+    const family = {
+      id: "cohere-transcribe-2.0-nano-int8",
+      family: "cohere_nano" as const,
+      label: "Cohere Transcribe 2.0 Nano",
+      license: "Apache-2.0",
+      installed: false,
+      sizeBytes: 939 * 1024 * 1024,
+      diskBytes: 0,
+      languages: ["en"],
+      engine: "ONNX" as const,
+    }
+    render(
+      <AsrModelsList
+        families={[family]}
+        installing={{
+          family: family.id,
+          done: 470 * 1024 * 1024,
+          total: 939 * 1024 * 1024,
+          speedBps: 0,
+        }}
+        onInstall={vi.fn()}
+        language="en"
+        languages={LANGUAGES}
+      />
+    )
+
+    await user.click(await screen.findByText("Cohere Transcribe 2.0 Nano"))
+    expect(
+      await screen.findByText(/50% · 470 MB \/ 939 MB/)
+    ).toBeInTheDocument()
+  })
+
   it("uses the expandable search button and drops download and like sorts", async () => {
     const user = userEvent.setup()
     render(

@@ -311,6 +311,13 @@ export function SettingsView({
     family: string
     done: number
     total: number
+    speedBps: number
+  } | null>(null)
+  const installSample = useRef<{
+    family: string
+    done: number
+    at: number
+    ema: number
   } | null>(null)
   const [testingAi, setTestingAi] = useState(false)
   const [aiTest, setAiTest] = useState<{ ok: boolean; text: string } | null>(
@@ -414,10 +421,29 @@ export function SettingsView({
         }))
         return
       }
+      const now = performance.now()
+      const prev = installSample.current
+      let ema = prev?.family === payload.family ? prev.ema : 0
+      if (
+        prev &&
+        prev.family === payload.family &&
+        now > prev.at &&
+        payload.done >= prev.done
+      ) {
+        const instant = ((payload.done - prev.done) * 1000) / (now - prev.at)
+        ema = prev.ema > 0 ? prev.ema * 0.7 + instant * 0.3 : instant
+      }
+      installSample.current = {
+        family: payload.family,
+        done: payload.done,
+        at: now,
+        ema,
+      }
       setInstalling({
         family: payload.family,
         done: payload.done,
         total: payload.total,
+        speedBps: ema,
       })
     })
     return () => {
@@ -535,7 +561,8 @@ export function SettingsView({
   const install = useCallback(
     async (family: Family) => {
       setError(null)
-      setInstalling({ family, done: 0, total: 0 })
+      installSample.current = null
+      setInstalling({ family, done: 0, total: 0, speedBps: 0 })
       const toastId = `install-${family}`
       toast.loading(t("settings.modelProcessing"), {
         id: toastId,
