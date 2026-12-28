@@ -477,6 +477,7 @@ jobs:
     executor: windows
     environment:
       CGO_ENABLED: "1"
+      CMAKE_GENERATOR: Ninja
     steps:
       - checkout
       - run:
@@ -516,7 +517,7 @@ jobs:
             if (-not (Test-Path 'C:\msys64\usr\bin\bash.exe')) {
               choco install msys2 -y --no-progress --params "/NoUpdate /InstallDir:C:\msys64"
             }
-            C:\msys64\usr\bin\bash.exe -lc "pacman-key --init && pacman-key --populate msys2 && pacman -Sy --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-pkg-config mingw-w64-x86_64-cmake mingw-w64-x86_64-make"
+            C:\msys64\usr\bin\bash.exe -lc "pacman-key --init && pacman-key --populate msys2 && pacman -Sy --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-pkg-config mingw-w64-x86_64-cmake"
       - save_cache:
           key: msys2-v1
           paths:

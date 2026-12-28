@@ -20,10 +20,9 @@ _whisper_root="$_repo_root/third_party/whisper.cpp"
 if [ ! -f "$_whisper_root/build_go/src/libwhisper.a" ]; then
 	case "$(uname -s)" in
 	MINGW*|MSYS*)
-		# Without this cmake picks the Visual Studio generator and emits
-		# .lib files under a Release subdir the Go linker cannot find.
+		# Ninja avoids the Visual Studio generator and MinGW make package.
 		cmake -S "$_whisper_root" -B "$_whisper_root/build_go" \
-			-G "MinGW Makefiles" -DGGML_OPENMP=OFF -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_EXAMPLES=OFF -DWHISPER_BUILD_TESTS=OFF >/dev/null
+			-G Ninja -DGGML_OPENMP=OFF -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_EXAMPLES=OFF -DWHISPER_BUILD_TESTS=OFF >/dev/null
 		;;
 	*)
 		cmake -S "$_whisper_root" -B "$_whisper_root/build_go" \
