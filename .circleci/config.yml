@@ -170,6 +170,9 @@ commands:
                 if [ -d /c/msys64/usr/bin ]; then
                   export PATH="/c/msys64/usr/bin:$PATH"
                 fi
+                if [ -d "/c/Program Files/GitHub CLI" ]; then
+                  export PATH="/c/Program Files/GitHub CLI:$PATH"
+                fi
                 ;;
             esac
             if ! command -v gh >/dev/null 2>&1; then
@@ -507,12 +510,13 @@ jobs:
       - run:
           name: Install MSYS2
           shell: powershell.exe
+          no_output_timeout: 20m
           command: |
             $ErrorActionPreference = 'Stop'
             if (-not (Test-Path 'C:\msys64\usr\bin\bash.exe')) {
               choco install msys2 -y --no-progress --params "/NoUpdate /InstallDir:C:\msys64"
             }
-            C:\msys64\usr\bin\bash.exe -lc "pacman-key --init && pacman-key --populate msys2 && pacman -Sy --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-pkg-config mingw-w64-x86_64-cmake mingw-w64-x86_64-make unzip curl"
+            C:\msys64\usr\bin\bash.exe -lc "pacman-key --init && pacman-key --populate msys2 && pacman -Sy --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-pkg-config mingw-w64-x86_64-cmake mingw-w64-x86_64-make"
       - save_cache:
           key: msys2-v1
           paths:
@@ -524,6 +528,14 @@ jobs:
             $ErrorActionPreference = 'Stop'
             if (-not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) {
               choco install nsis -y --no-progress
+            }
+      - run:
+          name: Install GitHub CLI
+          shell: powershell.exe
+          command: |
+            $ErrorActionPreference = 'Stop'
+            if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
+              choco install gh -y --no-progress
             }
       - restore_bun_cache
       - run:
