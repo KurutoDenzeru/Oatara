@@ -489,9 +489,6 @@ jobs:
       - restore_cache:
           keys:
             - gosdk-1.27.5-windows-amd64
-      - restore_cache:
-          keys:
-            - msys2-v1
       - restore_build_caches:
           os: windows
           arch: amd64
@@ -509,19 +506,11 @@ jobs:
             }
             & $go version
       - run:
-          name: Install MSYS2
+          name: Install MinGW, CMake, Ninja
           shell: powershell.exe
-          no_output_timeout: 20m
           command: |
             $ErrorActionPreference = 'Stop'
-            if (-not (Test-Path 'C:\msys64\usr\bin\bash.exe')) {
-              choco install msys2 -y --no-progress --params "/NoUpdate /InstallDir:C:\msys64"
-            }
-            C:\msys64\usr\bin\bash.exe -lc "pacman-key --init && pacman-key --populate msys2 && pacman -Sy --noconfirm --needed mingw-w64-x86_64-gcc mingw-w64-x86_64-pkg-config mingw-w64-x86_64-cmake"
-      - save_cache:
-          key: msys2-v1
-          paths:
-            - C:\msys64
+            choco install mingw cmake ninja -y --no-progress
       - run:
           name: Install NSIS
           shell: powershell.exe
@@ -554,7 +543,7 @@ jobs:
           shell: bash.exe
           command: |
             set -eo pipefail
-            export PATH="/c/msys64/mingw64/bin:$HOME/go-sdk/go/bin:$HOME/go/bin:$PATH"
+            export PATH="/c/ProgramData/mingw64/mingw64/bin:/c/ProgramData/mingw64/bin:/c/Program Files/CMake/bin:/c/ProgramData/chocolatey/bin:$HOME/go-sdk/go/bin:$HOME/go/bin:$PATH"
             if ! command -v wails3 >/dev/null 2>&1; then
               go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
             fi
@@ -573,7 +562,7 @@ jobs:
           shell: bash.exe
           command: |
             set -eo pipefail
-            export PATH="/c/msys64/mingw64/bin:$HOME/go-sdk/go/bin:$HOME/go/bin:$HOME/.bun/bin:/c/Program Files (x86)/NSIS:$PATH"
+            export PATH="/c/ProgramData/mingw64/mingw64/bin:/c/ProgramData/mingw64/bin:/c/Program Files/CMake/bin:/c/ProgramData/chocolatey/bin:$HOME/go-sdk/go/bin:$HOME/go/bin:$HOME/.bun/bin:/c/Program Files (x86)/NSIS:$PATH"
             source ./scripts/build-whisper.sh
             wails3 build
             wails3 package
