@@ -616,18 +616,17 @@ workflows:
               ignore: /.*/
       - go
   release:
-    when: pipeline.parameters.run_release or (pipeline.git.tag matches /^v/)
     jobs:
       - frontend:
           filters:
             branches:
-              only: /.*/
+              ignore: /.*/
             tags:
               only: /^v.*/
       - go:
           filters:
             branches:
-              only: /.*/
+              ignore: /.*/
             tags:
               only: /^v.*/
       - release_init:
@@ -636,7 +635,7 @@ workflows:
             - go
           filters:
             branches:
-              only: /.*/
+              ignore: /.*/
             tags:
               only: /^v.*/
       - release_macos:
@@ -644,7 +643,7 @@ workflows:
             - release_init
           filters:
             branches:
-              only: /.*/
+              ignore: /.*/
             tags:
               only: /^v.*/
       - release_linux:
@@ -652,7 +651,7 @@ workflows:
             - release_init
           filters:
             branches:
-              only: /.*/
+              ignore: /.*/
             tags:
               only: /^v.*/
       - release_windows:
@@ -660,6 +659,54 @@ workflows:
             - release_init
           filters:
             branches:
-              only: /.*/
+              ignore: /.*/
             tags:
               only: /^v.*/
+  release_preview:
+    when: << pipeline.parameters.run_release >>
+    jobs:
+      - frontend:
+          filters:
+            branches:
+              only: /.*/
+            tags:
+              ignore: /.*/
+      - go:
+          filters:
+            branches:
+              only: /.*/
+            tags:
+              ignore: /.*/
+      - release_init:
+          requires:
+            - frontend
+            - go
+          filters:
+            branches:
+              only: /.*/
+            tags:
+              ignore: /.*/
+      - release_macos:
+          requires:
+            - release_init
+          filters:
+            branches:
+              only: /.*/
+            tags:
+              ignore: /.*/
+      - release_linux:
+          requires:
+            - release_init
+          filters:
+            branches:
+              only: /.*/
+            tags:
+              ignore: /.*/
+      - release_windows:
+          requires:
+            - release_init
+          filters:
+            branches:
+              only: /.*/
+            tags:
+              ignore: /.*/

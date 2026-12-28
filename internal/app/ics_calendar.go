@@ -195,7 +195,7 @@ func fetchICSEvents(rawURL string) ([]CalendarEvent, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Oatara/0.2.1")
+	req.Header.Set("User-Agent", "Oatara/0.2.2")
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("could not reach that calendar link")

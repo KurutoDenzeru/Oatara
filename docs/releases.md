@@ -4,8 +4,8 @@ Push a version tag to publish macOS, Windows, and Linux builds to GitHub
 Releases.
 
 ```bash
-git tag v0.2.1
-git push origin v0.2.1
+git tag v0.2.2
+git push origin v0.2.2
 ```
 
 CircleCI runs the `release` workflow for `v*` tags. It creates the GitHub
