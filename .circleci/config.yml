@@ -618,18 +618,48 @@ workflows:
   release:
     when: pipeline.parameters.run_release or (pipeline.git.tag matches /^v/)
     jobs:
-      - frontend
-      - go
+      - frontend:
+          filters:
+            branches:
+              only: /.*/
+            tags:
+              only: /^v.*/
+      - go:
+          filters:
+            branches:
+              only: /.*/
+            tags:
+              only: /^v.*/
       - release_init:
           requires:
             - frontend
             - go
+          filters:
+            branches:
+              only: /.*/
+            tags:
+              only: /^v.*/
       - release_macos:
           requires:
             - release_init
+          filters:
+            branches:
+              only: /.*/
+            tags:
+              only: /^v.*/
       - release_linux:
           requires:
             - release_init
+          filters:
+            branches:
+              only: /.*/
+            tags:
+              only: /^v.*/
       - release_windows:
           requires:
             - release_init
+          filters:
+            branches:
+              only: /.*/
+            tags:
+              only: /^v.*/

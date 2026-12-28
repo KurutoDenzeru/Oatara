@@ -11,7 +11,7 @@ Audio stays on-device: microphone plus system capture, local speech
 recognition, speaker separation, and AI notes through an ACP agent or a
 local model. No bot joins the meeting, and no audio leaves your machine.
 
-## [0.2.0] - 2026-12-28
+## [0.2.1] - 2026-12-28
 
 Second release. Adds a second ASR model source, custom speech models, local
 audio helpers, screenshot OCR context, and a broader brand and release surface.
@@ -37,6 +37,7 @@ audio helpers, screenshot OCR context, and a broader brand and release surface.
 
 ### Fixed
 
+- Fixed CircleCI tag workflow filters so version tags run the release jobs.
 - Fixed live ASR Market source switching and stale backend binding errors.
 - Fixed macOS release packaging to publish a signed app inside the DMG when signing secrets exist.
 - Fixed outside-click dismissal for expandable search.

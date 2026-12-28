@@ -136,7 +136,7 @@ func Handle(store *store.Store, method string, params map[string]any) (any, *RPC
 		return map[string]any{
 			"protocolVersion": ProtocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}, "resources": map[string]any{}},
-			"serverInfo":      map[string]any{"name": "oatara", "version": "0.2.0"},
+			"serverInfo":      map[string]any{"name": "oatara", "version": "0.2.1"},
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
