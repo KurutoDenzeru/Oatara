@@ -178,6 +178,12 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 	}
 	privateMode := settings.ChatPrivateMode ||
 		(conversation != nil && isPrivateConversation(*conversation))
+	if privateMode {
+		route := settings.aiRoute()
+		if route.shape == "acp" && !AcpSupportsEphemeral(route.agentCommand) {
+			return ChatAnswer{}, fmt.Errorf("Private chat needs an ephemeral ACP agent. Choose Pi or omp, or use an API provider.")
+		}
+	}
 	thread := ""
 	if privateMode {
 		if conversation != nil && isPrivateConversation(*conversation) && s.privateConversationExists(*conversation) {
@@ -285,6 +291,12 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 	}
 
 	system := fmt.Sprintf("%s\n%s", context.System, EffortNote(settings.ThinkingEffort))
+	if memory := withUserMemory(settings.UserMemory, ""); memory != "" {
+		system += "\n\nUser memory:\n" + memory
+	}
+	if earlier := s.conversationMemory(thread); earlier != "" {
+		system += "\n\n" + earlier
+	}
 	if skill, ok := s.ChatHistorySkill(question); ok && strings.TrimSpace(skill.Text) != "" {
 		system = system + "\n\n" + skill.Text
 	}
@@ -373,6 +385,7 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 			_, _ = st.AppendChatTurn(thread, "assistant", answer, &sourcesText)
 			return nil
 		})
+		s.scheduleSemanticIndex()
 	} else {
 		s.appendPrivateTurn(thread, "user", strings.TrimSpace(question), nil)
 		sourcesJSON, _ := json.Marshal(context.Sources)
@@ -383,6 +396,27 @@ func (s *AppState) chatImpl(meetingID *string, question string, history []ChatTu
 		context.Sources = []ChatSource{}
 	}
 	return ChatAnswer{Answer: answer, Sources: context.Sources, Conversation: thread}, nil
+}
+
+// conversationMemory compacts turns older than the live follow-up window.
+func (s *AppState) conversationMemory(thread string) string {
+	if strings.TrimSpace(thread) == "" {
+		return ""
+	}
+	turns, err := s.ChatHistoryCmd(thread)
+	if err != nil || len(turns) <= 6 {
+		return ""
+	}
+	older := turns[:len(turns)-6]
+	if len(older) > 12 {
+		older = older[len(older)-12:]
+	}
+	var b strings.Builder
+	b.WriteString("Earlier conversation summary:\n")
+	for _, turn := range older {
+		fmt.Fprintf(&b, "- %s: %s\n", turn.Role, truncateRunes(strings.TrimSpace(turn.Content), 240))
+	}
+	return b.String()
 }
 
 // ChatHistoryCmd returns one conversation thread, oldest first.
@@ -469,6 +503,9 @@ func (s *AppState) DeleteChatConversationCmd(conversation string) error {
 }
 
 func semanticProgressPayload(progress SemanticProgress, errText *string) map[string]any {
+	if errText == nil && progress.Error != "" {
+		errText = &progress.Error
+	}
 	return map[string]any{
 		"running":       progress.Running,
 		"done":          progress.Done,
@@ -526,17 +563,19 @@ func (s *AppState) spawnIndex() {
 				"downloadDone": done, "downloadTotal": total, "error": nil,
 			})
 		})
+		s.Semantic.SetError("")
 		_ = s.Semantic.EnsureQuantized()
 		err := EnsureSemanticIndex(s.Store, s.Semantic, func(progress SemanticProgress) {
 			s.emit("semantic:progress", semanticProgressPayload(progress, nil))
 		})
 		s.Semantic.WatchDownload(nil)
-		progress := s.Semantic.Progress()
 		var errText *string
 		if err != nil {
 			text := err.Error()
+			s.Semantic.SetError(text)
 			errText = &text
 		}
+		progress := s.Semantic.Progress()
 		s.emit("semantic:progress", semanticProgressPayload(progress, errText))
 	}()
 }
@@ -544,6 +583,33 @@ func (s *AppState) spawnIndex() {
 // IndexSemanticsCmd starts the background index pass.
 func (s *AppState) IndexSemanticsCmd() {
 	s.spawnIndex()
+}
+
+// ClearSemanticIndexCmd removes every memory chunk and vector.
+func (s *AppState) ClearSemanticIndexCmd() error {
+	if s.indexRunning.Load() {
+		return fmt.Errorf("Memory is rebuilding. Wait for it to finish.")
+	}
+	if err := s.withStore(func(st *Store) error { return st.ClearSemanticIndex() }); err != nil {
+		return err
+	}
+	s.Semantic.SetProgress(false, 0, 0, "")
+	s.Semantic.SetError("")
+	s.emit("semantic:progress", semanticProgressPayload(s.Semantic.Progress(), nil))
+	return nil
+}
+
+// RebuildSemanticIndexCmd clears the index and starts a full background rebuild.
+func (s *AppState) RebuildSemanticIndexCmd() error {
+	if s.indexRunning.Load() {
+		return fmt.Errorf("Memory is rebuilding. Wait for it to finish.")
+	}
+	if err := s.withStore(func(st *Store) error { return st.ClearSemanticIndex() }); err != nil {
+		return err
+	}
+	s.Semantic.SetError("")
+	s.spawnIndex()
+	return nil
 }
 
 // SemanticProgressNow returns the current index progress.

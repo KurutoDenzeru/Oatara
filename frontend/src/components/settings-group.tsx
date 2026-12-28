@@ -6,6 +6,7 @@ export function Group({
   title,
   description,
   action,
+  info,
   children,
   className,
   icon,
@@ -13,6 +14,7 @@ export function Group({
   title?: string
   description?: string
   action?: ReactNode
+  info?: ReactNode
   children: ReactNode
   className?: string
   icon?: ReactNode
@@ -29,10 +31,13 @@ export function Group({
         <div className="flex items-start justify-between gap-3 px-5 pt-5">
           <div className="space-y-1">
             {title ? (
-              <h2 className="flex items-center gap-2 text-sm font-medium tracking-tight">
-                {icon}
-                {title}
-              </h2>
+              <div className="flex items-center gap-1.5">
+                <h2 className="flex items-center gap-2 text-sm font-medium tracking-tight">
+                  {icon}
+                  {title}
+                </h2>
+                {info}
+              </div>
             ) : null}
             {description ? (
               <p className="text-xs leading-relaxed text-muted-foreground">

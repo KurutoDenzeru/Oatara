@@ -1,10 +1,12 @@
 package app
 
 // Optional audio models: Silero VAD and VoxLingua language ID, run through
-// the bundled transcribe-cli.
+// the bundled transcribe-cli. Catalog metadata refreshes from Handy's model
+// catalog with the pinned specs below as the offline fallback.
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,14 +15,20 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // AudioModelStatus describes one optional audio model.
 type AudioModelStatus struct {
-	Role      string `json:"role"`
-	Label     string `json:"label"`
-	SizeBytes uint64 `json:"sizeBytes"`
-	Installed bool   `json:"installed"`
+	Role        string `json:"role"`
+	Label       string `json:"label"`
+	SizeBytes   uint64 `json:"sizeBytes"`
+	Installed   bool   `json:"installed"`
+	Downloading bool   `json:"downloading"`
+	Paused      bool   `json:"paused"`
+	Done        uint64 `json:"done"`
+	Total       uint64 `json:"total"`
 }
 
 type audioModelSpec struct {
@@ -48,8 +56,109 @@ var audioModelSpecs = []audioModelSpec{
 	},
 }
 
+var audioCatalogURL = "https://raw.githubusercontent.com/handy-computer/models/main/packages/models/catalog.json"
+
+var audioCatalogState struct {
+	sync.Mutex
+	specs []audioModelSpec
+	next  time.Time
+}
+
+type audioDownloadState struct {
+	Active bool
+	Paused bool
+	Done   uint64
+	Total  uint64
+}
+
+var (
+	audioDownloadsMu sync.Mutex
+	audioDownloads   = map[string]audioDownloadState{}
+)
+
+func audioModelSpecsFor(force bool) []audioModelSpec {
+	audioCatalogState.Lock()
+	defer audioCatalogState.Unlock()
+	now := time.Now()
+	if !force && len(audioCatalogState.specs) > 0 && now.Before(audioCatalogState.next) {
+		return append([]audioModelSpec(nil), audioCatalogState.specs...)
+	}
+	if fetched := fetchAudioModelSpecs(); len(fetched) > 0 {
+		audioCatalogState.specs = fetched
+		audioCatalogState.next = now.Add(24 * time.Hour)
+		return append([]audioModelSpec(nil), fetched...)
+	}
+	if len(audioCatalogState.specs) == 0 {
+		audioCatalogState.specs = append([]audioModelSpec(nil), audioModelSpecs...)
+	}
+	audioCatalogState.next = now.Add(time.Hour)
+	return append([]audioModelSpec(nil), audioCatalogState.specs...)
+}
+
+func fetchAudioModelSpecs() []audioModelSpec {
+	client := &http.Client{Timeout: 2 * time.Second}
+	req, err := http.NewRequest(http.MethodGet, audioCatalogURL, nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("User-Agent", "oatara/0.1")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return nil
+	}
+	var data handyCatalogFile
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&data); err != nil {
+		return nil
+	}
+	out := []audioModelSpec{}
+	for _, model := range data.Models {
+		if model.Role != "vad" && model.Role != "langid" {
+			continue
+		}
+		if strings.TrimSpace(model.Repository) == "" {
+			continue
+		}
+		file := ""
+		var size uint64
+		if selected, ok := model.Files[model.Quant]; ok {
+			file, size = selected.Filename, selected.Size
+		} else {
+			for _, candidate := range model.Files {
+				if candidate.Filename != "" {
+					file, size = candidate.Filename, candidate.Size
+					break
+				}
+			}
+		}
+		if file == "" {
+			continue
+		}
+		out = append(out, audioModelSpec{
+			Role:  model.Role,
+			Label: model.Name,
+			Repo:  model.Repository,
+			File:  file,
+			Size:  size,
+		})
+	}
+	ordered := make([]audioModelSpec, 0, len(out))
+	for _, role := range []string{"vad", "langid"} {
+		for _, spec := range out {
+			if spec.Role == role {
+				ordered = append(ordered, spec)
+				break
+			}
+		}
+	}
+	return ordered
+}
+
 func audioModelSpecFor(role string) (audioModelSpec, bool) {
-	for _, spec := range audioModelSpecs {
+	for _, spec := range audioModelSpecsFor(false) {
 		if spec.Role == role {
 			return spec, true
 		}
@@ -57,40 +166,94 @@ func audioModelSpecFor(role string) (audioModelSpec, bool) {
 	return audioModelSpec{}, false
 }
 
-func audioModelDir(root string) string {
-	return filepath.Join(root, "audio")
+func audioModelSpecForCached(role string) (audioModelSpec, bool) {
+	audioCatalogState.Lock()
+	specs := append([]audioModelSpec(nil), audioCatalogState.specs...)
+	audioCatalogState.Unlock()
+	if len(specs) == 0 {
+		specs = audioModelSpecs
+	}
+	for _, spec := range specs {
+		if spec.Role == role {
+			return spec, true
+		}
+	}
+	return audioModelSpec{}, false
+}
+
+func audioModelDir(root, role string) string {
+	return filepath.Join(root, "audio", role)
 }
 
 func audioModelPath(root, role string) (string, bool) {
-	spec, ok := audioModelSpecFor(role)
+	spec, ok := audioModelSpecForCached(role)
 	if !ok {
 		return "", false
 	}
-	path := filepath.Join(audioModelDir(root), spec.File)
-	info, err := os.Stat(path)
-	if err != nil || info.IsDir() || info.Size() == 0 {
-		return "", false
+	path := filepath.Join(audioModelDir(root, role), spec.File)
+	if info, err := os.Stat(path); err == nil && !info.IsDir() && info.Size() > 0 {
+		return path, true
 	}
-	return path, true
+	// Older builds stored audio models flat under models/audio. Move one
+	// aside so role folders can also remove stale versions cleanly.
+	legacy := filepath.Join(root, "audio", spec.File)
+	if info, err := os.Stat(legacy); err == nil && !info.IsDir() && info.Size() > 0 {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
+			if err := os.Rename(legacy, path); err == nil {
+				return path, true
+			}
+		}
+		return legacy, true
+	}
+	return "", false
 }
 
 // AudioModelsStatus lists the optional audio models and install state.
 func AudioModelsStatus(root string) []AudioModelStatus {
-	out := make([]AudioModelStatus, 0, len(audioModelSpecs))
-	for _, spec := range audioModelSpecs {
+	specs := audioModelSpecsFor(false)
+	out := make([]AudioModelStatus, 0, len(specs))
+	for _, spec := range specs {
 		_, installed := audioModelPath(root, spec.Role)
+		audioDownloadsMu.Lock()
+		state := audioDownloads[spec.Role]
+		audioDownloadsMu.Unlock()
 		out = append(out, AudioModelStatus{
-			Role:      spec.Role,
-			Label:     spec.Label,
-			SizeBytes: spec.Size,
-			Installed: installed,
+			Role:        spec.Role,
+			Label:       spec.Label,
+			SizeBytes:   spec.Size,
+			Installed:   installed,
+			Downloading: state.Active,
+			Paused:      state.Paused,
+			Done:        state.Done,
+			Total:       state.Total,
 		})
 	}
 	return out
 }
 
-// DownloadAudioModel fetches one optional GGUF model into models/audio.
-func DownloadAudioModel(root, role string) error {
+func setAudioDownload(role string, update func(*audioDownloadState)) {
+	audioDownloadsMu.Lock()
+	state := audioDownloads[role]
+	update(&state)
+	audioDownloads[role] = state
+	audioDownloadsMu.Unlock()
+}
+
+func audioDownloadPaused(role string) bool {
+	audioDownloadsMu.Lock()
+	defer audioDownloadsMu.Unlock()
+	return audioDownloads[role].Paused
+}
+
+// SetAudioModelPaused pauses or resumes one audio model download.
+func SetAudioModelPaused(role string, paused bool) {
+	setAudioDownload(role, func(state *audioDownloadState) {
+		state.Paused = paused
+	})
+}
+
+// DownloadAudioModel fetches one optional GGUF model into models/audio/<role>.
+func DownloadAudioModel(root, role string, onProgress func(done, total uint64)) error {
 	spec, ok := audioModelSpecFor(role)
 	if !ok {
 		return fmt.Errorf("Unknown audio model: %s", role)
@@ -98,17 +261,23 @@ func DownloadAudioModel(root, role string) error {
 	if _, installed := audioModelPath(root, role); installed {
 		return nil
 	}
-	dir := audioModelDir(root)
+	dir := audioModelDir(root, role)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
+	setAudioDownload(role, func(state *audioDownloadState) {
+		*state = audioDownloadState{Active: true, Total: spec.Size}
+	})
+	defer func() {
+		setAudioDownload(role, func(state *audioDownloadState) { *state = audioDownloadState{} })
+	}()
 	url := "https://huggingface.co/" + spec.Repo + "/resolve/main/" + spec.File
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("User-Agent", "oatara/0.1")
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := (&http.Client{Timeout: 30 * time.Minute}).Do(req)
 	if err != nil {
 		return err
 	}
@@ -116,16 +285,46 @@ func DownloadAudioModel(root, role string) error {
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("Download failed with HTTP %s for %s", resp.Status, spec.Label)
 	}
+	total := spec.Size
+	if resp.ContentLength > 0 {
+		total = uint64(resp.ContentLength)
+	}
 	dest := filepath.Join(dir, spec.File)
 	tmp := dest + ".tmp"
 	file, err := os.Create(tmp)
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(file, resp.Body); err != nil {
-		file.Close()
-		_ = os.Remove(tmp)
-		return err
+	var done uint64
+	buf := make([]byte, 32*1024)
+	for {
+		for audioDownloadPaused(role) {
+			time.Sleep(200 * time.Millisecond)
+		}
+		n, readErr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, err := file.Write(buf[:n]); err != nil {
+				file.Close()
+				_ = os.Remove(tmp)
+				return err
+			}
+			done += uint64(n)
+			setAudioDownload(role, func(state *audioDownloadState) {
+				state.Done = done
+				state.Total = total
+			})
+			if onProgress != nil {
+				onProgress(done, total)
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			file.Close()
+			_ = os.Remove(tmp)
+			return readErr
+		}
 	}
 	if err := file.Close(); err != nil {
 		_ = os.Remove(tmp)
@@ -138,15 +337,22 @@ func DownloadAudioModel(root, role string) error {
 	return nil
 }
 
-// RemoveAudioModel deletes one optional audio model.
+// RemoveAudioModel deletes one optional audio model and stale versions.
 func RemoveAudioModel(root, role string) error {
-	spec, ok := audioModelSpecFor(role)
-	if !ok {
+	if _, ok := audioModelSpecForCached(role); !ok {
 		return fmt.Errorf("Unknown audio model: %s", role)
 	}
-	err := os.Remove(filepath.Join(audioModelDir(root), spec.File))
-	if err != nil && !os.IsNotExist(err) {
+	audioDownloadsMu.Lock()
+	active := audioDownloads[role].Active
+	audioDownloadsMu.Unlock()
+	if active {
+		return fmt.Errorf("Wait for the audio model download to finish")
+	}
+	if err := os.RemoveAll(audioModelDir(root, role)); err != nil {
 		return err
+	}
+	if spec, ok := audioModelSpecForCached(role); ok {
+		_ = os.Remove(filepath.Join(root, "audio", spec.File))
 	}
 	return nil
 }
@@ -156,9 +362,31 @@ func (s *AppState) AudioModelsStatusCmd() []AudioModelStatus {
 	return AudioModelsStatus(s.ModelsRoot)
 }
 
+// RefreshAudioModelsCmd fetches the newest audio model catalog.
+func (s *AppState) RefreshAudioModelsCmd() []AudioModelStatus {
+	audioModelSpecsFor(true)
+	return AudioModelsStatus(s.ModelsRoot)
+}
+
 // DownloadAudioModelCmd downloads one optional audio model.
 func (s *AppState) DownloadAudioModelCmd(role string) error {
-	return DownloadAudioModel(s.ModelsRoot, role)
+	err := DownloadAudioModel(s.ModelsRoot, role, func(done, total uint64) {
+		s.reportDownloadProgress("audio:"+role, done, total)
+	})
+	if err == nil {
+		s.finishDownload(role)
+	}
+	return err
+}
+
+// PauseAudioModelDownloadCmd pauses one audio model download.
+func (s *AppState) PauseAudioModelDownloadCmd(role string) {
+	SetAudioModelPaused(role, true)
+}
+
+// ResumeAudioModelDownloadCmd resumes one audio model download.
+func (s *AppState) ResumeAudioModelDownloadCmd(role string) {
+	SetAudioModelPaused(role, false)
 }
 
 // RemoveAudioModelCmd deletes one optional audio model.

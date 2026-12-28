@@ -597,9 +597,16 @@ export function AppShell({
             {collapsed ? (
               <div className="flex flex-col items-center px-3 pt-3 pb-4">
                 <div className="flex w-full flex-col overflow-hidden rounded-lg border border-sidebar-border/70 bg-sidebar-accent/40">
-                  <div className="flex h-14 items-center justify-center">
-                    <OataraMark className="size-10" />
-                  </div>
+                  <RailTooltip label={t("nav.home")}>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate({ name: "record" })}
+                      aria-label={`${t("app.name")} ${t("nav.home")}`}
+                      className="flex h-14 w-full items-center justify-center transition-colors hover:bg-sidebar-accent/60"
+                    >
+                      <OataraMark className="brand-mark size-10" />
+                    </button>
+                  </RailTooltip>
                   <div className="border-t border-sidebar-border/60" />
                   <IconButton
                     label={t("nav.expand")}
@@ -615,7 +622,7 @@ export function AppShell({
               </div>
             ) : (
               <div className="flex items-center gap-2.5 px-4 pt-1 pb-6">
-                <OataraMark className="size-8" />
+                <OataraMark className="brand-mark size-8" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-serif text-xl leading-none tracking-[-0.01em] capitalize">
                     {t("app.name")}

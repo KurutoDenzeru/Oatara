@@ -98,6 +98,35 @@ func MeetingChunks(detail MeetingDetail) []SemanticChunk {
 	return kept
 }
 
+func e5Passage(text string) string {
+	return "passage: " + text
+}
+
+func e5Query(text string) string {
+	return "query: " + text
+}
+
+// MemoryChunks splits one note or chat summary into searchable chunks.
+func MemoryChunks(doc MemoryDocument) []SemanticChunk {
+	text := strings.TrimSpace(doc.Text)
+	if text == "" {
+		return []SemanticChunk{}
+	}
+	runes := []rune(text)
+	if len(runes) <= chunkChars {
+		return []SemanticChunk{{Text: text}}
+	}
+	out := []SemanticChunk{}
+	for start := 0; start < len(runes); start += chunkChars - chunkOverlapChars {
+		end := min(start+chunkChars, len(runes))
+		out = append(out, SemanticChunk{Text: strings.TrimSpace(string(runes[start:end]))})
+		if end == len(runes) {
+			break
+		}
+	}
+	return out
+}
+
 // CosineSimilarity returns the cosine of two equal-length vectors.
 func CosineSimilarity(a, b []float32) float64 {
 	if len(a) != len(b) || len(a) == 0 {

@@ -453,6 +453,10 @@ export class AudioModelStatus {
     "label": string;
     "sizeBytes": number;
     "installed": boolean;
+    "downloading": boolean;
+    "paused": boolean;
+    "done": number;
+    "total": number;
 
     /** Creates a new AudioModelStatus instance. */
     constructor($$source: Partial<AudioModelStatus> = {}) {
@@ -467,6 +471,18 @@ export class AudioModelStatus {
         }
         if (!("installed" in $$source)) {
             this["installed"] = false;
+        }
+        if (!("downloading" in $$source)) {
+            this["downloading"] = false;
+        }
+        if (!("paused" in $$source)) {
+            this["paused"] = false;
+        }
+        if (!("done" in $$source)) {
+            this["done"] = 0;
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
         }
 
         Object.assign(this, $$source);
@@ -826,6 +842,54 @@ export class CrashReportInfo {
     static createFrom($$source: any = {}): CrashReportInfo {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new CrashReportInfo($$parsedSource as Partial<CrashReportInfo>);
+    }
+}
+
+/**
+ * CustomModel is one user-added local speech model.
+ */
+export class CustomModel {
+    "id": string;
+    "name": string;
+    "path": string;
+
+    /**
+     * gguf, ggml, folder
+     */
+    "kind": string;
+    "engine": string;
+    "sizeBytes": number;
+
+    /** Creates a new CustomModel instance. */
+    constructor($$source: Partial<CustomModel> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("engine" in $$source)) {
+            this["engine"] = "";
+        }
+        if (!("sizeBytes" in $$source)) {
+            this["sizeBytes"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new CustomModel instance from a string or object.
+     */
+    static createFrom($$source: any = {}): CustomModel {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new CustomModel($$parsedSource as Partial<CustomModel>);
     }
 }
 
@@ -1915,6 +1979,7 @@ export class SemanticProgress {
     "detail": string;
     "downloadDone": number;
     "downloadTotal": number;
+    "error"?: string;
 
     /** Creates a new SemanticProgress instance. */
     constructor($$source: Partial<SemanticProgress> = {}) {
@@ -1982,6 +2047,7 @@ export class Settings {
     "accent": string;
     "fontSize": string;
     "chatPrivateMode": boolean;
+    "userMemory": string;
     "autoExportMarkdownDir": string;
     "mcpConnections": MCPConnection[];
     "dyslexicFont": boolean;
@@ -2010,7 +2076,9 @@ export class Settings {
     "dictationOutput": string;
     "dictationAppFormats": DictationAppFormat[];
     "dictationScriptTrust": { [_ in string]?: string };
-    "customGgufPath": string;
+    "customGgufPath"?: string;
+    "customModels": CustomModel[];
+    "activeCustomModel": string;
     "deleteMeetingAudioAfterTranscribe": boolean;
 
     /** Creates a new Settings instance. */
@@ -2108,6 +2176,9 @@ export class Settings {
         if (!("chatPrivateMode" in $$source)) {
             this["chatPrivateMode"] = false;
         }
+        if (!("userMemory" in $$source)) {
+            this["userMemory"] = "";
+        }
         if (!("autoExportMarkdownDir" in $$source)) {
             this["autoExportMarkdownDir"] = "";
         }
@@ -2192,8 +2263,11 @@ export class Settings {
         if (!("dictationScriptTrust" in $$source)) {
             this["dictationScriptTrust"] = {};
         }
-        if (!("customGgufPath" in $$source)) {
-            this["customGgufPath"] = "";
+        if (!("customModels" in $$source)) {
+            this["customModels"] = [];
+        }
+        if (!("activeCustomModel" in $$source)) {
+            this["activeCustomModel"] = "";
         }
         if (!("deleteMeetingAudioAfterTranscribe" in $$source)) {
             this["deleteMeetingAudioAfterTranscribe"] = false;
@@ -2216,12 +2290,13 @@ export class Settings {
         const $$createField25_0 = $$createType0;
         const $$createField26_0 = $$createType24;
         const $$createField28_0 = $$createType0;
-        const $$createField33_0 = $$createType26;
-        const $$createField37_0 = $$createType27;
-        const $$createField40_0 = $$createType0;
-        const $$createField50_0 = $$createType29;
-        const $$createField58_0 = $$createType31;
-        const $$createField59_0 = $$createType12;
+        const $$createField34_0 = $$createType26;
+        const $$createField38_0 = $$createType27;
+        const $$createField41_0 = $$createType0;
+        const $$createField51_0 = $$createType29;
+        const $$createField59_0 = $$createType31;
+        const $$createField60_0 = $$createType12;
+        const $$createField62_0 = $$createType33;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("jargon" in $$parsedSource) {
             $$parsedSource["jargon"] = $$createField3_0($$parsedSource["jargon"]);
@@ -2254,22 +2329,25 @@ export class Settings {
             $$parsedSource["favoriteTemplates"] = $$createField28_0($$parsedSource["favoriteTemplates"]);
         }
         if ("mcpConnections" in $$parsedSource) {
-            $$parsedSource["mcpConnections"] = $$createField33_0($$parsedSource["mcpConnections"]);
+            $$parsedSource["mcpConnections"] = $$createField34_0($$parsedSource["mcpConnections"]);
         }
         if ("backup" in $$parsedSource) {
-            $$parsedSource["backup"] = $$createField37_0($$parsedSource["backup"]);
+            $$parsedSource["backup"] = $$createField38_0($$parsedSource["backup"]);
         }
         if ("calendarIds" in $$parsedSource) {
-            $$parsedSource["calendarIds"] = $$createField40_0($$parsedSource["calendarIds"]);
+            $$parsedSource["calendarIds"] = $$createField41_0($$parsedSource["calendarIds"]);
         }
         if ("dictationSnippets" in $$parsedSource) {
-            $$parsedSource["dictationSnippets"] = $$createField50_0($$parsedSource["dictationSnippets"]);
+            $$parsedSource["dictationSnippets"] = $$createField51_0($$parsedSource["dictationSnippets"]);
         }
         if ("dictationAppFormats" in $$parsedSource) {
-            $$parsedSource["dictationAppFormats"] = $$createField58_0($$parsedSource["dictationAppFormats"]);
+            $$parsedSource["dictationAppFormats"] = $$createField59_0($$parsedSource["dictationAppFormats"]);
         }
         if ("dictationScriptTrust" in $$parsedSource) {
-            $$parsedSource["dictationScriptTrust"] = $$createField59_0($$parsedSource["dictationScriptTrust"]);
+            $$parsedSource["dictationScriptTrust"] = $$createField60_0($$parsedSource["dictationScriptTrust"]);
+        }
+        if ("customModels" in $$parsedSource) {
+            $$parsedSource["customModels"] = $$createField62_0($$parsedSource["customModels"]);
         }
         return new Settings($$parsedSource as Partial<Settings>);
     }
@@ -2338,7 +2416,7 @@ export class StopResult {
      * Creates a new StopResult instance from a string or object.
      */
     static createFrom($$source: any = {}): StopResult {
-        const $$createField0_0 = $$createType32;
+        const $$createField0_0 = $$createType34;
         const $$createField1_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("meeting" in $$parsedSource) {
@@ -2467,4 +2545,6 @@ const $$createType28 = DictationSnippet.createFrom;
 const $$createType29 = $Create.Array($$createType28);
 const $$createType30 = DictationAppFormat.createFrom;
 const $$createType31 = $Create.Array($$createType30);
-const $$createType32 = store$0.MeetingDetail.createFrom;
+const $$createType32 = CustomModel.createFrom;
+const $$createType33 = $Create.Array($$createType32);
+const $$createType34 = store$0.MeetingDetail.createFrom;

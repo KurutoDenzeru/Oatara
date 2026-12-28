@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -496,6 +497,73 @@ func (c *acpConnection) request(ctx context.Context, method string, params any) 
 	}
 }
 
+// acpLaunch applies the ephemeral launch strategy for the selected agent.
+// Pi needs a wrapper because pi-acp spawns the pi binary without exposing
+// --no-session. Omp accepts the flag directly.
+func acpLaunch(command string, env []string) (string, []string, error) {
+	command = strings.TrimSpace(command)
+	if command == "" {
+		return command, env, nil
+	}
+	switch AcpProfile(command).ID {
+	case "omp":
+		if !strings.Contains(command, "--no-session") {
+			parts, err := splitCommandLine(command)
+			if err == nil && len(parts) >= 2 && parts[0] == "omp" && parts[1] == "acp" {
+				command = joinCommandLine(parts[0], append([]string{"--no-session"}, parts[1:]...))
+			}
+		}
+	case "pi":
+		if !strings.Contains(command, "--no-session") && !envHas(env, "PI_ACP_PI_COMMAND") {
+			wrapper, err := piNoSessionWrapper()
+			if err != nil {
+				return "", nil, err
+			}
+			env = append(append([]string{}, env...), "PI_ACP_PI_COMMAND="+wrapper)
+		}
+	}
+	return command, env, nil
+}
+
+func envHas(env []string, key string) bool {
+	prefix := key + "="
+	for _, entry := range env {
+		if strings.HasPrefix(entry, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func piNoSessionWrapper() (string, error) {
+	dir := filepath.Join(DataDir(), "agent")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	pi := ResolveAcpCommand("pi")
+	if pi == "" {
+		pi = "pi"
+	}
+	name := "pi-no-session"
+	if runtime.GOOS == "windows" {
+		name += ".cmd"
+	}
+	path := filepath.Join(dir, name)
+	var content string
+	if runtime.GOOS == "windows" {
+		content = "@echo off\r\n\"" + strings.ReplaceAll(pi, "\"", "\"\"") + "\" --no-session %*\r\n"
+	} else {
+		quoted := "'" + strings.ReplaceAll(pi, "'", "'\\''") + "'"
+		content = "#!/bin/sh\nexec " + quoted + " --no-session \"$@\"\n"
+	}
+	if existing, err := os.ReadFile(path); err != nil || string(existing) != content {
+		if err := os.WriteFile(path, []byte(content), 0o700); err != nil {
+			return "", err
+		}
+	}
+	return path, nil
+}
+
 func (c *acpConnection) open(ctx context.Context, cwd string, mcpServers ...[]any) (acpSession, error) {
 	if _, err := c.request(ctx, "initialize", map[string]any{
 		"protocolVersion":    1,
@@ -533,6 +601,10 @@ func (c *acpConnection) setConfigOption(ctx context.Context, sessionID, configID
 
 // AcpModels reads the model list from one agent session.
 func AcpModels(command, cwd string, env ...string) ([]AcpModel, error) {
+	command, env, err := acpLaunch(command, env)
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), acpModelsTimeout)
 	defer cancel()
 	conn, err := startAcpProcess(command, env...)
@@ -549,6 +621,10 @@ func AcpModels(command, cwd string, env ...string) ([]AcpModel, error) {
 
 // AcpCatalogFull reads models and reasoning levels from one session.
 func AcpCatalogFull(command, cwd string, env ...string) (AiCatalog, error) {
+	command, env, err := acpLaunch(command, env)
+	if err != nil {
+		return AiCatalog{}, err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), acpModelsTimeout)
 	defer cancel()
 	conn, err := startAcpProcess(command, env...)
@@ -590,6 +666,10 @@ func AcpPromptWithMCP(command, cwd, system, body string, model, effort *string, 
 }
 
 func acpPromptOnce(command, cwd, system, body string, model, effort *string, mcpServers []any, sink DeltaSink, trace TraceSink, env ...string) (string, error) {
+	command, env, err := acpLaunch(command, env)
+	if err != nil {
+		return "", err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), acpPromptTimeout)
 	defer cancel()
 	conn, err := startAcpProcess(command, env...)

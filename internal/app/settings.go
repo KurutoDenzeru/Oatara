@@ -154,6 +154,7 @@ type Settings struct {
 	Accent                     string                    `json:"accent"`
 	FontSize                   string                    `json:"fontSize"`
 	ChatPrivateMode            bool                      `json:"chatPrivateMode"`
+	UserMemory                 string                    `json:"userMemory"`
 	AutoExportMarkdownDir      string                    `json:"autoExportMarkdownDir"`
 	MCPConnections             []MCPConnection           `json:"mcpConnections"`
 	DyslexicFont               bool                      `json:"dyslexicFont"`
@@ -182,7 +183,9 @@ type Settings struct {
 	DictationOutput            string                    `json:"dictationOutput"`
 	DictationAppFormats        []DictationAppFormat      `json:"dictationAppFormats"`
 	DictationScriptTrust       map[string]string         `json:"dictationScriptTrust"`
-	CustomGGUFPath             string                    `json:"customGgufPath"`
+	CustomGGUFPath             string                    `json:"customGgufPath,omitempty"`
+	CustomModels               []CustomModel             `json:"customModels"`
+	ActiveCustomModel          string                    `json:"activeCustomModel"`
 	DeleteMeetingAudio         bool                      `json:"deleteMeetingAudioAfterTranscribe"`
 }
 
@@ -234,6 +237,7 @@ func defaultSettings() Settings {
 		DictationOutput:            "paste",
 		DictationAppFormats:        []DictationAppFormat{},
 		DictationScriptTrust:       map[string]string{},
+		CustomModels:               []CustomModel{},
 	}
 }
 
@@ -594,6 +598,16 @@ func LoadSettings(path string) Settings {
 	if s.DictationScriptTrust == nil {
 		s.DictationScriptTrust = map[string]string{}
 	}
+	if s.CustomModels == nil {
+		s.CustomModels = []CustomModel{}
+	}
+	if len(s.CustomModels) == 0 && strings.TrimSpace(s.CustomGGUFPath) != "" {
+		if model, err := InspectCustomModel(s.CustomGGUFPath); err == nil {
+			s.CustomModels = []CustomModel{model}
+			s.ActiveCustomModel = model.ID
+		}
+	}
+	s.CustomGGUFPath = ""
 	if s.MCPConnections == nil {
 		s.MCPConnections = []MCPConnection{}
 	}

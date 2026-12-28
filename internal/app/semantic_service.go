@@ -29,6 +29,7 @@ type SemanticProgress struct {
 	Detail        string `json:"detail"`
 	DownloadDone  uint64 `json:"downloadDone"`
 	DownloadTotal uint64 `json:"downloadTotal"`
+	Error         string `json:"error,omitempty"`
 }
 
 // SemanticItem pairs a chunk row id with its chunk text.
@@ -70,6 +71,8 @@ func (s *Semantic) binaryIndexPath() string {
 
 const vecChunksTable = `CREATE VIRTUAL TABLE IF NOT EXISTS vec_chunks USING vec0(chunk_id INTEGER PRIMARY KEY, embedding int8[384] distance_metric=cosine)`
 
+const semanticIndexVersion = "e5-query-passage-v1"
+
 // AttachDB binds the app database and creates the vector table.
 // It runs once at construction, before any concurrent use. Legacy
 // vector files migrate into the table on the first attach only.
@@ -80,6 +83,14 @@ func (s *Semantic) AttachDB(db *sql.DB) {
 	s.db = db
 	if _, err := db.Exec(vecChunksTable); err != nil {
 		return
+	}
+	versionPath := filepath.Join(s.dir, "semantic-index-version")
+	if data, err := os.ReadFile(versionPath); err != nil || strings.TrimSpace(string(data)) != semanticIndexVersion {
+		_, _ = db.Exec("DELETE FROM vec_chunks")
+		_, _ = db.Exec("DELETE FROM chunks")
+		_, _ = db.Exec("DELETE FROM memory_chunks")
+		_ = os.MkdirAll(s.dir, 0o700)
+		_ = os.WriteFile(versionPath, []byte(semanticIndexVersion+"\n"), 0o600)
 	}
 	var count int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM vec_chunks`).Scan(&count); err == nil && count > 0 {
@@ -251,6 +262,13 @@ func (s *Semantic) SetDownload(done, total uint64) {
 	defer s.mu.Unlock()
 	s.progress.DownloadDone = done
 	s.progress.DownloadTotal = total
+}
+
+// SetError records the last indexing failure for the settings screen.
+func (s *Semantic) SetError(errText string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.progress.Error = errText
 }
 
 func (s *Semantic) withEmbedder(run func(*E5Embedder) error) error {
@@ -447,7 +465,7 @@ func (s *Semantic) Add(items []SemanticItem) error {
 	}
 	texts := make([]string, len(items))
 	for i, item := range items {
-		texts[i] = item.Chunk.Text
+		texts[i] = e5Passage(item.Chunk.Text)
 	}
 	vectors, err := s.Embed(texts)
 	if err != nil {
@@ -498,7 +516,7 @@ func (s *Semantic) Size() int {
 
 // Search returns nearest chunks, best first. Similarity is cosine.
 func (s *Semantic) Search(question string, count int) ([]VectorHit, error) {
-	vectors, err := s.Embed([]string{question})
+	vectors, err := s.Embed([]string{e5Query(question)})
 	if err != nil {
 		return nil, err
 	}
@@ -563,6 +581,52 @@ func EnsureSemanticIndex(store *Store, semantic *Semantic, onProgress func(Seman
 				return err
 			}
 			report(SemanticProgress{Running: true, Done: index + 1, Total: total, Detail: "Embedding meetings"})
+		}
+	}
+	orphans, err := store.OrphanMemoryChunkIDs()
+	if err != nil {
+		return err
+	}
+	if len(orphans) > 0 {
+		if err := semantic.Remove(orphans); err != nil {
+			return err
+		}
+		if err := store.DeleteMemoryChunks(orphans); err != nil {
+			return err
+		}
+	}
+	documents, err := store.MemoryDocumentsNeedingChunks()
+	if err != nil {
+		return err
+	}
+	if len(documents) > 0 {
+		total := len(documents)
+		report(SemanticProgress{Running: true, Done: 0, Total: total, Detail: "Embedding notes and chats"})
+		for index, document := range documents {
+			chunks := MemoryChunks(document)
+			oldIDs, ids, err := store.ReplaceMemoryChunks(document.Kind, document.SourceID, document.UpdatedAt, chunks)
+			if err != nil {
+				return err
+			}
+			if len(oldIDs) > 0 {
+				if err := semantic.Remove(oldIDs); err != nil {
+					return err
+				}
+			}
+			if len(chunks) == 0 {
+				continue
+			}
+			items := make([]SemanticItem, len(ids))
+			for i := range ids {
+				items[i] = SemanticItem{ID: ids[i], Chunk: chunks[i]}
+			}
+			if err := semantic.Add(items); err != nil {
+				return err
+			}
+			if err := store.MarkMemoryChunksEmbedded(ids); err != nil {
+				return err
+			}
+			report(SemanticProgress{Running: true, Done: index + 1, Total: total, Detail: "Embedding notes and chats"})
 		}
 	}
 	report(SemanticProgress{Running: false, Done: 0, Total: 0, Detail: "Ready"})

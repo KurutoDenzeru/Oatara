@@ -13,6 +13,7 @@ interface PersistentToastOptions {
 }
 
 const active = new Set<string | number>()
+const persistentToastDuration = 6000
 
 /** Dismiss every persistent action toast still on screen. */
 export function dismissPersistentToasts() {
@@ -23,8 +24,8 @@ export function dismissPersistentToasts() {
 }
 
 /**
- * Show a toast that stays until the user picks an action or dismisses it.
- * Main destructive actions use this so the outcome and its undo stay visible.
+ * Show a destructive-action toast with an undo action. It auto-dismisses
+ * after the undo window so users never need to click dismiss.
  */
 export function persistentToast({
   message,
@@ -42,7 +43,7 @@ export function persistentToast({
   }
   id = toast(message, {
     description,
-    duration: Infinity,
+    duration: persistentToastDuration,
     closeButton: true,
     action: action
       ? { label: action.label, onClick: () => run(action) }
@@ -52,5 +53,6 @@ export function persistentToast({
       : undefined,
   })
   active.add(id)
+  window.setTimeout(() => active.delete(id), persistentToastDuration + 500)
   return id
 }

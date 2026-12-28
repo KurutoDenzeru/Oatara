@@ -43,6 +43,7 @@ import { AsrModelsList } from "@/components/asr-market"
 import { Group } from "@/components/settings-group"
 import { SettingsTemplatesTab } from "@/components/settings-templates"
 import { SettingsDictationTab } from "@/components/settings-dictation"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
 import {
@@ -66,11 +67,13 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Progress } from "@/components/ui/progress"
 import { Switch } from "@/components/ui/switch"
+import { Textarea } from "@/components/ui/textarea"
 import { useHotkeys } from "@/hooks/use-hotkeys"
 import { useQuery } from "@/hooks/use-query"
 import { UI_LANGUAGES } from "@/i18n"
 import { AiProviderFields } from "@/components/ai-provider-fields"
 import { ModelPanel } from "@/components/model-panel"
+import { InfoArt } from "@/components/info-art"
 import { InfoPopover } from "@/components/info-popover"
 import { OcrSetup } from "@/components/ocr-setup"
 import { formatBytes, formatDate } from "@/lib/format"
@@ -78,8 +81,10 @@ import { api, events } from "@/lib/api"
 import { cancelDelayedToast, toastSuccessDelayed } from "@/lib/toast-delay"
 import { cn } from "@/lib/utils"
 import type {
+  AudioModelStatus,
   BackupResult,
   CalendarInfo,
+  CustomModel,
   Family,
   FamilyStatus,
   Language,
@@ -217,25 +222,49 @@ export function SettingsView({
   const modelsPath = useQuery(api.modelsRootPath, [])
   const audioModels = useQuery(api.audioModelsStatus, [])
   const [audioModelBusy, setAudioModelBusy] = useState<string | null>(null)
+  const [audioProgress, setAudioProgress] = useState<
+    Record<string, { done: number; total: number }>
+  >({})
+  const [audioRemove, setAudioRemove] = useState<AudioModelStatus | null>(null)
   const installAudioModel = async (role: string) => {
+    const toastId = toast.loading("Downloading audio model…", {
+      duration: Infinity,
+    })
     setAudioModelBusy(role)
     try {
       await api.downloadAudioModel(role)
       audioModels.reload()
-      toast.success("Audio model installed")
+      toast.success("Audio model installed", { id: toastId })
     } catch (failure) {
       toast.error("Could not install audio model", {
+        id: toastId,
         description: String(failure),
       })
     } finally {
       setAudioModelBusy(null)
     }
   }
+  const toggleAudioPause = async (model: AudioModelStatus) => {
+    try {
+      if (model.paused) {
+        await api.resumeAudioModelDownload(model.role)
+      } else {
+        await api.pauseAudioModelDownload(model.role)
+      }
+      audioModels.reload()
+    } catch (failure) {
+      toast.error("Could not update audio download", {
+        description: String(failure),
+      })
+    }
+  }
   const removeAudioModel = async (role: string) => {
     setAudioModelBusy(role)
     try {
       await api.removeAudioModel(role)
+      setAudioRemove(null)
       audioModels.reload()
+      toast.success("Audio model removed")
     } catch (failure) {
       toast.error("Could not remove audio model", {
         description: String(failure),
@@ -303,6 +332,7 @@ export function SettingsView({
   }
   const [uninstall, setUninstall] = useState<FamilyStatus | null>(null)
   const [uninstalling, setUninstalling] = useState(false)
+  const [customRemove, setCustomRemove] = useState<CustomModel | null>(null)
   const [calendarBusy, setCalendarBusy] = useState(false)
   const [backupBusy, setBackupBusy] = useState(false)
   const [backupResult, setBackupResult] = useState<BackupResult | null>(null)
@@ -366,6 +396,14 @@ export function SettingsView({
 
   useEffect(() => {
     const unlisten = events.modelProgress((payload) => {
+      if (payload.family.startsWith("audio:")) {
+        const role = payload.family.slice("audio:".length)
+        setAudioProgress((current) => ({
+          ...current,
+          [role]: { done: payload.done, total: payload.total },
+        }))
+        return
+      }
       setInstalling({
         family: payload.family,
         done: payload.done,
@@ -535,6 +573,71 @@ export function SettingsView({
       const next = { ...draft, ...patch }
       setDraft(next)
       await persist(next)
+    },
+    [draft, persist]
+  )
+
+  const addCustomModel = useCallback(
+    async (folder: boolean) => {
+      const toastId = toast.loading("Processing model…", {
+        duration: Infinity,
+      })
+      try {
+        const selected = await Dialogs.OpenFile({
+          Title: folder ? "Choose model folder" : "Choose model file",
+          CanChooseDirectories: folder,
+          Filters: folder
+            ? undefined
+            : [
+                {
+                  DisplayName: "Speech model",
+                  Pattern: "*.gguf;*.bin;*.nemo",
+                },
+              ],
+        })
+        const [first] = selected
+        if (typeof first !== "string") {
+          toast.dismiss(toastId)
+          return
+        }
+        const model = await api.inspectCustomModel(first)
+        const next = {
+          ...draft,
+          customModels: [
+            ...(draft.customModels ?? []).filter(
+              (item) => item.path !== model.path
+            ),
+            model,
+          ],
+          activeCustomModel: model.id,
+        }
+        setDraft(next)
+        await persist(next)
+        toast.success("Model added and selected", { id: toastId })
+      } catch (failure) {
+        toast.error("Could not add model", {
+          id: toastId,
+          description: String(failure),
+        })
+      }
+    },
+    [draft, persist]
+  )
+
+  const removeCustomModel = useCallback(
+    async (model: CustomModel) => {
+      const next = {
+        ...draft,
+        customModels: (draft.customModels ?? []).filter(
+          (item) => item.id !== model.id
+        ),
+        activeCustomModel:
+          draft.activeCustomModel === model.id ? "" : draft.activeCustomModel,
+      }
+      setDraft(next)
+      setCustomRemove(null)
+      await persist(next)
+      toast.success("Model removed")
     },
     [draft, persist]
   )
@@ -1286,9 +1389,9 @@ export function SettingsView({
                               <InfoPopover
                                 label="About capture shared screens"
                                 title="Capture shared screens"
-                                description="Saves a still of the shared window every 20 seconds while you record. Slides, chat, and on-screen notes become part of the meeting."
-                                note="Set up OCR in Models to turn text in these snapshots into notes and chat context."
-                                actionLabel="Set up OCR in Models"
+                                description="Takes a picture of the shared window every 20 seconds while you record. Slides, chat, and on-screen notes stay with the meeting."
+                                note="Turn on Screenshot OCR in Models to read text from these pictures."
+                                actionLabel="Open Screenshot OCR"
                                 onAction={() => {
                                   setTab("models")
                                   window.setTimeout(() => {
@@ -1447,82 +1550,225 @@ export function SettingsView({
                         </span>
                       </p>
                     ) : null}
-                  </Group>
 
-                  <Group
-                    title="Custom GGUF model"
-                    description="Use a local .gguf file for meeting transcription."
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Input
-                        readOnly
-                        value={draft.customGgufPath ?? ""}
-                        placeholder="Choose a .gguf file"
-                        aria-label="Custom GGUF model"
-                        className="min-w-48 flex-1 font-mono text-xs"
-                      />
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={async () => {
-                          const selected = await Dialogs.OpenFile({
-                            Title: "Choose GGUF model",
-                            Filters: [
-                              { DisplayName: "GGUF model", Pattern: "*.gguf" },
-                            ],
-                          })
-                          const [first] = selected
-                          if (typeof first === "string") {
-                            setDraft({ ...draft, customGgufPath: first })
-                          }
-                        }}
-                      >
-                        Choose file
-                      </Button>
-                      {draft.customGgufPath ? (
+                    <div className="mt-5 space-y-3 border-t border-border/60 pt-4">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <h3 className="text-sm font-medium">
+                              Custom models
+                            </h3>
+                            <InfoPopover
+                              label="About custom speech models"
+                              title="Custom speech models"
+                              description="Add local speech models from your computer instead of downloading them."
+                              note="Supports GGUF, GGML, NeMo, ONNX, CTranslate2, Transformers, and MLX files or folders."
+                              art={<InfoArt kind="gguf" />}
+                            />
+                          </div>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Add multiple local models. The active model is used
+                            for meeting transcription.
+                          </p>
+                        </div>
+                        {draft.activeCustomModel ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              void saveImmediate({ activeCustomModel: "" })
+                            }
+                          >
+                            Use default
+                          </Button>
+                        ) : null}
+                      </div>
+                      {(draft.customModels ?? []).length > 0 ? (
+                        <ul className="space-y-2">
+                          {(draft.customModels ?? []).map((model) => (
+                            <li
+                              key={model.id}
+                              className="flex flex-wrap items-center gap-2 rounded-lg border border-border/60 px-3 py-2"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="truncate text-sm font-medium">
+                                    {model.name}
+                                  </span>
+                                  <Badge variant="outline" className="text-2xs">
+                                    {model.engine}
+                                  </Badge>
+                                  {draft.activeCustomModel === model.id ? (
+                                    <Badge
+                                      variant="secondary"
+                                      className="text-2xs"
+                                    >
+                                      In use
+                                    </Badge>
+                                  ) : null}
+                                </div>
+                                <p className="truncate font-mono text-2xs text-muted-foreground">
+                                  {model.path}
+                                </p>
+                              </div>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={draft.activeCustomModel === model.id}
+                                onClick={() =>
+                                  void saveImmediate({
+                                    activeCustomModel: model.id,
+                                  })
+                                }
+                              >
+                                {draft.activeCustomModel === model.id
+                                  ? "Active"
+                                  : "Use"}
+                              </Button>
+                              <Button
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label={`Remove ${model.name}`}
+                                title={`Remove ${model.name}`}
+                                onClick={() => setCustomRemove(model)}
+                              >
+                                <Trash2
+                                  className="size-3.5"
+                                  strokeWidth={1.75}
+                                />
+                              </Button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          No custom models added yet.
+                        </p>
+                      )}
+                      <ButtonGroup>
                         <Button
                           size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            setDraft({ ...draft, customGgufPath: "" })
-                          }
+                          variant="outline"
+                          onClick={() => void addCustomModel(false)}
                         >
-                          Clear
+                          <Upload className="size-3.5" strokeWidth={1.75} />
+                          Add model file
                         </Button>
-                      ) : null}
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void addCustomModel(true)}
+                        >
+                          <FolderOpen className="size-3.5" strokeWidth={1.75} />
+                          Add model folder
+                        </Button>
+                      </ButtonGroup>
                     </div>
                   </Group>
 
                   <Group
                     title="Audio models"
                     description="Optional local models for silence detection and language identification."
+                    action={
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label="Refresh audio models"
+                        title="Refresh audio models"
+                        onClick={async () => {
+                          try {
+                            await api.refreshAudioModels()
+                            audioModels.reload()
+                            toast.success("Audio model catalog refreshed")
+                          } catch (failure) {
+                            toast.error("Could not refresh audio models", {
+                              description: String(failure),
+                            })
+                          }
+                        }}
+                      >
+                        <RefreshCw className="size-3.5" strokeWidth={1.75} />
+                      </Button>
+                    }
+                    info={
+                      <InfoPopover
+                        label="About audio helpers"
+                        title="Audio helpers"
+                        description="Optional helpers that find speech and detect the meeting language."
+                        note="They run offline and are only used when installed."
+                        art={<InfoArt kind="audio" />}
+                      />
+                    }
                   >
                     <div className="space-y-2">
-                      {(audioModels.data ?? []).map((model) => (
-                        <div
-                          key={model.role}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-2"
-                        >
-                          <span className="text-sm">
-                            {model.label}
-                            <span className="ms-2 text-2xs text-muted-foreground">
-                              {formatBytes(model.sizeBytes)}
-                            </span>
-                          </span>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={audioModelBusy === model.role}
-                            onClick={() =>
-                              void (model.installed
-                                ? removeAudioModel(model.role)
-                                : installAudioModel(model.role))
-                            }
+                      {(audioModels.data ?? []).map((model) => {
+                        const live = audioProgress[model.role]
+                        const done = live?.done ?? model.done ?? 0
+                        const total =
+                          live?.total ?? model.total ?? model.sizeBytes ?? 0
+                        const percent =
+                          total > 0
+                            ? Math.min(100, Math.round((done / total) * 100))
+                            : 0
+                        const downloading =
+                          model.downloading || audioModelBusy === model.role
+                        return (
+                          <div
+                            key={model.role}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-2"
                           >
-                            {model.installed ? "Remove" : "Download"}
-                          </Button>
-                        </div>
-                      ))}
+                            <span className="min-w-0 text-sm">
+                              {model.label}
+                              <span className="ms-2 text-2xs text-muted-foreground">
+                                {formatBytes(model.sizeBytes)}
+                              </span>
+                            </span>
+                            {downloading ? (
+                              <div className="flex min-w-44 flex-1 flex-wrap items-center justify-end gap-2">
+                                <Progress
+                                  className="h-1.5 min-w-20 flex-1"
+                                  value={percent}
+                                />
+                                <span className="text-2xs text-muted-foreground tabular-nums">
+                                  {percent}%
+                                </span>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => void toggleAudioPause(model)}
+                                >
+                                  {model.paused ? "Resume" : "Pause"}
+                                </Button>
+                              </div>
+                            ) : model.installed ? (
+                              <Button
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label={`Remove ${model.label}`}
+                                title={`Remove ${model.label}`}
+                                disabled={audioModelBusy === model.role}
+                                onClick={() => setAudioRemove(model)}
+                              >
+                                <Trash2
+                                  className="size-3.5"
+                                  strokeWidth={1.75}
+                                />
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={audioModelBusy === model.role}
+                                onClick={() =>
+                                  void installAudioModel(model.role)
+                                }
+                              >
+                                Download
+                              </Button>
+                            )}
+                          </div>
+                        )
+                      })}
                     </div>
                   </Group>
 
@@ -1534,60 +1780,115 @@ export function SettingsView({
                     icon={<Brain className="size-4" strokeWidth={1.75} />}
                     title={t("settings.semanticTitle")}
                     description={t("settings.semanticHint")}
+                    info={
+                      <InfoPopover
+                        label="About Memory"
+                        title="Memory"
+                        description="Memory lets chat search your meetings, notes, and saved chats by meaning, not only exact words."
+                        note="Your memory instructions are included in chat and notes. Clear memory to rebuild the search data."
+                        art={<InfoArt kind="memory" />}
+                      />
+                    }
                     action={
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={semantic?.running === true}
-                        onClick={async () => {
-                          const toastId = toast.loading(
-                            t("settings.semanticBuild")
-                          )
-                          try {
-                            await api.indexSemantics()
-                            let started = false
-                            for (let attempt = 0; attempt < 600; attempt++) {
-                              await new Promise<void>((resolve) =>
-                                setTimeout(resolve, 1000)
-                              )
-                              const progress = await api.semanticProgress()
-                              if (progress.running) {
-                                started = true
-                              }
-                              if (started && !progress.running) {
-                                if (progress.error) {
-                                  toast.error(progress.error, { id: toastId })
-                                } else {
+                      <ButtonGroup>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={semantic?.running === true}
+                          onClick={async () => {
+                            const toastId = toast.loading(
+                              t("settings.semanticBuild")
+                            )
+                            try {
+                              await api.rebuildSemanticIndex()
+                              let started = false
+                              for (let attempt = 0; attempt < 600; attempt++) {
+                                await new Promise<void>((resolve) =>
+                                  setTimeout(resolve, 1000)
+                                )
+                                const progress = await api.semanticProgress()
+                                if (progress.running) {
+                                  started = true
+                                }
+                                if (started && !progress.running) {
+                                  if (progress.error) {
+                                    toast.error(progress.error, {
+                                      id: toastId,
+                                    })
+                                  } else {
+                                    toast.success(t("settings.semanticReady"), {
+                                      id: toastId,
+                                    })
+                                  }
+                                  return
+                                }
+                                if (!started && attempt >= 4) {
                                   toast.success(t("settings.semanticReady"), {
                                     id: toastId,
                                   })
+                                  return
                                 }
-                                return
                               }
-                              if (!started && attempt >= 4) {
-                                toast.success(t("settings.semanticReady"), {
-                                  id: toastId,
-                                })
-                                return
-                              }
+                              toast.dismiss(toastId)
+                            } catch (failure) {
+                              toast.error(String(failure), { id: toastId })
                             }
-                            toast.dismiss(toastId)
-                          } catch (failure) {
-                            toast.error(String(failure), { id: toastId })
-                          }
-                        }}
-                      >
-                        <RefreshCw
-                          className={cn(
-                            "size-3.5",
-                            semantic?.running === true && "animate-spin"
-                          )}
-                          strokeWidth={1.75}
-                        />
-                        {t("settings.semanticBuild")}
-                      </Button>
+                          }}
+                        >
+                          <RefreshCw
+                            className={cn(
+                              "size-3.5",
+                              semantic?.running === true && "animate-spin"
+                            )}
+                            strokeWidth={1.75}
+                          />
+                          {t("settings.semanticBuild")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={semantic?.running === true}
+                          onClick={async () => {
+                            try {
+                              await api.clearSemanticIndex()
+                              setSemantic(await api.semanticProgress())
+                              toast.success("Memory cleared")
+                            } catch (failure) {
+                              toast.error("Could not clear memory", {
+                                description: String(failure),
+                              })
+                            }
+                          }}
+                        >
+                          Clear memory
+                        </Button>
+                      </ButtonGroup>
                     }
                   >
+                    <div className="space-y-2">
+                      <label
+                        htmlFor="user-memory"
+                        className="text-xs font-medium"
+                      >
+                        Memory instructions
+                      </label>
+                      <Textarea
+                        id="user-memory"
+                        value={draft.userMemory ?? ""}
+                        onChange={(event) =>
+                          setDraft({
+                            ...draft,
+                            userMemory: event.target.value,
+                          })
+                        }
+                        placeholder="Preferences, people, terms, or instructions for every chat and note."
+                        rows={3}
+                      />
+                      <p className="text-2xs leading-relaxed text-muted-foreground">
+                        Stored locally in Settings and included in chat and note
+                        prompts.
+                      </p>
+                    </div>
                     {semantic?.running ? (
                       <div className="space-y-1.5">
                         <Progress
@@ -1637,6 +1938,15 @@ export function SettingsView({
                   <Group
                     title={t("settings.tabAi")}
                     description={t("settings.aiHint")}
+                    info={
+                      <InfoPopover
+                        label="About AI notes"
+                        title="AI notes"
+                        description="Choose what writes your summaries, improved notes, and chat answers."
+                        note="Agents run on this device. Online services receive the text they need to answer."
+                        art={<InfoArt kind="ai-notes" />}
+                      />
+                    }
                   >
                     <div className="flex flex-col gap-5">
                       <AiProviderFields
@@ -3046,6 +3356,70 @@ export function SettingsView({
               {error}
             </p>
           ) : null}
+
+          <AlertDialog
+            open={audioRemove !== null}
+            onOpenChange={(open) => {
+              if (!open) {
+                setAudioRemove(null)
+              }
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Remove audio model?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {audioRemove
+                    ? `Remove ${audioRemove.label} from this computer?`
+                    : ""}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => {
+                    if (audioRemove) {
+                      void removeAudioModel(audioRemove.role)
+                    }
+                  }}
+                >
+                  Remove
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
+          <AlertDialog
+            open={customRemove !== null}
+            onOpenChange={(open) => {
+              if (!open) {
+                setCustomRemove(null)
+              }
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Remove custom model?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {customRemove
+                    ? `Remove ${customRemove.name} from the list? The file stays on your computer.`
+                    : ""}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => {
+                    if (customRemove) {
+                      void removeCustomModel(customRemove)
+                    }
+                  }}
+                >
+                  Remove
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
 
           <AlertDialog
             open={uninstall !== null}

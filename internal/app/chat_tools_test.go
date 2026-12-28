@@ -76,6 +76,34 @@ func TestChatHistorySkillTrigger(t *testing.T) {
 	}
 }
 
+func TestConversationMemoryIncludesOlderTurns(t *testing.T) {
+	state := newChatToolsTestState(t)
+	conv, err := state.Store.CreateConversation("library", "Long chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 8 {
+		if _, err := state.Store.AppendChatTurn(conv.ID, "user", "old question", nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	memory := state.conversationMemory(conv.ID)
+	if !strings.Contains(memory, "Earlier conversation summary") || !strings.Contains(memory, "old question") {
+		t.Fatalf("conversation memory = %q", memory)
+	}
+}
+
+func TestPrivateChatRejectsPersistentAcpAgent(t *testing.T) {
+	state := newChatToolsTestState(t)
+	state.mutSettings(func(settings *Settings) {
+		settings.ChatPrivateMode = true
+		settings.ActiveAgentID = "codex"
+	})
+	if _, err := state.ChatCmd(nil, "What did we decide?", nil, nil, nil); err == nil || !strings.Contains(err.Error(), "ephemeral") {
+		t.Fatalf("private chat error = %v, want ephemeral agent error", err)
+	}
+}
+
 func TestChatSettingApply(t *testing.T) {
 	dir := t.TempDir()
 	st, err := storepkg.OpenMemory()

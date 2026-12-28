@@ -99,13 +99,18 @@ func (s *Store) MarkChunksEmbedded(ids []int64) error {
 // EmbeddedChunkCount counts embedded chunk rows.
 func (s *Store) EmbeddedChunkCount() (int, error) {
 	var count int
-	err := s.db.QueryRow("SELECT COUNT(*) FROM chunks WHERE embedded = 1").Scan(&count)
+	err := s.db.QueryRow(`SELECT
+		(SELECT COUNT(*) FROM chunks WHERE embedded = 1) +
+		(SELECT COUNT(*) FROM memory_chunks WHERE embedded = 1)`).Scan(&count)
 	return count, err
 }
 
 // ResetEmbedded clears embedded flags so the next pass rebuilds them.
 func (s *Store) ResetEmbedded() error {
-	_, err := s.db.Exec("UPDATE chunks SET embedded = 0")
+	if _, err := s.db.Exec("UPDATE chunks SET embedded = 0"); err != nil {
+		return err
+	}
+	_, err := s.db.Exec("UPDATE memory_chunks SET embedded = 0")
 	return err
 }
 
@@ -148,8 +153,18 @@ func (s *Store) ChunkRows(ids []int64, folder *string) ([]ChunkRow, error) {
 		FROM chunks c JOIN meetings m ON m.id = c.meeting_id
 		WHERE c.id IN (%s)
 		  AND m.deleted_at IS NULL
-		  AND (?%d IS NULL OR m.folder_id = ?%d)`,
-		strings.Join(placeholders, ", "), folderIndex, folderIndex)
+		  AND (?%d IS NULL OR m.folder_id = ?%d)
+		UNION ALL
+		SELECT mc.id, '', CASE mc.kind
+			WHEN 'note' THEN 'Note: ' || COALESCE(n.title, '')
+			WHEN 'chat' THEN 'Chat: ' || COALESCE(cc.title, '')
+			ELSE 'Memory'
+		END, NULL, mc.text
+		FROM memory_chunks mc
+		LEFT JOIN notes n ON mc.kind = 'note' AND n.id = mc.source_id
+		LEFT JOIN chat_conversations cc ON mc.kind = 'chat' AND cc.id = mc.source_id
+		WHERE mc.id IN (%s)`,
+		strings.Join(placeholders, ", "), folderIndex, folderIndex, strings.Join(placeholders, ", "))
 	args = append(args, folder)
 	rows, err := s.db.Query(query, args...)
 	if err != nil {

@@ -92,6 +92,46 @@ func writeFakeAgent(t *testing.T) string {
 	return "python3 " + script
 }
 
+func TestAcpEphemeralLaunchProfiles(t *testing.T) {
+	command, env, err := acpLaunch("omp acp", nil)
+	if err != nil || command != "omp --no-session acp" || len(env) != 0 {
+		t.Fatalf("omp launch = %q, %q, %v", command, env, err)
+	}
+	t.Setenv("OATARA_DATA_DIR", t.TempDir())
+	command, env, err = acpLaunch("npx -y pi-acp", nil)
+	if err != nil || command != "npx -y pi-acp" {
+		t.Fatalf("pi launch = %q, %v", command, err)
+	}
+	wrapper := ""
+	for _, entry := range env {
+		if strings.HasPrefix(entry, "PI_ACP_PI_COMMAND=") {
+			wrapper = strings.TrimPrefix(entry, "PI_ACP_PI_COMMAND=")
+		}
+	}
+	if wrapper == "" {
+		t.Fatalf("pi wrapper env missing: %q", env)
+	}
+	script, err := os.ReadFile(wrapper)
+	if err != nil || !strings.Contains(string(script), "--no-session") {
+		t.Fatalf("pi wrapper = %q, err = %v", script, err)
+	}
+	if AcpSupportsEphemeral("npx -y @agentclientprotocol/codex-acp") {
+		t.Fatal("unknown agent reported ephemeral")
+	}
+	if !AcpSupportsEphemeral("custom-agent --no-session") {
+		t.Fatal("explicit no-session command rejected")
+	}
+}
+
+func TestAcpWorkdirUsesAppData(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("OATARA_DATA_DIR", dir)
+	got := AcpWorkdir()
+	if !strings.HasPrefix(got, dir) {
+		t.Fatalf("AcpWorkdir = %q, want under %q", got, dir)
+	}
+}
+
 func TestAcpModelsAndCatalog(t *testing.T) {
 	command := writeFakeAgent(t)
 	models, err := AcpModels(command, t.TempDir())

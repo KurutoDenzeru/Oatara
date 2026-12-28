@@ -102,6 +102,14 @@ describe("AppShell", () => {
     expect(newRecording.parentElement?.className).toContain("hidden")
   })
 
+  it("returns home from the collapsed brand mark", async () => {
+    const onNavigate = vi.fn()
+    render(<AppShell {...props({ collapsed: true, onNavigate })} />)
+
+    await userEvent.click(screen.getByRole("button", { name: "Oatara Home" }))
+    expect(onNavigate).toHaveBeenCalledWith({ name: "record" })
+  })
+
   it("shows a tooltip on the collapsed rail", async () => {
     render(<AppShell {...props({ collapsed: true })} />)
 

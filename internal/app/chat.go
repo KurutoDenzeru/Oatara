@@ -140,6 +140,9 @@ func LibraryChatContext(summaries []SummaryRow, hits []SegmentHit) ChatContext {
 	}
 	sources := []ChatSource{}
 	for _, hit := range hits {
+		if hit.MeetingID == "" {
+			continue
+		}
 		start := hit.StartMs
 		sources = pushChatSource(sources, ChatSource{MeetingID: hit.MeetingID, Title: hit.Title, StartMs: &start})
 	}

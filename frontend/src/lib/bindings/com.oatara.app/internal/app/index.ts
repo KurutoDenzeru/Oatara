@@ -31,6 +31,7 @@ export {
     Conversation,
     CrashInput,
     CrashReportInfo,
+    CustomModel,
     CustomProvider,
     DashboardStats,
     DetectedMeeting,

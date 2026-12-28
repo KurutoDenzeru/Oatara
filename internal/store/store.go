@@ -227,6 +227,16 @@ CREATE TABLE IF NOT EXISTS chunks (
 	embedded   INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS chunks_meeting ON chunks(meeting_id);
+CREATE TABLE IF NOT EXISTS memory_chunks (
+	id                INTEGER PRIMARY KEY,
+	kind              TEXT NOT NULL,
+	source_id         TEXT NOT NULL,
+	idx               INTEGER NOT NULL,
+	text              TEXT NOT NULL,
+	embedded          INTEGER NOT NULL DEFAULT 0,
+	source_updated_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS memory_chunks_source ON memory_chunks(kind, source_id);
 CREATE TABLE IF NOT EXISTS meeting_images (
 	id          TEXT PRIMARY KEY,
 	meeting_id  TEXT NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,

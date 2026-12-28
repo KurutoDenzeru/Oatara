@@ -30,6 +30,7 @@ import type {
   DashboardStats,
   CrashInput,
   CrashReportInfo,
+  CustomModel,
   DetectedMeeting,
   AsrMarketModel,
   AsrModelDetails,
@@ -156,6 +157,9 @@ export const api = {
   listCrashReports: () =>
     AppState.ListCrashReportsCmd() as Promise<CrashReportInfo[]>,
   indexSemantics: () => AppState.IndexSemanticsCmd() as Promise<void>,
+  clearSemanticIndex: () => AppState.ClearSemanticIndexCmd() as Promise<void>,
+  rebuildSemanticIndex: () =>
+    AppState.RebuildSemanticIndexCmd() as Promise<void>,
   semanticProgress: () =>
     AppState.SemanticProgressNow() as Promise<SemanticProgress>,
   recordingStatus: () =>
@@ -439,10 +443,18 @@ export const api = {
     AppState.CaptureMeetingImageCmd(id) as Promise<MeetingImage>,
   hashDictationScript: (path: string) =>
     AppState.HashDictationScriptCmd(path) as Promise<string>,
+  inspectCustomModel: (path: string) =>
+    AppState.InspectCustomModelCmd(path) as Promise<CustomModel>,
   audioModelsStatus: () =>
     AppState.AudioModelsStatusCmd() as Promise<AudioModelStatus[]>,
+  refreshAudioModels: () =>
+    AppState.RefreshAudioModelsCmd() as Promise<AudioModelStatus[]>,
   downloadAudioModel: (role: string) =>
     AppState.DownloadAudioModelCmd(role) as Promise<void>,
+  pauseAudioModelDownload: (role: string) =>
+    AppState.PauseAudioModelDownloadCmd(role) as Promise<void>,
+  resumeAudioModelDownload: (role: string) =>
+    AppState.ResumeAudioModelDownloadCmd(role) as Promise<void>,
   removeAudioModel: (role: string) =>
     AppState.RemoveAudioModelCmd(role) as Promise<void>,
   screenRecordingStatus: () =>

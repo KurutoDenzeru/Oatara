@@ -594,7 +594,14 @@ func TestFlowsGuardRails(t *testing.T) {
 	if err := os.WriteFile(custom, []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	state.mutSettings(func(settings *Settings) { settings.CustomGGUFPath = custom })
+	model, err := InspectCustomModel(custom)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.mutSettings(func(settings *Settings) {
+		settings.CustomModels = []CustomModel{model}
+		settings.ActiveCustomModel = model.ID
+	})
 	resolved, err = state.resolveEngine("en", nil)
 	if err != nil || resolved.gguf != custom || resolved.family != FamilyWhisper {
 		t.Fatalf("custom gguf resolved = %+v, err = %v", resolved, err)

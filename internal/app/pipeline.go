@@ -378,16 +378,18 @@ type resolvedEngine struct {
 	gguf   string
 }
 
-// resolveEngine picks the model that runs a meeting: a local custom GGUF
-// first, then the language family, then any installed family that covers
-// the language.
+// resolveEngine picks the model that runs a meeting: the selected custom
+// model first, then the language family, then any installed family that
+// covers the language.
 func (s *AppState) resolveEngine(language string, force *Family) (resolvedEngine, error) {
-	if custom := strings.TrimSpace(s.currentSettings().CustomGGUFPath); custom != "" {
-		info, err := os.Stat(custom)
-		if err != nil || info.IsDir() || !strings.HasSuffix(strings.ToLower(custom), ".gguf") {
-			return resolvedEngine{}, fmt.Errorf("Custom GGUF model file is missing: %s", custom)
+	settings := s.currentSettings()
+	if active := strings.TrimSpace(settings.ActiveCustomModel); active != "" {
+		for _, model := range settings.CustomModels {
+			if model.ID == active {
+				return s.resolveCustomModel(model)
+			}
 		}
-		return resolvedEngine{family: FamilyWhisper, gguf: custom}, nil
+		return resolvedEngine{}, fmt.Errorf("Selected custom model is missing")
 	}
 	preferred := FamilyFor(language, force)
 	load := func(family Family) (resolvedEngine, error) {

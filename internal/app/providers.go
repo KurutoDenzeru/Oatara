@@ -869,15 +869,14 @@ func SystemAndBody(messages []chatMessage) (string, string) {
 	return strings.Join(systemParts, "\n"), body.String()
 }
 
-// AcpWorkdir picks a working directory an ACP agent accepts.
+// AcpWorkdir returns an Oatara-owned directory for ACP sessions. It never
+// uses the repository or the user's current working directory.
 func AcpWorkdir() string {
-	cwd, err := os.Getwd()
-	if err == nil && len(splitPath(cwd)) > 1 {
-		return cwd
+	dir := filepath.Join(DataDir(), "agent-workdir")
+	if err := os.MkdirAll(dir, 0o700); err == nil {
+		return dir
 	}
-	return os.TempDir()
-}
-
-func splitPath(p string) []string {
-	return strings.Split(filepath.Clean(p), string(os.PathSeparator))
+	dir = filepath.Join(os.TempDir(), "oatara-agent-workdir")
+	_ = os.MkdirAll(dir, 0o700)
+	return dir
 }

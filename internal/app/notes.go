@@ -11,6 +11,20 @@ import (
 	"strings"
 )
 
+// withUserMemory adds the user's standing instructions to one prompt.
+func withUserMemory(memory, instructions string) string {
+	memory = strings.TrimSpace(memory)
+	instructions = strings.TrimSpace(instructions)
+	switch {
+	case memory == "":
+		return instructions
+	case instructions == "":
+		return memory
+	default:
+		return instructions + "\n" + memory
+	}
+}
+
 // effectiveTemplate picks the template for one run: an explicit pick
 // wins, then the meeting's own choice, then the default setting.
 func effectiveTemplate(explicit *string, detail MeetingDetail, settings Settings) string {
@@ -38,6 +52,7 @@ func (s *AppState) runSummary(id string, templateID *string) (MeetingDetail, err
 	settings := s.currentSettings()
 	template := effectiveTemplate(templateID, detail, settings)
 	instructions, _ := TemplateInstructions(template, settings.Templates)
+	instructions = withUserMemory(settings.UserMemory, instructions)
 	if len(detail.Segments) == 0 {
 		return detail, fmt.Errorf("Transcribe the meeting first")
 	}
@@ -101,6 +116,7 @@ func (s *AppState) enhanceFor(id string, templateID *string) (MeetingDetail, err
 	settings := s.currentSettings()
 	template := effectiveTemplate(templateID, detail, settings)
 	instructions, _ := TemplateInstructions(template, settings.Templates)
+	instructions = withUserMemory(settings.UserMemory, instructions)
 	if len(detail.Segments) == 0 {
 		return detail, fmt.Errorf("Transcribe the meeting first")
 	}

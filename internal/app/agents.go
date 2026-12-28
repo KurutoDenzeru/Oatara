@@ -25,6 +25,41 @@ var acpAgentCommands = map[string]string{
 	"grok":        "npx -y @xai-official/grok agent stdio",
 }
 
+// AcpSessionPolicy describes whether an ACP agent can run without writing
+// persistent sessions.
+type AcpSessionPolicy string
+
+const (
+	AcpSessionEphemeral AcpSessionPolicy = "ephemeral"
+	AcpSessionScoped    AcpSessionPolicy = "scoped"
+)
+
+// AcpAgentProfile is the session policy for one ACP command.
+type AcpAgentProfile struct {
+	ID     string
+	Policy AcpSessionPolicy
+}
+
+// AcpProfile resolves a command to its session policy.
+func AcpProfile(command string) AcpAgentProfile {
+	command = strings.TrimSpace(command)
+	id := acpAgentIDForCommand(command)
+	if strings.Contains(command, "--no-session") {
+		return AcpAgentProfile{ID: id, Policy: AcpSessionEphemeral}
+	}
+	switch id {
+	case "pi", "omp":
+		return AcpAgentProfile{ID: id, Policy: AcpSessionEphemeral}
+	}
+	return AcpAgentProfile{ID: id, Policy: AcpSessionScoped}
+}
+
+// AcpSupportsEphemeral reports whether an ACP command can avoid persistent
+// agent sessions.
+func AcpSupportsEphemeral(command string) bool {
+	return AcpProfile(command).Policy == AcpSessionEphemeral
+}
+
 func acpAgentCommand(id string) string {
 	return acpAgentCommands[strings.TrimSpace(id)]
 }

@@ -94,6 +94,15 @@ export interface AsrHardware {
   accelerator?: string
 }
 
+export interface CustomModel {
+  id: string
+  name: string
+  path: string
+  kind: "gguf" | "ggml" | "folder"
+  engine: string
+  sizeBytes: number
+}
+
 export interface ScreenRecordingStatus {
   active: boolean
   dir?: string
@@ -107,6 +116,10 @@ export interface AudioModelStatus {
   label: string
   sizeBytes: number
   installed: boolean
+  downloading?: boolean
+  paused?: boolean
+  done?: number
+  total?: number
 }
 
 export interface OcrModelStatus {
@@ -513,6 +526,7 @@ export interface Settings {
   accent: string
   fontSize: string
   chatPrivateMode?: boolean
+  userMemory?: string
   autoExportMarkdownDir?: string
   dyslexicFont: boolean
   highContrast: boolean
@@ -541,6 +555,8 @@ export interface Settings {
   dictationAppFormats?: DictationAppFormat[]
   dictationScriptTrust?: Record<string, string>
   customGgufPath?: string
+  customModels?: CustomModel[]
+  activeCustomModel?: string
   deleteMeetingAudioAfterTranscribe?: boolean
 }
 

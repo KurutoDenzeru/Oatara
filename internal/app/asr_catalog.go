@@ -90,7 +90,8 @@ type handyCatalogModel struct {
 	} `json:"capabilities"`
 	TimestampGranularities []string `json:"timestampGranularities"`
 	Files                  map[string]struct {
-		Size uint64 `json:"size"`
+		Filename string `json:"filename"`
+		Size     uint64 `json:"size"`
 	} `json:"files"`
 }
 

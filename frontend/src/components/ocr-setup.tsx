@@ -218,6 +218,14 @@ export function OcrSetup() {
       icon={<ScanText className="size-4" strokeWidth={1.75} />}
       title="Screenshot OCR"
       description="Read text from screenshots on this device. Models download once and stay offline."
+      info={
+        <InfoPopover
+          label="About reading text from screenshots"
+          title="Read text from screenshots"
+          description="Reads text from your meeting pictures. That text helps write notes and answer questions."
+          note="Works with Capture shared screens in General."
+        />
+      }
       action={
         <div className="flex items-center gap-1">
           {installed ? (
@@ -230,12 +238,6 @@ export function OcrSetup() {
               Not set up
             </Badge>
           )}
-          <InfoPopover
-            label="About screenshot OCR"
-            title="Screenshot OCR"
-            description="Reads text from your meeting snapshots on this device. The text joins notes and chat context, and cached results are reused."
-            note="Works with Capture shared screens in General."
-          />
           <Button
             type="button"
             size="icon-sm"

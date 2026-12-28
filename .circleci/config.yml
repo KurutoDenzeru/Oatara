@@ -225,7 +225,7 @@ jobs:
           command: cd frontend && circleci testsuite run "frontend"
       - run:
           name: Build
-          command: bunx vite build --config frontend/vite.config.ts
+          command: bun x vite build --config frontend/vite.config.ts
 
   go:
     executor: go_linux

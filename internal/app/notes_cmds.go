@@ -218,11 +218,18 @@ func (s *AppState) SaveNoteCmd(note Note) (Note, error) {
 		out = saved
 		return err
 	})
+	if err == nil {
+		s.scheduleSemanticIndex()
+	}
 	return out, err
 }
 
 func (s *AppState) RenameNoteCmd(id, title string) error {
-	return s.withStore(func(st *Store) error { return st.SetNoteTitle(id, title) })
+	err := s.withStore(func(st *Store) error { return st.SetNoteTitle(id, title) })
+	if err == nil {
+		s.scheduleSemanticIndex()
+	}
+	return err
 }
 
 func (s *AppState) PinNoteCmd(id string, pinned bool) error {
@@ -294,5 +301,6 @@ func (s *AppState) DeleteNoteCmd(id string) error {
 		return err
 	}
 	s.removeNoteAssets(body)
+	s.scheduleSemanticIndex()
 	return nil
 }

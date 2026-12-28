@@ -38,6 +38,8 @@ import {
   ModelMark,
 } from "@/components/brand-icon"
 import { ExpandableSearch } from "@/components/expandable-search"
+import { InfoArt } from "@/components/info-art"
+import { InfoPopover } from "@/components/info-popover"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
   AlertDialog,
@@ -2055,9 +2057,18 @@ export function AsrModelsList({
         <div>
           {hideHeader ? null : (
             <div className="px-1 pb-1">
-              <h2 className="text-sm font-medium tracking-tight">
-                {t("settings.asrMarket")}
-              </h2>
+              <div className="flex items-center gap-1.5">
+                <h2 className="text-sm font-medium tracking-tight">
+                  {t("settings.asrMarket")}
+                </h2>
+                <InfoPopover
+                  label="About speech models"
+                  title="Speech models"
+                  description="These models turn speech into text on your device. Choose one that matches your language and computer."
+                  note="Downloads stay on your device. Suggested models fit your computer."
+                  art={<InfoArt kind="asr" />}
+                />
+              </div>
               <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                 {t("settings.modelsHint")}{" "}
                 {t("settings.asrBenchmarkNote", {
