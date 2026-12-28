@@ -14,12 +14,20 @@
 Bun and Go are the whole toolchain. Wails uses the system webview, so there is
 no bundled browser.
 
+Clone with the `whisper.cpp` submodule so the build has its sources:
+
 ```bash
-git clone https://github.com/KurutoDenzeru/Oatara.git
+git clone --recurse-submodules https://github.com/KurutoDenzeru/Oatara.git
 cd Oatara
 bun install
 source ./scripts/build-whisper.sh
 wails3 dev
+```
+
+Already cloned without submodules? Fetch them before building:
+
+```bash
+git submodule update --init --recursive
 ```
 
 Release build:
