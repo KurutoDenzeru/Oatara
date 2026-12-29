@@ -1,16 +1,17 @@
 # Releases
 
-Push a version tag to publish macOS, Windows, and Linux builds to GitHub
-Releases.
+Push a version tag to publish Windows and Linux builds, then upload the macOS
+arm64 build locally.
 
 ```bash
 git tag v0.1.0
 git push origin v0.1.0
+./scripts/release-macos.sh v0.1.0
 ```
 
 CircleCI runs the `release` workflow for `v*` tags. It creates the GitHub
-Release once, then builds Linux and Windows in parallel. macOS is built and
-uploaded locally to avoid high m4pro runner credit use.
+Release once, then builds Linux and Windows in parallel. macOS builds from
+`build/darwin` locally and uploads the DMG and zip.
 
 ## Release guardrails
 
@@ -22,11 +23,8 @@ uploaded locally to avoid high m4pro runner credit use.
   previous run failed.
 - Use `run_release=true` previews only for test builds. Do not use them for
   production assets.
-- Build macOS locally with `./scripts/release-macos.sh <tag>`.
-
-```bash
-./scripts/release-macos.sh v0.1.0
-```
+- Optional CircleCI macOS run: trigger with `release_macos=true` when a local
+  Mac is unavailable.
 
 | Platform        | Builder   | Assets                                                                         |
 | --------------- | --------- | ------------------------------------------------------------------------------ |
@@ -53,9 +51,7 @@ selects the Wayland GDK backend when `GDK_BACKEND` is unset. Homebrew cask and
 AUR PKGBUILD templates live under `packaging/`.
 
 The macOS job signs and notarizes `oatara.app` when the Apple secrets exist.
-The Windows job signs `oatara.exe` and the NSIS installer when the Windows
-signing secrets exist. Linux packages stay unsigned. A rerun replaces the
-existing assets.
+A rerun replaces the existing assets.
 
 Add a `GH_TOKEN` environment variable in CircleCI project settings. Use a
 fine-grained token with `Contents: write` access to this repository.
@@ -64,10 +60,9 @@ For a preview build without publishing, trigger a pipeline on `main` with
 the `run_release` pipeline parameter set to `true`. The workflow builds Linux
 and Windows and stores the artifacts without touching GitHub Releases.
 
-The release jobs cache Bun packages, Go modules, Go build output, the Wails
-CLI, the Go SDK, the whisper.cpp build directory, the transcribe.cpp build
-directory, and the Windows toolchain and release tools. Cache keys follow
-`bun.lock`, `go.sum`, `scripts/build-whisper.sh`, and
-`scripts/build-transcribe.sh`.
+Release jobs cache Bun packages, Go modules, Go build output, the Wails CLI,
+the Go SDK, the whisper.cpp build directory, and the transcribe.cpp build
+directory. Cache keys follow `bun.lock`, `go.sum`, `scripts/build-whisper.sh`,
+and `scripts/build-transcribe.sh`.
 
 See `docs/release-signing.md` for signing secrets.

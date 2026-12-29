@@ -357,7 +357,6 @@ jobs:
           no_output_timeout: 20m
           command: |
             source ./scripts/build-whisper.sh
-            wails3 build
             wails3 package
       - save_cache:
           key: gosdk-1.27.5-darwin-arm64
