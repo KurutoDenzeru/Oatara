@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -209,16 +210,18 @@ func (s *AppState) ExportAllCmd() (*string, error) {
 			return nil, err
 		}
 	}
-	assetsDir := filepath.Join(s.DataDir, "note-assets")
-	if entries, err := os.ReadDir(assetsDir); err == nil {
-		for _, entry := range entries {
-			if entry.IsDir() {
-				continue
-			}
-			if err := copyEntry("note-assets/"+entry.Name(), filepath.Join(assetsDir, entry.Name())); err != nil {
-				return nil, err
-			}
+	assetsDir := noteAssetsDir(s.DataDir)
+	if err := filepath.Walk(assetsDir, func(target string, info os.FileInfo, walkErr error) error {
+		if walkErr != nil || info == nil || info.IsDir() {
+			return nil
 		}
+		rel, err := filepath.Rel(assetsDir, target)
+		if err != nil {
+			return err
+		}
+		return copyEntry("note-assets/"+filepath.ToSlash(rel), target)
+	}); err != nil {
+		return nil, err
 	}
 	if err := zw.Close(); err != nil {
 		return nil, err
@@ -276,7 +279,8 @@ func (s *AppState) ImportAllCmd(path string, passphrase *string) (ImportOutcome,
 			continue
 		}
 		name := strings.TrimPrefix(file.Name, "note-assets/")
-		if strings.ContainsAny(name, "/\\") || name == "." || name == ".." {
+		name = pathpkg.Clean(name)
+		if name == "." || name == ".." || strings.HasPrefix(name, "../") || strings.HasPrefix(name, "/") || strings.Contains(name, "\\") {
 			continue
 		}
 		if data, ok := readEntry(file.Name); ok {
@@ -326,12 +330,12 @@ func (s *AppState) ImportAllCmd(path string, passphrase *string) (ImportOutcome,
 		}
 	}
 	if len(assets) > 0 {
-		assetsDir := filepath.Join(s.DataDir, "note-assets")
-		if err := os.MkdirAll(assetsDir, 0o755); err != nil {
-			return ImportOutcome{}, err
-		}
 		for _, asset := range assets {
-			if err := os.WriteFile(filepath.Join(assetsDir, asset.name), asset.data, 0o644); err != nil {
+			target := noteAssetPath(s.DataDir, asset.name)
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+				return ImportOutcome{}, err
+			}
+			if err := os.WriteFile(target, asset.data, 0o644); err != nil {
 				return ImportOutcome{}, err
 			}
 		}

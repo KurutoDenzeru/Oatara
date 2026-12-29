@@ -2,7 +2,7 @@ package app
 
 // Crash reports: frontend errors, recovered Go panics, and macOS
 // diagnostic reports imported on launch. Files live in
-// <dataDir>/crash-reports and stay on this Mac.
+// <dataDir>/logs/crashes and stay on this Mac.
 
 import (
 	"encoding/json"
@@ -50,7 +50,7 @@ func redactUserPaths(text string) string {
 }
 
 func crashReportsDir(dataDir string) string {
-	return filepath.Join(dataDir, "crash-reports")
+	return filepath.Join(dataDir, "logs", "crashes")
 }
 
 func truncateText(text string, max int) string {

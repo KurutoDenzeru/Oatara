@@ -52,6 +52,32 @@ func (s *Store) ListMeetingImages(meetingID string) ([]MeetingImage, error) {
 	return out, rows.Err()
 }
 
+// AllMeetingImages returns every snapshot row, including trashed ones.
+func (s *Store) AllMeetingImages() ([]MeetingImage, error) {
+	rows, err := s.db.Query(`
+		SELECT id, meeting_id, file, captured_at FROM meeting_images
+		ORDER BY captured_at, rowid`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []MeetingImage{}
+	for rows.Next() {
+		var image MeetingImage
+		if err := rows.Scan(&image.ID, &image.MeetingID, &image.File, &image.CapturedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, image)
+	}
+	return out, rows.Err()
+}
+
+// SetMeetingImageFile updates one snapshot's stored relative file path.
+func (s *Store) SetMeetingImageFile(id, file string) error {
+	_, err := s.db.Exec("UPDATE meeting_images SET file = ? WHERE id = ?", file, id)
+	return err
+}
+
 // MeetingImageFiles returns every snapshot filename for a meeting, including
 // trashed snapshots, so permanent deletion can remove the files.
 func (s *Store) MeetingImageFiles(meetingID string) ([]string, error) {

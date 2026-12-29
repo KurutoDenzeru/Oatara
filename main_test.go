@@ -53,6 +53,29 @@ func TestValidNoteAssetName(t *testing.T) {
 	}
 }
 
+func TestValidNoteAssetPath(t *testing.T) {
+	valid := []string{
+		"snapshots/55e5d3a3-84f8-4506-9175-0f68994c27a4/snap-55e5d3a3-84f8-4506-9175-0f68994c27a4.webp",
+		"df603f2d-4958-49ae-852c-bb39668a7e55.png",
+	}
+	for _, name := range valid {
+		if !validNoteAssetPath(name) {
+			t.Errorf("validNoteAssetPath(%q) = false, want true", name)
+		}
+	}
+	invalid := []string{
+		"snapshots/../snap-55e5d3a3-84f8-4506-9175-0f68994c27a4.webp",
+		"snapshots/m1/snap-not-a-uuid.webp",
+		"snapshots/m1/55e5d3a3-84f8-4506-9175-0f68994c27a4.webp",
+		"notes/snap-55e5d3a3-84f8-4506-9175-0f68994c27a4.webp",
+	}
+	for _, name := range invalid {
+		if validNoteAssetPath(name) {
+			t.Errorf("validNoteAssetPath(%q) = true, want false", name)
+		}
+	}
+}
+
 func TestValidDictationFileID(t *testing.T) {
 	valid := []string{
 		"00000000-0000-4000-8000-000000000001",

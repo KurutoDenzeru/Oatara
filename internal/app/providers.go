@@ -872,7 +872,7 @@ func SystemAndBody(messages []chatMessage) (string, string) {
 // AcpWorkdir returns an Oatara-owned directory for ACP sessions. It never
 // uses the repository or the user's current working directory.
 func AcpWorkdir() string {
-	dir := filepath.Join(DataDir(), "agent-workdir")
+	dir := filepath.Join(DataDir(), "agent", "workdir")
 	if err := os.MkdirAll(dir, 0o700); err == nil {
 		return dir
 	}

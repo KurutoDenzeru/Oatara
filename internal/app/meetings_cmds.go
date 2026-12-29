@@ -3,7 +3,6 @@ package app
 // Meeting and folder commands, plus trash lifecycle.
 
 import (
-	"os"
 	"path/filepath"
 	"time"
 )
@@ -198,9 +197,7 @@ func (s *AppState) hardDeleteMeeting(id string) error {
 		}
 	}
 	for _, file := range imageFiles {
-		if name := filepath.Base(file); name != "." && name != ".." {
-			_ = os.Remove(filepath.Join(s.DataDir, "note-assets", name))
-		}
+		removeNoteAssetFile(s.DataDir, file)
 	}
 	s.removeNoteAssets(assetTexts...)
 	return nil

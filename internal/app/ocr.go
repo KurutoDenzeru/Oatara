@@ -424,7 +424,7 @@ func (s *AppState) OcrImageCmd(path, generation, tier string) ([]OcrLine, error)
 	if !ocrModelInstalled(s.ModelsRoot, generation, tier) {
 		return nil, fmt.Errorf("OCR model %s %s is not installed", generation, tier)
 	}
-	lib, err := EnsureOnnxRuntime(s.DataDir, nil)
+	lib, err := EnsureOnnxRuntime(s.ModelsRoot, nil)
 	if err != nil {
 		return nil, err
 	}

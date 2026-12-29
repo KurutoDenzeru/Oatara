@@ -6,7 +6,6 @@ package app
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -36,7 +35,7 @@ func (s *AppState) installedOcrModel() (OcrCatalogModel, bool) {
 }
 
 func (s *AppState) snapshotOcrCachePath(file string) string {
-	return filepath.Join(s.DataDir, "note-assets", file+".ocr.txt")
+	return noteAssetPath(s.DataDir, file) + ".ocr.txt"
 }
 
 // withSnapshotText appends cached or fresh snapshot OCR text to a transcript.
@@ -75,7 +74,6 @@ func (s *AppState) meetingSnapshotOCR(meetingID string) string {
 		return ""
 	}
 	images = sampleMeetingImages(images, snapshotOcrMaxImages)
-	dir := filepath.Join(s.DataDir, "note-assets")
 	model, hasModel := s.installedOcrModel()
 
 	var runtimeLib string
@@ -89,12 +87,12 @@ func (s *AppState) meetingSnapshotOCR(meetingID string) string {
 		if raw, err := os.ReadFile(s.snapshotOcrCachePath(image.File)); err == nil {
 			text = strings.TrimSpace(string(raw))
 		} else if hasModel {
-			path := filepath.Join(dir, image.File)
+			path := noteAssetPath(s.DataDir, image.File)
 			if _, err := os.Stat(path); err != nil {
 				continue
 			}
 			if runtimeLib == "" {
-				lib, err := EnsureOnnxRuntime(s.DataDir, nil)
+				lib, err := EnsureOnnxRuntime(s.ModelsRoot, nil)
 				if err != nil {
 					return ""
 				}

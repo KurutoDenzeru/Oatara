@@ -10,6 +10,7 @@ import (
 	_ "image/png"
 	"math/bits"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime/debug"
 	"strings"
@@ -29,6 +30,111 @@ const (
 	snapshotWebPQuality = 85
 	snapshotHashBits    = 12
 )
+
+func noteAssetsDir(dataDir string) string {
+	return filepath.Join(dataDir, "note-assets")
+}
+
+func noteAssetPath(dataDir, name string) string {
+	return filepath.Join(noteAssetsDir(dataDir), filepath.FromSlash(name))
+}
+
+func snapshotRelPath(meetingID, file string) string {
+	return path.Join("snapshots", meetingID, filepath.Base(file))
+}
+
+func safeAssetSegment(value string) bool {
+	if value == "" || value == "." || value == ".." {
+		return false
+	}
+	for _, c := range value {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+func noteAssetRelPath(name string) (string, bool) {
+	name = strings.TrimSpace(name)
+	if name == "" || strings.HasPrefix(name, "/") || strings.Contains(name, "\\") {
+		return "", false
+	}
+	clean := path.Clean(name)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", false
+	}
+	return clean, true
+}
+
+func removeNoteAssetFile(dataDir, name string) {
+	rel, ok := noteAssetRelPath(name)
+	if !ok {
+		return
+	}
+	target := noteAssetPath(dataDir, rel)
+	_ = os.Remove(target)
+	parent := filepath.Dir(target)
+	if parent != noteAssetsDir(dataDir) {
+		_ = os.Remove(parent)
+	}
+}
+
+// MigrateNoteAssets moves flat snapshots into note-assets/snapshots/<meeting>/.
+func MigrateNoteAssets(dataDir string, st *Store) {
+	if st == nil {
+		return
+	}
+	images, err := st.AllMeetingImages()
+	if err != nil {
+		return
+	}
+	for _, image := range images {
+		if strings.Contains(image.File, "/") {
+			continue
+		}
+		base := filepath.Base(image.File)
+		if base == "." || base == ".." || !safeAssetSegment(image.MeetingID) {
+			continue
+		}
+		rel := snapshotRelPath(image.MeetingID, base)
+		source := noteAssetPath(dataDir, base)
+		target := noteAssetPath(dataDir, rel)
+		if fileExists(source) && !fileExists(target) {
+			if os.MkdirAll(filepath.Dir(target), 0o755) == nil {
+				_ = os.Rename(source, target)
+			}
+		}
+		sourceOCR := source + ".ocr.txt"
+		targetOCR := target + ".ocr.txt"
+		if fileExists(sourceOCR) && !fileExists(targetOCR) {
+			if os.MkdirAll(filepath.Dir(targetOCR), 0o755) == nil {
+				_ = os.Rename(sourceOCR, targetOCR)
+			}
+		}
+		if fileExists(target) {
+			_ = st.SetMeetingImageFile(image.ID, rel)
+		}
+	}
+	// Orphaned snapshots keep their file but leave the flat root.
+	entries, err := os.ReadDir(noteAssetsDir(dataDir))
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasPrefix(entry.Name(), "snap-") {
+			continue
+		}
+		source := noteAssetPath(dataDir, entry.Name())
+		target := noteAssetPath(dataDir, path.Join("snapshots", "orphaned", entry.Name()))
+		if fileExists(target) {
+			continue
+		}
+		if os.MkdirAll(filepath.Dir(target), 0o755) == nil {
+			_ = os.Rename(source, target)
+		}
+	}
+}
 
 func (s *AppState) startSnapshotCapture(meetingID string) {
 	s.stopSnapshotCapture()
@@ -158,23 +264,24 @@ func (s *AppState) captureSnapshotImage(meetingID string) (MeetingImage, [2]uint
 	if err := webp.Encode(&buf, img, webp.Options{Quality: snapshotWebPQuality, Method: 4}); err != nil {
 		return MeetingImage{}, [2]uint64{}, fmt.Errorf("encode snapshot: %w", err)
 	}
-	dir := filepath.Join(s.DataDir, "note-assets")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	file := "snap-" + newUUIDv4() + ".webp"
+	rel := snapshotRelPath(meetingID, file)
+	target := noteAssetPath(s.DataDir, rel)
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return MeetingImage{}, [2]uint64{}, fmt.Errorf("create snapshot folder: %w", err)
 	}
-	file := "snap-" + newUUIDv4() + ".webp"
-	if err := os.WriteFile(filepath.Join(dir, file), buf.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(target, buf.Bytes(), 0o644); err != nil {
 		return MeetingImage{}, [2]uint64{}, fmt.Errorf("write snapshot: %w", err)
 	}
 	capturedAt := time.Now().UTC().Format(time.RFC3339)
 	var image MeetingImage
 	err = s.withStore(func(st *Store) error {
 		var storeErr error
-		image, storeErr = st.AddMeetingImage(meetingID, file, capturedAt)
+		image, storeErr = st.AddMeetingImage(meetingID, rel, capturedAt)
 		return storeErr
 	})
 	if err != nil {
-		_ = os.Remove(filepath.Join(dir, file))
+		removeNoteAssetFile(s.DataDir, rel)
 		return MeetingImage{}, [2]uint64{}, fmt.Errorf("store snapshot: %w", err)
 	}
 	return image, hash, nil
@@ -301,7 +408,7 @@ func (s *AppState) DeleteMeetingImageForeverCmd(id string) error {
 		return fmt.Errorf("delete snapshot: %w", err)
 	}
 	if file != "" {
-		_ = os.Remove(filepath.Join(s.DataDir, "note-assets", filepath.Base(file)))
+		removeNoteAssetFile(s.DataDir, file)
 	}
 	return nil
 }

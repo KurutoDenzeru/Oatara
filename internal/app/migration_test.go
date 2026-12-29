@@ -221,6 +221,80 @@ func TestLegacyDirMigrationMovesFiles(t *testing.T) {
 	}
 }
 
+func TestMigrateNoteAssetsMovesSnapshots(t *testing.T) {
+	st, err := openStoreMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.CloseDB()
+	dir := t.TempDir()
+	meeting := NewMeeting{ID: "m1", Title: "Sync", StartedAt: "2026-12-10T10:00:00Z", Language: "en", Dir: filepath.Join(dir, "meetings", "m1")}
+	if err := st.InsertMeeting(meeting); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddMeetingImage("m1", "snap-1.webp", "2026-12-10T10:05:00Z"); err != nil {
+		t.Fatal(err)
+	}
+	assets := noteAssetsDir(dir)
+	if err := os.MkdirAll(assets, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(assets, "snap-1.webp"), []byte("image"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(assets, "snap-1.webp.ocr.txt"), []byte("text"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	MigrateNoteAssets(dir, st)
+	images, err := st.ListMeetingImages("m1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(images) != 1 || images[0].File != "snapshots/m1/snap-1.webp" {
+		t.Fatalf("images = %+v", images)
+	}
+	moved := noteAssetPath(dir, images[0].File)
+	if !fileExists(moved) || !fileExists(moved+".ocr.txt") {
+		t.Fatal("moved snapshot or OCR cache missing")
+	}
+	if fileExists(filepath.Join(assets, "snap-1.webp")) {
+		t.Fatal("old flat snapshot still present")
+	}
+}
+
+func TestMigrateAppDataGroupsModels(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"onnxruntime/1.32.0/lib", "embedding-gemma/tokenizer.json", "embedding-model/old", "semantic/old"} {
+		target := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{"semantic.usearch", "muesli.lock", "models/old.tar.bz2", "models/.staging-old/file", "crash-reports/old.json", "agent-workdir/session/file"} {
+		target := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	MigrateAppData(dir)
+	for _, name := range []string{"models/onnxruntime/1.32.0/lib", "models/embedding-gemma/tokenizer.json", "logs/crashes/old.json", "agent/workdir/session/file"} {
+		if !fileExists(filepath.Join(dir, filepath.FromSlash(name))) {
+			t.Fatalf("missing %s", name)
+		}
+	}
+	for _, name := range []string{"onnxruntime", "embedding-gemma", "embedding-model", "semantic", "semantic.usearch", "muesli.lock", "models/old.tar.bz2", "models/.staging-old", "crash-reports", "agent-workdir"} {
+		if fileExists(filepath.Join(dir, filepath.FromSlash(name))) {
+			t.Fatalf("%s still present", name)
+		}
+	}
+}
+
 func TestRecoverUnfinishedOnCopiedLibrary(t *testing.T) {
 	src := realLibraryDir(t)
 	dir := t.TempDir()

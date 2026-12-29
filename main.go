@@ -119,13 +119,39 @@ func noteAssetsMiddleware(assetsRoot string) application.Middleware {
 				next.ServeHTTP(w, r)
 				return
 			}
-			if !validNoteAssetName(name) {
+			if !validNoteAssetPath(name) {
 				http.NotFound(w, r)
 				return
 			}
-			http.ServeFile(w, r, filepath.Join(assetsRoot, name))
+			http.ServeFile(w, r, filepath.Join(assetsRoot, filepath.FromSlash(name)))
 		})
 	}
+}
+
+func validNoteAssetPath(name string) bool {
+	if strings.Contains(name, "\\") {
+		return false
+	}
+	parts := strings.Split(name, "/")
+	if len(parts) == 1 {
+		return validNoteAssetName(parts[0])
+	}
+	if len(parts) != 3 || parts[0] != "snapshots" || !validNoteAssetSegment(parts[1]) {
+		return false
+	}
+	return strings.HasPrefix(parts[2], "snap-") && validNoteAssetName(parts[2])
+}
+
+func validNoteAssetSegment(value string) bool {
+	if value == "" || value == "." || value == ".." {
+		return false
+	}
+	for _, c := range value {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 func validNoteAssetName(name string) bool {
@@ -228,12 +254,14 @@ func main() {
 		return
 	}
 	app.MigrateDataDir(dataDir)
+	app.MigrateAppData(dataDir)
 	settingsPath := filepath.Join(dataDir, "settings.json")
 	dbStore, err := storepkg.Open(filepath.Join(dataDir, "oatara.db"))
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer dbStore.CloseDB()
+	app.MigrateNoteAssets(dataDir, dbStore)
 	storeSvc := storepkg.NewStoreService(dbStore)
 	initialSettings := app.LoadSettings(settingsPath)
 	app.HydrateSecrets(&initialSettings)
