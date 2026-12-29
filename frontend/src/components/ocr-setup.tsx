@@ -7,6 +7,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Trash2,
+  X,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -25,11 +26,12 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
 import { Progress } from "@/components/ui/progress"
 import { useQuery } from "@/hooks/use-query"
 import { api } from "@/lib/api"
 import { formatBytes } from "@/lib/format"
-import { cn } from "@/lib/utils"
+import { cn, isDownloadCancelled } from "@/lib/utils"
 import type { OcrModelStatus, OcrProgress } from "@/lib/types"
 
 function statusKey(model: OcrModelStatus): string {
@@ -122,13 +124,35 @@ export function OcrSetup() {
         catalog.setData(await api.ocrCatalog())
         toast.success(`${model.label} installed`)
       } catch (failure) {
-        toast.error(String(failure))
+        setProgress((current) => {
+          const next = { ...current }
+          delete next[key]
+          return next
+        })
+        if (!isDownloadCancelled(failure)) {
+          toast.error(String(failure))
+        }
+        catalog.setData(await api.ocrCatalog())
       } finally {
         setBusy("")
       }
     },
     [catalog]
   )
+
+  const cancelDownload = useCallback(async (model: OcrModelStatus) => {
+    const key = statusKey(model)
+    setPaused((current) => {
+      const next = new Set(current)
+      next.delete(key)
+      return next
+    })
+    try {
+      await api.cancelOcrDownload(key)
+    } catch (failure) {
+      toast.error(String(failure))
+    }
+  }, [])
 
   const remove = useCallback(
     async (model: OcrModelStatus) => {
@@ -340,25 +364,37 @@ export function OcrSetup() {
                       value={percent}
                       aria-label={`${model.label} download`}
                     />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="w-full"
-                      onClick={() => void togglePause(model)}
-                    >
-                      {modelPaused ? (
-                        <>
-                          <Play className="size-3.5" strokeWidth={1.75} />
-                          Resume
-                        </>
-                      ) : (
-                        <>
-                          <Pause className="size-3.5" strokeWidth={1.75} />
-                          Pause
-                        </>
-                      )}
-                    </Button>
+                    <ButtonGroup className="w-full">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="flex-1"
+                        onClick={() => void togglePause(model)}
+                      >
+                        {modelPaused ? (
+                          <>
+                            <Play className="size-3.5" strokeWidth={1.75} />
+                            Resume
+                          </>
+                        ) : (
+                          <>
+                            <Pause className="size-3.5" strokeWidth={1.75} />
+                            Pause
+                          </>
+                        )}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="outline"
+                        aria-label="Cancel download"
+                        title="Cancel download"
+                        onClick={() => void cancelDownload(model)}
+                      >
+                        <X className="size-3.5" strokeWidth={1.75} />
+                      </Button>
+                    </ButtonGroup>
                   </div>
                 ) : null}
               </div>

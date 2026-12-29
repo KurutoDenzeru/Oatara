@@ -4,6 +4,7 @@ package app
 // download as a pair with progress, pause, resume, and size checks.
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -40,6 +41,7 @@ var (
 	ocrDownloadMu     sync.Mutex
 	ocrDownloads      = map[string]*ocrDownloadState{}
 	ocrPaused         sync.Map
+	ocrCancelled      sync.Map
 	ocrHTTPDownloader = &http.Client{Timeout: 600 * time.Second}
 )
 
@@ -49,6 +51,11 @@ func ocrKey(generation, tier string) string {
 
 func ocrPausedFlag(key string) *atomic.Bool {
 	flag, _ := ocrPaused.LoadOrStore(key, &atomic.Bool{})
+	return flag.(*atomic.Bool)
+}
+
+func ocrCancelledFlag(key string) *atomic.Bool {
+	flag, _ := ocrCancelled.LoadOrStore(key, &atomic.Bool{})
 	return flag.(*atomic.Bool)
 }
 
@@ -114,6 +121,11 @@ func (s *AppState) PauseOcrDownloadCmd(key string, paused bool) {
 	ocrPausedFlag(key).Store(paused)
 }
 
+// CancelOcrDownloadCmd cancels one in-flight OCR model download.
+func (s *AppState) CancelOcrDownloadCmd(key string) {
+	ocrCancelledFlag(key).Store(true)
+}
+
 func (s *AppState) RemoveOcrModelCmd(generation, tier string) error {
 	dir := ocrModelDir(s.ModelsRoot, generation, tier)
 	if err := os.RemoveAll(dir); err != nil {
@@ -129,7 +141,7 @@ func (s *AppState) reportOcrProgress(key string, done, total uint64) {
 	})
 }
 
-func downloadOcrFile(url, dest, key string, doneBase, totalAll uint64, paused *atomic.Bool, report func(done, total uint64)) (uint64, error) {
+func downloadOcrFile(url, dest, key string, doneBase, totalAll uint64, paused, cancelled *atomic.Bool, report func(done, total uint64)) (uint64, error) {
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		return 0, err
@@ -155,7 +167,17 @@ func downloadOcrFile(url, dest, key string, doneBase, totalAll uint64, paused *a
 	var done uint64
 	for {
 		for paused.Load() {
+			if cancelled.Load() {
+				file.Close()
+				_ = os.Remove(tmp)
+				return 0, ErrDownloadCancelled
+			}
 			time.Sleep(150 * time.Millisecond)
+		}
+		if cancelled.Load() {
+			file.Close()
+			_ = os.Remove(tmp)
+			return 0, ErrDownloadCancelled
 		}
 		n, readErr := resp.Body.Read(buf)
 		if n > 0 {
@@ -213,10 +235,17 @@ func (s *AppState) DownloadOcrModelCmd(generation, tier string) error {
 	}()
 	paused := ocrPausedFlag(key)
 	paused.Store(false)
+	cancelled := ocrCancelledFlag(key)
+	cancelled.Store(false)
 	dir := ocrModelDir(s.ModelsRoot, generation, tier)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
+	defer func() {
+		if cancelled.Load() {
+			_ = os.RemoveAll(dir)
+		}
+	}()
 	base := "https://huggingface.co/"
 	steps := []struct {
 		repo, path, dest string
@@ -238,11 +267,14 @@ func (s *AppState) DownloadOcrModelCmd(generation, tier string) error {
 			continue
 		}
 		url := base + step.repo + "/resolve/main/" + step.path
-		written, err := downloadOcrFile(url, dest, key, doneBase, totalAll, paused, func(done, total uint64) {
+		written, err := downloadOcrFile(url, dest, key, doneBase, totalAll, paused, cancelled, func(done, total uint64) {
 			state.done.Store(done)
 			s.reportOcrProgress(key, done, total)
 		})
 		if err != nil {
+			if errors.Is(err, ErrDownloadCancelled) {
+				return err
+			}
 			state.errMu.Lock()
 			state.err = err.Error()
 			state.errMu.Unlock()

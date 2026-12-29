@@ -87,8 +87,8 @@ func (s *AppState) UninstallModelCmd(family Family) ([]FamilyStatus, error) {
 
 // InstallModelCmd downloads and unpacks one family with progress events.
 func (s *AppState) InstallModelCmd(family Family) ([]FamilyStatus, error) {
-	_, err := InstallFamily(family, s.ModelsRoot, func(done, total uint64) {
-		s.reportDownloadProgress(family.ID(), done, total)
+	_, err := InstallFamily(family, s.ModelsRoot, func(done, total uint64, phase string) {
+		s.reportDownloadProgress(family.ID(), done, total, phase)
 	})
 	if err != nil {
 		return nil, err
@@ -103,4 +103,9 @@ func (s *AppState) PauseModelInstallCmd(family Family) {
 
 func (s *AppState) ResumeModelInstallCmd(family Family) {
 	SetDownloadPaused(family, false)
+}
+
+// CancelModelInstallCmd cancels an in-flight model install.
+func (s *AppState) CancelModelInstallCmd(family Family) {
+	SetDownloadCancelled(family, true)
 }

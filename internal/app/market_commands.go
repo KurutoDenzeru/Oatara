@@ -102,6 +102,11 @@ func (s *AppState) ResumeMarketDownloadCmd(id string) {
 	SetMarketPaused(id, false)
 }
 
+// CancelMarketDownloadCmd cancels one market repo download.
+func (s *AppState) CancelMarketDownloadCmd(id string) {
+	SetMarketCancelled(id, true)
+}
+
 // RemoveMarketModelCmd deletes one downloaded market repo folder.
 func (s *AppState) RemoveMarketModelCmd(id string) ([]string, error) {
 	if err := RemoveMarketRepo(s.ModelsRoot, id); err != nil {

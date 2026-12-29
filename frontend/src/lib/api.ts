@@ -388,6 +388,8 @@ export const api = {
     AppState.DownloadOcrModelCmd(generation, tier) as Promise<void>,
   pauseOcrDownload: (key: string, paused: boolean) =>
     AppState.PauseOcrDownloadCmd(key, paused) as Promise<void>,
+  cancelOcrDownload: (key: string) =>
+    AppState.CancelOcrDownloadCmd(key) as Promise<void>,
   removeOcrModel: (generation: string, tier: string) =>
     AppState.RemoveOcrModelCmd(generation, tier) as Promise<void>,
   ocrProgress: (handler: (payload: OcrProgress) => void) =>
@@ -410,10 +412,14 @@ export const api = {
     AppState.PauseMarketDownloadCmd(id) as Promise<void>,
   resumeMarketDownload: (id: string) =>
     AppState.ResumeMarketDownloadCmd(id) as Promise<void>,
+  cancelMarketDownload: (id: string) =>
+    AppState.CancelMarketDownloadCmd(id) as Promise<void>,
   pauseModelInstall: (family: string) =>
     AppState.PauseModelInstallCmd(asFamily(family)) as Promise<void>,
   resumeModelInstall: (family: string) =>
     AppState.ResumeModelInstallCmd(asFamily(family)) as Promise<void>,
+  cancelModelInstall: (family: string) =>
+    AppState.CancelModelInstallCmd(asFamily(family)) as Promise<void>,
   chatGPTStatus: () => AppState.ChatGPTStatusCmd() as Promise<ChatGPTStatus>,
   chatGPTSignIn: () => AppState.ChatGPTSignInCmd() as Promise<ChatGPTStatus>,
   chatGPTSignOut: () => AppState.ChatGPTSignOutCmd() as Promise<void>,
@@ -455,6 +461,8 @@ export const api = {
     AppState.PauseAudioModelDownloadCmd(role) as Promise<void>,
   resumeAudioModelDownload: (role: string) =>
     AppState.ResumeAudioModelDownloadCmd(role) as Promise<void>,
+  cancelAudioModelDownload: (role: string) =>
+    AppState.CancelAudioModelDownloadCmd(role) as Promise<void>,
   removeAudioModel: (role: string) =>
     AppState.RemoveAudioModelCmd(role) as Promise<void>,
   screenRecordingStatus: () =>
@@ -552,14 +560,21 @@ export const events = {
     ),
   modelProgress: (handler: (payload: ModelProgress) => void) => {
     const lastByFamily = new Map<string, number>()
+    const phaseByFamily = new Map<string, string>()
     return listen<ModelProgress>("model:progress", (event) => {
-      const { family, done, total } = event.payload
+      const { family, done, total, phase = "download" } = event.payload
       const now = performance.now()
       const finished = total > 0 && done >= total
-      if (!finished && now - (lastByFamily.get(family) ?? 0) < 200) {
+      const phaseChanged = phaseByFamily.get(family) !== phase
+      if (
+        !finished &&
+        !phaseChanged &&
+        now - (lastByFamily.get(family) ?? 0) < 200
+      ) {
         return
       }
       lastByFamily.set(family, now)
+      phaseByFamily.set(family, phase)
       handler(event.payload)
     })
   },

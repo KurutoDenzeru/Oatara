@@ -129,6 +129,13 @@ export function CalendarStatus(): $CancellablePromise<$models.CalendarStatus> {
 }
 
 /**
+ * CancelAudioModelDownloadCmd cancels one audio model download.
+ */
+export function CancelAudioModelDownloadCmd(role: string): $CancellablePromise<void> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.CancelAudioModelDownloadCmd", role);
+}
+
+/**
  * CancelChatCmd stops one in-flight chat stream.
  */
 export function CancelChatCmd(token: string): $CancellablePromise<void> {
@@ -140,6 +147,27 @@ export function CancelChatCmd(token: string): $CancellablePromise<void> {
  */
 export function CancelDictationCmd(): $CancellablePromise<void> {
     return $Call.ByName("com.oatara.app/internal/app.AppState.CancelDictationCmd");
+}
+
+/**
+ * CancelMarketDownloadCmd cancels one market repo download.
+ */
+export function CancelMarketDownloadCmd(id: string): $CancellablePromise<void> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.CancelMarketDownloadCmd", id);
+}
+
+/**
+ * CancelModelInstallCmd cancels an in-flight model install.
+ */
+export function CancelModelInstallCmd(family: $models.Family): $CancellablePromise<void> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.CancelModelInstallCmd", family);
+}
+
+/**
+ * CancelOcrDownloadCmd cancels one in-flight OCR model download.
+ */
+export function CancelOcrDownloadCmd(key: string): $CancellablePromise<void> {
+    return $Call.ByName("com.oatara.app/internal/app.AppState.CancelOcrDownloadCmd", key);
 }
 
 /**

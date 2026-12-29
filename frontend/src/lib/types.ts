@@ -780,4 +780,5 @@ export interface ModelProgress {
   family: string
   done: number
   total: number
+  phase?: string
 }

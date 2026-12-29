@@ -6,6 +6,7 @@ package app
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,7 +19,13 @@ import (
 	"time"
 )
 
-var pausedDownloads sync.Map // Family -> *atomic.Bool
+// ErrDownloadCancelled marks a download stopped by the user.
+var ErrDownloadCancelled = errors.New("download cancelled")
+
+var (
+	pausedDownloads    sync.Map // Family -> *atomic.Bool
+	cancelledDownloads sync.Map // Family -> *atomic.Bool
+)
 
 // SetDownloadPaused pauses or resumes an in-flight archive download.
 func SetDownloadPaused(family Family, paused bool) {
@@ -30,15 +37,27 @@ func pausedDownloadFlag(family Family) *atomic.Bool {
 	return flag.(*atomic.Bool)
 }
 
+// SetDownloadCancelled stops an in-flight archive download.
+func SetDownloadCancelled(family Family, cancelled bool) {
+	cancelledDownloadFlag(family).Store(cancelled)
+}
+
+func cancelledDownloadFlag(family Family) *atomic.Bool {
+	flag, _ := cancelledDownloads.LoadOrStore(family, &atomic.Bool{})
+	return flag.(*atomic.Bool)
+}
+
 // InstallFamily downloads and unpacks one model family. Returns the folder
 // to point sherpa at. Progress reports (downloaded, total) byte counts; the
 // total is 0 when the server sends no length.
-func InstallFamily(family Family, modelsRoot string, onProgress func(downloaded, total uint64)) (string, error) {
+func InstallFamily(family Family, modelsRoot string, onProgress func(downloaded, total uint64, phase string)) (string, error) {
 	target := filepath.Join(modelsRoot, family.ID())
 	if ModelInstalled(target, family) {
 		return target, nil
 	}
 	SetDownloadPaused(family, false)
+	SetDownloadCancelled(family, false)
+	cancelled := cancelledDownloadFlag(family)
 	if err := os.MkdirAll(modelsRoot, 0o755); err != nil {
 		return "", err
 	}
@@ -62,9 +81,19 @@ func InstallFamily(family Family, modelsRoot string, onProgress func(downloaded,
 	if resp.ContentLength > 0 {
 		total = uint64(resp.ContentLength)
 	}
-	downloaded, err := downloadArchive(resp.Body, archive, family, total, onProgress)
+	downloaded, err := downloadArchive(resp.Body, archive, family, total, onProgress, cancelled)
 	if err != nil {
+		if errors.Is(err, ErrDownloadCancelled) {
+			os.Remove(archive)
+		}
 		return "", err
+	}
+	if cancelled.Load() {
+		os.Remove(archive)
+		return "", ErrDownloadCancelled
+	}
+	if onProgress != nil {
+		onProgress(downloaded, total, "verify")
 	}
 
 	expected := family.ArchiveSHA256()
@@ -81,6 +110,10 @@ func InstallFamily(family Family, modelsRoot string, onProgress func(downloaded,
 
 	// List first, extract to staging, verify, then promote. A hostile
 	// archive must never write outside the models root.
+	if cancelled.Load() {
+		os.Remove(archive)
+		return "", ErrDownloadCancelled
+	}
 	if !ArchiveEntriesInside(archive, modelsRoot) {
 		os.Remove(archive)
 		return "", fmt.Errorf("Cannot extract the %s archive safely", family.Label())
@@ -94,10 +127,23 @@ func InstallFamily(family Family, modelsRoot string, onProgress func(downloaded,
 	}
 	// shortcut: uses the system tar, which exists on macOS/Linux. Swap for a
 	// native decompressor when Windows support lands.
+	if cancelled.Load() {
+		os.RemoveAll(staging)
+		os.Remove(archive)
+		return "", ErrDownloadCancelled
+	}
+	if onProgress != nil {
+		onProgress(downloaded, total, "extract")
+	}
 	if err := runTarExtract(archive, staging); err != nil {
 		os.RemoveAll(staging)
 		os.Remove(archive)
 		return "", fmt.Errorf("Cannot extract the %s archive: %w", family.Label(), err)
+	}
+	if cancelled.Load() {
+		os.RemoveAll(staging)
+		os.Remove(archive)
+		return "", ErrDownloadCancelled
 	}
 	extracted, err := FindExtractedModel(staging, family)
 	if err != nil {
@@ -117,12 +163,12 @@ func InstallFamily(family Family, modelsRoot string, onProgress func(downloaded,
 		return "", err
 	}
 	if onProgress != nil {
-		onProgress(downloaded, downloaded)
+		onProgress(downloaded, downloaded, "done")
 	}
 	return target, nil
 }
 
-func downloadArchive(body io.Reader, archive string, family Family, total uint64, onProgress func(downloaded, total uint64)) (uint64, error) {
+func downloadArchive(body io.Reader, archive string, family Family, total uint64, onProgress func(downloaded, total uint64, phase string), cancelled *atomic.Bool) (uint64, error) {
 	file, err := os.Create(archive)
 	if err != nil {
 		return 0, err
@@ -133,10 +179,16 @@ func downloadArchive(body io.Reader, archive string, family Family, total uint64
 	var downloaded uint64
 	for {
 		for paused.Load() {
+			if cancelled.Load() {
+				return downloaded, ErrDownloadCancelled
+			}
 			time.Sleep(200 * time.Millisecond)
 			if onProgress != nil {
-				onProgress(downloaded, total)
+				onProgress(downloaded, total, "download")
 			}
+		}
+		if cancelled.Load() {
+			return downloaded, ErrDownloadCancelled
 		}
 		n, readErr := body.Read(buf)
 		if n > 0 {
@@ -145,7 +197,7 @@ func downloadArchive(body io.Reader, archive string, family Family, total uint64
 			}
 			downloaded += uint64(n)
 			if onProgress != nil {
-				onProgress(downloaded, total)
+				onProgress(downloaded, total, "download")
 			}
 		}
 		if readErr == io.EOF {

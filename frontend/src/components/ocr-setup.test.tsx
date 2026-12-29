@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   refreshOcrCatalog: vi.fn(),
   downloadOcrModel: vi.fn(async () => {}),
   pauseOcrDownload: vi.fn(async () => {}),
+  cancelOcrDownload: vi.fn(async () => {}),
   removeOcrModel: vi.fn(async () => {}),
   ocrProgress: vi.fn(async () => () => {}),
 }))
@@ -20,6 +21,7 @@ vi.mock("@/lib/api", () => ({
     refreshOcrCatalog: mocks.refreshOcrCatalog,
     downloadOcrModel: mocks.downloadOcrModel,
     pauseOcrDownload: mocks.pauseOcrDownload,
+    cancelOcrDownload: mocks.cancelOcrDownload,
     removeOcrModel: mocks.removeOcrModel,
     ocrProgress: mocks.ocrProgress,
   },
@@ -65,6 +67,19 @@ describe("OcrSetup", () => {
     )
     await waitFor(() =>
       expect(mocks.downloadOcrModel).toHaveBeenCalledWith("v6", "small")
+    )
+  })
+
+  it("cancels a running OCR download", async () => {
+    mocks.ocrCatalog.mockResolvedValue([
+      model({ recommended: true, downloading: true, done: 10, total: 31 }),
+    ])
+    const user = userEvent.setup()
+    render(<OcrSetup />)
+    await screen.findByText(/PP-OCR V6 models/i)
+    await user.click(screen.getByRole("button", { name: "Cancel download" }))
+    await waitFor(() =>
+      expect(mocks.cancelOcrDownload).toHaveBeenCalledWith("v6:small")
     )
   })
 

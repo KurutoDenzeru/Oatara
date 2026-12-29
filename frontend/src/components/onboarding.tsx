@@ -43,7 +43,7 @@ import {
 } from "@/lib/ai"
 import { api, events } from "@/lib/api"
 import { UI_LANGUAGES } from "@/i18n"
-import { cn } from "@/lib/utils"
+import { cn, isDownloadCancelled } from "@/lib/utils"
 import type { Family, Language, Settings } from "@/lib/types"
 import { OataraMark } from "@/components/oatara-mark"
 
@@ -105,6 +105,7 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
     done: number
     total: number
     speedBps: number
+    phase?: string
   } | null>(null)
   const installSample = useRef<{
     family: string
@@ -226,6 +227,7 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
         done: payload.done,
         total: payload.total,
         speedBps: ema,
+        phase: payload.phase ?? "download",
       })
     })
     return () => {
@@ -242,15 +244,23 @@ export function Onboarding({ settings, languages, onDone }: OnboardingProps) {
     async (target: Family) => {
       setError(null)
       installSample.current = null
-      setInstalling({ family: target, done: 0, total: 0, speedBps: 0 })
+      setInstalling({
+        family: target,
+        done: 0,
+        total: 0,
+        speedBps: 0,
+        phase: "download",
+      })
       try {
         models.setData(await api.installModel(target))
         toast.success(t("settings.installDone"))
       } catch (failure) {
-        setError(String(failure))
-        toast.error(t("settings.installFailed"), {
-          description: String(failure),
-        })
+        if (!isDownloadCancelled(failure)) {
+          setError(String(failure))
+          toast.error(t("settings.installFailed"), {
+            description: String(failure),
+          })
+        }
       } finally {
         setInstalling(null)
       }

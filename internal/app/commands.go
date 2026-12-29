@@ -168,10 +168,12 @@ func (s *AppState) emit(event string, payload any) {
 
 // reportDownloadProgress emits the event. The Dock bar stays out of
 // model downloads: the OS icon must keep the app identity.
-func (s *AppState) reportDownloadProgress(family string, done, total uint64) {
-	s.emit("model:progress", map[string]any{
-		"family": family, "done": done, "total": total,
-	})
+func (s *AppState) reportDownloadProgress(family string, done, total uint64, phase ...string) {
+	payload := map[string]any{"family": family, "done": done, "total": total}
+	if len(phase) > 0 && phase[0] != "" {
+		payload["phase"] = phase[0]
+	}
+	s.emit("model:progress", payload)
 }
 
 // finishDownload bumps the badge and emits the done event.

@@ -633,7 +633,10 @@ func RemoveMarketRepo(root, id string) error {
 	return nil
 }
 
-var marketPaused sync.Map // string -> *atomic.Bool
+var (
+	marketPaused    sync.Map // string -> *atomic.Bool
+	marketCancelled sync.Map // string -> *atomic.Bool
+)
 
 // SetMarketPaused pauses or resumes one repo download.
 func SetMarketPaused(id string, paused bool) {
@@ -642,6 +645,16 @@ func SetMarketPaused(id string, paused bool) {
 
 func marketPausedFlag(id string) *atomic.Bool {
 	flag, _ := marketPaused.LoadOrStore(id, &atomic.Bool{})
+	return flag.(*atomic.Bool)
+}
+
+// SetMarketCancelled stops one repo download.
+func SetMarketCancelled(id string, cancelled bool) {
+	marketCancelledFlag(id).Store(cancelled)
+}
+
+func marketCancelledFlag(id string) *atomic.Bool {
+	flag, _ := marketCancelled.LoadOrStore(id, &atomic.Bool{})
 	return flag.(*atomic.Bool)
 }
 
@@ -757,12 +770,25 @@ func downloadHuggingFaceRepo(root, id string, onProgress func(done, total uint64
 	}
 	var done uint64
 	paused := marketPausedFlag(id)
+	cancelled := marketCancelledFlag(id)
+	cancelled.Store(false)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
+	defer func() {
+		if cancelled.Load() {
+			_ = os.RemoveAll(dir)
+		}
+	}()
 	for _, sibling := range files {
 		for paused.Load() {
+			if cancelled.Load() {
+				return ErrDownloadCancelled
+			}
 			time.Sleep(250 * time.Millisecond)
+		}
+		if cancelled.Load() {
+			return ErrDownloadCancelled
 		}
 		target := filepath.Join(dir, sibling.Rfilename)
 		if parent := filepath.Dir(target); parent != dir {
@@ -794,7 +820,18 @@ func downloadHuggingFaceRepo(root, id string, onProgress func(done, total uint64
 		var copyErr error
 		for {
 			for paused.Load() {
+				if cancelled.Load() {
+					copyErr = ErrDownloadCancelled
+					break
+				}
 				time.Sleep(250 * time.Millisecond)
+			}
+			if copyErr != nil {
+				break
+			}
+			if cancelled.Load() {
+				copyErr = ErrDownloadCancelled
+				break
 			}
 			n, readErr := fileResp.Body.Read(buf)
 			if n > 0 {
@@ -820,6 +857,9 @@ func downloadHuggingFaceRepo(root, id string, onProgress func(done, total uint64
 		if copyErr != nil {
 			return copyErr
 		}
+	}
+	if cancelled.Load() {
+		return ErrDownloadCancelled
 	}
 	if onProgress != nil {
 		finalTotal := total

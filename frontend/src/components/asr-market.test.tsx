@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   asrModelDetails: vi.fn(async (): Promise<AsrModelDetails | null> => null),
   downloadedMarketModels: vi.fn(async (): Promise<string[]> => []),
   refreshAsrMarket: vi.fn(async () => []),
+  cancelModelInstall: vi.fn(async () => {}),
 }))
 
 vi.mock("@/lib/api", () => ({
@@ -29,8 +30,10 @@ vi.mock("@/lib/api", () => ({
     removeMarketModel: vi.fn(async () => []),
     pauseMarketDownload: vi.fn(async () => {}),
     resumeMarketDownload: vi.fn(async () => {}),
+    cancelMarketDownload: vi.fn(async () => {}),
     pauseModelInstall: vi.fn(async () => {}),
     resumeModelInstall: vi.fn(async () => {}),
+    cancelModelInstall: mocks.cancelModelInstall,
     openUrl: vi.fn(async () => {}),
   },
   events: {
@@ -453,6 +456,48 @@ describe("AsrModelsList", () => {
     expect(
       await screen.findByText(/50% · 470 MB \/ 939 MB/)
     ).toBeInTheDocument()
+  })
+
+  it("shows processing after the local download completes", async () => {
+    const user = userEvent.setup()
+    mocks.asrMarket.mockResolvedValueOnce([])
+    mocks.asrRecommendations.mockResolvedValueOnce([])
+    const family = {
+      id: "cohere-transcribe-2.0-nano-int8",
+      family: "cohere_nano" as const,
+      label: "Cohere Transcribe 2.0 Nano",
+      license: "Apache-2.0",
+      installed: false,
+      sizeBytes: 939 * 1024 * 1024,
+      diskBytes: 0,
+      languages: ["en"],
+      engine: "ONNX" as const,
+    }
+    render(
+      <AsrModelsList
+        families={[family]}
+        installing={{
+          family: family.id,
+          done: 939 * 1024 * 1024,
+          total: 939 * 1024 * 1024,
+          speedBps: 0,
+          phase: "extract",
+        }}
+        onInstall={vi.fn()}
+        language="en"
+        languages={LANGUAGES}
+      />
+    )
+
+    await user.click(await screen.findByText("Cohere Transcribe 2.0 Nano"))
+    expect(await screen.findByText("Processing model…")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Pause install" })
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Cancel download" }))
+    await waitFor(() =>
+      expect(mocks.cancelModelInstall).toHaveBeenCalledWith("cohere_nano")
+    )
   })
 
   it("uses the expandable search button and drops download and like sorts", async () => {

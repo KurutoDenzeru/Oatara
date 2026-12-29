@@ -89,7 +89,7 @@ import { OcrSetup } from "@/components/ocr-setup"
 import { formatBytes, formatDate } from "@/lib/format"
 import { api, events } from "@/lib/api"
 import { cancelDelayedToast, toastSuccessDelayed } from "@/lib/toast-delay"
-import { cn } from "@/lib/utils"
+import { cn, isDownloadCancelled } from "@/lib/utils"
 import type {
   AudioModelStatus,
   BackupResult,
@@ -237,21 +237,34 @@ export function SettingsView({
   >({})
   const [audioRemove, setAudioRemove] = useState<AudioModelStatus | null>(null)
   const installAudioModel = async (role: string) => {
-    const toastId = toast.loading("Downloading audio model…", {
-      duration: Infinity,
-    })
     setAudioModelBusy(role)
     try {
       await api.downloadAudioModel(role)
       audioModels.reload()
-      toast.success("Audio model installed", { id: toastId })
+      toast.success("Audio model installed")
     } catch (failure) {
-      toast.error("Could not install audio model", {
-        id: toastId,
-        description: String(failure),
+      audioModels.reload()
+      setAudioProgress((current) => {
+        const next = { ...current }
+        delete next[role]
+        return next
       })
+      if (!isDownloadCancelled(failure)) {
+        toast.error("Could not install audio model", {
+          description: String(failure),
+        })
+      }
     } finally {
       setAudioModelBusy(null)
+    }
+  }
+  const cancelAudioModel = async (role: string) => {
+    try {
+      await api.cancelAudioModelDownload(role)
+    } catch (failure) {
+      toast.error("Could not cancel audio download", {
+        description: String(failure),
+      })
     }
   }
   const toggleAudioPause = async (model: AudioModelStatus) => {
@@ -312,6 +325,7 @@ export function SettingsView({
     done: number
     total: number
     speedBps: number
+    phase?: string
   } | null>(null)
   const installSample = useRef<{
     family: string
@@ -444,6 +458,7 @@ export function SettingsView({
         done: payload.done,
         total: payload.total,
         speedBps: ema,
+        phase: payload.phase ?? "download",
       })
     })
     return () => {
@@ -562,21 +577,23 @@ export function SettingsView({
     async (family: Family) => {
       setError(null)
       installSample.current = null
-      setInstalling({ family, done: 0, total: 0, speedBps: 0 })
-      const toastId = `install-${family}`
-      toast.loading(t("settings.modelProcessing"), {
-        id: toastId,
-        duration: Infinity,
+      setInstalling({
+        family,
+        done: 0,
+        total: 0,
+        speedBps: 0,
+        phase: "download",
       })
       try {
         models.setData(await api.installModel(family))
-        toast.success(t("settings.installDone"), { id: toastId })
+        toast.success(t("settings.installDone"))
       } catch (failure) {
-        setError(String(failure))
-        toast.error(t("settings.installFailed"), {
-          id: toastId,
-          description: String(failure),
-        })
+        if (!isDownloadCancelled(failure)) {
+          setError(String(failure))
+          toast.error(t("settings.installFailed"), {
+            description: String(failure),
+          })
+        }
       } finally {
         setInstalling(null)
       }
@@ -616,9 +633,6 @@ export function SettingsView({
 
   const addCustomModel = useCallback(
     async (folder: boolean) => {
-      const toastId = toast.loading("Processing model…", {
-        duration: Infinity,
-      })
       try {
         const selected = await Dialogs.OpenFile({
           Title: folder ? "Choose model folder" : "Choose model file",
@@ -634,7 +648,6 @@ export function SettingsView({
         })
         const [first] = selected
         if (typeof first !== "string") {
-          toast.dismiss(toastId)
           return
         }
         const model = await api.inspectCustomModel(first)
@@ -650,10 +663,9 @@ export function SettingsView({
         }
         setDraft(next)
         await persist(next)
-        toast.success("Model added and selected", { id: toastId })
+        toast.success("Model added and selected")
       } catch (failure) {
         toast.error("Could not add model", {
-          id: toastId,
           description: String(failure),
         })
       }
@@ -1773,13 +1785,29 @@ export function SettingsView({
                                 <span className="text-2xs text-muted-foreground tabular-nums">
                                   {percent}%
                                 </span>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => void toggleAudioPause(model)}
-                                >
-                                  {model.paused ? "Resume" : "Pause"}
-                                </Button>
+                                <ButtonGroup>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => void toggleAudioPause(model)}
+                                  >
+                                    {model.paused ? "Resume" : "Pause"}
+                                  </Button>
+                                  <Button
+                                    size="icon-sm"
+                                    variant="outline"
+                                    aria-label="Cancel download"
+                                    title="Cancel download"
+                                    onClick={() =>
+                                      void cancelAudioModel(model.role)
+                                    }
+                                  >
+                                    <X
+                                      className="size-3.5"
+                                      strokeWidth={1.75}
+                                    />
+                                  </Button>
+                                </ButtonGroup>
                               </div>
                             ) : model.installed ? (
                               <Button
@@ -1828,7 +1856,7 @@ export function SettingsView({
                         description="Memory lets chat search your meetings, notes, and saved chats by meaning, not only exact words."
                         note="Your memory instructions are included in chat and notes. Clear memory to rebuild the search data."
                         poweredBy={{
-                          name: "Multilingual E5, ONNX Runtime, and SQLite",
+                          name: "EmbeddingGemma, ONNX Runtime, and SQLite",
                           icon: (
                             <span className="inline-flex items-center gap-1">
                               <BrandIcon

@@ -65,10 +65,11 @@ var audioCatalogState struct {
 }
 
 type audioDownloadState struct {
-	Active bool
-	Paused bool
-	Done   uint64
-	Total  uint64
+	Active    bool
+	Paused    bool
+	Cancelled bool
+	Done      uint64
+	Total     uint64
 }
 
 var (
@@ -245,10 +246,23 @@ func audioDownloadPaused(role string) bool {
 	return audioDownloads[role].Paused
 }
 
+func audioDownloadCancelled(role string) bool {
+	audioDownloadsMu.Lock()
+	defer audioDownloadsMu.Unlock()
+	return audioDownloads[role].Cancelled
+}
+
 // SetAudioModelPaused pauses or resumes one audio model download.
 func SetAudioModelPaused(role string, paused bool) {
 	setAudioDownload(role, func(state *audioDownloadState) {
 		state.Paused = paused
+	})
+}
+
+// SetAudioModelCancelled stops one audio model download.
+func SetAudioModelCancelled(role string, cancelled bool) {
+	setAudioDownload(role, func(state *audioDownloadState) {
+		state.Cancelled = cancelled
 	})
 }
 
@@ -266,7 +280,7 @@ func DownloadAudioModel(root, role string, onProgress func(done, total uint64)) 
 		return err
 	}
 	setAudioDownload(role, func(state *audioDownloadState) {
-		*state = audioDownloadState{Active: true, Total: spec.Size}
+		*state = audioDownloadState{Active: true, Total: spec.Size, Cancelled: false}
 	})
 	defer func() {
 		setAudioDownload(role, func(state *audioDownloadState) { *state = audioDownloadState{} })
@@ -299,7 +313,17 @@ func DownloadAudioModel(root, role string, onProgress func(done, total uint64)) 
 	buf := make([]byte, 32*1024)
 	for {
 		for audioDownloadPaused(role) {
+			if audioDownloadCancelled(role) {
+				file.Close()
+				_ = os.Remove(tmp)
+				return ErrDownloadCancelled
+			}
 			time.Sleep(200 * time.Millisecond)
+		}
+		if audioDownloadCancelled(role) {
+			file.Close()
+			_ = os.Remove(tmp)
+			return ErrDownloadCancelled
 		}
 		n, readErr := resp.Body.Read(buf)
 		if n > 0 {
@@ -387,6 +411,12 @@ func (s *AppState) PauseAudioModelDownloadCmd(role string) {
 // ResumeAudioModelDownloadCmd resumes one audio model download.
 func (s *AppState) ResumeAudioModelDownloadCmd(role string) {
 	SetAudioModelPaused(role, false)
+}
+
+// CancelAudioModelDownloadCmd cancels one audio model download.
+func (s *AppState) CancelAudioModelDownloadCmd(role string) {
+	SetAudioModelPaused(role, false)
+	SetAudioModelCancelled(role, true)
 }
 
 // RemoveAudioModelCmd deletes one optional audio model.

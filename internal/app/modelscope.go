@@ -520,17 +520,30 @@ func DownloadModelScopeRepo(root, id string, onProgress func(done, total uint64)
 		kept = append(kept, file)
 		total += file.Size
 	}
+	var done uint64
+	paused := marketPausedFlag(id)
+	cancelled := marketCancelledFlag(id)
+	cancelled.Store(false)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	var done uint64
-	paused := marketPausedFlag(id)
+	defer func() {
+		if cancelled.Load() {
+			_ = os.RemoveAll(dir)
+		}
+	}()
 	if onProgress != nil {
 		onProgress(done, total)
 	}
 	for _, file := range kept {
 		for paused.Load() {
+			if cancelled.Load() {
+				return ErrDownloadCancelled
+			}
 			time.Sleep(250 * time.Millisecond)
+		}
+		if cancelled.Load() {
+			return ErrDownloadCancelled
 		}
 		target := filepath.Join(dir, file.Path)
 		if parent := filepath.Dir(target); parent != dir {
@@ -561,7 +574,18 @@ func DownloadModelScopeRepo(root, id string, onProgress func(done, total uint64)
 		var copyErr error
 		for {
 			for paused.Load() {
+				if cancelled.Load() {
+					copyErr = ErrDownloadCancelled
+					break
+				}
 				time.Sleep(250 * time.Millisecond)
+			}
+			if copyErr != nil {
+				break
+			}
+			if cancelled.Load() {
+				copyErr = ErrDownloadCancelled
+				break
 			}
 			n, readErr := fileResp.Body.Read(buf)
 			if n > 0 {
@@ -587,6 +611,9 @@ func DownloadModelScopeRepo(root, id string, onProgress func(done, total uint64)
 		if copyErr != nil {
 			return copyErr
 		}
+	}
+	if cancelled.Load() {
+		return ErrDownloadCancelled
 	}
 	if onProgress != nil {
 		if done > total {

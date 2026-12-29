@@ -25,6 +25,7 @@ import {
   Play,
   RefreshCw,
   Timer,
+  X,
   Zap,
 } from "lucide-react"
 import {
@@ -68,6 +69,7 @@ import {
 } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
 import { Combobox } from "@/components/ui/combobox"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
@@ -97,7 +99,7 @@ import {
   parseModelCardBlocks,
   type ModelCardBlock,
 } from "@/lib/markdown"
-import { cn } from "@/lib/utils"
+import { cn, isDownloadCancelled } from "@/lib/utils"
 import type {
   AsrHardware,
   AsrMarketModel,
@@ -788,6 +790,7 @@ interface AsrModelsListProps {
     done: number
     total: number
     speedBps: number
+    phase?: string
   } | null
   onInstall: (family: Family) => void
   onUninstall?: (model: FamilyStatus) => void
@@ -1336,8 +1339,10 @@ export function AsrModelsList({
   const downloadModel = async (model: AsrMarketModel) => {
     try {
       setDownloadedExtra(await api.downloadMarketModel(model.id, source))
-    } catch {
-      toast.error(t("settings.asrMarketError"))
+    } catch (failure) {
+      if (!isDownloadCancelled(failure)) {
+        toast.error(t("settings.asrMarketError"))
+      }
     } finally {
       setMarketProgress(null)
     }
@@ -1391,6 +1396,32 @@ export function AsrModelsList({
         }
         return next
       })
+    }
+  }
+
+  const cancelMarketDownload = async (model: AsrMarketModel) => {
+    setPausedIds((current) => {
+      const next = new Set(current)
+      next.delete(model.id)
+      return next
+    })
+    try {
+      await api.cancelMarketDownload(model.id)
+    } catch {
+      toast.error(t("settings.asrMarketError"))
+    }
+  }
+
+  const cancelFamilyDownload = async (model: FamilyStatus) => {
+    setPausedFamilies((current) => {
+      const next = new Set(current)
+      next.delete(model.family)
+      return next
+    })
+    try {
+      await api.cancelModelInstall(model.family)
+    } catch {
+      toast.error(t("settings.asrMarketError"))
     }
   }
 
@@ -1657,6 +1688,16 @@ export function AsrModelsList({
       Number.isFinite(actionSize) && actionSize > 0
         ? formatBytes(actionSize)
         : null
+    const localInstalling =
+      entry.kind === "local" &&
+      installing?.family === entry.family.id &&
+      installing.total > 0
+        ? installing
+        : null
+    const localProcessing =
+      localInstalling !== null &&
+      localInstalling.phase !== undefined &&
+      localInstalling.phase !== "download"
     return (
       <div className="flex flex-wrap items-center gap-2">
         {entry.kind === "local" ? (
@@ -1686,46 +1727,65 @@ export function AsrModelsList({
                 {t("settings.modelInstalled")}
               </Badge>
             )
-          ) : installing?.family === entry.family.id && installing.total > 0 ? (
+          ) : localInstalling ? (
             <div className="flex min-w-0 items-center gap-2">
               <div className="min-w-36 flex-1">
                 <div className="space-y-1">
                   <p className="text-2xs text-muted-foreground tabular-nums">
-                    {progressLabel(
-                      installing.done,
-                      installing.total,
-                      installing.speedBps,
-                      pausedFamilies.has(entry.family.family)
-                    )}
+                    {localProcessing
+                      ? t("settings.modelProcessing")
+                      : progressLabel(
+                          localInstalling.done,
+                          localInstalling.total,
+                          localInstalling.speedBps,
+                          pausedFamilies.has(entry.family.family)
+                        )}
                   </p>
                   <Progress
-                    value={Math.round(
-                      (installing.done / installing.total) * 100
-                    )}
+                    value={
+                      localProcessing
+                        ? 100
+                        : Math.round(
+                            (localInstalling.done / localInstalling.total) * 100
+                          )
+                    }
                   />
                 </div>
               </div>
-              <Button
-                size="icon-sm"
-                variant="outline"
-                aria-label={
-                  pausedFamilies.has(entry.family.family)
-                    ? t("settings.asrResume")
-                    : t("settings.asrPause")
-                }
-                title={
-                  pausedFamilies.has(entry.family.family)
-                    ? t("settings.asrResume")
-                    : t("settings.asrPause")
-                }
-                onClick={() => void toggleFamilyPause(entry.family)}
-              >
-                {pausedFamilies.has(entry.family.family) ? (
-                  <Play className="size-3.5" strokeWidth={1.75} />
-                ) : (
-                  <Pause className="size-3.5" strokeWidth={1.75} />
+              <ButtonGroup>
+                {localProcessing ? null : (
+                  <Button
+                    size="icon-sm"
+                    variant="outline"
+                    aria-label={
+                      pausedFamilies.has(entry.family.family)
+                        ? t("settings.asrResume")
+                        : t("settings.asrPause")
+                    }
+                    title={
+                      pausedFamilies.has(entry.family.family)
+                        ? t("settings.asrResume")
+                        : t("settings.asrPause")
+                    }
+                    onClick={() => void toggleFamilyPause(entry.family)}
+                  >
+                    {pausedFamilies.has(entry.family.family) ? (
+                      <Play className="size-3.5" strokeWidth={1.75} />
+                    ) : (
+                      <Pause className="size-3.5" strokeWidth={1.75} />
+                    )}
+                  </Button>
                 )}
-              </Button>
+                <Button
+                  size="icon-sm"
+                  variant="outline"
+                  aria-label="Cancel download"
+                  title="Cancel download"
+                  onClick={() => void cancelFamilyDownload(entry.family)}
+                >
+                  <X className="size-3.5" strokeWidth={1.75} />
+                </Button>
+              </ButtonGroup>
             </div>
           ) : (
             <Button
@@ -1778,27 +1838,38 @@ export function AsrModelsList({
                 />
               </div>
             </div>
-            <Button
-              size="icon-sm"
-              variant="outline"
-              aria-label={
-                pausedIds.has(entry.model.id)
-                  ? t("settings.asrResume")
-                  : t("settings.asrPause")
-              }
-              title={
-                pausedIds.has(entry.model.id)
-                  ? t("settings.asrResume")
-                  : t("settings.asrPause")
-              }
-              onClick={() => void togglePause(entry.model)}
-            >
-              {pausedIds.has(entry.model.id) ? (
-                <Play className="size-3.5" strokeWidth={1.75} />
-              ) : (
-                <Pause className="size-3.5" strokeWidth={1.75} />
-              )}
-            </Button>
+            <ButtonGroup>
+              <Button
+                size="icon-sm"
+                variant="outline"
+                aria-label={
+                  pausedIds.has(entry.model.id)
+                    ? t("settings.asrResume")
+                    : t("settings.asrPause")
+                }
+                title={
+                  pausedIds.has(entry.model.id)
+                    ? t("settings.asrResume")
+                    : t("settings.asrPause")
+                }
+                onClick={() => void togglePause(entry.model)}
+              >
+                {pausedIds.has(entry.model.id) ? (
+                  <Play className="size-3.5" strokeWidth={1.75} />
+                ) : (
+                  <Pause className="size-3.5" strokeWidth={1.75} />
+                )}
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="outline"
+                aria-label="Cancel download"
+                title="Cancel download"
+                onClick={() => void cancelMarketDownload(entry.model)}
+              >
+                <X className="size-3.5" strokeWidth={1.75} />
+              </Button>
+            </ButtonGroup>
           </div>
         ) : (
           <Button size="sm" onClick={() => void downloadModel(entry.model)}>
