@@ -7,7 +7,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 )
@@ -132,76 +131,48 @@ func TestVecStoreWithoutDB(t *testing.T) {
 	}
 }
 
-func TestRemoveLegacyE5ModelKeepsSharedBlob(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("symlink test needs unix permissions")
-	}
+func TestRemoveLegacyEmbeddingModel(t *testing.T) {
 	root := t.TempDir()
-	modelRoot := filepath.Join(root, "embedding-model")
-	flat := filepath.Join(modelRoot, "onnx")
-	if err := os.MkdirAll(flat, 0o755); err != nil {
+	legacy := filepath.Join(root, "embedding-model")
+	current := filepath.Join(root, "models", "embedding-gemma")
+	if err := os.MkdirAll(legacy, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(flat, "model.onnx"), []byte("fp32"), 0o644); err != nil {
+	if err := os.MkdirAll(current, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(flat, "model_quantized.onnx"), []byte("int8"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(current, "keep"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := e5ModelIn(modelRoot); got != filepath.Join(flat, "model_quantized.onnx") {
-		t.Fatalf("e5ModelIn picked %q, want quantized", got)
+	removeLegacyEmbeddingModel(root)
+	if _, err := os.Stat(legacy); !os.IsNotExist(err) {
+		t.Fatalf("legacy dir still present, stat err = %v", err)
 	}
-
-	blob := filepath.Join(modelRoot, "blobs", "fp32blob")
-	if err := os.MkdirAll(filepath.Dir(blob), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(blob, []byte("fp32 blob"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	snapshots := filepath.Join(modelRoot, "models--intfloat--multilingual-e5-small", "snapshots")
-	links := []string{}
-	for _, revision := range []string{"rev1", "rev2"} {
-		linkDir := filepath.Join(snapshots, revision, "onnx")
-		if err := os.MkdirAll(linkDir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		link := filepath.Join(linkDir, "model.onnx")
-		if err := os.Symlink(blob, link); err != nil {
-			t.Fatal(err)
-		}
-		links = append(links, link)
-	}
-
-	removeLegacyE5Model(root)
-	if _, err := os.Stat(filepath.Join(flat, "model.onnx")); !os.IsNotExist(err) {
-		t.Fatalf("flat FP32 still present, stat err = %v", err)
-	}
-	if _, err := os.Stat(blob); err != nil {
-		t.Fatalf("shared blob removed early: %v", err)
-	}
-	if err := os.Remove(links[1]); err != nil {
-		t.Fatal(err)
-	}
-	removeLegacyE5Model(root)
-	if _, err := os.Stat(blob); !os.IsNotExist(err) {
-		t.Fatalf("unshared blob still present, stat err = %v", err)
-	}
-	if _, err := os.Stat(links[0]); !os.IsNotExist(err) {
-		t.Fatalf("last symlink still present, stat err = %v", err)
+	if _, err := os.Stat(filepath.Join(current, "keep")); err != nil {
+		t.Fatalf("current model dir removed: %v", err)
 	}
 }
 
-func TestEnsureQuantizedWithoutModelDownloadsNothing(t *testing.T) {
-	dir := t.TempDir()
-	if err := NewSemantic(dir).EnsureQuantized(); err != nil {
+func TestResolveEmbedderModelRequiresWeights(t *testing.T) {
+	root := t.TempDir()
+	dir := gemmaModelDir(root)
+	if err := os.MkdirAll(filepath.Join(dir, "onnx"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "embedding-model")); !os.IsNotExist(err) {
-		t.Fatalf("model dir created without a model, stat err = %v", err)
+	if err := os.WriteFile(filepath.Join(dir, "tokenizer.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "onnxruntime")); !os.IsNotExist(err) {
-		t.Fatalf("runtime dir created without a model, stat err = %v", err)
+	if err := os.WriteFile(filepath.Join(dir, "onnx", "model_quantized.onnx"), []byte("graph"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, found := ResolveEmbedderModelDir(root); found {
+		t.Fatal("model resolved without external weights")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "onnx", "model_quantized.onnx_data"), []byte("weights"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, found := ResolveEmbedderModelDir(root); !found {
+		t.Fatal("model not resolved with graph, weights, and tokenizer")
 	}
 }
 
@@ -211,10 +182,10 @@ func TestEmbedderClosesAfterIdle(t *testing.T) {
 	defer func() { embedderIdleTimeout = previous }()
 
 	semantic := NewSemantic(t.TempDir())
-	fake := &E5Embedder{}
+	fake := &GemmaEmbedder{}
 	semantic.embedder = fake
 	used := false
-	if err := semantic.withEmbedder(func(embedder *E5Embedder) error {
+	if err := semantic.withEmbedder(func(embedder *GemmaEmbedder) error {
 		used = embedder == fake
 		return nil
 	}); err != nil {

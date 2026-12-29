@@ -1,9 +1,8 @@
 package app
 
-// Multilingual E5 embeddings through ONNX Runtime. The runtime library
-// downloads once into the app data folder, same as the Rust model files.
-// The embedder mirrors fastembed: mean pooling, L2 normalization, batches
-// of 16.
+// EmbeddingGemma-300M embeddings through ONNX Runtime. The runtime library
+// and INT8 model download once into the app data folder. Outputs are
+// truncated to 256 dimensions (Matryoshka) and L2-normalized, batches of 16.
 
 import (
 	"archive/tar"
@@ -23,28 +22,23 @@ import (
 const onnxRuntimeVersion = "1.32.0"
 
 const embedderBatchSize = 16
-const embedderMaxLen = 512
+const embedderMaxLen = gemmaMaxTokens
+const gemmaOutputDim = 768
 
-const e5Repo = "intfloat/multilingual-e5-small"
+const gemmaRepo = "onnx-community/embeddinggemma-300m-ONNX"
+const gemmaModelFile = "onnx/model_quantized.onnx"
+const gemmaModelDataFile = "onnx/model_quantized.onnx_data"
 
-// Quantized INT8 weights keep the same tokenizer and 384-dim output
-// at a quarter of the FP32 size. Only the mirror repo carries the
-// quantized ONNX file; tokenizer files stay with the upstream repo.
-const e5QuantizedRepo = "Xenova/multilingual-e5-small"
-const e5QuantizedFile = "onnx/model_quantized.onnx"
-const e5FP32File = "onnx/model.onnx"
-
-type e5DownloadFile struct {
+type gemmaDownloadFile struct {
 	repo string
 	path string
 }
 
-var e5ModelFiles = []e5DownloadFile{
-	{e5QuantizedRepo, e5QuantizedFile},
-	{e5Repo, "tokenizer.json"},
-	{e5Repo, "config.json"},
-	{e5Repo, "special_tokens_map.json"},
-	{e5Repo, "tokenizer_config.json"},
+var gemmaModelFiles = []gemmaDownloadFile{
+	{gemmaRepo, gemmaModelFile},
+	{gemmaRepo, gemmaModelDataFile},
+	{gemmaRepo, "tokenizer.json"},
+	{gemmaRepo, "config.json"},
 }
 
 func onnxRuntimeAsset() (archiveName, libName string, windowsZip bool, ok bool) {
@@ -230,102 +224,53 @@ func initOnnxRuntime(libPath string) error {
 	return onnxEnvErr
 }
 
-// E5Embedder embeds texts with the multilingual E5 small ONNX model.
-type E5Embedder struct {
-	tokenizer *unigramTokenizer
-	session   *ort.DynamicSession[int64, float32]
+// GemmaEmbedder embeds texts with EmbeddingGemma-300M ONNX.
+type GemmaEmbedder struct {
+	tokenizer *gemmaTokenizer
+	session   *ort.DynamicAdvancedSession
 }
 
-// ResolveE5ModelDir finds model files in our flat layout, falling back to
-// the Hugging Face cache layout the Rust app used.
-// e5ModelIn returns the embedding model file in dir, quantized first.
-func e5ModelIn(dir string) string {
-	for _, name := range []string{e5QuantizedFile, e5FP32File} {
-		path := filepath.Join(dir, filepath.FromSlash(name))
-		if fileExists(path) {
-			return path
-		}
+func gemmaModelDir(dataDir string) string {
+	return filepath.Join(dataDir, "models", "embedding-gemma")
+}
+
+// gemmaModelIn returns the ONNX graph path when its external data file is present.
+func gemmaModelIn(dir string) string {
+	path := filepath.Join(dir, filepath.FromSlash(gemmaModelFile))
+	data := filepath.Join(dir, filepath.FromSlash(gemmaModelDataFile))
+	if fileExists(path) && fileExists(data) {
+		return path
 	}
 	return ""
 }
 
-func e5UsableDir(dir string) bool {
-	return fileExists(filepath.Join(dir, "tokenizer.json")) && e5ModelIn(dir) != ""
+func gemmaUsableDir(dir string) bool {
+	return fileExists(filepath.Join(dir, "tokenizer.json")) && gemmaModelIn(dir) != ""
 }
 
-func e5IsQuantized(dir string) bool {
-	return filepath.Base(e5ModelIn(dir)) == "model_quantized.onnx"
+// removeLegacyEmbeddingModel deletes old E5 and root-level model folders.
+func removeLegacyEmbeddingModel(dataDir string) {
+	_ = os.RemoveAll(filepath.Join(dataDir, "embedding-model"))
+	_ = os.RemoveAll(filepath.Join(dataDir, "embedding-gemma"))
 }
 
-// removeLegacyE5Model deletes the FP32 model once a quantized copy
-// runs. HF blobs go only when no other snapshot still links to them.
-func removeLegacyE5Model(cacheRoot string) {
-	root := filepath.Join(cacheRoot, "embedding-model")
-	_ = os.Remove(filepath.Join(root, filepath.FromSlash(e5FP32File)))
-	snapshots := filepath.Join(root, "models--intfloat--multilingual-e5-small", "snapshots")
-	entries, err := os.ReadDir(snapshots)
-	if err != nil {
-		return
-	}
-	legacyLink := func(revision string) string {
-		return filepath.Join(snapshots, revision, filepath.FromSlash(e5FP32File))
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		link := legacyLink(entry.Name())
-		target, err := filepath.EvalSymlinks(link)
-		if err != nil {
-			continue
-		}
-		refs := 0
-		for _, other := range entries {
-			if !other.IsDir() {
-				continue
-			}
-			resolved, err := filepath.EvalSymlinks(legacyLink(other.Name()))
-			if err == nil && resolved == target {
-				refs++
-			}
-		}
-		if refs <= 1 {
-			_ = os.Remove(link)
-			_ = os.Remove(target)
-		}
-	}
-}
-
-func ResolveE5ModelDir(cacheRoot string) (string, bool) {
-	flat := filepath.Join(cacheRoot, "embedding-model")
-	if e5UsableDir(flat) {
-		return flat, true
-	}
-	hfRoot := filepath.Join(flat, "models--intfloat--multilingual-e5-small", "snapshots")
-	entries, err := os.ReadDir(hfRoot)
-	if err != nil {
-		return "", false
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		dir := filepath.Join(hfRoot, entry.Name())
-		if e5UsableDir(dir) {
-			return dir, true
-		}
+// ResolveEmbedderModelDir finds the downloaded EmbeddingGemma files.
+func ResolveEmbedderModelDir(cacheRoot string) (string, bool) {
+	dir := gemmaModelDir(cacheRoot)
+	if gemmaUsableDir(dir) {
+		return dir, true
 	}
 	return "", false
 }
 
-// DownloadE5Model fetches the five model files with byte progress.
-func DownloadE5Model(cacheRoot string, report func(done, total uint64)) (string, error) {
-	dest := filepath.Join(cacheRoot, "embedding-model")
+// DownloadEmbedderModel fetches the model, external weights, tokenizer, and config.
+func DownloadEmbedderModel(cacheRoot string, report func(done, total uint64)) (string, error) {
+	dest := gemmaModelDir(cacheRoot)
 	if err := os.MkdirAll(filepath.Join(dest, "onnx"), 0o755); err != nil {
 		return "", err
 	}
 	var doneAll, totalAll uint64
-	for _, file := range e5ModelFiles {
+	for _, file := range gemmaModelFiles {
 		target := filepath.Join(dest, filepath.FromSlash(file.path))
 		if fileExists(target) {
 			if info, err := os.Stat(target); err == nil {
@@ -353,40 +298,40 @@ func DownloadE5Model(cacheRoot string, report func(done, total uint64)) (string,
 	return dest, nil
 }
 
-// OpenE5Embedder loads the tokenizer and ONNX session from modelDir.
-// runtimeLib is the ONNX Runtime shared library path.
-func OpenE5Embedder(modelDir, runtimeLib string) (*E5Embedder, error) {
+// OpenGemmaEmbedder loads the tokenizer and ONNX session from modelDir.
+func OpenGemmaEmbedder(modelDir, runtimeLib string) (*GemmaEmbedder, error) {
 	if err := initOnnxRuntime(runtimeLib); err != nil {
 		return nil, fmt.Errorf("ONNX Runtime load: %w", err)
 	}
-	tokenizer, err := loadUnigramTokenizer(filepath.Join(modelDir, "tokenizer.json"))
+	tokenizer, err := loadGemmaTokenizer(filepath.Join(modelDir, "tokenizer.json"))
 	if err != nil {
 		return nil, err
 	}
-	modelPath := e5ModelIn(modelDir)
+	modelPath := gemmaModelIn(modelDir)
 	if modelPath == "" {
 		return nil, fmt.Errorf("Embedding model missing in %s", modelDir)
 	}
-	session, err := ort.NewDynamicSession[int64, float32](
+	session, err := ort.NewDynamicAdvancedSession(
 		modelPath,
-		[]string{"input_ids", "attention_mask", "token_type_ids"},
-		[]string{"last_hidden_state"},
+		[]string{"input_ids", "attention_mask"},
+		[]string{"sentence_embedding"},
+		nil,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("Embedding model: %w", err)
 	}
-	return &E5Embedder{tokenizer: tokenizer, session: session}, nil
+	return &GemmaEmbedder{tokenizer: tokenizer, session: session}, nil
 }
 
-func (e *E5Embedder) Close() {
+func (e *GemmaEmbedder) Close() {
 	if e.session != nil {
 		_ = e.session.Destroy()
 		e.session = nil
 	}
 }
 
-// Embed returns one normalized 384-dimension vector per text.
-func (e *E5Embedder) Embed(texts []string) ([][]float32, error) {
+// Embed returns one normalized embeddingDim vector per text.
+func (e *GemmaEmbedder) Embed(texts []string) ([][]float32, error) {
 	out := make([][]float32, 0, len(texts))
 	for start := 0; start < len(texts); start += embedderBatchSize {
 		end := start + embedderBatchSize
@@ -402,9 +347,9 @@ func (e *E5Embedder) Embed(texts []string) ([][]float32, error) {
 	return out, nil
 }
 
-func (e *E5Embedder) embedBatch(texts []string) ([][]float32, error) {
+func (e *GemmaEmbedder) embedBatch(texts []string) ([][]float32, error) {
 	batch := len(texts)
-	ids, mask, types, width := e.tokenizer.EncodeBatch(texts, embedderMaxLen)
+	ids, mask, width := e.tokenizer.EncodeBatch(texts, embedderMaxLen)
 	shape := ort.NewShape(int64(batch), int64(width))
 	inputIDs, err := ort.NewTensor(shape, ids)
 	if err != nil {
@@ -416,24 +361,24 @@ func (e *E5Embedder) embedBatch(texts []string) ([][]float32, error) {
 		return nil, err
 	}
 	defer attention.Destroy()
-	tokenTypes, err := ort.NewTensor(shape, types)
-	if err != nil {
-		return nil, err
-	}
-	defer tokenTypes.Destroy()
-	output, err := ort.NewTensor(ort.NewShape(int64(batch), int64(width), int64(embeddingDim)), make([]float32, batch*width*embeddingDim))
+	output, err := ort.NewTensor(ort.NewShape(int64(batch), int64(gemmaOutputDim)), make([]float32, batch*gemmaOutputDim))
 	if err != nil {
 		return nil, err
 	}
 	defer output.Destroy()
-	inputs := []*ort.Tensor[int64]{inputIDs, attention, tokenTypes}
-	outputs := []*ort.Tensor[float32]{output}
-	if err := e.session.Run(inputs, outputs); err != nil {
+	if err := e.session.Run([]ort.Value{inputIDs, attention}, []ort.Value{output}); err != nil {
 		return nil, fmt.Errorf("Embedding failed: %w", err)
 	}
 	data := output.GetData()
-	if len(data) < batch*width*embeddingDim {
-		return nil, fmt.Errorf("Embedding output has %d values, expected at least %d", len(data), batch*width*embeddingDim)
+	if len(data) < batch*gemmaOutputDim {
+		return nil, fmt.Errorf("Embedding output has %d values, expected at least %d", len(data), batch*gemmaOutputDim)
 	}
-	return MeanPoolNormalize(data, batch, width, embeddingDim, mask), nil
+	out := make([][]float32, batch)
+	for b := range batch {
+		vector := make([]float32, embeddingDim)
+		copy(vector, data[b*gemmaOutputDim:b*gemmaOutputDim+embeddingDim])
+		normalizeL2(vector)
+		out[b] = vector
+	}
+	return out, nil
 }

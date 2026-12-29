@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-func TestMemoryChunksAndE5Prefixes(t *testing.T) {
-	if got := e5Passage("hello"); got != "passage: hello" {
+func TestMemoryChunksAndEmbeddingGemmaPrefixes(t *testing.T) {
+	if got := embedPassage("hello"); got != "title: none | text: hello" {
 		t.Fatalf("passage = %q", got)
 	}
-	if got := e5Query("hello"); got != "query: hello" {
+	if got := embedQuery("hello"); got != "task: search result | query: hello" {
 		t.Fatalf("query = %q", got)
 	}
 	doc := MemoryDocument{Kind: "note", SourceID: "n1", Text: strings.Repeat("word ", 400)}

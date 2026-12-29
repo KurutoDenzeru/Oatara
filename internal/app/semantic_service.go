@@ -2,9 +2,9 @@ package app
 
 // Semantic index service: chunk rows plus a backfill pass. Vectors
 // live in a sqlite-vec vec0 table inside the app database (int8,
-// cosine, about 410 bytes per 384-dim vector on disk) and rebuild
-// from the chunk rows on first run. Legacy vector files migrate
-// into the table once on attach and then leave the data folder.
+// cosine, 256-dim Matryoshka output) and rebuild from the chunk rows
+// on first run. Legacy vector files migrate on attach and then leave
+// the data folder.
 
 import (
 	"database/sql"
@@ -45,7 +45,7 @@ type Semantic struct {
 
 	mu           sync.Mutex
 	embedderMu   sync.Mutex
-	embedder     *E5Embedder
+	embedder     *GemmaEmbedder
 	embedderIdle *time.Timer
 	progress     SemanticProgress
 	watch        func(done, total uint64)
@@ -69,9 +69,9 @@ func (s *Semantic) binaryIndexPath() string {
 	return filepath.Join(s.dir, "semantic.vectors.bin")
 }
 
-const vecChunksTable = `CREATE VIRTUAL TABLE IF NOT EXISTS vec_chunks USING vec0(chunk_id INTEGER PRIMARY KEY, embedding int8[384] distance_metric=cosine)`
+const vecChunksTable = `CREATE VIRTUAL TABLE IF NOT EXISTS vec_chunks USING vec0(chunk_id INTEGER PRIMARY KEY, embedding int8[256] distance_metric=cosine)`
 
-const semanticIndexVersion = "e5-query-passage-v1"
+const semanticIndexVersion = "embeddinggemma-query-document-256-v1"
 
 // AttachDB binds the app database and creates the vector table.
 // It runs once at construction, before any concurrent use. Legacy
@@ -81,16 +81,16 @@ func (s *Semantic) AttachDB(db *sql.DB) {
 		return
 	}
 	s.db = db
-	if _, err := db.Exec(vecChunksTable); err != nil {
-		return
-	}
 	versionPath := filepath.Join(s.dir, "semantic-index-version")
 	if data, err := os.ReadFile(versionPath); err != nil || strings.TrimSpace(string(data)) != semanticIndexVersion {
-		_, _ = db.Exec("DELETE FROM vec_chunks")
+		_, _ = db.Exec("DROP TABLE IF EXISTS vec_chunks")
 		_, _ = db.Exec("DELETE FROM chunks")
 		_, _ = db.Exec("DELETE FROM memory_chunks")
 		_ = os.MkdirAll(s.dir, 0o700)
 		_ = os.WriteFile(versionPath, []byte(semanticIndexVersion+"\n"), 0o600)
+	}
+	if _, err := db.Exec(vecChunksTable); err != nil {
+		return
 	}
 	var count int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM vec_chunks`).Scan(&count); err == nil && count > 0 {
@@ -271,7 +271,7 @@ func (s *Semantic) SetError(errText string) {
 	s.progress.Error = errText
 }
 
-func (s *Semantic) withEmbedder(run func(*E5Embedder) error) error {
+func (s *Semantic) withEmbedder(run func(*GemmaEmbedder) error) error {
 	s.embedderMu.Lock()
 	defer s.embedderMu.Unlock()
 	s.mu.Lock()
@@ -315,72 +315,38 @@ func (s *Semantic) withEmbedder(run func(*E5Embedder) error) error {
 	return err
 }
 
-// EnsureQuantized swaps the FP32 embedding model for the INT8 copy
-// once, in the background. Installs without a model download nothing.
-// A failed download keeps the working FP32 model in place.
-func (s *Semantic) EnsureQuantized() error {
-	modelDir, found := ResolveE5ModelDir(s.dir)
-	if !found || e5IsQuantized(modelDir) {
-		return nil
-	}
+func (s *Semantic) openEmbedder() (*GemmaEmbedder, error) {
 	report := func(done, total uint64) { s.reportDownload(done, total) }
-	runtimeLib, err := EnsureOnnxRuntime(s.dir, report)
-	if err != nil {
-		return err
-	}
-	downloaded, err := DownloadE5Model(s.dir, report)
-	if err != nil {
-		return err
-	}
-	s.SetDownload(0, 0)
-	embedder, err := OpenE5Embedder(downloaded, runtimeLib)
-	if err != nil {
-		return err
-	}
-	embedder.Close()
-	removeLegacyE5Model(s.dir)
-	return nil
-}
-
-func (s *Semantic) openEmbedder() (*E5Embedder, error) {
-	report := func(done, total uint64) { s.reportDownload(done, total) }
-	runtimeLib, err := EnsureOnnxRuntime(s.dir, report)
+	runtimeLib, err := EnsureOnnxRuntime(filepath.Join(s.dir, "models"), report)
 	if err != nil {
 		return nil, err
 	}
-	modelDir, found := ResolveE5ModelDir(s.dir)
-	if found && e5IsQuantized(modelDir) {
+	modelDir, found := ResolveEmbedderModelDir(s.dir)
+	if found {
 		s.SetDownload(0, 0)
-		embedder, err := OpenE5Embedder(modelDir, runtimeLib)
+		embedder, err := OpenGemmaEmbedder(modelDir, runtimeLib)
 		if err == nil {
-			removeLegacyE5Model(s.dir)
+			removeLegacyEmbeddingModel(s.dir)
 		}
 		return embedder, err
 	}
-	downloaded, downloadErr := DownloadE5Model(s.dir, report)
-	if downloadErr == nil {
-		s.SetDownload(0, 0)
-		embedder, openErr := OpenE5Embedder(downloaded, runtimeLib)
-		if openErr == nil {
-			removeLegacyE5Model(s.dir)
-			return embedder, nil
-		}
-		if found {
-			return OpenE5Embedder(modelDir, runtimeLib)
-		}
+	downloaded, downloadErr := DownloadEmbedderModel(s.dir, report)
+	if downloadErr != nil {
+		return nil, downloadErr
+	}
+	s.SetDownload(0, 0)
+	embedder, openErr := OpenGemmaEmbedder(downloaded, runtimeLib)
+	if openErr != nil {
 		return nil, openErr
 	}
-	if found {
-		s.SetDownload(0, 0)
-		return OpenE5Embedder(modelDir, runtimeLib)
-	}
-	return nil, downloadErr
+	removeLegacyEmbeddingModel(s.dir)
+	return embedder, nil
 }
 
 // Embed returns one vector per text.
 func (s *Semantic) Embed(texts []string) ([][]float32, error) {
 	var out [][]float32
-	err := s.withEmbedder(func(e *E5Embedder) error {
+	err := s.withEmbedder(func(e *GemmaEmbedder) error {
 		vectors, err := e.Embed(texts)
 		out = vectors
 		return err
@@ -465,7 +431,7 @@ func (s *Semantic) Add(items []SemanticItem) error {
 	}
 	texts := make([]string, len(items))
 	for i, item := range items {
-		texts[i] = e5Passage(item.Chunk.Text)
+		texts[i] = embedPassage(item.Chunk.Text)
 	}
 	vectors, err := s.Embed(texts)
 	if err != nil {
@@ -516,7 +482,7 @@ func (s *Semantic) Size() int {
 
 // Search returns nearest chunks, best first. Similarity is cosine.
 func (s *Semantic) Search(question string, count int) ([]VectorHit, error) {
-	vectors, err := s.Embed([]string{e5Query(question)})
+	vectors, err := s.Embed([]string{embedQuery(question)})
 	if err != nil {
 		return nil, err
 	}

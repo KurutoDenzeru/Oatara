@@ -4,60 +4,34 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
-func TestUnigramViterbiPicksBestPieces(t *testing.T) {
-	tok := &unigramTokenizer{
+func TestGemmaTokenizerMergesAndTruncates(t *testing.T) {
+	tok := &gemmaTokenizer{
 		vocab: map[string]int32{
-			"<s>": 0, "<pad>": 1, "</s>": 2, "<unk>": 3,
-			"▁hello": 4, "▁hell": 5, "o": 6, "▁world": 7, "▁": 8,
+			"<pad>": 0, "<eos>": 1, "<bos>": 2, "<unk>": 3,
+			"▁": 4, "h": 5, "i": 6, "hi": 7, "▁hi": 8,
 		},
-		scores:        []float64{0, 0, 0, 0, -1, -5, -1, -1, -2},
-		piecesByID:    []string{"<s>", "<pad>", "</s>", "<unk>", "▁hello", "▁hell", "o", "▁world", "▁"},
-		unkID:         3,
-		clsID:         0,
-		sepID:         2,
-		padID:         1,
-		unkScore:      -15,
-		maxPieceRunes: 6,
+		mergeRank:  map[[2]int32]int{{5, 6}: 0, {4, 7}: 1},
+		mergeNewID: map[[2]int32]int32{{5, 6}: 7, {4, 7}: 8},
+		unkID:      3,
+		bosID:      2,
+		eosID:      1,
+		padID:      0,
 	}
-	ids := tok.Encode("Hello", 512)
-	if len(ids) != 3 || ids[0] != 0 || ids[1] != 4 || ids[2] != 2 {
-		t.Fatalf("ids = %v, want [0 4 2]", ids)
+	ids := tok.Encode("hi", gemmaMaxTokens)
+	if len(ids) != 3 || ids[0] != 2 || ids[1] != 7 || ids[2] != 1 {
+		t.Fatalf("ids = %v, want [2 7 1]", ids)
 	}
-	ids = tok.Encode("hello world", 512)
-	if len(ids) != 4 || ids[1] != 4 || ids[2] != 7 {
-		t.Fatalf("ids = %v, want [0 4 7 2]", ids)
+	ids = tok.Encode("hi hi", gemmaMaxTokens)
+	if len(ids) != 4 || ids[1] != 7 || ids[2] != 8 || ids[3] != 1 {
+		t.Fatalf("ids = %v, want [2 7 8 1]", ids)
 	}
 	// Truncation keeps the closing special token.
-	ids = tok.Encode("hello world hello world", 4)
-	if len(ids) != 4 || ids[3] != int64(tok.sepID) {
+	ids = tok.Encode("hi hi", 3)
+	if len(ids) != 3 || ids[2] != 1 {
 		t.Fatalf("truncated = %v", ids)
-	}
-}
-
-func TestMeanPoolNormalize(t *testing.T) {
-	// batch 2, width 2, dim 2. Row 0 pools both tokens, row 1 pools one.
-	vectors := []float32{
-		1, 0, 0, 1, // row 0: (1,0),(0,1) → mean (0.5,0.5) → normalized
-		2, 0, 9, 9, // row 1: (2,0) masked second → normalized (1,0)
-	}
-	mask := []int64{1, 1, 1, 0}
-	out := MeanPoolNormalize(vectors, 2, 2, 2, mask)
-	if len(out) != 2 {
-		t.Fatalf("rows = %d", len(out))
-	}
-	norm0 := math.Sqrt(float64(out[0][0]*out[0][0] + out[0][1]*out[0][1]))
-	if math.Abs(norm0-1) > 1e-5 {
-		t.Fatalf("row0 norm = %v", norm0)
-	}
-	if math.Abs(float64(out[0][0]-0.7071)) > 1e-3 {
-		t.Fatalf("row0 = %v", out[0])
-	}
-	if out[1][0] < 0.999 || out[1][1] != 0 {
-		t.Fatalf("row1 = %v", out[1])
 	}
 }
 
@@ -173,14 +147,13 @@ func testRuntimeLib(t *testing.T) string {
 	return libPath
 }
 
-// TestRealE5Embedder embeds real text when the E5 model is on disk. It
-// skips cleanly on machines without the model download.
-func TestRealE5Embedder(t *testing.T) {
-	modelDir, found := ResolveE5ModelDir(appDataDir())
+// TestRealGemmaEmbedder embeds real text when the Gemma model is on disk.
+func TestRealGemmaEmbedder(t *testing.T) {
+	modelDir, found := ResolveEmbedderModelDir(appDataDir())
 	if !found {
-		t.Skip("e5 model not downloaded")
+		t.Skip("embeddinggemma model not downloaded")
 	}
-	embedder, err := OpenE5Embedder(modelDir, testRuntimeLib(t))
+	embedder, err := OpenGemmaEmbedder(modelDir, testRuntimeLib(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,11 +192,11 @@ func TestRealE5Embedder(t *testing.T) {
 }
 
 func TestRealTokenizerOnDisk(t *testing.T) {
-	modelDir, found := ResolveE5ModelDir(appDataDir())
+	modelDir, found := ResolveEmbedderModelDir(appDataDir())
 	if !found {
-		t.Skip("e5 model not downloaded")
+		t.Skip("embeddinggemma model not downloaded")
 	}
-	tok, err := loadUnigramTokenizer(filepath.Join(modelDir, "tokenizer.json"))
+	tok, err := loadGemmaTokenizer(filepath.Join(modelDir, "tokenizer.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +204,7 @@ func TestRealTokenizerOnDisk(t *testing.T) {
 	if len(ids) < 4 {
 		t.Fatalf("ids = %v", ids)
 	}
-	if ids[0] != int64(tok.clsID) || ids[len(ids)-1] != int64(tok.sepID) {
+	if ids[0] != int64(tok.bosID) || ids[len(ids)-1] != int64(tok.eosID) {
 		t.Fatalf("specials missing: %v", ids)
 	}
 	for _, id := range ids {
@@ -239,14 +212,7 @@ func TestRealTokenizerOnDisk(t *testing.T) {
 			t.Fatalf("plain English produced unk in %v", ids)
 		}
 	}
-	joined := []string{}
-	for _, id := range ids[1 : len(ids)-1] {
-		joined = append(joined, tok.piecesByID[id])
-	}
-	if !strings.Contains(strings.Join(joined, ""), "hello") {
-		t.Fatalf("pieces = %v", joined)
-	}
-	ids2, mask, _, width := tok.EncodeBatch([]string{"short", "a much longer sentence here"}, 512)
+	ids2, mask, width := tok.EncodeBatch([]string{"short", "a much longer sentence here"}, 512)
 	if width != len(tok.Encode("a much longer sentence here", 512)) {
 		t.Fatalf("width = %d", width)
 	}

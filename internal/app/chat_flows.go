@@ -532,7 +532,7 @@ func (s *AppState) scheduleSemanticIndex() {
 // already on disk. A first launch downloads nothing on its own; the
 // model arrives through Settings or a library chat.
 func (s *AppState) StartBackgroundIndex() {
-	if _, found := ResolveE5ModelDir(s.Semantic.dir); !found {
+	if _, found := ResolveEmbedderModelDir(s.Semantic.dir); !found {
 		return
 	}
 	s.spawnIndex()
@@ -564,7 +564,6 @@ func (s *AppState) spawnIndex() {
 			})
 		})
 		s.Semantic.SetError("")
-		_ = s.Semantic.EnsureQuantized()
 		err := EnsureSemanticIndex(s.Store, s.Semantic, func(progress SemanticProgress) {
 			s.emit("semantic:progress", semanticProgressPayload(progress, nil))
 		})

@@ -13,7 +13,7 @@ import (
 const (
 	chunkChars        = 900
 	chunkOverlapChars = 160
-	embeddingDim      = 384
+	embeddingDim      = 256
 )
 
 // TimestampMs formats milliseconds as m:ss or h:mm:ss.
@@ -98,12 +98,12 @@ func MeetingChunks(detail MeetingDetail) []SemanticChunk {
 	return kept
 }
 
-func e5Passage(text string) string {
-	return "passage: " + text
+func embedPassage(text string) string {
+	return "title: none | text: " + text
 }
 
-func e5Query(text string) string {
-	return "query: " + text
+func embedQuery(text string) string {
+	return "task: search result | query: " + text
 }
 
 // MemoryChunks splits one note or chat summary into searchable chunks.
